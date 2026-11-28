@@ -540,7 +540,8 @@ server-side request forgery (SSRF): using the service to reach internal hosts.
 
 - **On save** (`PATCH /cards/{card_id}`): the URL must be `https`, must have no user info, and
   its host must resolve only to **globally routable** addresses. Private, loopback, link-local
-  and multicast addresses are refused.
+  and multicast addresses are refused. An IPv6 address that carries an IPv4 address (IPv4-mapped,
+  6to4, NAT64, Teredo) is also judged by the IPv4 address inside it.
 - **On every attempt** the worker resolves the host again (`check_resolved_host`), because DNS
   answers can change. A bad address is recorded as `ssrf-blocked`, and a name that does not
   resolve as `dns-error`. In both cases no connection is opened.

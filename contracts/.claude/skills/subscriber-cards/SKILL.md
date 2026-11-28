@@ -85,7 +85,9 @@ this skill covers what cards add on top. The mail service has its own skill
    previous one inside `DC_WEBHOOK_SECRET_OVERLAP_S`). The fixed envelope fields are merged after
    the notice payload so a payload key cannot override them. **SSRF rules:** the URL is https, has
    no userinfo, and resolves only to globally routable addresses (multicast refused explicitly,
-   `is_forbidden_address`) unless the host is in `DC_WEBHOOK_ALLOWED_PRIVATE_HOSTS`. Every attempt
+   `is_forbidden_address`; an IPv6 form that embeds IPv4, such as mapped, 6to4, NAT64 or Teredo,
+   is also judged by the IPv4 inside it via `dc_core.netguard.embedded_ipv4`, shared with the mail
+   guard, so never re-implement that unfolding) unless the host is in `DC_WEBHOOK_ALLOWED_PRIVATE_HOSTS`. Every attempt
    resolves the host again (`check_resolved_host`; the single DNS seam is `webhooks._resolve`,
    tests patch that attribute), connects to the validated address with `Host` and TLS SNI kept on
    the hostname (`pinned_request_parts`), refuses redirects, and records `ssrf-blocked` or

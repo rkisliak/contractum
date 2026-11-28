@@ -1445,8 +1445,8 @@ channel; "Webhook delivery" below is what a receiver sees.
 - **URL rules.** `webhook_url` is accepted only if it is `https` (`DC_WEBHOOK_REQUIRE_HTTPS`, default
   true; a development stack may set it false), has a host, carries no userinfo, is at most 2048
   characters with no whitespace or control characters, and every address its host resolves to is
-  globally routable (so loopback, private, link-local and cloud-metadata addresses, and IPv4-mapped
-  IPv6 forms of them, are refused). A hostname listed in `DC_WEBHOOK_ALLOWED_PRIVATE_HOSTS` (a JSON
+  globally routable (so loopback, private, link-local and cloud-metadata addresses, and the IPv6 forms that
+  carry them (IPv4-mapped, 6to4, NAT64, Teredo), are refused). A hostname listed in `DC_WEBHOOK_ALLOWED_PRIVATE_HOSTS` (a JSON
   list, empty by default, compared in lower case) may resolve to private addresses; it is meant for
   a local sink in development. Any failure is 422 `invalid-webhook-url` and the body never repeats
   the URL. Redirects are never followed by the sender.
@@ -1506,7 +1506,7 @@ consumers build their verifiers against it.
 - **Send-time validation and pinning.** DNS can change after a URL was
   accepted, so every attempt resolves the host again. If any resolved address is not globally
   routable (private, loopback, link-local including 169.254.169.254, unique-local, unspecified,
-  multicast, reserved, or an IPv4-mapped form of one) the attempt fails with `ssrf-blocked`; a host
+  multicast, reserved, or an IPv6 form of one (IPv4-mapped, 6to4, NAT64 or Teredo)) the attempt fails with `ssrf-blocked`; a host
   that no longer resolves fails with `dns-error`. Neither opens a connection, and both follow the
   normal retry schedule. The request is then **pinned**: it connects to the first validated address
   (`https://<ip>:<port><path>`) with the `Host` header set to the original host and the TLS SNI and

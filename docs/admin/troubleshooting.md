@@ -266,7 +266,10 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
   no host.
 - 503 `settings-unavailable`: contracts could not read the settings from identity. Check that
   identity is running; deliveries wait and are retried.
-- A webhook URL must use HTTPS and resolve to a public address.
+- A webhook URL must use HTTPS and resolve to a public address. A host that resolves to a private,
+  loopback or link-local address is refused as `ssrf-blocked`. That includes an IPv6 address that
+  carries such an IPv4 address (for example `::ffff:127.0.0.1`, a 6to4, NAT64 or Teredo form), which
+  is judged by the IPv4 address inside it.
 
 ## An audit event is missing
 

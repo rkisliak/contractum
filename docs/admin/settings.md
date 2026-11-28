@@ -69,7 +69,8 @@ seconds.
 - The list is required. An empty list allows **no** webhook host.
 - At its first start, contracts fills the list once from the hosts of existing webhook channels.
   A host you remove later is never put back.
-- The list only narrows. Webhooks still must use HTTPS and a public address. HTTPS is shown but
+- The list only narrows. Webhooks still must use HTTPS and a public address. An IPv6 address that
+  carries an IPv4 address is judged by the IPv4 address too. HTTPS is shown but
   cannot be turned off here.
 - `DC_WEBHOOK_ALLOWED_PRIVATE_HOSTS` (chart `notifications.webhookAllowedPrivateHosts`) can only
   be set in Helm. It loosens the rules against private addresses, so the web app can never widen

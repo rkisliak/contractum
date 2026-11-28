@@ -85,7 +85,9 @@ Stores ODCS data contracts inside folders of any kind (ROOT, Organization, Proje
   breaks: the publish event's `notify_pins` snapshot, diffs in the consumer, dedupe key
   `event:<id>:breaking`; handlers return a list of `NoticePlan`s, each with its own dedupe key.
 - Webhook channel configuration (`webhooks.py`, SUB-07): `PATCH /cards/{card_id}` sets `webhook_url`
-  (https, no userinfo, globally routable addresses only unless allow-listed) and `webhook_enabled`;
+  (https, no userinfo, globally routable addresses only unless allow-listed; an IPv6 form that carries
+  an IPv4 address is also judged by the IPv4 address through `dc_core.netguard.embedded_ipv4`, the
+  unfolding the mail guard shares) and `webhook_enabled`;
   enabling creates a `whsec_` secret, Fernet-encrypted in `card_webhook_secret` (migration 0013, key
   from the `webhook_secret_key` Docker secret) and returned once; `POST /cards/{card_id}/webhook-secret`
   rotates it with an overlap window. Both need an interactive sign-in (`card:manage-secret`, D-79).

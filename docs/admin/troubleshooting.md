@@ -214,6 +214,10 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
     pod. Then check the Helm values `smtp.allowedHosts` (empty means any host) and
     `smtp.allowedPorts` (default 25, 465, 587 and 2525). The lookup runs again at every send.
     A name that now points to a refused address fails even if it worked when saved.
+    The same rules apply when you save a setup in **Administration > Settings**. The form
+    answers "This host could not be used." or "This port is not allowed." and nothing is saved.
+    The message never says which rule refused it: check the name, the allowed ports and hosts
+    above, and that the name resolves from the identity pod.
   - `tls-failed`: the encrypted connection failed, usually because the server certificate is not
     trusted or does not match the host name. `tls-required`: the server does not offer STARTTLS.
     Check `smtp.tls` and the server's certificate.

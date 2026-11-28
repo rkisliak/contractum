@@ -491,3 +491,22 @@ def mail_about() -> Iterator[MailAbout]:
     """``mail_about.serve(key_ids, mode=...)`` makes mail's About answer; ``down()`` stops it."""
     with respx.mock(assert_all_called=False) as router:
         yield MailAbout(router)
+
+
+@pytest.fixture(autouse=True)
+def mail_dns(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str] | Exception]:
+    """The name lookup of the mail save-time destination check, kept off the network.
+
+    Every host resolves to one public address unless a test puts its own answer here:
+    ``mail_dns["relay.example.com"] = ["10.0.0.5"]`` or an exception to raise.
+    """
+    answers: dict[str, list[str] | Exception] = {}
+
+    async def resolve(host: str, port: int) -> list[tuple[Any, Any, Any, Any, Any]]:
+        found = answers.get(host, ["203.0.113.25"])
+        if isinstance(found, Exception):
+            raise found
+        return [(2, 1, 6, "", (address, port)) for address in found]
+
+    monkeypatch.setattr("dc_identity.mail_destination._system_resolver", resolve)
+    return answers

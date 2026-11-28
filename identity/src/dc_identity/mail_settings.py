@@ -34,6 +34,7 @@ from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dc_identity import mail_destination
 from dc_identity.mail_state import MailServiceFacts
 from dc_identity.models import PlatformSecret, PlatformSetting, User
 from dc_identity.passwords import PasswordService
@@ -251,6 +252,7 @@ async def save_mail(
     in the same request, 422 ``mail-secret-required``), the key the secret is sealed with (503),
     and last the confirmation (403): the admin's own password, or for an Entra admin the grant of a
     fresh Microsoft sign-in, when the destination changes or a secret is entered.
+    A new SMTP host or port is checked with mail's own rules before that (``mail_destination.py``).
     A save that changes nothing writes nothing and records nothing. Saving one provider drops the
     other provider's sealed secret and keeps its non-secret fields.
     """
@@ -282,6 +284,18 @@ async def save_mail(
         )
     if new_value == state.value and not supplied:
         return await _current(session)
+
+    if provider == "smtp":
+        before = state.value["smtp"] if state.value["provider"] == "smtp" else None
+        target = new_value["smtp"]
+        await mail_destination.check_smtp_destination(
+            host=target["host"],
+            port=target["port"],
+            check_host=before is None or before["host"] != target["host"],
+            check_port=before is None or before["port"] != target["port"],
+            allowed_hosts=known.allowed_hosts,
+            allowed_ports=known.allowed_ports,
+        )
 
     sealed: dict[str, dict[str, Any]] = {}
     if active is not None and active in supplied:  # stray secrets were refused above

@@ -14,14 +14,24 @@ import { useEffect, useRef, useState } from "react";
 import { isApiError, type Problem } from "@/api/problem";
 import {
   completeEntraSignIn,
+  completeEntraStepUp,
   startEntraSignIn,
   type EntraCompletion,
+  type EntraStepUpCompletion,
 } from "@/auth/msal";
 import { safeRedirect } from "@/auth/redirect";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import type { RuntimeConfig } from "@/config";
+import {
+  clearMailStepUpPending,
+  MAIL_TAB_PATH,
+  requestMailStepUpGrant,
+  setMailStepUpFailure,
+  setMailStepUpGrant,
+  takeMailStepUpPending,
+} from "@/features/settings/mailStepUp";
 import { callbackCopy } from "./copy";
 import { SignInShell } from "./SignInShell";
 import styles from "./SignInPage.module.css";
@@ -45,15 +55,26 @@ function fallbackProblem(): Problem {
 // StrictMode runs effects twice in development, and MSAL must see one handleRedirectPromise per
 // response: the completion is shared for the page's lifetime.
 let completion: Promise<EntraCompletion | null> | null = null;
+let stepUpCompletion: Promise<EntraStepUpCompletion | null> | null = null;
+// Whether this page finishes a Microsoft re-authentication for the Mail tab (the marker is read
+// once: the sessionStorage entry is removed as it is taken).
+let stepUpPage: boolean | null = null;
 
 /** Test seam: forget the shared completion. */
 export function resetCallbackForTests(): void {
   completion = null;
+  stepUpCompletion = null;
+  stepUpPage = null;
 }
 
 function completeOnce(config: RuntimeConfig) {
   completion ??= completeEntraSignIn(config);
   return completion;
+}
+
+function completeStepUpOnce(config: RuntimeConfig) {
+  stepUpCompletion ??= completeEntraStepUp(config);
+  return stepUpCompletion;
 }
 
 export function CallbackPage({ search }: { search: CallbackSearch }) {
@@ -88,9 +109,37 @@ export function CallbackPage({ search }: { search: CallbackSearch }) {
     started.current = true;
     if (!config.entraEnabled) return;
     if (search.start === "1") {
+      // An ordinary sign-in begins: a leftover re-authentication marker must not claim its answer.
+      clearMailStepUpPending();
       startEntraSignIn(config, search.redirect).catch(() => {
         setProblem(fallbackProblem());
       });
+      return;
+    }
+    stepUpPage ??= takeMailStepUpPending();
+    if (stepUpPage) {
+      // The re-authentication of an Entra admin for the Mail tab. The session is untouched: no
+      // token adopted, no account activated. The ID token goes to identity and only the one-time
+      // grant it returns is kept, in this tab's memory.
+      void (async () => {
+        try {
+          const done = await completeStepUpOnce(config);
+          if (done === null) throw new Error("no re-authentication pending");
+          // A reload dropped the in-memory token: renew the signed-in session the usual way.
+          if (!(await session.restore())) throw new Error("no session");
+          const grant = await requestMailStepUpGrant(api, done.idToken);
+          setMailStepUpGrant(grant.grant, Date.parse(grant.expires_at));
+        } catch (error) {
+          setMailStepUpFailure(
+            isApiError(error) &&
+              error.problem.kind === "problem" &&
+              error.problem.slug === "step-up-unavailable"
+              ? "unavailable"
+              : "return-failed",
+          );
+        }
+        router.history.push(MAIL_TAB_PATH);
+      })();
       return;
     }
     void (async () => {

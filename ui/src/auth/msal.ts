@@ -68,19 +68,27 @@ function tokenOf(result: AuthenticationResult, now: number): EntraToken {
   };
 }
 
+/**
+ * MSAL clears a finished redirect's "interaction in progress" marker (sessionStorage) only in
+ * handleRedirectPromise. Microsoft's logout returns to /signin, which never calls it, so the
+ * sign-out marker stayed and the next loginRedirect failed at once with interaction_in_progress.
+ * Settling it before a redirect is a no-op when nothing is pending (no response is in this URL).
+ */
+async function settleInteraction(
+  client: IPublicClientApplication,
+): Promise<void> {
+  await client
+    .handleRedirectPromise({ navigateToLoginRequestUrl: false })
+    .catch(() => null);
+}
+
 /** Starts the redirect to the IdP; the bridge brings the browser back to /auth/callback. */
 export async function startEntraSignIn(
   config: RuntimeConfig,
   redirect?: string,
 ): Promise<void> {
   const client = await getMsal(config);
-  // MSAL clears a finished redirect's "interaction in progress" marker (sessionStorage) only in
-  // handleRedirectPromise. Microsoft's logout returns to /signin, which never calls it, so the
-  // sign-out marker stayed and the next loginRedirect failed at once with interaction_in_progress.
-  // Settling it here first is a no-op when nothing is pending (no response is in this URL).
-  await client
-    .handleRedirectPromise({ navigateToLoginRequestUrl: false })
-    .catch(() => null);
+  await settleInteraction(client);
   await client.loginRedirect({
     scopes: config.entraScopes,
     redirectStartPage: `${window.location.origin}${CALLBACK_PATH}`,
@@ -117,6 +125,73 @@ export async function completeEntraSignIn(
           now(),
         );
   return { ...token, redirect: safeRedirect(result.state) };
+}
+
+/**
+ * Re-authentication for one sensitive change: a fresh Microsoft sign-in (`prompt=login`, and
+ * `max_age=0` through the query because MSAL no longer sends its own `maxAge`) that carries the
+ * nonce identity issued, so the ID token that comes back proves this admin just signed in again.
+ * It returns through the same bridge and /auth/callback as a sign-in. The signed-in account is
+ * only a login hint; nothing here changes the session.
+ */
+export async function startEntraStepUp(
+  config: RuntimeConfig,
+  options: { nonce: string; redirect?: string },
+): Promise<void> {
+  const client = await getMsal(config);
+  await settleInteraction(client);
+  const account = client.getActiveAccount() ?? client.getAllAccounts()[0];
+  await client.loginRedirect({
+    scopes: config.entraScopes,
+    redirectStartPage: `${window.location.origin}${CALLBACK_PATH}`,
+    state: safeRedirect(options.redirect),
+    prompt: "login",
+    nonce: options.nonce,
+    extraQueryParameters: { max_age: "0" },
+    ...(account ? { loginHint: account.username } : {}),
+  });
+}
+
+export type EntraStepUpCompletion = { idToken: string; homeAccountId: string };
+
+/** The re-authentication returned an account other than the one signed in to this tab. */
+export class StepUpAccountMismatch extends Error {
+  constructor() {
+    super("step-up-account-mismatch");
+    this.name = "StepUpAccountMismatch";
+  }
+}
+
+/**
+ * Finishes a re-authentication on /auth/callback. Resolves null when no response is pending and
+ * rejects with MSAL's error when Microsoft refused. It returns only the ID token: it never
+ * changes the active account and never touches the token store, so the session is the one it was.
+ * An account other than the signed-in one is dropped from MSAL's cache and rejected.
+ */
+export async function completeEntraStepUp(
+  config: RuntimeConfig,
+): Promise<EntraStepUpCompletion | null> {
+  const client = await getMsal(config);
+  // Read before the response is processed: afterwards the cache may hold both accounts.
+  const signedIn = client.getActiveAccount() ?? client.getAllAccounts()[0];
+  const result = await client.handleRedirectPromise({
+    navigateToLoginRequestUrl: false,
+  });
+  if (result === null) return null;
+  if (
+    signedIn === undefined ||
+    result.account.homeAccountId !== signedIn.homeAccountId ||
+    result.idToken === ""
+  ) {
+    if (signedIn?.homeAccountId !== result.account.homeAccountId) {
+      await client.clearCache({ account: result.account }).catch(() => null);
+    }
+    throw new StepUpAccountMismatch();
+  }
+  return {
+    idToken: result.idToken,
+    homeAccountId: result.account.homeAccountId,
+  };
 }
 
 /** True when MSAL's per-tab cache holds an account (a reload of an Entra session). */

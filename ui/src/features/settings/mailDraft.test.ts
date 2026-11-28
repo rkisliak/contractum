@@ -210,4 +210,17 @@ describe("the save body", () => {
         .smtp,
     ).not.toBeNull();
   });
+
+  it("sends the re-authentication grant only when given, never with a password", () => {
+    expect(buildBody(smtpDraft, "s", "", "grant-1")).toMatchObject({
+      step_up_grant: "grant-1",
+    });
+    expect(buildBody(smtpDraft, "s", "", "grant-1")).not.toHaveProperty(
+      "current_password",
+    );
+    expect(buildBody(smtpDraft, "s", "pw")).not.toHaveProperty("step_up_grant");
+    expect(buildBody(smtpDraft, "s", "pw", "")).not.toHaveProperty(
+      "step_up_grant",
+    );
+  });
 });

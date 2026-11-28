@@ -213,12 +213,14 @@ export function missingFields(
  * The save body. The chosen method's target is always sent. The other method's target is kept as
  * a draft only when it is complete (a half-typed one is not stored), and its secret is never sent.
  * `secret` is the text typed for the chosen method's slot; an empty one is left out, which keeps
- * the stored secret.
+ * the stored secret. The password (local admin) and the Microsoft re-authentication grant (Entra
+ * admin) each go out only when given.
  */
 export function buildBody(
   draft: MailDraft,
   secret: string,
   currentPassword: string,
+  stepUpGrant = "",
 ): MailSettingsIn {
   const smtp =
     draft.method === "smtp" || smtpComplete(draft) ? smtpTarget(draft) : null;
@@ -230,6 +232,7 @@ export function buildBody(
     values: { provider: draft.method, smtp, graph },
     secrets: secret === "" ? {} : { [SLOT_OF[draft.method]]: secret },
     ...(currentPassword === "" ? {} : { current_password: currentPassword }),
+    ...(stepUpGrant === "" ? {} : { step_up_grant: stepUpGrant }),
   };
 }
 

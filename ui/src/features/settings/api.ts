@@ -3,6 +3,7 @@
 // reads are enabled only for a caller that holds `settings:read` (the page renders NotAvailable
 // otherwise), so a non-admin never makes a settings request. The API re-checks every call.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouteContext } from "@tanstack/react-router";
 import { useCallback } from "react";
 import type {
   EntraOverview,
@@ -20,6 +21,7 @@ import type {
 } from "@/api/types";
 import { hasGlobal, useMe } from "@/features/access/useMe";
 import { useApi } from "@/features/admin/shared";
+import { startMailStepUp } from "./mailStepUp";
 
 export const settingsKeys = {
   all: ["settings"] as const,
@@ -295,5 +297,19 @@ export function useSendMailTest() {
         throw new Error("POST /settings/mail/test had no body");
       return data;
     },
+  });
+}
+
+/**
+ * Starts the Microsoft re-authentication that unlocks the Mail tab for an Entra admin: identity
+ * issues a nonce, then the browser leaves for Microsoft. Nothing is cached: the nonce stays in
+ * the call and MSAL's own request state.
+ */
+export function useMailStepUpStart() {
+  const api = useApi();
+  const { config } = useRouteContext({ from: "__root__" });
+  return useMutation({
+    gcTime: 0,
+    mutationFn: () => startMailStepUp(api, config),
   });
 }

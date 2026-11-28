@@ -7,6 +7,7 @@ import {
   CircleDashed,
   FlaskConical,
   Lock,
+  Pencil,
   TriangleAlert,
   CircleCheck,
   UserCog,
@@ -16,6 +17,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
   type SubmitEvent,
 } from "react";
@@ -28,12 +30,13 @@ import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PasswordField, SelectField, TextField } from "@/components/form";
+import { ProblemAlert } from "@/components/ProblemAlert";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { TextLink } from "@/components/TextLink";
 import { formatDateTime } from "@/features/admin/shared";
 import { useMe } from "@/features/access/useMe";
 import { problemOf } from "@/lib/unexpected";
-import { useResetMail, useSaveMail } from "./api";
+import { useMailStepUpStart, useResetMail, useSaveMail } from "./api";
 import {
   MAIL_PRESETS,
   MAIL_RUNBOOK_URL,
@@ -57,6 +60,13 @@ import {
   type MailDraft,
   type MailMethod,
 } from "./mailDraft";
+import {
+  clearMailStepUpFailure,
+  clearMailStepUpGrant,
+  mailStepUpGrant,
+  mailStepUpState,
+  subscribeMailStepUp,
+} from "./mailStepUp";
 import { SaveProblem } from "./SaveProblem";
 import { SecretField } from "./SecretField";
 import { SendMailTestDialog } from "./SendMailTestDialog";
@@ -69,6 +79,15 @@ type MailTabProps = {
 };
 
 type Notice = "saved" | "reset" | "helm" | "secret-store" | null;
+
+/** Why an Entra admin's tab is locked although they tried to unlock it. */
+type StepUpNote = "invalid" | "return-failed" | "unavailable";
+
+const noteCopy: Record<StepUpNote, { title: string; text: string }> = {
+  invalid: mailCopy.entraGrantInvalid,
+  "return-failed": mailCopy.entraReturnFailed,
+  unavailable: mailCopy.entraUnavailable,
+};
 
 const SOURCE_BADGE: Record<
   MailState["source"],
@@ -261,6 +280,10 @@ function MailBody({
   const entra = me.data?.idp === "entra";
   const save = useSaveMail();
   const reset = useResetMail();
+  const startStepUp = useMailStepUpStart();
+  // An Entra admin edits only while this tab holds the grant of a fresh Microsoft sign-in.
+  const stepUp = useSyncExternalStore(subscribeMailStepUp, mailStepUpState);
+  const unlocked = !entra || stepUp.held;
 
   const storedDraft = draftOf(section.values);
   const provider = storedProvider(section.values);
@@ -275,6 +298,10 @@ function MailBody({
   const [epoch, setEpoch] = useState(0);
   const [resetOpen, setResetOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
+  // The failure of the return from Microsoft is read once, then forgotten by the module.
+  const [note, setNote] = useState<StepUpNote | null>(stepUp.failure);
+  const [startProblem, setStartProblem] = useState<Problem | null>(null);
+  const [redirecting, setRedirecting] = useState(false);
   const graphSecretBox = useRef<HTMLDivElement>(null);
 
   // A new etag (a save, a reload, someone else's save) means new stored values: take them.
@@ -315,6 +342,39 @@ function MailBody({
     setEpoch((value) => value + 1);
   };
 
+  useEffect(() => {
+    clearMailStepUpFailure();
+  }, []);
+
+  // The grant is spent, expired or refused: the form closes and nothing typed is kept.
+  function relock(reason: StepUpNote) {
+    clearMailStepUpGrant();
+    clearTyped();
+    setNotice(null);
+    setNote(reason);
+  }
+
+  function editSetup() {
+    setNote(null);
+    setStartProblem(null);
+    setRedirecting(true);
+    startStepUp.mutate(undefined, {
+      onError: (error) => {
+        setRedirecting(false);
+        const found = problemOf(error);
+        if (
+          found.kind === "problem" &&
+          found.status === 403 &&
+          found.slug === "step-up-unavailable"
+        ) {
+          setNote("unavailable");
+        } else {
+          setStartProblem(found);
+        }
+      },
+    });
+  }
+
   function chooseMethod(method: MailMethod) {
     setDraft((current) => ({ ...current, method }));
     setSmtpPassword("");
@@ -330,6 +390,18 @@ function MailBody({
     const found = problemOf(error);
     const status = found.kind === "problem" ? found.status : 0;
     const slug = found.kind === "problem" ? found.slug : null;
+    if (entra && status === 403 && slug === "step-up-unavailable") {
+      relock("unavailable");
+      return;
+    }
+    if (
+      entra &&
+      status === 403 &&
+      (slug === "step-up-invalid" || slug === "step-up-required")
+    ) {
+      relock("invalid");
+      return;
+    }
     if (status === 403 && slug === "step-up-invalid") {
       setErrors({ password: mailCopy.wrongPassword });
       setPassword("");
@@ -367,22 +439,35 @@ function MailBody({
     };
     if (tooLong(typed)) found[slot] = mailCopy.secret.tooLong;
     else if (secretNeeded && typed === "") found[slot] = mailCopy.secret.empty;
-    if (passwordNeeded && password === "") {
+    if (!entra && passwordNeeded && password === "") {
       found.password = mailCopy.passwordRequired;
     }
     setNotice(null);
     setProblem(null);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
+    // The Microsoft sign-in confirms a change the way the password does: only a bound field or a
+    // typed secret needs it. An expired grant is not sent; the tab asks for a new sign-in.
+    const grant = entra && passwordNeeded ? mailStepUpGrant() : null;
+    if (entra && passwordNeeded && grant === null) {
+      relock("invalid");
+      return;
+    }
     save.mutate(
       {
-        body: buildBody(draft, typed, passwordNeeded ? password : ""),
+        body: buildBody(
+          draft,
+          typed,
+          !entra && passwordNeeded ? password : "",
+          grant ?? "",
+        ),
         etag: section.etag,
       },
       {
         onSuccess: () => {
           setNotice("saved");
           clearTyped();
+          if (entra) clearMailStepUpGrant();
         },
         onError: failed,
       },
@@ -455,6 +540,11 @@ function MailBody({
           {mailCopy.helmManaged.text}
         </Alert>
       ) : null}
+      {entra && unlocked && !helmView ? (
+        <Alert intent="info" title={mailCopy.entraUnlocked.title}>
+          {mailCopy.entraUnlocked.text}
+        </Alert>
+      ) : null}
     </>
   );
 
@@ -469,6 +559,14 @@ function MailBody({
   const openTest = () => {
     setTestOpen(true);
   };
+
+  // Why the tab is locked again, in one place with the button that fixes it.
+  const stepUpNote =
+    note === null ? null : (
+      <Alert intent="warning" title={noteCopy[note].title}>
+        {noteCopy[note].text}
+      </Alert>
+    );
 
   // What the last save or reset answered, next to the buttons that caused it.
   const result = (
@@ -548,13 +646,33 @@ function MailBody({
     );
   }
 
-  if (entra) {
+  if (!unlocked) {
     return (
       <div className={styles.wide}>
         {notices}
         <ActiveSetupCard mail={mail} onTest={openTest} />
         <Card title={mailCopy.changeSetupCardTitle}>
-          <p>{mailCopy.entraLocked}</p>
+          <div className={styles.stack}>
+            {stepUpNote}
+            {startProblem ? (
+              <ProblemAlert problem={startProblem} context="action" />
+            ) : null}
+            <p>{mailCopy.entraLocked}</p>
+            {note === "unavailable" ? null : (
+              <div className={styles.actions}>
+                <Button
+                  variant="primary"
+                  size="small"
+                  icon={Pencil}
+                  busy={startStepUp.isPending || redirecting}
+                  busyLabel={mailCopy.openingMicrosoft}
+                  onClick={editSetup}
+                >
+                  {mailCopy.editSetup}
+                </Button>
+              </div>
+            )}
+          </div>
         </Card>
         {result}
         {resetButton === null ? null : (
@@ -752,21 +870,23 @@ function MailBody({
             </div>
           </Card>
         )}
-        <Card title={mailCopy.confirmCardTitle}>
-          <div className={styles.measure}>
-            <PasswordField
-              id="mail-password"
-              label={mailCopy.yourPassword}
-              helper={mailCopy.yourPasswordHelper}
-              autoComplete="current-password"
-              value={password}
-              error={errors.password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-              }}
-            />
-          </div>
-        </Card>
+        {entra ? null : (
+          <Card title={mailCopy.confirmCardTitle}>
+            <div className={styles.measure}>
+              <PasswordField
+                id="mail-password"
+                label={mailCopy.yourPassword}
+                helper={mailCopy.yourPasswordHelper}
+                autoComplete="current-password"
+                value={password}
+                error={errors.password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                }}
+              />
+            </div>
+          </Card>
+        )}
         {result}
         <div className={styles.actions}>
           <Button

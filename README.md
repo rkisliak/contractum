@@ -71,6 +71,8 @@ and actions their roles allow.
 - [Upgrade and backup](docs/admin/upgrade-backup.md)
 - [Troubleshooting](docs/admin/troubleshooting.md)
 - [Settings](docs/admin/settings.md)
+- [Outgoing mail](docs/admin/outgoing-mail.md): send mail through SMTP or Microsoft Graph, and keep it
+  safe.
 - [Security](docs/security.md): how Contractum is protected and the checks every change goes
   through (CodeQL, SonarQube, Dependabot, Trivy, gitleaks, OWASP ZAP).
 

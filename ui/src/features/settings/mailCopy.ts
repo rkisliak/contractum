@@ -75,7 +75,7 @@ export const MAIL_OUTCOME_COPY: Record<MailTestOutcome, OutcomeText> = {
   },
   "graph-forbidden": {
     label: "Not allowed to send",
-    text: "Microsoft refused to send as this mailbox. Check that Mail.Send has admin consent and, if you restricted it with Exchange RBAC, that this mailbox is in scope. A new restriction can take 30 minutes to 2 hours to apply.",
+    text: "Microsoft refused to send as this mailbox. Check that the app may send as it: Mail.Send with admin consent, or an Exchange RBAC assignment that includes this mailbox. A new restriction can take 30 minutes to 2 hours to apply.",
   },
   "graph-throttled": {
     label: "Microsoft is throttling",

@@ -3,7 +3,103 @@
 Contractum sends notification mail, such as subscriber notices and test emails, through the mail
 service. By default the mail service uses the SMTP server from your Helm values. A Global admin can
 store a different setup instead: an SMTP server or Microsoft Graph. This page is for administrators.
-It explains how a stored setup is kept safe and what a save needs.
+It helps you choose a method, set it up, and understand what a save needs and how secrets are kept
+safe. The web app steps are in [Runtime settings](settings.md#mail-tab-walk-through).
+
+## Choose a method
+
+Pick the method that matches the mail system your company already runs.
+
+| | SMTP | Microsoft Graph |
+|---|------|-----------------|
+| You enter | Host, port, encryption, user name and password | Tenant ID, client ID, client secret and sender mailbox |
+| Signs in as | A mailbox or relay account | A mail-only app registration in Microsoft Entra |
+| Sender | The sender address on the **Notifications** tab | The mailbox you enter |
+| Copy of each message | Whatever the server keeps | Saved in the Sent Items folder of the mailbox |
+| Fits | A company relay or any standard mail server | Microsoft 365 |
+| Watch for | Microsoft 365 turns SMTP password sign-in off by default for existing tenants from the end of December 2026 | Restrict `Mail.Send` to one mailbox, and replace the client secret before it expires |
+
+For SMTP on Microsoft 365 or Gmail, see [Provider presets](#provider-presets). For Microsoft Graph,
+see [Register the mail app in Microsoft Entra](#register-the-mail-app-in-microsoft-entra).
+
+Until an admin saves a setup, mail uses the SMTP values from your Helm chart. The default
+`smtp.host` is a placeholder (`smtp.example.com`), so set it or save a setup before you rely on
+mail.
+
+## Provider presets
+
+The **Provider preset** list on the **Mail** tab fills the host, port and encryption. You can edit
+them afterwards. A preset never fills the user name or password.
+
+| Preset | Host | Port | Encryption |
+|--------|------|------|------------|
+| Microsoft 365 / Exchange Online | `smtp.office365.com` | 587 | STARTTLS |
+| Google Workspace / Gmail | `smtp.gmail.com` | 587 | STARTTLS |
+| Custom server | your own | your own | your own |
+
+Microsoft 365:
+
+- The user name is the full address of the mailbox that sends. SMTP sign-in must be turned on for
+  that mailbox.
+- A message sent as a different address needs the Send As permission on that mailbox.
+- Port 465 does not work with Microsoft 365. Use 587.
+- Microsoft limits SMTP submission to 30 messages a minute and 10,000 recipients a day per mailbox.
+- Microsoft turns SMTP password sign-in off by default for existing tenants at the end of December
+  2026, and an Exchange admin can turn it on again. New tenants created after December 2026 do not
+  have it at all. Microsoft announces the final removal date for the second half of 2027. For
+  Microsoft 365, [Microsoft Graph](#register-the-mail-app-in-microsoft-entra) is the safer choice.
+
+Google Workspace and Gmail:
+
+- Google accepts port 587 with STARTTLS or port 465 with implicit TLS on `smtp.gmail.com`.
+- Use the full address as the user name. An account with 2-Step Verification needs an app
+  password instead of the account password. Google does not recommend app passwords, and an
+  organization account may not be allowed to create one.
+
+Both providers change these rules from time to time. The [Sources](#sources) section lists the
+pages checked and when.
+
+## Mailpit evaluation
+
+Mailpit is a mail catcher for trying Contractum out. With `mailpit.enabled: true` in your Helm
+values, the chart runs it in the cluster and the mail service sends every message to it. Nothing
+reaches a real recipient.
+
+- **It overrides everything else.** The `smtp.*` Helm values and any setup saved in the web app are
+  not used while Mailpit is on. A saved setup is kept, not deleted.
+- **The Mail tab says so.** The **Active setup** card shows **Mailpit (evaluation)** and a warning.
+  The form still saves, but the saved setup waits for you to turn Mailpit off.
+- **A test email goes to Mailpit too.** It shows **Accepted by server**, and the message sits in the
+  Mailpit inbox.
+- **Read the inbox.** Mailpit has no route through the gateway. Forward its port and open the page:
+
+  ```bash
+  kubectl -n contractum port-forward service/mailpit 8025:8025
+  ```
+
+  Then browse to `http://localhost:8025`.
+
+Use Mailpit only for evaluation. It takes mail as plain text inside the cluster and keeps what
+it receives.
+
+## Switch from Mailpit to your mail server
+
+Do this when the evaluation is over and mail should reach real recipients. You need access to the
+Helm values and a Global admin account.
+
+> [!WARNING]
+> A setup saved while Mailpit was on becomes active again the moment you turn Mailpit off. Check
+> the **Mail** tab first, so mail does not go to a server you forgot about.
+
+1. Set `mailpit.enabled: false` in your values and run `helm upgrade`. The mail pods restart and
+   stop using Mailpit.
+2. Open **Administration > Settings > Mail**. The **Active setup** card shows the setup that is
+   active now, and where it comes from.
+3. Save the setup you want, as described in [Saving a mail setup](#saving-a-mail-setup). Skip this
+   step if you want the `smtp.*` Helm values to be the setup. In that case set `smtp.host` and the
+   other values, add `smtp_password` to the `dc-mail` Secret if the server needs one, and set
+   `smtp.managedByHelm: true` so the web app cannot change them.
+4. Press **Send test email** and check your inbox. Accepted does not mean delivered.
 
 ## How stored secrets are protected
 
@@ -52,12 +148,19 @@ A save is refused, and nothing changes, unless it follows these rules:
   encryption or user name, or the Graph tenant, client ID or mailbox, needs the password or client
   secret in the same save. A stored secret is never reused for a new destination. The answer is
   422 `mail-secret-required`.
-- **Use a server that mail may reach.** A new SMTP server or port is checked when you save. The
-  port must be one the mail service allows, the host must pass the optional host list, and the name
-  must resolve to addresses that are allowed. Loopback, link-local and similar addresses are
-  refused; private company addresses are fine. The answer is 422 with "This host could not be used."
-  or "This port is not allowed." and never says which rule refused it. The mail service checks again
-  at every send.
+- **Use a server that mail may reach.** A new SMTP server or port is checked when you save:
+  - The port must be on the allowed list (by default 25, 465, 587 and 2525).
+  - The host must be on the host list, when your operator set one.
+  - The name must resolve, and every address it resolves to must be allowed. Loopback and
+    link-local addresses are refused, and so are cloud metadata addresses. An IPv6 address that
+    carries an IPv4 address (IPv4-mapped, 6to4, NAT64 or Teredo) is judged by the IPv4 address
+    inside it, so `::ffff:127.0.0.1` is refused like `127.0.0.1`. An IP address typed in place of
+    a name follows the same rules, and is refused when a host list is set. Private company
+    addresses are fine, because relays live there.
+
+  The answer is 422 with "This host could not be used." or "This port is not allowed." and never
+  says which rule refused it. The mail service checks again at every send, so a name that later
+  points to a refused address fails even though it worked when you saved.
 - **Confirm the change.** Changing where mail goes, or entering a secret, needs a confirmation
   from the admin who saves. A local admin sends their own password. A missing password is 403
   `step-up-required` and a wrong one is 403 `step-up-invalid`. A wrong password counts towards the
@@ -108,9 +211,10 @@ can always save with their password.
 A Global admin can send a test email with the saved setup. It goes to the admin's own address and
 to nobody else, and the request cannot name another one.
 
-- **Whose address.** A local admin needs an email in their profile. A Microsoft admin's address is
-  their sign-in name, and only when that name is an email address. Otherwise the test is refused
-  with 409 `mail-test-no-address` or `mail-test-address-unusable` before anything is sent.
+- **Whose address.** A local admin needs an email address in their profile: open **Account
+  settings > Profile** and fill in **Email address**. A Microsoft admin's address is their sign-in
+  name, and only when that name is an email address. Otherwise the test is refused with 409
+  `mail-test-no-address` or `mail-test-address-unusable` before anything is sent.
 - **The result.** Every test answers with one outcome: `accepted`, one of the messages in
   the tables on this page and on the troubleshooting page, or `mail-unreachable`. The last one
   means the mail service could not be asked. The address is returned only when the message was
@@ -141,7 +245,7 @@ message", never "the recipient got it".
 | Mail setup unavailable | The mail service could not load its setup. Try again shortly. |
 | Email is not configured | The mail service has no server on this deployment. |
 | Client credentials refused | Microsoft refused the tenant ID, client ID or client secret. Check them and that the secret has not expired. |
-| Not allowed to send | Microsoft refused to send as this mailbox. Check that `Mail.Send` has admin consent and, if you restricted it, that this mailbox is in scope. A new restriction can take 30 minutes to 2 hours to apply. |
+| Not allowed to send | Microsoft refused to send as this mailbox. Check that the app may send as it: `Mail.Send` with admin consent, or an Exchange assignment that includes this mailbox. A new restriction can take 30 minutes to 2 hours to apply. |
 | Microsoft is throttling | Microsoft Graph is throttling requests. Try again shortly. |
 | Graph not reached | The result from Microsoft is not known. The message may still have been sent, so check the mailbox's Sent Items before trying again. |
 | Graph returned an error | Microsoft answered with an error that no other result covers. |
@@ -155,8 +259,8 @@ The codes behind the Microsoft Graph results are in the table in the next sectio
 Choose Microsoft Graph when your mail goes through Microsoft 365. Enter four things in the mail
 setup: the tenant ID, the client ID, the client secret and the sender mailbox. The client ID and
 secret belong to an app registration made for mail only. Identity's directory app cannot send
-mail and this app cannot read the directory. See
-[the Entra setup guide](entra-setup.md#13-mail-app-registration).
+mail and this app cannot read the directory. The steps are in
+[Register the mail app in Microsoft Entra](#register-the-mail-app-in-microsoft-entra).
 
 - **One sender.** Every message is sent from the sender mailbox you entered. Nobody else can
   choose the sender, and the notification sender name is the display name.
@@ -176,10 +280,154 @@ When a send fails, the test result and the troubleshooting page show one of thes
 | Message | Meaning |
 |---------|---------|
 | `graph-token-refused` | Microsoft refused the client ID or secret. The secret may be wrong or expired. |
-| `graph-forbidden` | Microsoft refused to send as this mailbox. Check the `Mail.Send` permission and any mailbox restriction. |
+| `graph-forbidden` | Microsoft refused to send as this mailbox. Check that the app may send as it, through admin consent or an Exchange assignment. |
 | `graph-throttled` | Microsoft asked the service to slow down and the wait was too long. |
 | `graph-unreachable` | Microsoft could not be reached in time. |
 | `graph-error` | Microsoft answered with an error that no other message covers. |
 
 The pod needs to reach `login.microsoftonline.com` and `graph.microsoft.com`. See
 [Mail is not delivered](troubleshooting.md#mail-is-not-delivered) for what to check first.
+
+## Register the mail app in Microsoft Entra
+
+Do this once to send mail through Microsoft Graph. You need permission to register apps in your
+Microsoft Entra tenant, a mailbox that sends the mail, and a Global admin account in Contractum.
+
+Mail uses its own app registration. Do not reuse the app that identity uses to read the directory
+(see [Entra setup](entra-setup.md#12-identity-graph-app-how-identity-reads-the-directory)). That
+app can only read, and the mail app can only send, so neither can do what the other does.
+
+1. In the Microsoft Entra admin center, open **App registrations** and choose **New registration**.
+   Name it, for example, `Contractum mail`. Choose a single-tenant account type. Leave the redirect
+   URI empty.
+2. On the **Overview** page, copy the **Application (client) ID** and the **Directory (tenant) ID**.
+3. Open **Certificates & secrets** and create a client secret. Copy its value at once, because
+   Microsoft shows it only once. Write down the expiry date.
+4. Open **API permissions**, choose **Add a permission**, then **Microsoft Graph** and
+   **Application permissions**, and add `Mail.Send`.
+5. Decide who the app may send as. The app can send as any mailbox in the tenant once an admin
+   grants `Mail.Send` tenant-wide. Restrict it to one mailbox instead, as described in
+   [Restrict Graph Mail.Send to one mailbox](#restrict-graph-mailsend-to-one-mailbox), and do not
+   grant tenant-wide consent. Choose **Grant admin consent** only if you accept that the app can
+   send as everyone.
+6. In Contractum, open **Administration > Settings > Mail** and choose **Microsoft Graph**. Enter
+   the tenant ID, the client ID, the client secret and the sender mailbox. Enter the expiry date
+   from step 3 in **Client secret expiry**. Contractum warns every Global admin 30 and 7 days
+   before that date, and again once it has passed. Press **Save mail settings**.
+7. Send a test email after the restriction is in place, as the last step of the next section.
+
+Replace the client secret before it expires: create a new one in Entra, then press **Replace
+client secret** on the **Mail** tab and enter the new expiry date. An expired secret shows as
+**Client credentials refused**.
+
+## Restrict Graph Mail.Send to one mailbox
+
+By default, `Mail.Send` as an application permission lets the app send as any mailbox in your
+tenant. Exchange RBAC for Applications limits it to the mailbox Contractum needs. You assign the
+Exchange role `Application Mail.Send` to the app and scope it to that mailbox.
+
+> [!WARNING]
+> Contractum never checks whether this restriction is in place. It cannot read it. The mail app
+> stays able to send as everyone until you finish every step below, including the removal of the
+> tenant-wide consent.
+
+You need to be a member of the Organization Management role group in Exchange Online, or have the
+Exchange Administrator role in Microsoft Entra. Connect with `Connect-ExchangeOnline` in
+PowerShell. In the commands, `<client id>` is the **Application (client) ID** of the mail app.
+`<object id>` is the **Object ID** of the same app on the **Enterprise applications** page. Do not
+take it from **App registrations**, which shows a different value.
+
+1. Create the Exchange pointer to the app:
+
+   ```powershell
+   New-ServicePrincipal -AppId <client id> -ObjectId <object id> -DisplayName "Contractum mail"
+   ```
+
+2. Create a scope that matches only the sender mailbox:
+
+   ```powershell
+   New-ManagementScope -Name "Contractum mail sender" -RecipientRestrictionFilter "PrimarySmtpAddress -eq 'notifications@example.com'"
+   ```
+
+3. Give the app the send role on that scope only:
+
+   ```powershell
+   New-ManagementRoleAssignment -App <object id> -Role "Application Mail.Send" -CustomResourceScope "Contractum mail sender"
+   ```
+
+4. Check the result. The first command must show `InScope` as `True` for the sender mailbox. Run
+   the second one with any other mailbox, which must show `False`:
+
+   ```powershell
+   Test-ServicePrincipalAuthorization -Identity <object id> -Resource notifications@example.com
+   Test-ServicePrincipalAuthorization -Identity <object id> -Resource someone.else@example.com
+   ```
+
+5. Remove any tenant-wide `Mail.Send` consent. In the Entra admin center, open the mail app under
+   **App registrations**, open **API permissions**, and choose **Revoke admin consent** for
+   `Mail.Send` if a grant exists. The two grants add up, so a tenant-wide one cancels the scope.
+   The test in step 4 ignores Entra consent and cannot show this.
+6. Wait 30 minutes to 2 hours. Exchange caches permissions, and a change takes that long to apply
+   to an app that is in use. The check in step 4 skips the cache.
+7. Open **Administration > Settings > Mail** and press **Send test email**. Check your inbox.
+
+If the test says **Not allowed to send** after the wait, the sender mailbox is probably outside
+the scope. Run the check in step 4 for it.
+
+## What stays with the operator
+
+Your operator sets these in the Helm values. The web app cannot change them, and they limit what
+an admin can save. All are described in
+[Deploy on Kubernetes](deploy-kubernetes.md#configure-the-release).
+
+| Value | Default | What it does |
+|-------|---------|--------------|
+| `smtp.managedByHelm` | `false` | The `smtp.*` values are the setup, and a save answers 409. |
+| `mailpit.enabled` | `false` | All mail goes to Mailpit, and a saved setup is not used. |
+| `smtp.allowedHosts` | empty | The SMTP hosts an admin may enter. Empty allows any allowed host. |
+| `smtp.allowedPorts` | 25, 465, 587, 2525 | The SMTP ports an admin may enter. |
+| `mail.configMaxStaleS` | 900 | The most seconds mail keeps sending when identity cannot be reached. |
+| `mail.graph.baseUrl` and `mail.graph.tokenUrlTemplate` | Microsoft's public addresses | The Graph and sign-in addresses. Change them only for a national cloud. |
+| `mail.secretKeys.check` | `true` | An install or upgrade stops when the mail key pair is missing. |
+
+The mail key pair lives in two Kubernetes Secrets: the public key in `dc-identity` and the private
+key in `dc-mail`. Back up `dc-mail` together with the databases. Without the private key, an admin
+must enter every stored password and client secret again. See
+[Upgrade and backup](upgrade-backup.md#add-the-mail-key-pair-to-an-existing-release).
+
+## Residual risks
+
+These risks remain after every control above. Know them before you hand out the Global admin role.
+
+- **A Global admin can point mail at any host.** Unless Helm restricts it, a Global admin can enter
+  any SMTP host that passes the address checks. Set `smtp.allowedHosts` to name the hosts you accept,
+  or `smtp.managedByHelm` to take the choice away.
+- **Private addresses are allowed.** Company relays live on private networks, so the mail service
+  accepts private addresses. That includes a cloud metadata address in a private IPv6 range, such as
+  `fd00:ec2::254`. A host list is the control that closes it.
+- **The private key opens every stored secret.** Whoever controls the mail service's private key can
+  read the saved passwords and client secrets, including those in old database backups made before a
+  secret was replaced. Limit who can read the `dc-mail` Secret and its backups.
+- **Accepted is not delivered.** The mail server or Microsoft took the message. Contractum cannot
+  tell whether the recipient got it.
+
+## Sources
+
+These pages back the provider facts on this page. Each one was read on the date shown. Check them
+again before you rely on a date or a limit, because the providers change them.
+
+- [Microsoft Learn: RBAC for Applications in Exchange Online](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac) (checked 2026-11-28)
+  covers the cmdlets, the `Application Mail.Send` role, grants that add up and the 30 minutes to
+  2 hours cache.
+- [Microsoft Learn: New-ManagementScope](https://learn.microsoft.com/en-us/powershell/module/exchange/new-managementscope) (checked 2026-11-28)
+  covers the recipient filter of a scope.
+- [Microsoft Learn: user: sendMail](https://learn.microsoft.com/en-us/graph/api/user-sendmail?view=graph-rest-1.0) (checked 2026-11-28)
+  covers the `Mail.Send` application permission, the 202 answer and Sent Items by default.
+- [Exchange Team: updated SMTP AUTH basic authentication timeline](https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835) (checked 2026-11-28)
+  covers the default-off date for existing tenants at the end of December 2026.
+- [Microsoft Learn: send email from a device or application using Microsoft 365](https://learn.microsoft.com/en-us/exchange/mail-flow-best-practices/how-to-set-up-a-multifunction-device-or-application-to-send-email-using-microsoft-365-or-office-365) (checked 2026-11-28)
+  covers `smtp.office365.com`, port 587, STARTTLS, SMTP sign-in per mailbox and the limits.
+- [Google: send email from a printer, scanner or app](https://support.google.com/a/answer/176600) (checked 2026-11-28)
+  covers `smtp.gmail.com`, ports 587 and 465 and app passwords.
+- [Google: sign in with app passwords](https://support.google.com/accounts/answer/185833) (checked 2026-11-28)
+  covers what an app password is and when you can use one.

@@ -86,21 +86,16 @@ Create these registrations in the tenant (Entra admin center, App registrations)
 
 ### 1.3 Mail app registration
 
-Only needed when you send mail through Microsoft Graph (see
-[Outgoing mail](outgoing-mail.md#sending-through-microsoft-graph)). Mail uses its own app
-registration, separate from the Graph app in 1.2. The reason is least privilege: the directory app
-can only read, and this one can only send mail. Neither app can do what the other does.
+Only needed when you send mail through Microsoft Graph. Mail uses its own app registration,
+separate from the Graph app in 1.2. The reason is least privilege: the directory app can only
+read, and this one can only send mail. Neither app can do what the other does.
 
-1. New registration, single tenant. Note its Application (client) ID.
-2. Certificates and secrets: create a client secret. You enter it in
-   **Administration > Settings** with the client ID, the tenant ID and the sender mailbox. Never
-   put it in a values file.
-3. API permissions, Microsoft Graph, **Application permissions**: `Mail.Send`, then "Grant admin
-   consent for <tenant>".
-
-`Mail.Send` lets the app send as any mailbox in the tenant. Restrict it to the sender mailbox in
-Exchange Online. The Graph addresses are Helm values only (`mail.graph.baseUrl` and
-`mail.graph.tokenUrlTemplate`); change them only for a national cloud.
+The steps are on [Outgoing mail](outgoing-mail.md#register-the-mail-app-in-microsoft-entra): the
+registration, the client secret and its expiry, and the `Mail.Send` permission. Restrict that
+permission to the sender mailbox with the steps in
+[Restrict Graph Mail.Send to one mailbox](outgoing-mail.md#restrict-graph-mailsend-to-one-mailbox).
+Never put the client secret in a values file. The Graph addresses are Helm values only
+(`mail.graph.baseUrl` and `mail.graph.tokenUrlTemplate`); change them only for a national cloud.
 
 ### 1.4 Clients for testing and pipelines
 

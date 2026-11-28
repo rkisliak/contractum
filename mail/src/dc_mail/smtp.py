@@ -8,12 +8,14 @@ the only place that maps an SMTP or socket exception to a code.
 from __future__ import annotations
 
 import asyncio
+import re
 import smtplib
 import ssl
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from email.message import EmailMessage
-from email.utils import formataddr, formatdate, make_msgid
+from email.utils import formataddr, formatdate, make_msgid, parseaddr
+from typing import Any, cast
 
 from dc_core.mail import MailOutcome, MailSendOut
 
@@ -112,12 +114,79 @@ def verified_tls_context() -> ssl.SSLContext:
     return context
 
 
-def _connect(connection: SmtpConnection, context: ssl.SSLContext) -> smtplib.SMTP:
-    """Open the connection for the configured TLS mode; every TLS mode uses ``context``."""
+class PinnedSMTP(smtplib.SMTP):
+    """``smtplib.SMTP`` that dials one validated address but keeps the original host name.
+
+    ``self._host`` stays the name the admin entered, so STARTTLS verifies the certificate against
+    that name while the TCP connection goes only to ``pinned_ip`` (no second DNS lookup can
+    redirect it). ``_get_socket`` is a private hook of ``smtplib``; a test pins its existence.
+    """
+
+    def __init__(self, host: str, port: int, *, pinned_ip: str, **kwargs: Any) -> None:
+        self._pinned_ip = pinned_ip  # before super().__init__, which connects
+        super().__init__(host, port, **kwargs)
+
+    def _get_socket(self, host: str, port: int, timeout: float | None) -> Any:
+        # typeshed does not declare the private hook, hence the cast.
+        return cast(Any, super())._get_socket(self._pinned_ip, port, timeout)
+
+
+class PinnedSMTP_SSL(smtplib.SMTP_SSL):  # noqa: N801 - mirrors smtplib.SMTP_SSL
+    """Implicit TLS to one validated address, with the handshake verified against the host name
+    (``SMTP_SSL`` wraps the socket with ``server_hostname=self._host``)."""
+
+    def __init__(self, host: str, port: int, *, pinned_ip: str, **kwargs: Any) -> None:
+        self._pinned_ip = pinned_ip  # before super().__init__, which connects
+        super().__init__(host, port, **kwargs)
+
+    def _get_socket(self, host: str, port: int, timeout: float | None) -> Any:
+        # typeshed does not declare the private hook, hence the cast.
+        return cast(Any, super())._get_socket(self._pinned_ip, port, timeout)
+
+
+_HELO_NAME_RE = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?")
+
+
+def _local_hostname(message: EmailMessage) -> str:
+    """The name for EHLO: the From address's domain, else ``localhost``. Passing one explicitly
+    keeps ``smtplib`` from calling ``socket.getfqdn`` (a blocking reverse lookup)."""
+    _, at, domain = parseaddr(str(message["From"] or ""))[1].rpartition("@")
+    domain = domain.lower() if at else ""
+    return domain if _HELO_NAME_RE.fullmatch(domain) else "localhost"
+
+
+def _connect(
+    connection: SmtpConnection,
+    context: ssl.SSLContext,
+    local_hostname: str = "localhost",
+    pinned_ip: str | None = None,
+) -> smtplib.SMTP:
+    """Open the connection for the configured TLS mode; every TLS mode uses ``context``.
+
+    With ``pinned_ip`` the socket goes to that address and the certificate is still checked
+    against ``connection.host``.
+    """
     host, port, timeout = connection.host, connection.port, connection.timeout_s
     if connection.tls == "implicit":
-        return smtplib.SMTP_SSL(host, port, timeout=timeout, context=context)
-    client = smtplib.SMTP(host, port, timeout=timeout)
+        if pinned_ip is not None:
+            return PinnedSMTP_SSL(
+                host,
+                port,
+                pinned_ip=pinned_ip,
+                local_hostname=local_hostname,
+                timeout=timeout,
+                context=context,
+            )
+        return smtplib.SMTP_SSL(
+            host, port, local_hostname=local_hostname, timeout=timeout, context=context
+        )
+    client: smtplib.SMTP
+    if pinned_ip is not None:
+        client = PinnedSMTP(
+            host, port, pinned_ip=pinned_ip, local_hostname=local_hostname, timeout=timeout
+        )
+    else:
+        client = smtplib.SMTP(host, port, local_hostname=local_hostname, timeout=timeout)
     if connection.tls == "starttls":
         try:
             client.starttls(context=context)
@@ -130,9 +199,15 @@ def _connect(connection: SmtpConnection, context: ssl.SSLContext) -> smtplib.SMT
 
 
 def _send_sync(
-    connection: SmtpConnection, message: EmailMessage, recipients: Sequence[str]
+    connection: SmtpConnection,
+    message: EmailMessage,
+    recipients: Sequence[str],
+    pinned_ips: Sequence[str] | None = None,
 ) -> dict[str, tuple[int, bytes]]:
-    with _connect(connection, verified_tls_context()) as smtp:
+    local_hostname = _local_hostname(message)
+    context = verified_tls_context()
+    smtp = _first_connection(connection, context, local_hostname, pinned_ips)
+    with smtp:
         if connection.username and connection.password:
             try:
                 smtp.login(connection.username, connection.password)
@@ -142,19 +217,52 @@ def _send_sync(
         return smtp.send_message(message, to_addrs=list(recipients))
 
 
+def _first_connection(
+    connection: SmtpConnection,
+    context: ssl.SSLContext,
+    local_hostname: str,
+    pinned_ips: Sequence[str] | None,
+) -> smtplib.SMTP:
+    """The first validated address that accepts a connection, in order.
+
+    Only a plain socket failure (refused, unreachable, timed out) moves on to the next address. A
+    server that answered, a failed handshake or a missing STARTTLS offer ends the attempt, so the
+    outcome is the one the first reachable server gave.
+    """
+    if pinned_ips is None:
+        return _connect(connection, context, local_hostname)
+    failure: OSError | None = None
+    for address in pinned_ips:
+        try:
+            return _connect(connection, context, local_hostname, address)
+        except smtplib.SMTPException, ssl.SSLError:
+            raise
+        except OSError as exc:
+            failure = exc
+    raise failure if failure is not None else ConnectionRefusedError()
+
+
 def _deferred(refusals: Mapping[str, tuple[int, bytes]]) -> int:
     """How many refusals are temporary (SMTP 4xx), so a later attempt could still succeed."""
     return sum(1 for code, _reply in refusals.values() if 400 <= code < 500)
 
 
 async def send(
-    connection: SmtpConnection, message: EmailMessage, recipients: Sequence[str]
+    connection: SmtpConnection,
+    message: EmailMessage,
+    recipients: Sequence[str],
+    *,
+    pinned_ips: Sequence[str] | None = None,
 ) -> MailSendOut:
-    """Send ``message`` to ``recipients``; a refused recipient is a count, not an error."""
+    """Send ``message`` to ``recipients``; a refused recipient is a count, not an error.
+
+    With ``pinned_ips`` (the validated addresses of an admin-set host) the connection goes only to
+    those, tried in order; without it the host name is resolved by ``smtplib`` as before.
+    """
     if not connection.host:
         raise SmtpUnavailable("smtp-not-configured")
     try:
-        refused = await asyncio.to_thread(_send_sync, connection, message, recipients)
+        refused = await asyncio.to_thread(_send_sync, connection, message, recipients, pinned_ips)
     except smtplib.SMTPRecipientsRefused as exc:
         return MailSendOut(accepted=0, refused=len(recipients), deferred=_deferred(exc.recipients))
     except (smtplib.SMTPException, OSError) as exc:

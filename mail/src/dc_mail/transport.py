@@ -53,13 +53,14 @@ class Transports:
     """The transports that need long-lived state. SMTP opens a connection per send."""
 
     graph: GraphTransport
+    settings: MailSettings
 
 
 def build_transports(settings: MailSettings, http: httpx.AsyncClient) -> Transports:
     """The transports of one running service (built in the lifespan, reused by every send)."""
     from dc_mail.graph import GraphTransport
 
-    return Transports(graph=GraphTransport(settings, http))
+    return Transports(graph=GraphTransport(settings, http), settings=settings)
 
 
 async def deliver(
@@ -78,4 +79,22 @@ async def deliver(
         raise DeliveryFailed("incomplete")
     from dc_mail.smtp import render, send
 
-    return await send(effective.connection, render(message), message.to)
+    wire = render(message)
+    if effective.source != "admin":
+        # The Helm/env default and the Mailpit path are operator-controlled destinations.
+        return await send(effective.connection, wire, message.to)
+    # An admin-set host is untrusted: resolve it fresh, refuse the whole host if any answer is
+    # denied, and connect only to the validated addresses (the certificate is still checked
+    # against the host name).
+    from dc_mail.guards import resolve_destination
+
+    settings = transports.settings
+    connection = effective.connection
+    addresses = await resolve_destination(
+        connection.host,
+        connection.port,
+        allowed_hosts=settings.mail_allowed_hosts,
+        allowed_ports=settings.mail_allowed_ports,
+        timeout_s=connection.timeout_s,
+    )
+    return await send(connection, wire, message.to, pinned_ips=addresses)

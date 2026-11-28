@@ -88,7 +88,7 @@ class _SpyGraph:
 
 
 def _transports(graph: Any) -> Transports:
-    return Transports(graph=graph)
+    return Transports(graph=graph, settings=MailSettings())
 
 
 async def test_deliver_with_graph_calls_the_graph_transport() -> None:
@@ -164,7 +164,7 @@ def test_login_not_offered_is_a_refusal_not_a_missing_tls_upgrade(
         def login(self, user: str, password: str) -> None:
             raise smtplib.SMTPNotSupportedError("SMTP AUTH extension not supported by server.")
 
-    monkeypatch.setattr(smtp, "_connect", lambda connection, context: _NoLogin())
+    monkeypatch.setattr(smtp, "_connect", lambda *args: _NoLogin())
     connection = SmtpConnection("relay.example.test", 587, "starttls", "u", "p", 5.0)
     message = smtp.render(MESSAGE)
     with pytest.raises(smtplib.SMTPException) as caught:

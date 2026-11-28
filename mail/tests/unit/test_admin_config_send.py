@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import socket
 from collections.abc import Callable, Iterator
 from contextlib import AbstractAsyncContextManager
 from pathlib import Path
@@ -28,6 +29,7 @@ from structlog.testing import capture_logs
 pytestmark = pytest.mark.unit
 
 SEND = "/internal/v1/mail/send"
+RELAY_ADDRESS = "10.20.30.40"
 BODY = {"to": ["a@example.test"], "subject": "orders 2.3.0 deprecated", "text": "Line 1"}
 PASSWORD = "stored-pw-9f3"  # noqa: S105
 STORED_SMTP = {
@@ -346,6 +348,7 @@ class _FakeSmtp:
     """Stands in for smtplib.SMTP and SMTP_SSL: records what the send would have done."""
 
     calls: list[tuple[str, ...]]
+    pins: list[str] = []
 
     def __init__(self, kind: str, host: str, port: int) -> None:
         self.calls.append((kind, host, str(port)))
@@ -378,6 +381,23 @@ def smtp_calls(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[tuple[str, ...]
     monkeypatch.setattr(
         "smtplib.SMTP_SSL", lambda host, port, **kw: _FakeSmtp("SMTP_SSL", host, port)
     )
+    # A stored (admin) host is resolved and pinned: the name answers one private relay address and
+    # the pinned classes are replaced by the same recorder, which also notes the address used.
+    _FakeSmtp.pins = []
+
+    def _pinned(kind: str) -> Any:
+        def _make(host: str, port: int, *, pinned_ip: str, **kw: Any) -> _FakeSmtp:
+            _FakeSmtp.pins.append(pinned_ip)
+            return _FakeSmtp(kind, host, port)
+
+        return _make
+
+    async def _dns(host: str, port: int) -> list[tuple[Any, Any, Any, str, tuple[str, int]]]:
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (RELAY_ADDRESS, port))]
+
+    monkeypatch.setattr("dc_mail.smtp.PinnedSMTP", _pinned("SMTP"))
+    monkeypatch.setattr("dc_mail.smtp.PinnedSMTP_SSL", _pinned("SMTP_SSL"))
+    monkeypatch.setattr("dc_mail.guards._system_resolver", _dns)
     yield calls
 
 
@@ -416,6 +436,7 @@ async def test_a_stored_setup_sends_with_the_stored_destination_and_the_opened_p
         ("login", "mailer", PASSWORD),
         ("send_message",),
     ]
+    assert _FakeSmtp.pins == [RELAY_ADDRESS]
 
 
 async def test_a_tampered_destination_is_503_before_any_connection_and_nothing_is_logged(

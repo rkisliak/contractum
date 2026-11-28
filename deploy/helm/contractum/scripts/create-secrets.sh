@@ -9,11 +9,15 @@
 # lock the services out of a database that already holds the old ones. The generated files live
 # only in a temporary Docker volume that is removed at the end.
 #
+# The generator also makes the mail key pair: the public key goes into the identity Secret and the
+# private key into the mail Secret (dc-mail). An existing release that has no key pair gets one from
+# scripts/add-mail-keys.sh.
+#
 # Optional environment:
 #   IMAGE        identity image to run the generator (default contractum/identity:dev)
 #   TLS_CERT, TLS_KEY   your certificate and key for the gateway (PEM files). Without them the
 #                       gateway gets a self-signed development certificate for localhost only.
-#   SMTP_PASSWORD       creates the optional mail Secret (key smtp_password)
+#   SMTP_PASSWORD       adds the key smtp_password to a new mail Secret (the SMTP relay password)
 #   SKIP_BUNDLED=1      do not create the bundled Postgres and NATS Secrets (external servers)
 set -euo pipefail
 
@@ -49,13 +53,15 @@ chmod -R u+rwX "$WORK"
 exists() { "${KUBECTL[@]}" get secret "$1" >/dev/null 2>&1; }
 
 create_from_dir() {
-  local name="$1" dir="$2"
-  if exists "$name"; then echo "kept    secret/$name (already exists)"; return; fi
+  local name="$1" dir="$2" hint="${3:-}"
+  if exists "$name"; then echo "kept    secret/$name (already exists)${hint}"; return; fi
   "${KUBECTL[@]}" create secret generic "$name" --from-file="$WORK/$dir" >/dev/null
   echo "created secret/$name"
 }
 
-create_from_dir dc-identity identity
+MAIL_KEYS_HINT="; to add the mail key pair to an existing release run scripts/add-mail-keys.sh"
+
+create_from_dir dc-identity identity "$MAIL_KEYS_HINT"
 create_from_dir dc-contracts contracts
 create_from_dir dc-validation validation
 create_from_dir dc-audit audit
@@ -75,9 +81,22 @@ else
   echo "created secret/dc-gateway-tls (self-signed development certificate for localhost)"
 fi
 
-if [ -n "${SMTP_PASSWORD:-}" ] && ! exists dc-mail; then
-  "${KUBECTL[@]}" create secret generic dc-mail --from-literal=smtp_password="$SMTP_PASSWORD" >/dev/null
+# The mail Secret: the mail private key the generator made (mail/mail_secret_private_<kid>.pem) and,
+# when SMTP_PASSWORD is set, the relay password.
+MAIL_ARGS=()
+for key_file in "$WORK"/mail/mail_secret_private*.pem; do
+  [ -f "$key_file" ] && MAIL_ARGS+=(--from-file="$(basename "$key_file")=$key_file")
+done
+[ -n "${SMTP_PASSWORD:-}" ] && MAIL_ARGS+=(--from-literal=smtp_password="$SMTP_PASSWORD")
+if exists dc-mail; then
+  echo "kept    secret/dc-mail (already exists)${MAIL_KEYS_HINT}"
+elif [ "${#MAIL_ARGS[@]}" -gt 0 ]; then
+  "${KUBECTL[@]}" create secret generic dc-mail "${MAIL_ARGS[@]}" >/dev/null
   echo "created secret/dc-mail"
+fi
+if ! "${KUBECTL[@]}" get secret dc-mail -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}' 2>/dev/null \
+  | grep -q '^mail_secret_private'; then
+  echo "note    secret/dc-mail has no mail private key: run scripts/add-mail-keys.sh to add the mail key pair"
 fi
 
 echo "Done. The admin's one-time bootstrap secret:"

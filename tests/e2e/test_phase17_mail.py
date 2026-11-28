@@ -599,7 +599,7 @@ async def test_wrong_password_and_guards(
             assert refused.status_code == 422, refused.text
             assert _problem_slug(refused) == "validation-error"
             assert refused.json()["errors"] == [{"pointer": pointer, "detail": detail}]
-            assert "127.0.0.1" not in refused.text.replace("/body/values/smtp/host", "")
+            assert "127.0.0.1" not in refused.text  # the host is never echoed
 
         # A change is confirmed with the admin's own password.
         wrong = await _put_mail(

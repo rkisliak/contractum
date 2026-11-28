@@ -76,7 +76,8 @@ test("a local user sets and clears their email address on Profile", async ({
   page,
 }) => {
   const address = `rena-${run}@example.com`;
-  await signInAs(page, user);
+  // The test before renamed the user, and the sign-in waits for the Home greeting of that name.
+  await signInAs(page, { ...user, displayName: selfName });
 
   // The link a refused test email shows lands on the field with the cursor in it.
   await page.goto("/account/profile#profile-email");

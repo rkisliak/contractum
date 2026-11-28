@@ -232,6 +232,12 @@ async function explicitStates(page: Page, width: Width): Promise<void> {
   // measured with the stored 200-character user name, and the secret control asks for the
   // password again because the destination changed.
   await page.getByLabel("Host", { exact: true }).fill(longHost());
+  // Typing scrolled the field into view; measure from the top (the phone's sticky top bar would
+  // sit over the scrolled controls, which R10 reports as an overlap).
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    document.getElementById("main-content")?.scrollTo(0, 0);
+  });
   await audit(page, width, "/admin/settings?tab=mail long host typed");
   await page.goto("/admin/settings?tab=mail");
   await settle(page);

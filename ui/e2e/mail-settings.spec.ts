@@ -193,7 +193,7 @@ test("the Global admin sets an email, saves a setup, sends a test email and rese
   await page.goto("/account/profile");
   await page.getByLabel("Email address").fill(MAIL_ADMIN_EMAIL);
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Email address saved.")).toBeVisible();
+  await expect(page.getByText("Email address saved.").first()).toBeVisible();
 
   // The tab renders cleanly in light and in dark.
   issues.reset();
@@ -219,7 +219,7 @@ test("the Global admin sets an email, saves a setup, sends a test email and rese
     .getByLabel("Your password", { exact: true })
     .fill(MAIL_ADMIN.password);
   await page.getByRole("button", { name: "Save mail settings" }).click();
-  await expect(page.getByText("Mail settings saved.")).toBeVisible();
+  await expect(page.getByText("Mail settings saved.").first()).toBeVisible();
   expect(issues.take(), "saving the SMTP setup").toEqual([]);
 
   // The test email goes to the admin's own address with the saved setup.
@@ -250,7 +250,7 @@ test("the Global admin sets an email, saves a setup, sends a test email and rese
     .getByLabel("Your password", { exact: true })
     .fill(MAIL_ADMIN.password);
   await page.getByRole("button", { name: "Save mail settings" }).click();
-  await expect(page.getByText("Mail settings saved.")).toBeVisible();
+  await expect(page.getByText("Mail settings saved.").first()).toBeVisible();
   await expect(page.getByText(title)).toHaveCount(1);
   expect(issues.take(), "saving the Graph setup").toEqual([]);
 
@@ -275,7 +275,7 @@ test("the Global admin sets an email, saves a setup, sends a test email and rese
   });
   await confirm.getByRole("button", { name: "Reset mail to default" }).click();
   await expect(
-    page.getByText("Mail is back to the default setup."),
+    page.getByText("Mail is back to the default setup.").first(),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Reset to default" }),

@@ -165,6 +165,21 @@ def notifications_default_view(
     return view
 
 
+_SMTP_DEFAULT_KEYS = ("host", "port", "tls", "username", "password_set")
+
+
+def mail_default_view(service_defaults: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """The mail defaults: the SMTP setup the mail service runs on its own (Helm or built-in), as
+    its About reports it. ``service_defaults`` maps ``mail`` to that About entry; the password is
+    only the flag ``password_set``. Without an answer nothing is known and every field is empty."""
+    view: dict[str, Any] = {name: None for name in SECTIONS["mail"].model_fields}
+    smtp = service_defaults.get("mail", {}).get("smtp")
+    if isinstance(smtp, Mapping):
+        view["provider"] = "smtp"
+        view["smtp"] = {key: smtp.get(key) for key in _SMTP_DEFAULT_KEYS}
+    return view
+
+
 def section_defaults(
     section: str,
     *,
@@ -184,6 +199,8 @@ def section_defaults(
         }
     if section == "notifications":
         return notifications_default_view(service_defaults or {})
+    if section == "mail":
+        return mail_default_view(service_defaults or {})
     view: dict[str, Any] = {name: None for name in SECTIONS[section].model_fields}
     if section == "security" and identity_defaults is not None:
         view.update(identity_defaults)
@@ -203,7 +220,7 @@ def defaults_source(section: str, *, service_defaults: Mapping[str, Any] | None 
         return "identity"
     if section == "security":
         return "identity"
-    if section in ("notifications", "governance", "platform") and service_defaults:
+    if section in ("notifications", "mail", "governance", "platform") and service_defaults:
         return "service"
     return "built-in"
 
@@ -361,8 +378,14 @@ async def update_section(
 ) -> StoredSection:
     """Replace one section's overrides: ``If-Match`` (428/412), checks, one ``settings.updated``.
 
-    The current values again is returned with no write and no event.
+    The current values again is returned with no write and no event. The ``mail`` section is never
+    saved here: its secrets and the step-up live only on the dedicated mail route (the mail router
+    shadows ``/settings/mail``; this is the second line of defence).
     """
+    if section == "mail":
+        raise ProblemError(
+            409, "settings-dedicated-route", "Conflict", "Mail settings are saved on the Mail tab."
+        )
     session = uow.session
     await lock_settings(session)
     current = (await load_all(session))[section]
@@ -454,6 +477,43 @@ async def seed_webhook_hosts(uow: UnitOfWork, store: SettingsStore, hosts: list[
     return SeedResult(seeded=True, added=added, skipped=skipped)
 
 
+# The fields a stored mail secret is bound to, plus the provider: an import never changes them.
+_MAIL_DESTINATION_PATHS: tuple[tuple[str, ...], ...] = (
+    ("provider",),
+    ("smtp", "host"),
+    ("smtp", "port"),
+    ("smtp", "tls"),
+    ("smtp", "username"),
+    ("graph", "tenant_id"),
+    ("graph", "client_id"),
+    ("graph", "mailbox"),
+)
+
+
+def _mail_field(value: Mapping[str, Any], path: tuple[str, ...]) -> Any:
+    node: Any = value
+    for key in path:
+        node = node.get(key) if isinstance(node, Mapping) else None
+    return node
+
+
+def check_mail_import(stored: Mapping[str, Any], incoming: Mapping[str, Any]) -> None:
+    """An import cannot say where mail goes: the provider and every bound field must equal the
+    stored ones (only the client-secret expiry date may differ). The import never touches a secret,
+    so a changed destination would leave a secret bound to the wrong place.
+
+    422 ``settings-import-invalid`` with the pointer of the first differing field; the values are
+    never echoed.
+    """
+    for path in _MAIL_DESTINATION_PATHS:
+        if _mail_field(stored, path) != _mail_field(incoming, path):
+            raise _invalid(
+                "/sections/mail/" + "/".join(path),
+                "Mail destinations are changed on the Mail tab, not by import.",
+                slug="settings-import-invalid",
+            )
+
+
 async def plan_import(
     session: AsyncSession,
     incoming: Mapping[str, Mapping[str, Any]],
@@ -477,7 +537,12 @@ async def plan_import(
             current=stored[section].value,
             security=security,
         )
-    changes = diff({name: s.value for name, s in stored.items()}, validated)
+    if "mail" in validated:
+        check_mail_import(stored["mail"].value, validated["mail"])
+    current = {name: s.value for name, s in stored.items()}
+    if "mail" in validated:  # the mail row keeps its null fields; compare like with like
+        current["mail"] = normalise_section("mail", current["mail"])
+    changes = diff(current, validated)
     return validated, stored, changes
 
 

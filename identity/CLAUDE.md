@@ -146,7 +146,7 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
   the session. `throttle.py` takes the policy (window at least 2 x the longest lock); `credentials.py` `check_expiry(max_days=)`;
   `password_policy.py` `check_password(rules=)` applies to new passwords only (never at login). `/settings/public` gains
   `default_odcs_api_version`, `require_lifecycle_reason`, `credential_max_ttl_days`, `password_rules`; the section defaults of
-  governance and platform come from validation's, contracts' and audit's about (`_service_defaults`, four services).
+  governance and platform come from validation's, contracts' and audit's about (`service_defaults`, four services).
 - Webhook allow-list seed (quick 261120-s0p, item 6): the `notifications` section's `webhook_allowed_hosts` is mandatory (an empty list allows
   no host; `dc_core.platform_settings.webhook_host_allowed`). `platform_settings.seed_webhook_hosts` backs the internal
   `POST /internal/v1/settings/webhook-hosts/seed` (permission `settings:seed-webhook-hosts`, ROOT, held by the `notifier` role and the Global

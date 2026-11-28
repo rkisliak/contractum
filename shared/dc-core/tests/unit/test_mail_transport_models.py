@@ -77,10 +77,10 @@ def test_the_transport_config_defaults_to_nothing_stored() -> None:
     }
 
 
-def test_the_mail_section_is_not_registered_in_the_generic_settings_registry() -> None:
-    assert "mail" not in SECTIONS
+def test_the_mail_section_is_registered_but_never_a_runtime_section() -> None:
+    assert SECTIONS["mail"] is MailTransportSettings
     assert "mail" not in RUNTIME_SECTIONS
-    assert "mail" not in SECTION_ORDER
+    assert SECTION_ORDER.index("mail") == SECTION_ORDER.index("notifications") + 1
 
 
 def test_an_smtp_target_normalises_the_host_and_refuses_unsafe_values() -> None:

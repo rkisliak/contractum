@@ -18,7 +18,8 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import deque
-from datetime import UTC, datetime, timedelta
+from dataclasses import asdict
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 import httpx
@@ -38,6 +39,7 @@ from dc_core.platform_settings import (
     SettingsImportError,
     TemplateError,
     build_export,
+    normalise_section,
     parse_export,
     render_template,
     validate_template,
@@ -49,6 +51,7 @@ from fastapi import Depends, Header, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from dc_identity import platform_settings as store
+from dc_identity.mail_state import mail_facts, mail_state
 from dc_identity.migrate import VERSION_TABLE
 from dc_identity.platform_settings import SecurityContext, SettingsStore, StoredSection
 from dc_identity.security_policy import env_defaults, request_policy
@@ -71,6 +74,64 @@ _PRINCIPAL_ONLY: dict[int | str, dict[str, Any]] = {
 # --- DTOs ---------------------------------------------------------------------------------------
 
 
+class IdentityMailServerOut(BaseModel):
+    """Where mail goes now: host, port and encryption for SMTP, the sender mailbox for Graph."""
+
+    kind: Literal["smtp", "graph"]
+    host: str | None
+    port: int | None
+    tls: str | None
+    mailbox: str | None
+
+
+class IdentityMailHelmSmtpOut(BaseModel):
+    """The Helm-managed SMTP setup, view only. The password is only the flag ``password_set``."""
+
+    host: str | None
+    port: int
+    tls: str
+    username: str | None
+    password_set: bool
+
+
+class IdentityMailResultOut(BaseModel):
+    """The last test or send result: a code from the closed vocabulary and when it happened."""
+
+    outcome: str
+    at: datetime | None
+
+
+class IdentityMailExpiryOut(BaseModel):
+    """The recorded client-secret expiry. ``days_left`` counts from identity's UTC date."""
+
+    expires_on: date
+    days_left: int
+    level: Literal["none", "warning", "danger", "expired"]
+
+
+class IdentityMailSecretsStatusOut(BaseModel):
+    """Per secret only ``set``, ``not-set`` or ``unreadable`` (the mail service cannot open it)."""
+
+    smtp_password: Literal["set", "not-set", "unreadable"]
+    graph_client_secret: Literal["set", "not-set", "unreadable"]
+
+
+class IdentityMailStateOut(BaseModel):
+    """The write-only state of the mail setup. Never a secret, a hash, a ciphertext or a key id."""
+
+    source: Literal["helm", "admin", "default"]
+    active_method: Literal["smtp", "graph", "mailpit"]
+    managed_by_helm: bool
+    mailpit_evaluation: bool
+    mail_service_reachable: bool
+    active_server: IdentityMailServerOut | None
+    helm_smtp: IdentityMailHelmSmtpOut | None
+    secrets: IdentityMailSecretsStatusOut
+    last_test: IdentityMailResultOut | None
+    last_send: IdentityMailResultOut | None
+    secret_expiry: IdentityMailExpiryOut | None
+
+
 class IdentitySettingsSectionOut(BaseModel):
     section: str
     values: dict[str, Any]
@@ -80,6 +141,7 @@ class IdentitySettingsSectionOut(BaseModel):
     etag: str
     updated_at: datetime | None
     updated_by: str | None
+    mail: IdentityMailStateOut | None = None
 
 
 class IdentitySettingsChoicesOut(BaseModel):
@@ -207,7 +269,7 @@ SERVICE_DEFAULTS_TTL_S = 30.0
 BUILTIN_ODCS_VERSION = "v3.2.0"
 
 
-async def _service_defaults(request: Request) -> dict[str, dict[str, Any]]:
+async def service_defaults(request: Request) -> dict[str, dict[str, Any]]:
     """D-28, D-43: the settings defaults reported by the other services (their about, with the
     caller's own bearer), as ``{service: setting_defaults}``. A service that does not answer is
     absent. Cached for 30 s once all four answered; defaults are Helm/env values, not secrets. The
@@ -247,31 +309,37 @@ def _defaults_for(section: str, found: dict[str, dict[str, Any]]) -> dict[str, d
     }
 
 
-_SERVICE_SECTIONS = ("notifications", "governance", "platform")
+_SERVICE_SECTIONS = ("notifications", "mail", "governance", "platform")
 
 
 async def _section_out(
     request: Request, stored: StoredSection, found: dict[str, dict[str, Any]] | None = None
 ) -> IdentitySettingsSectionOut:
     if found is None:
-        found = await _service_defaults(request) if stored.section in _SERVICE_SECTIONS else {}
-    service_defaults = (
+        found = await service_defaults(request) if stored.section in _SERVICE_SECTIONS else {}
+    section_services = (
         _defaults_for(stored.section, found) if stored.section in _SERVICE_SECTIONS else None
     )
+    mail_out: IdentityMailStateOut | None = None
+    if stored.section == "mail":
+        async with request.app.state.session_factory() as session:
+            view = await mail_state(session, stored, mail_facts(found), datetime.now(UTC).date())
+        mail_out = IdentityMailStateOut.model_validate(asdict(view))
     return IdentitySettingsSectionOut(
         section=stored.section,
         values=stored.value,
         defaults=store.section_defaults(
             stored.section,
             entra_tenant_ids=_tenants(request),
-            service_defaults=service_defaults,
+            service_defaults=section_services,
             identity_defaults=env_defaults(request.app.state.settings),
         ),
-        defaults_source=store.defaults_source(stored.section, service_defaults=service_defaults),
+        defaults_source=store.defaults_source(stored.section, service_defaults=section_services),
         revision=stored.revision,
         etag=stored.etag,
         updated_at=stored.updated_at,
         updated_by=stored.updated_by,
+        mail=mail_out,
     )
 
 
@@ -308,7 +376,7 @@ def _import_invalid(pointer: str, detail: str) -> ProblemError:
 )
 async def list_settings(request: Request) -> IdentitySettingsOut:
     stored = await _store(request).all()
-    found = await _service_defaults(request)
+    found = await service_defaults(request)
     return IdentitySettingsOut(
         sections=[await _section_out(request, s, found) for s in _ordered(stored)],
         etag=store.combined_etag(stored),
@@ -386,7 +454,9 @@ async def public_settings(request: Request, response: Response) -> IdentitySetti
 async def export_settings(request: Request, response: Response) -> dict[str, Any]:
     stored = await _store(request).all()
     now = datetime.now(UTC)
-    document = build_export({name: s.value for name, s in stored.items()}, now=now)
+    values = {name: s.value for name, s in stored.items()}
+    values["mail"] = normalise_section("mail", values["mail"])  # no null fields, like the others
+    document = build_export(values, now=now)
     response.headers["Content-Disposition"] = (
         f'attachment; filename="contractum-settings-{now:%Y-%m-%d}.json"'
     )

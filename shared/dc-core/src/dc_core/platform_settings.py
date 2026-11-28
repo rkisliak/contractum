@@ -659,14 +659,23 @@ class MailTransportSettings(SettingsModel):
 SECTIONS: Mapping[str, type[SettingsModel]] = {
     "entra": EntraSettings,
     "notifications": NotificationsSettings,
+    "mail": MailTransportSettings,
     "governance": GovernanceSettings,
     "security": SecuritySettings,
     "platform": PlatformSettings,
 }
-# The sections other services may read from identity. ``security`` is identity's own.
+# The sections other services may read from identity. ``security`` and ``mail`` are identity's own:
+# the mail service pulls its setup (with the sealed secret) from the dedicated internal route.
 RUNTIME_SECTIONS: frozenset[str] = frozenset({"platform", "notifications", "governance"})
 # The fixed tab order of the UI (D-16); a tab shows only when its section exists.
-SECTION_ORDER: tuple[str, ...] = ("entra", "notifications", "governance", "security", "platform")
+SECTION_ORDER: tuple[str, ...] = (
+    "entra",
+    "notifications",
+    "mail",
+    "governance",
+    "security",
+    "platform",
+)
 
 
 def normalise_section(section: str, raw: Mapping[str, Any]) -> dict[str, Any]:

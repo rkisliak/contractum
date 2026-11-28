@@ -1134,3 +1134,304 @@ async def test_the_env_session_limit_is_the_default_shown(open_world: OpenWorld)
         view = await w.client.get(SETTINGS, headers=auth(w.admin))
         section = next(s for s in view.json()["sections"] if s["section"] == "security")
         assert section["defaults"]["max_sessions_per_user"] == 9
+
+
+# --- the mail section (phase 17): state, import and generic write refusals -----------------------
+
+MAIL_KID = "kid-current"
+GONE_KID = "kid-retired-canary"
+CIPHERTEXT = "Y2lwaGVydGV4dC1jYW5hcnktYnl0ZXM="
+GRAPH_GUID = "11111111-1111-4111-8111-111111111111"
+CLIENT_GUID = "22222222-2222-4222-8222-222222222222"
+
+
+def _mail_about(mode: str = "open", kids: tuple[str, ...] = (MAIL_KID,)) -> dict[str, Any]:
+    about = _about_answer("mail")
+    about["setting_defaults"] = {
+        "mail": {
+            "mode": mode,
+            "allowed_hosts": None,
+            "allowed_ports": [25, 465, 587, 2525],
+            "key_ids": list(kids),
+            "smtp": {
+                "host": "smtp.helm.example",
+                "port": 587,
+                "tls": "starttls",
+                "username": "svc",
+                "password_set": True,
+            },
+        }
+    }
+    return about
+
+
+def _mock_abouts(mail: httpx.Response | Exception) -> None:
+    for name in ("contracts", "validation", "audit"):
+        respx.get(f"http://{name}:8000/internal/v1/about").mock(
+            return_value=httpx.Response(200, json=_about_answer(name))
+        )
+    route = respx.get("http://mail:8000/internal/v1/about")
+    if isinstance(mail, Exception):
+        route.mock(side_effect=mail)
+    else:
+        route.mock(return_value=mail)
+
+
+def _store_mail(
+    w: Any, value: dict[str, Any], secret: str | None = None, kid: str = MAIL_KID
+) -> None:
+    w.sql(
+        w.env.db_url,
+        "INSERT INTO platform_setting (section, value, revision, created_by, updated_by) "
+        "VALUES ('mail', %s::jsonb, 1, 'test', 'test')",
+        json.dumps(value),
+    )
+    if secret is not None:
+        w.sql(
+            w.env.db_url,
+            "INSERT INTO platform_secret (section, name, envelope, generation, created_by, "
+            "updated_by) VALUES ('mail', %s, %s::jsonb, 2, 'test', 'test')",
+            secret,
+            json.dumps({"v": 1, "kid": kid, "ct": CIPHERTEXT}),
+        )
+    w.env.app.state.platform_settings.clear()  # the 5 s read cache predates this direct insert
+
+
+def _graph_row(expires: str | None) -> dict[str, Any]:
+    graph: dict[str, Any] = {
+        "tenant_id": GRAPH_GUID,
+        "client_id": CLIENT_GUID,
+        "mailbox": "noreply@example.com",
+        "secret_expires_at": expires,
+    }
+    return {"provider": "graph", "smtp": None, "graph": graph}  # a stored row keeps its nulls
+
+
+def _mail_section(listed: Any) -> dict[str, Any]:
+    return next(s for s in listed.json()["sections"] if s["section"] == "mail")
+
+
+@respx.mock
+async def test_the_mail_section_lists_between_notifications_and_governance_with_a_write_only_state(
+    open_world: OpenWorld,
+) -> None:
+    async with open_world() as w:
+        _mock_abouts(httpx.Response(200, json=_mail_about()))
+        expires = (datetime.now(UTC).date() + timedelta(days=5)).isoformat()
+        _store_mail(w, _graph_row(expires), "graph_client_secret", kid=GONE_KID)
+        w.sql(
+            w.env.db_url,
+            "INSERT INTO mail_status (id, last_test_outcome, last_test_at, last_test_by, "
+            "last_send_outcome, last_send_at, created_by, updated_by) VALUES "
+            "(1, 'accepted', now(), 'local:someone', 'server-busy', now(), 'test', 'test')",
+        )
+        listed = await w.client.get(SETTINGS, headers=auth(w.admin))
+        assert listed.status_code == 200, listed.text
+        assert [s["section"] for s in listed.json()["sections"]] == [
+            "entra",
+            "notifications",
+            "mail",
+            "governance",
+            "security",
+            "platform",
+        ]
+        section = _mail_section(listed)
+        assert section["values"] == _graph_row(expires)
+        assert section["revision"] == 1
+        assert section["etag"] == '"mail-r1"'
+        assert section["defaults_source"] == "service"
+        assert section["defaults"]["smtp"] == {
+            "host": "smtp.helm.example",
+            "port": 587,
+            "tls": "starttls",
+            "username": "svc",
+            "password_set": True,
+        }
+        state = section["mail"]
+        assert state["source"] == "admin"
+        assert state["active_method"] == "graph"
+        assert state["managed_by_helm"] is False
+        assert state["mailpit_evaluation"] is False
+        assert state["mail_service_reachable"] is True
+        assert state["active_server"] == {
+            "kind": "graph",
+            "host": None,
+            "port": None,
+            "tls": None,
+            "mailbox": "noreply@example.com",
+        }
+        assert state["helm_smtp"] is None
+        assert state["secrets"] == {"smtp_password": "not-set", "graph_client_secret": "unreadable"}
+        assert state["last_test"]["outcome"] == "accepted"
+        assert state["last_send"]["outcome"] == "server-busy"
+        assert state["secret_expiry"] == {"expires_on": expires, "days_left": 5, "level": "danger"}
+        # Write-only: nothing of the stored secret, its key id or the status author leaves.
+        for canary in (GONE_KID, CIPHERTEXT, "local:someone", MAIL_KID):
+            assert canary not in listed.text
+        other = [s for s in listed.json()["sections"] if s["section"] != "mail"]
+        assert all(s["mail"] is None for s in other)
+
+
+@respx.mock
+async def test_the_mail_state_without_the_mail_service_does_not_alarm(
+    open_world: OpenWorld,
+) -> None:
+    async with open_world() as w:
+        _mock_abouts(httpx.ConnectError("down"))
+        _store_mail(
+            w,
+            {
+                "provider": "smtp",
+                "smtp": {
+                    "host": "smtp.example.com",
+                    "port": 587,
+                    "tls": "starttls",
+                    "username": "u",
+                },
+                "graph": None,
+            },
+            "smtp_password",
+            kid=GONE_KID,
+        )
+        state = _mail_section(await w.client.get(SETTINGS, headers=auth(w.admin)))["mail"]
+        assert state["mail_service_reachable"] is False
+        assert state["secrets"]["smtp_password"] == "set"
+        assert state["source"] == "admin"
+        assert state["active_server"]["host"] == "smtp.example.com"
+
+
+@respx.mock
+async def test_helm_mode_shows_the_mail_services_own_setup_view_only(
+    open_world: OpenWorld,
+) -> None:
+    async with open_world() as w:
+        _mock_abouts(httpx.Response(200, json=_mail_about("helm")))
+        helm = _mail_section(await w.client.get(SETTINGS, headers=auth(w.admin)))["mail"]
+        assert helm["source"] == "helm"
+        assert helm["managed_by_helm"] is True
+        assert helm["helm_smtp"]["host"] == "smtp.helm.example"
+        assert helm["helm_smtp"]["password_set"] is True
+
+
+@respx.mock
+async def test_mailpit_evaluation_is_reported_as_the_active_method(open_world: OpenWorld) -> None:
+    async with open_world() as w:
+        _mock_abouts(httpx.Response(200, json=_mail_about("mailpit")))
+        mailpit = _mail_section(await w.client.get(SETTINGS, headers=auth(w.admin)))["mail"]
+        assert mailpit["active_method"] == "mailpit"
+        assert mailpit["mailpit_evaluation"] is True
+        assert mailpit["source"] == "default"
+
+
+@respx.mock
+async def test_only_a_global_admin_reads_the_mail_state(open_world: OpenWorld) -> None:
+    async with open_world() as w:
+        _mock_abouts(httpx.Response(200, json=_mail_about()))
+        org_admin = await w.local_token("mail-orgadmin", "org_admin", w.org_a)
+        reader = await w.local_token("mail-reader", "global_reader", w.root)
+        for token in (org_admin, reader):
+            assert (await w.client.get(SETTINGS, headers=auth(token))).status_code == 403
+
+
+async def test_the_generic_write_path_never_writes_the_mail_section(open_world: OpenWorld) -> None:
+    async with open_world() as w:
+        # PUT /settings/mail is the mail router's: it refuses a body that is not a mail save.
+        resp = await put(w, w.admin, "mail", {"provider": None}, '"mail-r0"')
+        assert resp.status_code == 422, resp.text
+        assert w.sql(w.env.db_url, "SELECT 1 FROM platform_setting") == []
+        assert events(w) == []
+
+
+@respx.mock
+async def test_an_import_cannot_repoint_mail_but_may_change_the_secret_expiry(
+    open_world: OpenWorld,
+) -> None:
+    async with open_world() as w:
+        _mock_abouts(httpx.Response(200, json=_mail_about()))
+        _store_mail(w, _graph_row("2026-12-31"), "graph_client_secret")
+        etag = await combined_etag(w)
+        graph = {
+            "tenant_id": GRAPH_GUID,
+            "client_id": CLIENT_GUID,
+            "mailbox": "noreply@example.com",
+        }
+        for field, value in (
+            ("mailbox", "someone.else@example.com"),
+            ("tenant_id", CLIENT_GUID),
+            ("client_id", GRAPH_GUID),
+        ):
+            changed = {"provider": "graph", "graph": {**graph, field: value}}
+            for dry_run in (True, False):
+                refused = await post_import(
+                    w, w.admin, export_file({"mail": changed}), dry_run=dry_run, etag=etag
+                )
+                assert refused.status_code == 422, refused.text
+                assert refused.json()["type"].endswith(":settings-import-invalid")
+                assert refused.json()["errors"][0]["pointer"] == f"/sections/mail/graph/{field}"
+        switched = await post_import(
+            w,
+            w.admin,
+            export_file(
+                {
+                    "mail": {
+                        "provider": "smtp",
+                        "smtp": {
+                            "host": "x.example.com",
+                            "port": 587,
+                            "tls": "starttls",
+                            "username": "u",
+                        },
+                    }
+                }
+            ),
+        )
+        assert switched.status_code == 422
+        assert switched.json()["errors"][0]["pointer"] == "/sections/mail/provider"
+
+        expiry_only = {"provider": "graph", "graph": {**graph, "secret_expires_at": "2027-06-30"}}
+        planned = await post_import(w, w.admin, export_file({"mail": expiry_only}))
+        assert planned.status_code == 200, planned.text
+        assert [c["section"] for c in planned.json()["changes"]] == ["mail"]
+        applied = await post_import(
+            w, w.admin, export_file({"mail": expiry_only}), dry_run=False, etag=etag
+        )
+        assert applied.status_code == 200, applied.text
+        row = w.sql(w.env.db_url, "SELECT value, revision FROM platform_setting")[0]
+        assert row["value"]["graph"]["secret_expires_at"] == "2027-06-30"
+        assert row["revision"] == 2
+        secrets = w.sql(w.env.db_url, "SELECT name, generation FROM platform_secret")
+        assert secrets == [{"name": "graph_client_secret", "generation": 2}]
+        imported = events(w, "settings.imported")
+        assert len(imported) == 1
+        assert imported[0]["aggregate_id"] == "import"
+        assert CIPHERTEXT not in json.dumps(imported[0], default=str)
+
+
+@respx.mock
+async def test_an_import_without_a_mail_section_leaves_mail_alone_and_export_has_no_secret(
+    open_world: OpenWorld,
+) -> None:
+    async with open_world() as w:
+        _mock_abouts(httpx.Response(200, json=_mail_about()))
+        _store_mail(w, _graph_row("2026-12-31"), "graph_client_secret", kid=GONE_KID)
+        etag = await combined_etag(w)
+        applied = await post_import(
+            w,
+            w.admin,
+            export_file({"platform": {"banner": {"text": "Hi", "severity": "info"}}}),
+            dry_run=False,
+            etag=etag,
+        )
+        assert applied.status_code == 200, applied.text
+        assert [c["section"] for c in applied.json()["changes"]] == ["platform"]
+        assert w.sql(
+            w.env.db_url, "SELECT revision FROM platform_setting WHERE section = 'mail'"
+        ) == [{"revision": 1}]
+        exported = await w.client.get(f"{SETTINGS}/export", headers=auth(w.admin))
+        assert exported.status_code == 200
+        for canary in (GONE_KID, CIPHERTEXT, "graph_client_secret"):
+            assert canary not in exported.text
+        # What was exported imports back without a change (stored nulls do not count).
+        again = await post_import(w, w.admin, json.dumps(exported.json()).encode())
+        assert again.status_code == 200, again.text
+        assert again.json()["changes"] == []

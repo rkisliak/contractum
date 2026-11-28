@@ -194,7 +194,9 @@ services:
     networks: [backend]
 
   # The mail service (D-105): sends the plain-text notices contracts hands it. Internal route only,
-  # authorized by the identity PDP (mail:send); no database, no secret mount, backend network only.
+  # authorized by the identity PDP (mail:send); no database, backend network only. It mounts only
+  # its own secrets: the private key that opens an admin's stored SMTP password and the dev CA it
+  # trusts for TLS servers (SSL_CERT_FILE).
   mail:
     build:
       context: .
@@ -221,6 +223,14 @@ services:
       DC_SMTP_PORT: "1025"
       DC_SMTP_TLS: none
       DC_SMTP_FROM: notifications@contractum.local
+      SSL_CERT_FILE: /run/secrets/ca.crt
+    volumes:
+      - type: volume
+        source: dev-secrets
+        target: /run/secrets
+        read_only: true
+        volume:
+          subpath: mail
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
       <<: *hc-defaults

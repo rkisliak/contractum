@@ -7,7 +7,8 @@ session-scoped; the runner passes ``-o asyncio_default_test_loop_scope=session``
 and the image's default command), so no test needs a per-test marker.
 
 Fixtures: ``gateway``, ``internal``, ``operation_registry``, ``admin_password``, ``admin_token``,
-``users``, ``non_admin_token``, ``entra_token``, ``fake_graph``, ``mailpit``, ``webhook_sink``,
+``users``, ``non_admin_token``, ``entra_token``, ``fake_graph``, ``mailpit``, ``mailpit_auth``,
+``webhook_sink``,
 ``compose`` and the ``wait_for`` helper.
 
 ``operation_registry`` (D-181 part 3) is the set of ``(method, path)`` of every request sent through
@@ -454,11 +455,10 @@ class Mailpit:
         assert response.status_code == 200, response.text
 
 
-@pytest_asyncio.fixture
-async def mailpit() -> AsyncIterator[Mailpit]:
-    """The mail catcher, emptied before and after the test."""
+async def _catcher(url_variable: str) -> AsyncIterator[Mailpit]:
+    """A mail catcher at the URL in ``url_variable``, emptied before and after the test."""
     async with httpx.AsyncClient(
-        base_url=_env("DC_E2E_MAILPIT_URL"), timeout=httpx.Timeout(10.0)
+        base_url=_env(url_variable), timeout=httpx.Timeout(10.0)
     ) as client:
         catcher = Mailpit(client)
         await catcher.clear()
@@ -466,6 +466,20 @@ async def mailpit() -> AsyncIterator[Mailpit]:
             yield catcher
         finally:
             await catcher.clear()
+
+
+@pytest_asyncio.fixture
+async def mailpit() -> AsyncIterator[Mailpit]:
+    """The default mail catcher (plain SMTP, no login), emptied before and after the test."""
+    async for catcher in _catcher("DC_E2E_MAILPIT_URL"):
+        yield catcher
+
+
+@pytest_asyncio.fixture
+async def mailpit_auth() -> AsyncIterator[Mailpit]:
+    """The catcher that needs STARTTLS and a login (``mailpit-auth``), emptied around a test."""
+    async for catcher in _catcher("DC_E2E_MAILPIT_AUTH_URL"):
+        yield catcher
 
 
 class WebhookSink:

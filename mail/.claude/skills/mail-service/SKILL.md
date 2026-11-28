@@ -17,10 +17,15 @@ Use when changing `mail/src/dc_mail/` or `dc_core.mail`, or when wiring a new ca
    (`SMTPRecipientsRefused` or a non-empty refused map) is still `200` with the counts. `deferred` is the
    temporary (SMTP 4xx) part of `refused`. The caller decides what a refusal means; the contracts
    worker retries when anything is deferred.
-3. **503 mapping.** Any connection, TLS, authentication or SMTP error reply, a missing
-   `DC_SMTP_HOST` and a stored setup that cannot be used (`secret-unreadable`, `incomplete`) become
-   `503 service-unavailable` with a fixed detail. When identity cannot answer the config pull and no
-   earlier answer exists, the answer is `503 mail-config-unavailable`. The service never retries; the contracts delivery worker retries.
+3. **503 mapping.** Every failed send is `503 mail-delivery-failed` with a `code` from the closed
+   `dc_core.mail.MailOutcome` set (`connection-failed`, `tls-failed`, `tls-required`,
+   `credentials-rejected`, `server-busy`, `server-rejected`, `smtp-not-configured`, `incomplete`,
+   `secret-unreadable`, `graph-error` ...). `smtp.classify` is the only exception-to-code mapping; add a
+   case there and in `test_outcome_codes.py`, never format a server reply into a code. All of them are
+   `DeliveryFailed` and leave through `transport.deliver`, the one dispatch (SMTP, and a Graph slot that
+   answers `graph-error` until Graph sending exists). When identity cannot answer the config pull and no
+   earlier answer exists, the answer is `503 mail-config-unavailable`. The service never retries; the
+   contracts delivery worker retries.
 4. **TLS and credentials.** `DC_SMTP_TLS` is `none`, `starttls` (default, runs before login) or
    `implicit`. Both TLS modes use the one `verified_tls_context()` in `smtp.py` (certificate required,
    host name checked, TLS 1.2 minimum, passed explicitly to `SMTP_SSL` and `starttls`); never build
@@ -41,14 +46,18 @@ Use when changing `mail/src/dc_mail/` or `dc_core.mail`, or when wiring a new ca
    (`DC_MAIL_SECRET_KEY_DIR`, every `mail_secret_private*.pem`). Never fall back to `DC_SMTP_*` for a
    stored setup or when identity cannot answer.
 6. **Logging rule.** Log request id, principal id, recipient count, accepted, refused and an outcome
-   code (`sent`, `partial`, `refused`, `smtp-<status>`, `smtp-error`, `smtp-not-configured`,
-   `config-unavailable`, `secret-unreadable`, `incomplete`). Never
-   addresses, subject, body, SMTP reply text or the password.
+   code (`sent`, `partial`, `refused`, or a failure code of the closed set, or `config-unavailable`).
+   Never addresses, subject, body, SMTP reply text, host or the password.
 7. **Authorization.** The route is `require("mail:send")` on the internal `PolicyRouter`; the body
    is read only after the policy dependency ran. Any new route gets a policy and a walker entry in
    `mail/tests/unit/test_route_policies.py`, and any new problem slug a row in
    `docs/user/api-guide.md` ("Errors: RFC 9457 problem details").
-8. **Imports.** Only `dc_core` and `dc_auth`. No database, outbox or audit events here.
-9. **Verify.** `uv run pytest -m unit mail shared/dc-core tests/repo`, `uv run mypy mail/src`,
+8. **Operator settings and About.** The `DC_MAIL_*` settings (mode flags, allowed hosts and ports,
+   stale bound with a 900 s ceiling, Helm-only Graph URLs) are validated in `MailSettings` and stop the
+   service at startup with a message that names the setting. An empty host list means any host. The About
+   (`setting_defaults.mail`) is built per request by `mail_about_defaults`; keep it free of secrets and
+   keep lists sorted.
+9. **Imports.** Only `dc_core` and `dc_auth`. No database, outbox or audit events here.
+10. **Verify.** `uv run pytest -m unit mail shared/dc-core tests/repo`, `uv run mypy mail/src`,
    `uv run lint-imports`. Tests use the in-process SMTP sink in `test_mail_service.py`,
    `structlog.testing.capture_logs` for the logging rule, and the walker for route policies.

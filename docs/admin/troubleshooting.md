@@ -197,18 +197,32 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
 **Fix:**
 
 - The mail pod does not start: check `smtp.tls`. `none` is only allowed for an in-cluster or
-  loopback host and never together with `smtp.username`.
-- `mail_send_failed` with `smtp-not-configured`: `smtp.host` is empty.
-- `smtp-error` or an `smtp-<code>` reply: the SMTP server refused the connection or the message.
-  Check the host, port, TLS mode, `smtp.username` and the `smtp_password` key in the `dc-mail`
-  Secret. When a mail setup is saved in **Administration > Settings**, check that setup instead:
-  it replaces the chart's `smtp.*` values.
-- `mail_send_failed` with `config-unavailable` (the caller sees 503 `mail-config-unavailable`): the
-  mail service could not read the saved mail setup from identity, so it sends nothing. It never
-  falls back to the chart's `smtp.*` values. Check that the identity pod is ready.
-- `mail_send_failed` with `secret-unreadable`: the saved password cannot be opened. The mail pod
-  needs a `mail_secret_private*.pem` key in the `dc-mail` Secret, and that key must be the one the
-  saved password was sealed with. Enter the password again in **Administration > Settings**.
+  loopback host and never together with `smtp.username`. A malformed mail setting also stops it;
+  the log names the setting.
+- Every failed send is logged as `mail_send_failed` with one code. The caller sees 503
+  `mail-delivery-failed` with the same `code`. The mail service never logs a host name, an
+  address or a server reply, so the code is the whole clue:
+  - `connection-failed`: the SMTP server could not be reached, refused the connection or did not
+    answer in time. Check the host, the port and the network path from the mail pod.
+  - `tls-failed`: the encrypted connection failed, usually because the server certificate is not
+    trusted or does not match the host name. `tls-required`: the server does not offer STARTTLS.
+    Check `smtp.tls` and the server's certificate.
+  - `credentials-rejected`: the server refused the user name or password. Check `smtp.username`
+    and the `smtp_password` key in the `dc-mail` Secret.
+  - `server-busy`: the server answered with a temporary error. It clears on its own; contracts
+    tries again. `server-rejected`: the server refused the message for good. Ask the mail
+    administrator why.
+  - `smtp-not-configured`: `smtp.host` is empty and no mail setup is saved.
+  - `incomplete` or `secret-unreadable`: the saved mail setup is missing a part, or its secret
+    cannot be opened. The mail pod needs a `mail_secret_private*.pem` key in the `dc-mail` Secret,
+    and that key must be the one the secret was sealed with. Enter the secret again in
+    **Administration > Settings**.
+  - `config-unavailable` (the caller sees 503 `mail-config-unavailable`): the mail service could not
+    read the saved mail setup from identity, so it sends nothing. It never falls back to the chart's
+    `smtp.*` values. Check that the identity pod is ready.
+  - `graph-error`: sending through Microsoft Graph is not available yet.
+- When a mail setup is saved in **Administration > Settings**, check that setup first: it replaces
+  the chart's `smtp.*` values.
 - With `mailpit.enabled: true`, mail is caught by Mailpit and never delivered.
 - Use **Send test email** on **Administration > Settings > Notifications** to test the path end
   to end.

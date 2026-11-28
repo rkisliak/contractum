@@ -397,8 +397,8 @@ can return.
 | `urn:dc:problem:mail-test-address-unusable` | 409 | Your sign-in name is not an email address, so the test email cannot be sent to you. |
 | `urn:dc:problem:email-managed-externally` | 409 | The email address of this account comes from Entra ID and cannot be changed here. |
 
-A refused mail delivery carries one `code` from a closed list. A code never includes the
-server's reply, an address or any part of a password.
+A mail delivery that failed answers 503 `mail-delivery-failed` with one `code` from this closed
+list. A code never includes the server's reply, a host name, an address or any part of a password.
 
 | Code | Meaning |
 | --- | --- |
@@ -410,8 +410,8 @@ server's reply, an address or any part of a password.
 | `recipient-refused` | The server refused every recipient for good. |
 | `recipient-deferred` | The server refused a recipient with a temporary error. A later attempt may work. |
 | `server-rejected` | The server refused the message. |
-| `server-busy` | The mail service is at its limit of simultaneous messages. |
-| `incomplete` | The server closed the connection before it confirmed the message. |
+| `server-busy` | The server answered with a temporary error. A later attempt may work. |
+| `incomplete` | The saved mail setup is missing its server details or its secret. |
 | `secret-unreadable` | The stored secret cannot be opened. Enter it again. |
 | `config-unavailable` | The mail setup could not be read. |
 | `smtp-not-configured` | No mail server is set up. |

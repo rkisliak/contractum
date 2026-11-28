@@ -7,7 +7,9 @@ Sends one plain-text notification email over SMTP on behalf of other services.
 - `POST /internal/v1/mail/send`: internal only, not in OpenAPI, never routed by the gateway, reachable
   on the backend network only. Wire models `MailSendIn` / `MailSendOut` live in `dc_core.mail`,
   shared with the caller (the contracts delivery worker).
-- SMTP delivery through stdlib `smtplib` in a worker thread (`asyncio.to_thread`), TLS modes
+- Delivery through one dispatch (`transport.deliver`): SMTP through stdlib `smtplib` in a worker
+  thread (`asyncio.to_thread`), and a Microsoft Graph slot that answers `graph-error` until Graph
+  sending is added. SMTP TLS modes
   `none`, `starttls` and `implicit`, and `MailSettings` (`DC_SMTP_*`, the password only from the
   Docker secret `/run/secrets/smtp_password`). These are the default, used only when no mail setup
   is saved in the platform settings. STARTTLS and implicit TLS share one verified context
@@ -24,6 +26,17 @@ Sends one plain-text notification email over SMTP on behalf of other services.
   empty or unreadable directory is an empty ring: the default path keeps working and a saved setup
   answers 503. A password that does not open for the destination identity served (a changed host,
   port, TLS mode or user name) is refused before any connection is made.
+- Every failed send is `503 mail-delivery-failed` with a `code` from the closed set in
+  `dc_core.mail.MailOutcome`. `smtp.classify` is the only mapping from an SMTP or socket exception to a
+  code; no server reply, host, address or exception text reaches a problem body or a log line. A
+  rejected login (`credentials-rejected`) is distinct from `connection-failed` and `server-busy`.
+- Operator settings, checked at startup (an invalid value stops the service and names the setting):
+  `DC_MAIL_MANAGED_BY_HELM` and `DC_MAIL_MAILPIT_EVALUATION` (flags that give the mode `helm`,
+  `mailpit` (wins over Helm) or `open`), `DC_MAIL_ALLOWED_HOSTS` (JSON array of `host` or `*.domain`;
+  unset, empty or `[]` means any host), `DC_MAIL_ALLOWED_PORTS` (default 25, 465, 587, 2525; never
+  empty), `DC_MAIL_CONFIG_MAX_STALE_S` (default and ceiling 900) and the Helm-only
+  `DC_MAIL_GRAPH_BASE_URL`, `DC_MAIL_GRAPH_TOKEN_URL_TEMPLATE` (must hold `{tenant_id}`) and
+  `DC_MAIL_GRAPH_TIMEOUT_S`. The Graph URLs are https unless the host is a single-label or `.svc` name.
 - No database, no outbox, no audit events and no retries. The contracts delivery worker owns
   retries and the record of what was sent; this service answers once per call.
 
@@ -38,13 +51,19 @@ identity over HTTP through `dc_auth.remote`. The `dc_*` libraries never import s
 
 - `src/dc_mail/main.py`: `create_mail_app` (`uvicorn --factory dc_mail.main:create_mail_app`) and
   the one route `send_mail`.
-- `src/dc_mail/smtp.py`: `build_message` (takes the resolved `from_header`), `SmtpConnection` (one
-  send's destination from either source), `send(connection, ...)`, `SmtpUnavailable` (carries a
-  short `code` only).
+- `src/dc_mail/smtp.py`: `render` (a `MailMessage` to the wire message), `SmtpConnection` (one
+  send's destination from either source), `send(connection, ...)`, `classify(exc)`,
+  `SmtpUnavailable` (a `DeliveryFailed` that carries a closed `code` only).
+  `src/dc_mail/transport.py`: `MailMessage`, `DeliveryFailed`, `Transports`, `build_transports`,
+  `deliver`. `src/dc_mail/graph.py`: `GraphTransport`.
 - `src/dc_mail/config_client.py`: `MailConfigClient`, `ConfigUnavailable`.
   `src/dc_mail/effective.py`: `resolve_effective` (default or saved setup).
   `src/dc_mail/keyring.py`: `PrivateKeyRing`.
-- `src/dc_mail/main.py` also holds `resolve_sender` and `settings_client_hook`; mail's about reports `setting_defaults` `{notifications: {sender: {address: DC_SMTP_FROM}}}`.
+- `src/dc_mail/main.py` also holds `resolve_sender` and `settings_client_hook`. Mail's About reports
+  `setting_defaults` computed on every request: `notifications.sender.address` (`DC_SMTP_FROM`) and
+  `mail` with `mode`, sorted `allowed_hosts` (or null) and `allowed_ports`, the sorted `key_ids` of the
+  loaded private keys (public fingerprints, a key added later shows up) and the `DC_SMTP_*` view with
+  `password_set`. Nothing secret is in it.
 - `src/dc_mail/settings.py`: `MailSettings`.
 - `shared/dc-core/src/dc_core/mail.py`: `MailSendIn`, `MailSendOut`, `MAIL_SEND_PATH`, the caps.
 
@@ -53,7 +72,9 @@ identity over HTTP through `dc_auth.remote`. The `dc_*` libraries never import s
 - Unit (no Docker; an in-process SMTP sink): `uv run pytest -m unit mail`
 - Route policy walker: `mail/tests/unit/test_route_policies.py`.
 - Service behaviour: `mail/tests/unit/test_mail_service.py`; the saved setup, key ring and config
-  pull: `mail/tests/unit/test_admin_config_send.py`.
+  pull: `mail/tests/unit/test_admin_config_send.py`; the settings, modes and About:
+  `mail/tests/unit/test_modes_about.py`; the failure codes and the dispatch:
+  `mail/tests/unit/test_outcome_codes.py`.
 - Types: `uv run mypy mail/src`. Whole repo gate: `bash scripts/ci.sh`.
 
 ## Platform rules that apply here
@@ -72,7 +93,7 @@ identity over HTTP through `dc_auth.remote`. The `dc_*` libraries never import s
   subject, the body or the SMTP password.
 - Errors are RFC 9457 problems with `urn:dc:problem:<slug>` types listed in
   `docs/user/api-guide.md` ("Errors: RFC 9457 problem details");
-  every slug raised here must be documented there.
+  every slug raised here must be documented there, and so must every `code`.
 
 ## Skills
 

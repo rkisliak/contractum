@@ -88,7 +88,7 @@ Who calls whom, and what happens when the callee is down. "Fail-closed 503" mean
 | identity → contracts, validation | sync HTTP | `GET /internal/v1/{contracts,validation}/folders/{folder_id}/usage` and `POST .../purge` | A folder delete: what does the folder still hold, and purge its leftovers. Sent with the caller's own bearer. | Fail-closed 503 `service-unavailable`, nothing deleted |
 | contracts → mail | sync HTTP | `POST /internal/v1/mail/send` | One notice email, sent with the notifier service account key | The delivery worker retries on a schedule, then marks the delivery `failed`. No user write is blocked. |
 | mail → identity | sync HTTP | `/internal/v1/authz/principal`, `/internal/v1/authz/check` | Authenticate the notifier key and check `mail:send` | 503 to contracts, which retries |
-| mail → SMTP server (dev: mailpit) | SMTP | port `1025` in dev | Hand the email over | 503 `service-unavailable` to contracts, which retries |
+| mail → SMTP server (dev: mailpit) | SMTP | port `1025` in dev | Hand the email over | 503 `mail-delivery-failed` with a closed `code` to contracts, which retries |
 | contracts → webhook URL (dev: webhook-sink) | sync HTTPS | the card's `webhook_url` | Signed Standard Webhooks call for a notice | Retried on a schedule, then `failed` |
 | identity, contracts, validation → NATS | async (outbox relay) | `audit.<service>.<aggregate type>.<action>`, stream `AUDIT` | Change and denial events | Rows wait in the outbox. Writes keep working, and the relay catches up later (at least once). |
 | contracts → NATS | async, direct | `access.contracts.contract.read`, stream `ACCESS` | Access events for content reads | Best effort. A bounded queue (10,000) drops the oldest events and counts every loss. Reads keep working. |

@@ -14,6 +14,14 @@ git log --oneline "$last"..HEAD
 git diff --name-only "$last"..HEAD | sort
 ```
 
+`main` is squash-merged, so `git log` shows one line per pull request. To see each pull request's
+own commits, render the release notes the release will publish:
+
+```bash
+GITHUB_TOKEN=$(gh auth token) python3 scripts/release/changelog.py --version X.Y.Z --to HEAD \
+  --since "$last" --repo rkisliak/contractum
+```
+
 Map each changed area to its pages with the table in section 3 of `SKILL.md`.
 
 ## 2. Release state and versions

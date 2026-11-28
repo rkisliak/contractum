@@ -211,6 +211,31 @@ def test_fake_graph_mounts_only_its_own_read_only_secret_subpath(config: dict[st
     assert all(v.get("read_only") is True for v in fake["volumes"])
 
 
+def test_fake_graph_knows_the_mail_app_by_a_public_client_id_and_never_by_env_secret(
+    config: dict[str, Any],
+) -> None:
+    env = _services(config)["fake-graph"]["environment"]
+    client_id = env["FAKE_GRAPH_MAIL_CLIENT_ID"]
+    assert re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", client_id)
+    assert client_id != env["FAKE_GRAPH_CLIENT_ID"]
+    assert not any("SECRET" in key for key in env)
+
+
+def test_mail_sends_through_the_fake_graph_without_waiting_for_it(config: dict[str, Any]) -> None:
+    mail = _services(config)["mail"]
+    env = mail["environment"]
+    assert env["DC_MAIL_GRAPH_BASE_URL"] == "http://fake-graph:8080/v1.0"
+    assert (
+        env["DC_MAIL_GRAPH_TOKEN_URL_TEMPLATE"]
+        == "http://fake-graph:8080/{tenant_id}/oauth2/v2.0/token"
+    )
+    # Request time only: a stored Graph setup is optional, so the service starts without it.
+    assert "fake-graph" not in mail["depends_on"]
+    # The mail app's secret reaches only the fake and the e2e runner, never mail itself.
+    assert not any("GRAPH" in key and "SECRET" in key for key in env)
+    assert [v["volume"]["subpath"] for v in mail["volumes"]] == ["mail"]
+
+
 def test_identity_waits_for_the_fake_graph_and_points_its_real_client_at_it(
     config: dict[str, Any],
 ) -> None:

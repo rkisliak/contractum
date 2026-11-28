@@ -433,6 +433,9 @@ def main() -> int:
     bootstrap_secret = _canonical("bootstrap_admin_secret", _token)
     # The Microsoft Graph client secret identity presents to the compose-only fake Graph (D-60).
     graph_secret = _canonical("graph_client_secret", _token)
+    # The mail service's own Graph app registration (a different secret from identity's): only the
+    # fake Graph, which checks it, and the e2e runner, which enters it in the Mail settings.
+    mail_graph_secret = _canonical("mail_graph_client_secret", _token)
     # The webhook signing-secret encryption key (a Fernet key: urlsafe base64 of 32 random bytes)
     # and the notifier credential pair (Phase 04.1). The notifier's full API key goes only to
     # contracts, which presents it to the mail service; identity gets only the public id and the
@@ -457,6 +460,7 @@ def main() -> int:
     _write("identity", "bootstrap_admin_secret", bootstrap_secret)
     _write("identity", "graph_client_secret", graph_secret)
     _write("fake-graph", "graph_client_secret", graph_secret)
+    _write("fake-graph", "mail_graph_client_secret", mail_graph_secret)
     _write("contracts", "webhook_secret_key", webhook_key)
     _write("contracts", "mail_api_key", b"dcp_" + notifier_public_id + b"_" + notifier_secret)
     _write(
@@ -480,6 +484,7 @@ def main() -> int:
     _write("mail", "ca.crt", ca_cert)
     _write("mailpit-auth", "smtp_auth", MAILPIT_AUTH_USER.encode() + b":" + mailpit_auth_password)
     _write("e2e", "mailpit_auth_password", mailpit_auth_password)
+    _write("e2e", "mail_graph_client_secret", mail_graph_secret)
     _write("e2e", "ca.crt", ca_cert)
     _write("e2e", "bootstrap_admin_secret", bootstrap_secret)
 

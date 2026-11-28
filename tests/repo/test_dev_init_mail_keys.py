@@ -153,3 +153,23 @@ def test_a_second_run_changes_no_file(out: Path) -> None:
     before = _files(out)
     assert gen.main() == 0
     assert _files(out) == before
+
+
+def test_the_mail_graph_secret_reaches_only_the_fake_graph_and_the_e2e_runner(out: Path) -> None:
+    secret = (out / "fake-graph" / "mail_graph_client_secret").read_text(encoding="utf-8")
+    assert secret
+    assert (out / "e2e" / "mail_graph_client_secret").read_text(encoding="utf-8") == secret
+    assert (out / "_canonical" / "mail_graph_client_secret").read_text(encoding="utf-8") == secret
+    # It is not identity's directory secret, and no service holds it.
+    assert (out / "identity" / "graph_client_secret").read_text(encoding="utf-8") != secret
+    assert (out / "fake-graph" / "graph_client_secret").read_text(encoding="utf-8") != secret
+    holders = {
+        str(path.relative_to(out))
+        for path in out.rglob("*")
+        if path.is_file() and secret.encode() in path.read_bytes()
+    }
+    assert holders == {
+        "fake-graph/mail_graph_client_secret",
+        "e2e/mail_graph_client_secret",
+        "_canonical/mail_graph_client_secret",
+    }

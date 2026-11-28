@@ -135,6 +135,9 @@ services:
     restart: unless-stopped
     environment:
       FAKE_GRAPH_CLIENT_ID: identity-graph-dev
+      # The mail service's own app registration: a public client id, its secret is the
+      # mail_graph_client_secret file under /run/secrets.
+      FAKE_GRAPH_MAIL_CLIENT_ID: 7c1e5d2a-4b8f-4a36-9e0d-3f2a6b1c8d54
     volumes:
       - type: bind
         source: ./infra/fake-graph
@@ -223,6 +226,9 @@ services:
       DC_SMTP_PORT: "1025"
       DC_SMTP_TLS: none
       DC_SMTP_FROM: notifications@contractum.local
+      # Microsoft Graph sending goes to the compose fake Graph (it accepts the mail app only).
+      DC_MAIL_GRAPH_BASE_URL: http://fake-graph:8080/v1.0
+      DC_MAIL_GRAPH_TOKEN_URL_TEMPLATE: http://fake-graph:8080/{tenant_id}/oauth2/v2.0/token
       SSL_CERT_FILE: /run/secrets/ca.crt
     volumes:
       - type: volume

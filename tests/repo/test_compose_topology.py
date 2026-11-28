@@ -276,6 +276,9 @@ DEV_TENANT = "11111111-2222-4333-8444-555555555555"
 ENTRA_PERSONAS = ("alice", "bob", "carol", "pipeline", "alice-idtoken", "alice-wrong-aud")
 # SPA personas: selected by client_id (the browser flow cannot send a persona scope), same claims.
 SPA_PERSONAS = {"ui-alice": "alice", "ui-bob": "bob"}
+# The client of the e2e step-up journey: Alice's ID-token claims (the mock's ``ui-alice`` claims put
+# ``scp`` into the ID token, which identity refuses for the Mail tab's re-authentication).
+STEP_UP_CLIENT = "stepup-alice"
 
 
 def _entra_mappings() -> list[dict[str, Any]]:
@@ -288,7 +291,7 @@ def _entra_mappings() -> list[dict[str, Any]]:
 
 def test_every_entra_persona_mapping_sets_the_claims_the_mock_takes_from_it() -> None:
     mappings = _entra_mappings()
-    assert {m["match"] for m in mappings} == {*ENTRA_PERSONAS, *SPA_PERSONAS}
+    assert {m["match"] for m in mappings} == {*ENTRA_PERSONAS, *SPA_PERSONAS, STEP_UP_CLIENT}
     for mapping in mappings:
         claims = mapping["claims"]
         for name in ("sub", "aud", "ver", "tid", "oid"):
@@ -303,9 +306,23 @@ def test_the_mock_keeps_interactive_login_off_and_the_spa_personas_mirror_alice_
     assert document["interactiveLogin"] is False
     by_scope = {m["match"]: m for m in _entra_mappings() if m["requestParam"] == "scope"}
     by_client = {m["match"]: m for m in _entra_mappings() if m["requestParam"] == "client_id"}
-    assert set(by_client) == set(SPA_PERSONAS)
+    assert set(by_client) == {*SPA_PERSONAS, STEP_UP_CLIENT}
     for client_id, persona in SPA_PERSONAS.items():
         assert by_client[client_id]["claims"] == by_scope[persona]["claims"], client_id
+
+
+def test_the_step_up_client_is_alice_with_an_id_token_shape() -> None:
+    """What identity needs from the ID token of a re-authentication: Alice's tenant, object id and
+    the API audience, and no ``scp`` (a real ID token has none). The mock adds ``auth_time`` and the
+    request's nonce itself."""
+    by_client = {m["match"]: m for m in _entra_mappings() if m["requestParam"] == "client_id"}
+    by_scope = {m["match"]: m for m in _entra_mappings() if m["requestParam"] == "scope"}
+    claims = dict(by_client[STEP_UP_CLIENT]["claims"])
+    assert "scp" not in claims
+    reference = dict(by_scope["alice-idtoken"]["claims"])
+    for unique in ("uti",):  # one id per token family
+        assert claims.pop(unique) != reference.pop(unique)
+    assert claims == reference
 
 
 def test_the_default_mock_issuer_still_serves_the_generic_dev_token() -> None:

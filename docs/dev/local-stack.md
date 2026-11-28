@@ -221,6 +221,14 @@ the following and configures a real tenant instead.
   identity accepts. The compose `ui` service sets `DC_UI_ENTRA_CLIENT_ID=ui-alice`,
   `DC_UI_ENTRA_AUTHORITY=https://localhost:8443/entra` and `DC_UI_ENTRA_PROTOCOL=oidc`. All of these
   are public identifiers.
+- **Re-authentication client.** The Mail tab asks an Entra admin to sign in again before a mail
+  change. The mock gives `ui-alice` an `scp` claim in the ID token as well as in the access token,
+  which a real ID token never carries, and identity refuses such an ID token, so the browser
+  re-authentication cannot finish against the mock. The client `stepup-alice` has Alice's claims
+  without `scp`. The e2e suite drives the mock's authorization code flow with it (`prompt=login`,
+  `max_age=0` and the nonce from identity): the mock shows its sign-in form for `prompt=login`,
+  echoes the nonce and adds `auth_time`. Restart `mock-oidc` after changing its configuration, it
+  reads the file once at start.
 - **Fake Graph.** Identity's real Graph client talks to the compose-only `fake-graph` service
   (backend network only, no published port). Its seed is `infra/fake-graph/directory.json`. Tests
   change it through `POST http://fake-graph:8080/_fake/principals/{oid}` and

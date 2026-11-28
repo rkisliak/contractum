@@ -161,6 +161,22 @@
             "preferred_username": "bob@dev.example",
             "scp": "access_as_user"
           }
+        },
+        {
+          "requestParam": "client_id",
+          "match": "stepup-alice",
+          "claims": {
+            "sub": "alice-pairwise-sub",
+            "aud": [
+              "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+            ],
+            "ver": "2.0",
+            "tid": "11111111-2222-4333-8444-555555555555",
+            "oid": "a11ce000-0000-4000-8000-000000000001",
+            "name": "Alice",
+            "uti": "uti-alice-stepup",
+            "preferred_username": "alice@dev.example"
+          }
         }
       ]
     }

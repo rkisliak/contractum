@@ -78,6 +78,10 @@ export type ServiceVersion = Schemas["ServiceVersionOut"];
 // Admin > Settings (quick 261120-0yc).
 export type SettingsOut = Schemas["IdentitySettingsOut"];
 export type SettingsSection = Schemas["IdentitySettingsSectionOut"];
+export type MailExpiry = Schemas["IdentityMailExpiryOut"];
+export type MailSecretState =
+  Schemas["IdentityMailSecretsStatusOut"]["smtp_password"];
+export type MailTestOutcome = Schemas["IdentityMailTestOut"]["outcome"];
 export type SettingsPublic = Schemas["IdentitySettingsPublicOut"];
 export type SettingsBanner = Schemas["IdentityBannerOut"];
 export type SettingsImport = Schemas["IdentitySettingsImportOut"];

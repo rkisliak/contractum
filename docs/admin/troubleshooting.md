@@ -202,8 +202,15 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
 - Every failed send is logged as `mail_send_failed` with one code. The caller sees 503
   `mail-delivery-failed` with the same `code`. The mail service never logs a host name, an
   address or a server reply, so the code is the whole clue:
-  - `connection-failed`: the SMTP server could not be reached, refused the connection or did not
-    answer in time. Check the host, the port and the network path from the mail pod.
+  - `connection-failed`: the platform could not connect to the SMTP server. The server may be
+    down, refusing connections or not answering in time. Or the platform's rules may not allow
+    the destination. That happens when the host name does not resolve, or resolves to a loopback
+    or link-local address (cloud metadata addresses included), or to another refused address.
+    It also happens when the port is not on the allowed list or the host is not on the host list.
+    The message never says which. Check the host, the port and the network path from the mail
+    pod. Then check the Helm values `smtp.allowedHosts` (empty means any host) and
+    `smtp.allowedPorts` (default 25, 465, 587 and 2525). The lookup runs again at every send.
+    A name that now points to a refused address fails even if it worked when saved.
   - `tls-failed`: the encrypted connection failed, usually because the server certificate is not
     trusted or does not match the host name. `tls-required`: the server does not offer STARTTLS.
     Check `smtp.tls` and the server's certificate.
@@ -223,6 +230,10 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
   - `graph-error`: sending through Microsoft Graph is not available yet.
 - When a mail setup is saved in **Administration > Settings**, check that setup first: it replaces
   the chart's `smtp.*` values.
+- A mail server saved in **Administration > Settings** may be a private relay: private
+  (RFC 1918) and unique-local IPv6 addresses are allowed, because company relays live there. That
+  includes cloud metadata addresses in the private IPv6 range, such as `fd00:ec2::254`. To narrow
+  where administrators can point mail, set `smtp.allowedHosts`.
 - With `mailpit.enabled: true`, mail is caught by Mailpit and never delivered.
 - Use **Send test email** on **Administration > Settings > Notifications** to test the path end
   to end. A failed send is shown with the code above, written as `mail-` and the code, for

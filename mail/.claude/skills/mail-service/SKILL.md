@@ -40,24 +40,41 @@ Use when changing `mail/src/dc_mail/` or `dc_core.mail`, or when wiring a new ca
    validation at startup. The password is
    read only from `/run/secrets/smtp_password` (Docker secret); the environment source drops it, and
    it must never be added to compose `environment:`.
-5. **Per-send config.** Every send asks identity for the stored mail setup (`MailConfigClient`,
+5. **Guard and pin an admin-set SMTP host.** Only `source == "admin"` is guarded; the env, Helm and
+   Mailpit default is operator-controlled and keeps today's validation. `transport.deliver` calls
+   `guards.resolve_destination` on every send: the port allow-list always applies, the host
+   allow-list only when `DC_MAIL_ALLOWED_HOSTS` is set (the pure checks `smtp_port_allowed`,
+   `smtp_host_allowed` and `denied_address` live in `dc_core.mail` so identity reuses them at save
+   time; never use `webhook_host_allowed`, an empty list means any host here). DNS is resolved
+   fresh each time (no cache), and one denied answer refuses the whole host. `smtp.send(...,
+   pinned_ips=...)` connects only to the validated addresses, in order, through `PinnedSMTP` or
+   `PinnedSMTP_SSL`, while STARTTLS and implicit TLS still verify the certificate against the
+   stored name through the one `verified_tls_context()`. Every refusal (port, host, address, no
+   answer) is `connection-failed`, so the reply never says which rule refused, and no host or
+   address goes into an exception or a log line. `_get_socket` is a private `smtplib` hook: a test
+   pins that it exists. EHLO uses an explicit `local_hostname` (the From domain, else `localhost`)
+   so `socket.getfqdn` never runs. Tests use `mail/tests/unit/smtp_tls_sink.py` (`TlsSmtpSink`: EHLO,
+   STARTTLS, implicit TLS, AUTH, peer addresses; `make_test_ca`: a throwaway CA trusted through
+   `SSL_CERT_FILE`); the sink lives on loopback, so tests of the full path stub
+   `guards.resolve_destination` or `guards._system_resolver`.
+6. **Per-send config.** Every send asks identity for the stored mail setup (`MailConfigClient`,
    caller's own bearer, `If-None-Match`). Nothing stored means `DC_SMTP_*`; a stored SMTP setup is
    used whole and its password is opened by `resolve_effective` with `PrivateKeyRing`
    (`DC_MAIL_SECRET_KEY_DIR`, every `mail_secret_private*.pem`). Never fall back to `DC_SMTP_*` for a
    stored setup or when identity cannot answer.
-6. **Logging rule.** Log request id, principal id, recipient count, accepted, refused and an outcome
+7. **Logging rule.** Log request id, principal id, recipient count, accepted, refused and an outcome
    code (`sent`, `partial`, `refused`, or a failure code of the closed set, or `config-unavailable`).
    Never addresses, subject, body, SMTP reply text, host or the password.
-7. **Authorization.** The route is `require("mail:send")` on the internal `PolicyRouter`; the body
+8. **Authorization.** The route is `require("mail:send")` on the internal `PolicyRouter`; the body
    is read only after the policy dependency ran. Any new route gets a policy and a walker entry in
    `mail/tests/unit/test_route_policies.py`, and any new problem slug a row in
    `docs/user/api-guide.md` ("Errors: RFC 9457 problem details").
-8. **Operator settings and About.** The `DC_MAIL_*` settings (mode flags, allowed hosts and ports,
+9. **Operator settings and About.** The `DC_MAIL_*` settings (mode flags, allowed hosts and ports,
    stale bound with a 900 s ceiling, Helm-only Graph URLs) are validated in `MailSettings` and stop the
    service at startup with a message that names the setting. An empty host list means any host. The About
    (`setting_defaults.mail`) is built per request by `mail_about_defaults`; keep it free of secrets and
    keep lists sorted.
-9. **Imports.** Only `dc_core` and `dc_auth`. No database, outbox or audit events here.
-10. **Verify.** `uv run pytest -m unit mail shared/dc-core tests/repo`, `uv run mypy mail/src`,
-   `uv run lint-imports`. Tests use the in-process SMTP sink in `test_mail_service.py`,
+10. **Imports.** Only `dc_core` and `dc_auth`. No database, outbox or audit events here.
+11. **Verify.** `uv run pytest -m unit mail shared/dc-core tests/repo`, `uv run mypy mail/src`,
+   `uv run lint-imports`. Tests use the in-process SMTP sink in `test_mail_service.py`, the TLS sink above,
    `structlog.testing.capture_logs` for the logging rule, and the walker for route policies.

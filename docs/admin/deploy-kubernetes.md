@@ -412,7 +412,8 @@ what that setup may be, and only Helm can change them:
 - `smtp.managedByHelm` (default `false`): when `true`, the `smtp.*` values are the mail setup and
   the web app cannot change it.
 - `smtp.allowedHosts` (default empty): the SMTP hosts an administrator may enter. Empty allows any
-  host.
+  host, but at every send the mail service still refuses a host that points at a loopback,
+  link-local or other forbidden address.
 - `smtp.allowedPorts` (default `25, 465, 587, 2525`): the SMTP ports an administrator may enter.
 - `mail.configMaxStaleS` (default `900`): the time in seconds that the mail service keeps sending with a
   setup it can no longer refresh from identity.

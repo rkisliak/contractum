@@ -14,6 +14,9 @@ The linked pages have the details.
 - **No user code runs on the server.** Validation rules are declarative: CEL conditions with
   JSONPath targets, with limits on size and evaluation cost. A mandatory rule that cannot be
   evaluated blocks publishing, so it fails closed.
+- **Outgoing mail servers are checked on every send.** A mail server an administrator saves is
+  looked up again at each send. A loopback, link-local or other forbidden address is refused, and
+  the connection always uses TLS with a verified certificate.
 - **Everything is audited:** every change, read and refusal, with who did it and when.
 - **Hardened deployment:** the Helm chart runs every container with a read-only root file system
   and no privilege escalation, and the application containers as non-root (the exceptions are in

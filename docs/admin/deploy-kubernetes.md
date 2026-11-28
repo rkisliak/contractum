@@ -35,7 +35,8 @@ on). Install **one release per namespace**.
   can pull from (see [Images](#images)).
 - **PostgreSQL 18** with the `ltree` extension, or the bundled one for evaluation.
 - **NATS 2.15 with JetStream** and persistent storage, or the bundled one.
-- An SMTP server (or a Microsoft Graph mailbox) for email.
+- An SMTP server (or a Microsoft Graph mailbox) for email. [Outgoing mail](outgoing-mail.md) helps
+  you choose.
 - A TLS certificate for the public host name (for example from cert-manager).
 - Optional: a Microsoft Entra tenant for single sign-on (see [Microsoft Entra sign-in](#microsoft-entra-sign-in)).
 - A CNI that enforces NetworkPolicies (most do). Without one the policies are ignored. In that
@@ -427,6 +428,9 @@ what that setup may be, and only Helm can change them:
   the keys first with `add-mail-keys.sh` in those cases.
 - `mailpit.enabled`: all mail goes only to the bundled Mailpit, even when an administrator saved
   another setup. Use it for evaluation only.
+
+[Outgoing mail](outgoing-mail.md#what-stays-with-the-operator) explains what each of these means
+for an administrator.
 
 **Extra environment.** `identity.extraEnv`, `contracts.extraEnv`, `validation.extraEnv` and
 `audit.extraEnv` add environment variables to that service, for example

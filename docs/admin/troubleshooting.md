@@ -184,8 +184,10 @@ kubectl -n contractum logs deployment/contracts | grep -E 'validation_(unreachab
 ## Mail is not delivered
 
 Notices are asynchronous: contracts records a notice, its delivery worker sends it to the mail
-service, and the mail service passes it to your SMTP server. The mail service never retries;
-contracts retries on its retry schedule.
+service, and the mail service passes it to your SMTP server or to Microsoft Graph. The mail
+service never retries; contracts retries on its retry schedule. To see which setup is in use,
+open **Administration > Settings > Mail**. How to choose and set up a method is on
+[Outgoing mail](outgoing-mail.md).
 
 **Check:**
 
@@ -243,7 +245,10 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
   - `graph-token-refused`: the client ID or secret of the mail app registration was refused.
     Check the stored client ID and enter the client secret again; it may have expired.
     `graph-forbidden`: sending as the sender mailbox was refused. Check that the app has the
-    `Mail.Send` permission with admin consent and that any mailbox restriction includes this mailbox.
+    `Mail.Send` permission, through admin consent or an Exchange assignment, and that any mailbox
+    restriction includes this mailbox. A new restriction can take 30 minutes to 2 hours to apply.
+    The steps are in
+    [Restrict Graph Mail.Send to one mailbox](outgoing-mail.md#restrict-graph-mailsend-to-one-mailbox).
   - `graph-throttled`: the service was asked to slow down for longer than the mail service
     waits. Contracts tries again later. `graph-unreachable`: no answer came in time or the
     connection failed. Check that the pod can reach `login.microsoftonline.com` and
@@ -252,12 +257,24 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
     error. The mail service does not retry it, so the message is not sent twice. Contracts tries
     again later.
 - When a mail setup is saved in **Administration > Settings**, check that setup first: it replaces
-  the chart's `smtp.*` values.
+  the chart's `smtp.*` values. With `smtp.managedByHelm: true` the chart's values are used and a
+  saved setup is ignored.
 - A mail server saved in **Administration > Settings** may be a private relay: private
   (RFC 1918) and unique-local IPv6 addresses are allowed, because company relays live there. That
   includes cloud metadata addresses in the private IPv6 range, such as `fd00:ec2::254`. To narrow
   where administrators can point mail, set `smtp.allowedHosts`.
-- With `mailpit.enabled: true`, mail is caught by Mailpit and never delivered.
+- With `mailpit.enabled: true`, mail is caught by Mailpit and never delivered, whatever setup is
+  saved. See [Mailpit evaluation](outgoing-mail.md#mailpit-evaluation) to read the inbox and
+  [Switch from Mailpit](outgoing-mail.md#switch-from-mailpit-to-your-mail-server) to turn it off.
+- A save in the **Mail** tab that is refused, and nothing changes: 409 `settings-managed-by-helm`
+  means Helm holds the setup. 422 `mail-secret-required` means the server, port, encryption, user
+  name, tenant, client ID or mailbox changed, so enter the password or client secret again. 403
+  `step-up-required` or `step-up-invalid` means the confirmation is missing or wrong. The rules are
+  in [Saving a mail setup](outgoing-mail.md#saving-a-mail-setup).
+- **Send test email** answers 409 `mail-test-no-address` when a local admin has no email address:
+  fill in **Email address** under **Account settings > Profile**. A Microsoft admin whose sign-in
+  name is not an email address gets `mail-test-address-unusable`, and a local Global admin sends
+  the test instead.
 - Use **Send test email** on **Administration > Settings > Mail** to test the saved setup. It sends
   to your own address and shows one result, listed in
   [Test results](outgoing-mail.md#test-results). The button of the same name on

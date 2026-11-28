@@ -518,7 +518,8 @@ The numbers match the picture above.
 7. **Email channel.** The worker renders a plain-text email. It POSTs it to the **mail
    service** at `DC_MAIL_URL` + `/internal/v1/mail/send`, authenticated with the notifier service
    account's key (the `mail_api_key` Docker secret). The recipients are the card's email
-   contacts, read at send time. The mail service talks SMTP and never retries; the contracts
+   contacts, read at send time. The mail service sends over SMTP or Microsoft Graph, as the
+   [outgoing mail setup](../../admin/outgoing-mail.md) says, and never retries; the contracts
    worker owns the retries. In local development the SMTP server is Mailpit.
 
 ### The sunset scheduler

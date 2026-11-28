@@ -36,7 +36,7 @@ retention is the exception: audit takes it from the newest settings event in its
 |---------|---------|
 | Entra | identity |
 | Notifications | contracts and mail |
-| Mail | identity only (other services never read it through the runtime settings) |
+| Mail | identity; the mail service asks it before every message, so a save applies at once (no 30 second cache) |
 | Governance | contracts and validation |
 | Sign-in & security | identity only (never sent to another service) |
 | Platform | identity serves the banner; audit reads the retention from the settings events it already stores |
@@ -120,7 +120,8 @@ Open **Administration > Settings > Mail**. Only a Global admin sees the tab.
 4. **Or fill in Microsoft Graph.** Enter the tenant ID, client ID, client secret, the sender
    mailbox and, if you like, the date the secret expires. The card warns you to restrict the app
    to that one mailbox. Contractum cannot tell whether you did. The steps are in
-   [Outgoing mail](outgoing-mail.md#sending-through-microsoft-graph).
+   [Register the mail app in Microsoft Entra](outgoing-mail.md#register-the-mail-app-in-microsoft-entra)
+   and [Restrict Graph Mail.Send to one mailbox](outgoing-mail.md#restrict-graph-mailsend-to-one-mailbox).
 5. **Type the password or client secret.** The tab shows it as **Set** afterwards and never again
    in clear. Press **Replace password** or **Replace client secret** to change it. If you change
    the server, user name, tenant, client ID or mailbox, you have to enter it again.
@@ -133,8 +134,9 @@ Open **Administration > Settings > Mail**. Only a Global admin sees the tab.
 message with the saved setup to your own address, and there is no field to type an address in. A
 local admin needs an email address on their profile first (**Account settings > Profile > Email
 address**). Changes you have not saved are not tested, and the dialog says so when the form
-differs from the saved setup. The dialog shows one result and never claims the message arrived. **Accepted by server** means the mail server took it.
-Check your inbox. Every other result names what to check, as listed in
+differs from the saved setup. The dialog shows one result and never claims the message arrived.
+**Accepted by server** means the mail server took it. Check your inbox. Every other result names
+what to check, as listed in
 [Test results](outgoing-mail.md#test-results). At most 5 tests per 10 minutes. The card then shows
 the result as **Last test**.
 

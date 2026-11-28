@@ -72,6 +72,33 @@ test("a local user renames themself on Account settings and sees it everywhere",
   ).toBeVisible();
 });
 
+test("a local user sets and clears their email address on Profile", async ({
+  page,
+}) => {
+  const address = `rena-${run}@example.com`;
+  await signInAs(page, user);
+
+  // The link a refused test email shows lands on the field with the cursor in it.
+  await page.goto("/account/profile#profile-email");
+  const field = page.getByLabel(/Email address/);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("");
+  await field.fill(address);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Email address saved.").first()).toBeVisible();
+  // Only the email changed, so the name is not saved again.
+  await expect(page.getByText("Display name saved.")).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByLabel(/Email address/)).toHaveValue(address);
+
+  await page.getByLabel(/Email address/).fill("");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Email address saved.").first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel(/Email address/)).toHaveValue("");
+});
+
 test("the Global admin renames a user from Admin -> Users", async ({
   page,
 }) => {

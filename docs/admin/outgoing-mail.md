@@ -120,6 +120,36 @@ to nobody else, and the request cannot name another one.
 - **Last send.** The mail service reports the result of its most recent send to identity, so the
   Mail tab can show it next to the last test. A test counts as a send.
 
+### Test results
+
+The Mail tab and the API show one result for each test. A result means "the mail server took the
+message", never "the recipient got it".
+
+| Result | What to check |
+|--------|---------------|
+| Accepted by server | The server took the message. Check your inbox: accepted does not mean delivered. |
+| Could not connect | The server may be down or refusing connections. It also covers hosts and ports the platform does not allow. Check the host, the port and the allowed lists. |
+| Secure connection failed | The certificate is not trusted or does not match the host name. Check the host name and the encryption setting. |
+| Encryption not offered | The server has no STARTTLS on this port. Choose Implicit TLS or another port. |
+| Sign-in rejected | The user name or password was refused. Enter the password again and save. |
+| Address refused | The server refused your address as a recipient. |
+| Address deferred | The server could not take the message for your address right now. Try again later. |
+| Message rejected | The server refused the message. Check the sender address and the server's rules for the account. |
+| Server busy | The server asked the platform to try again later. |
+| Setup incomplete | A required value is missing from the saved setup. |
+| Stored secret cannot be read | Enter the password or client secret again and save. |
+| Mail setup unavailable | The mail service could not load its setup. Try again shortly. |
+| Email is not configured | The mail service has no server on this deployment. |
+| Client credentials refused | Microsoft refused the tenant ID, client ID or client secret. Check them and that the secret has not expired. |
+| Not allowed to send | Microsoft refused to send as this mailbox. Check that `Mail.Send` has admin consent and, if you restricted it, that this mailbox is in scope. A new restriction can take 30 minutes to 2 hours to apply. |
+| Microsoft is throttling | Microsoft Graph is throttling requests. Try again shortly. |
+| Graph not reached | The result from Microsoft is not known. The message may still have been sent, so check the mailbox's Sent Items before trying again. |
+| Graph returned an error | Microsoft answered with an error that no other result covers. |
+| Mail service not reached | The platform could not reach the mail service. Try again shortly. |
+| Failed | The mail service could not send the message and gave no known reason. |
+
+The codes behind the Microsoft Graph results are in the table in the next section.
+
 ## Sending through Microsoft Graph
 
 Choose Microsoft Graph when your mail goes through Microsoft 365. Enter four things in the mail

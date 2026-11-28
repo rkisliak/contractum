@@ -127,6 +127,15 @@ Open **Administration > Settings > Mail**. Only a Global admin sees the tab.
    expiry date needs no password.
 7. **Press Save mail settings.** The next message uses the new setup, with no restart.
 
+**Send test email** sits on the Active setup card and works at any time. It sends one short
+message with the saved setup to your own address, and there is no field to type an address in. A
+local admin needs an email address on their profile first. Changes you have not saved are not
+tested, and the dialog says so when the form differs from the saved setup. The dialog shows one
+result and never claims the message arrived. **Accepted by server** means the mail server took it.
+Check your inbox. Every other result names what to check, as listed in
+[Test results](outgoing-mail.md#test-results). At most 5 tests per 10 minutes. The card then shows
+the result as **Last test**.
+
 **Reset to default** appears once an admin setup is saved. It asks for a confirmation, needs no
 password, and removes the saved setup and its stored secret.
 
@@ -137,8 +146,14 @@ What the tab shows in the other cases:
 - **Mailpit evaluation is on.** A warning says mail goes to the built-in test inbox. The form
   still saves, but the saved setup is not used until you turn the evaluation off in Helm.
 - **A stored secret cannot be read.** A notice asks you to enter it again.
-- **You sign in with Microsoft.** The tab shows the setup but no form. You cannot change it
-  there yet. A Global admin with a local account can.
+- **You sign in with Microsoft.** You have no Contractum password, so the tab shows the setup and
+  a **Change mail setup** card with **Edit mail setup**. Microsoft asks you to sign in again, then
+  brings you back to the tab, which says **You confirmed it's you** and opens the form without a
+  password field. Typed secrets are not kept if you have to sign in again. A save uses that
+  confirmation up, so the next change asks again. If it ran out or was refused, the tab says
+  **Sign in again to save** and closes the form. Send test email and Reset to default work without
+  signing in again. If the tab says re-authentication is not available, a Global admin with a local
+  account can change mail.
 
 [Outgoing mail](outgoing-mail.md) explains what a save needs and how secrets are protected.
 

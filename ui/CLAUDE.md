@@ -53,7 +53,7 @@ detail route is rendered as "Not found", never as forbidden (D-UI-08-25).
   copy as an info Alert) and `src/auth/redirect.ts` is `safeRedirect` (single-slash same-origin paths only). `/signin`'s
   `beforeLoad` sends a signed-in user to `safeRedirect(search.redirect)` (it skips the cookie probe when a notice is set).
 - **Entra sign-in** (D-UI-08-16, A-3, A-4, A-7): `src/auth/msal.ts` (`buildMsalConfig`, memoised `getMsal`,
-  `startEntraSignIn`, `completeEntraSignIn`, `hasEntraAccount`, `acquireEntraToken`, `entraSignOut`; the library is
+  `startEntraSignIn`, `completeEntraSignIn`, `startEntraStepUp`, `completeEntraStepUp` (the Mail tab's re-authentication, below), `hasEntraAccount`, `acquireEntraToken`, `entraSignOut`; the library is
   loaded on demand), the redirect bridge `redirect.html` + `src/redirect.ts` (second Vite entry calling
   `broadcastResponseToMainFrame`), `/auth/callback` (`routes/auth.callback.tsx`, `features/signin/CallbackPage.tsx`:
   `?start=1` begins `loginRedirect` there so the bridge returns there; completion adopts the token through
@@ -372,8 +372,29 @@ fetchPage(cursor) }` over `{ items, next_cursor }` pages, returns `rows`, `isPen
   (`destinationChanged`), the presets and the request body. A save sends the values, the typed secret and the admin's password in one
   `PUT` with `If-Match`; `useSaveMail` is `gcTime: 0` and resets its observer when the call ends, so no typed value stays in the mutation
   cache. A 403 `step-up-invalid` or `step-up-required` is shown on the password field (never a sign-out), 409 `settings-managed-by-helm`,
-  503 `secret-store-unavailable` and 412 are warnings, 422 pointers land on fields (host and port with fixed messages). An Entra admin
-  gets the Active setup and a "Change mail setup" card, no disabled form. Reset needs no password: a `ConfirmDialog` is the safeguard.
+  503 `secret-store-unavailable` and 412 are warnings, 422 pointers land on fields (host and port with fixed messages). Reset needs no
+  password: a `ConfirmDialog` is the safeguard. **Send test email** (a button in the Active setup card, every mode) opens
+  `SendMailTestDialog`: `useSendMailTest` posts an empty body (the server picks the admin's own address), the result is one Alert from
+  `outcomeCopy` (accepted reads "Accepted by server" and "Sent to <own address>", never "delivered"; an outcome outside the table reads
+  "Failed"), 409 `mail-test-no-address` and `mail-test-address-unusable` give a "Set my email" or "Change my email" link to the profile
+  (an Entra admin gets a message with no link), 429 the wait wording, and closing resets the dialog and, only after a test ran,
+  invalidates `settingsKeys.all` so Last test updates. `waitText.ts` is the shared rate-limit wording.
+  **Microsoft re-authentication for an Entra admin** (`mailStepUp.ts`, `msal.ts`, `CallbackPage.tsx`): the tab shows the Active setup and a
+  "Change mail setup" card with **Edit mail setup** (no disabled form). The button runs `startMailStepUp`: `POST .../step-up/start` for a
+  nonce, then the marker `dc-mail-stepup` (the start time, no secret) in sessionStorage, then `startEntraStepUp` (`loginRedirect` with
+  `prompt=login`, the nonce, `max_age=0` in `extraQueryParameters` because MSAL no longer sends its own `maxAge`, the signed-in account as
+  `loginHint`, and the same `/redirect.html` bridge and `/auth/callback` start page as a sign-in, so no new redirect URI). Back on
+  `/auth/callback` the page takes the marker once (a marker older than 10 minutes is dropped, and `?start=1` clears it, so a leftover cannot
+  claim a later sign-in) and finishes the re-authentication instead of the sign-in: `completeEntraStepUp` returns only the ID token and
+  rejects an account other than the signed-in one (dropping it from MSAL's cache); the page renews the session the usual way after the
+  reload (`session.restore()`), posts only the ID token (`requestMailStepUpGrant`, a plain call, not a mutation) and keeps the one-time
+  grant in a module variable of the tab (`setMailStepUpGrant`: never storage, the URL or a query cache; cleared when the token store
+  empties), then goes to `/admin/settings?tab=mail`. It never adopts a token or sets an active account, so the session is untouched. A
+  failure (MSAL error, another account, no session, a refused grant) is kept once in the module and shown on the locked tab as "Sign-in
+  again was not completed."; `step-up-unavailable` as "Re-authentication is not available." and no button. With a grant the tab shows
+  "You confirmed it's you.", the form without the password card, and a save sends `step_up_grant` (only when a destination field or a
+  secret changed) and clears the grant when it succeeds. 403 `step-up-required` or `step-up-invalid` on a save, or a grant that ran out,
+  closes the form with "Sign in again to save." and clears every typed value; it is never a session expiry.
 - **Access** (`src/features/access/`): `useMe()` (query key `["me"]`) and `hasGlobal(me, permission)`;
   `useCapabilities(folderId?, { enabled? })` (key `["capabilities", folderId ?? "global"]`) returns `{ can(permission), data,
 isPending }` and only hides or disables controls; `useHeldAccess()` (`useHeldAccess.ts`) unions `/me` global

@@ -156,7 +156,8 @@ everything.
 - **Settings** (Global admin): one tab per settings section, such as **Entra**, **Notifications**,
   **Mail**, **Governance**, **Sign-in & security** and **Platform**, with export and import. The
   **Mail** tab shows how Contractum sends email and where that setup comes from, and lets you
-  switch between SMTP and Microsoft Graph. Only a Global admin sees it.
+  switch between SMTP and Microsoft Graph. It can also send a test email to your own address.
+  Only a Global admin sees it.
 - **Audit log**: every write, read and refusal you are allowed to see, filtered by time, person,
   category and object. Open an event to see its details and changes. Global admins and readers, and
   the admins of an organization, project or team, see the audit log of their part of the tree.

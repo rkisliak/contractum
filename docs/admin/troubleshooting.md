@@ -258,9 +258,12 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
   includes cloud metadata addresses in the private IPv6 range, such as `fd00:ec2::254`. To narrow
   where administrators can point mail, set `smtp.allowedHosts`.
 - With `mailpit.enabled: true`, mail is caught by Mailpit and never delivered.
-- Use **Send test email** on **Administration > Settings > Notifications** to test the path end
-  to end. A failed send is shown with the code above, written as `mail-` and the code, for
-  example `mail-credentials-rejected`.
+- Use **Send test email** on **Administration > Settings > Mail** to test the saved setup. It sends
+  to your own address and shows one result, listed in
+  [Test results](outgoing-mail.md#test-results). The button of the same name on
+  **Administration > Settings > Notifications** tests the notification path to an address you type.
+  A failed send there is shown with the code above, written as `mail-` and the code, for example
+  `mail-credentials-rejected`.
 - The delivery state of each notice (per channel) is on the subscriber card's **Notices** tab.
 
 ## Webhooks are not sent

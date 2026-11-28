@@ -353,6 +353,17 @@ fetchPage(cursor) }` over `{ items, next_cursor }` pages, returns `rows`, `isPen
   `NewContractPage` starts a blank document with `default_odcs_api_version` (v3.2.0 when the call fails); the deprecate and unpublish
   dialogs (`VersionActions`, titles unchanged) have a Reason field, optional or required by `require_lifecycle_reason`, sent as
   `{reason}`. `renderApp` answers `/auth/policy` and the extended `/settings/public` by default.
+- **Mail tab building blocks** (`src/features/settings/`): `mailCopy.ts` is the one module for every mail string (labels,
+  helpers, notices, the dialog, the Entra re-sign-in wording, the expiry text, the two provider presets and the runbook
+  link), so no screen writes mail copy of its own. `outcomeCopy(code)` maps a send or test outcome to a fixed label and text,
+  and any code outside its table reads "Failed". Never put server text, a host or an address into a message.
+  `SecretField` is the one write-only control for the SMTP password and the Graph client secret. It takes the server's state
+  word (`set`, `not-set`, `unreadable`) and the text being typed, and has no prop that could carry a stored value, so it can
+  never show one. It renders no copy button, uses `autocomplete="new-password"` for the SMTP password and `off` for the client
+  secret, and writes nothing to Web Storage, the URL or a query cache. The typed text lives in the parent's state, and the
+  parent clears it after a save and on unmount. A mutation that sends a secret must not be cached. `MailExpiryNotice` shows
+  the server's expiry level and never the browser clock: a warning for 30 to 8 days, a danger notice for 7 to 1 days and for an
+  expired secret, nothing otherwise. Only the warning can be dismissed.
 - **Access** (`src/features/access/`): `useMe()` (query key `["me"]`) and `hasGlobal(me, permission)`;
   `useCapabilities(folderId?, { enabled? })` (key `["capabilities", folderId ?? "global"]`) returns `{ can(permission), data,
 isPending }` and only hides or disables controls; `useHeldAccess()` (`useHeldAccess.ts`) unions `/me` global

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import uuid
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from typing import TYPE_CHECKING, Any
@@ -69,6 +70,21 @@ class EncodedPathGuard:
             await response(scope, receive, send)
             return
         await self.app(scope, receive, send)
+
+
+def _new_request_id() -> str:
+    """A request ID in the canonical dashed UUID form.
+
+    The library default is 32 hex digits with no dashes, which can hold a run of 13 or more
+    decimal digits; a DAST scanner then reads it as a payment card number in every error body.
+    Dashed groups hold at most 12 digits in a row.
+    """
+    return str(uuid.uuid4())
+
+
+def _canonical_request_id(value: str) -> str:
+    """Rewrite a valid client request ID (any UUID spelling) to the dashed form."""
+    return str(uuid.UUID(value))
 
 
 def _health_router() -> APIRouter:
@@ -228,7 +244,11 @@ def create_app(
 
     # add_middleware: the last one added is the outermost.
     app.add_middleware(EncodedPathGuard)
-    app.add_middleware(CorrelationIdMiddleware)
+    app.add_middleware(
+        CorrelationIdMiddleware,
+        generator=_new_request_id,
+        transformer=_canonical_request_id,
+    )
     app.add_middleware(SecurityHeadersMiddleware, cacheable_paths=frozenset({openapi_url}))
     install_problem_handlers(app)
 

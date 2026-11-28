@@ -228,6 +228,20 @@ What differs from the compose stack:
   their own init container.
 - No pod calls the Kubernetes API, so service account tokens are not mounted.
 
+### Outgoing mail
+
+This works the same in both topologies. Identity stores the mail setup an administrator saves and
+encrypts its secret with the mail public key. It cannot read the secret back. The mail service
+decrypts the secret with the private key at send time. It asks identity for the setup before every
+message, with the caller's own token and an `If-None-Match` header, so a save reaches every replica
+on the next send.
+
+Helm management and the Mailpit evaluation override the stored setup. The mail service then uses
+the `DC_SMTP_*` values and does not ask identity. Each source is used whole. A stored setup that
+fails is refused, never replaced by the Helm or default server. If identity cannot answer, the mail
+service keeps the last setup for at most 15 minutes. After every message it reports the outcome
+code to identity in the background, which identity shows as the last send.
+
 ---
 
 ## 5. dev-init secrets

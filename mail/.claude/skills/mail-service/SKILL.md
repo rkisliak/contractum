@@ -25,8 +25,9 @@ Use when changing `mail/src/dc_mail/` or `dc_core.mail`, or when wiring a new ca
    `DeliveryFailed` and leave through `transport.deliver`, the one dispatch (SMTP, and `GraphTransport`;
    `graph.classify_graph` is the only Graph status-to-code mapping, and Graph retries only a 429, a
    connection that never started and one 401 after a forced token refresh). When identity cannot answer the config pull and no
-   earlier answer exists, the answer is `503 mail-config-unavailable`. The service never retries; the
-   contracts delivery worker retries.
+   answer younger than the stale bound exists, or identity refuses it, the answer is
+   `503 mail-config-unavailable`. The service retries only a rotated credential (once) and the Graph
+   cases above; the contracts delivery worker retries the rest.
 4. **TLS and credentials.** `DC_SMTP_TLS` is `none`, `starttls` (default, runs before login) or
    `implicit`. Both TLS modes use the one `verified_tls_context()` in `smtp.py` (certificate required,
    host name checked, TLS 1.2 minimum, passed explicitly to `SMTP_SSL` and `starttls`); never build
@@ -58,11 +59,19 @@ Use when changing `mail/src/dc_mail/` or `dc_core.mail`, or when wiring a new ca
    STARTTLS, implicit TLS, AUTH, peer addresses; `make_test_ca`: a throwaway CA trusted through
    `SSL_CERT_FILE`); the sink lives on loopback, so tests of the full path stub
    `guards.resolve_destination` or `guards._system_resolver`.
-6. **Per-send config.** Every send asks identity for the stored mail setup (`MailConfigClient`,
-   caller's own bearer, `If-None-Match`). Nothing stored means `DC_SMTP_*`; a stored SMTP setup is
-   used whole and its password is opened by `resolve_effective` with `PrivateKeyRing`
-   (`DC_MAIL_SECRET_KEY_DIR`, every `mail_secret_private*.pem`). Never fall back to `DC_SMTP_*` for a
-   stored setup or when identity cannot answer.
+6. **Per-send config.** `effective.resolve_effective` picks the source per send: Mailpit evaluation,
+   then Helm management (both use `DC_SMTP_*` and never ask identity), then a saved setup, then the
+   `DC_SMTP_*` default. In the open mode every send asks identity for the saved setup
+   (`MailConfigClient`, caller's own bearer, `If-None-Match`). A saved setup is used whole and its
+   secret is opened by `resolve_effective` with `PrivateKeyRing` (`DC_MAIL_SECRET_KEY_DIR`, every
+   `mail_secret_private*.pem`, rechecked at most every 30 s and at once for an unknown key id). Never
+   fall back to `DC_SMTP_*` for a saved setup, and never combine the Helm password with a saved host.
+   The stale bound (`DC_MAIL_CONFIG_MAX_STALE_S`, ceiling 900 s) is measured from identity's last 200
+   or 304 with an injectable clock; 401, 403, 409 and other statuses are `ConfigRefused` and never use
+   the cache. `credentials-rejected` and `graph-token-refused` refetch once without `If-None-Match` and
+   retry once only when the ETag changed. `StatusReporter` posts each outcome to `MAIL_STATUS_PATH` in
+   the background (bounded, 60 s per outcome, never retried). Any change here needs a row in the
+   matrix test (`test_effective_config.py`) and must keep `test_mail_canary.py` green.
 7. **Logging rule.** Log request id, principal id, recipient count, accepted, refused and an outcome
    code (`sent`, `partial`, `refused`, or a failure code of the closed set, or `config-unavailable`).
    Never addresses, subject, body, SMTP reply text, host or the password.

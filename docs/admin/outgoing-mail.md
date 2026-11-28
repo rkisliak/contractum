@@ -25,7 +25,21 @@ replaced. Enter the secret again to fix it.
 
 ## Changes take effect at once
 
-The next message uses the saved setup. You do not restart any service.
+The next message uses the saved setup. You do not restart any service. The mail service asks
+identity for the setup before every message, so every mail pod switches at the same time.
+
+Helm has the final say. With `smtp.managedByHelm` set, or with the Mailpit evaluation on, the mail
+service uses the Helm values and does not ask identity at all. A saved setup is always used as a
+whole. The Helm password is never sent to a server you entered, and a saved setup that cannot be
+used is refused, not swapped for the Helm server.
+
+If you replace a password at the mail server and in Contractum at about the same time, the first
+message can meet the old one. When the server refuses the password, the mail service looks for a
+newer saved setup and tries once more if it finds one.
+
+If identity cannot be reached, the mail service keeps using the last setup it got for at most 15
+minutes (`mail.configMaxStaleS` caps it). After that, or when identity refuses it, it sends nothing
+and answers `mail-config-unavailable`. A freshly started mail pod has nothing to keep.
 
 ## Saving a mail setup
 

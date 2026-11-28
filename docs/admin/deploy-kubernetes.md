@@ -415,8 +415,9 @@ what that setup may be, and only Helm can change them:
   host, but at every send the mail service still refuses a host that points at a loopback,
   link-local or other forbidden address.
 - `smtp.allowedPorts` (default `25, 465, 587, 2525`): the SMTP ports an administrator may enter.
-- `mail.configMaxStaleS` (default `900`): the time in seconds that the mail service keeps sending with a
-  setup it can no longer refresh from identity.
+- `mail.configMaxStaleS` (default `900`, also the highest value): the most time in seconds that the
+  mail service keeps sending with a setup it can no longer refresh from identity. A refusal from
+  identity ends it at once.
 - `mail.graph.baseUrl` and `mail.graph.tokenUrlTemplate`: the Microsoft Graph and sign-in
   addresses for Graph mail. Change them only for a national cloud or a test server.
 - `mail.secretKeys.check` (default `true`): a real install or upgrade stops with a message that

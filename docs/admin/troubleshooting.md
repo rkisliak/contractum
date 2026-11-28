@@ -218,7 +218,9 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
     trusted or does not match the host name. `tls-required`: the server does not offer STARTTLS.
     Check `smtp.tls` and the server's certificate.
   - `credentials-rejected`: the server refused the user name or password. Check `smtp.username`
-    and the `smtp_password` key in the `dc-mail` Secret.
+    and the `smtp_password` key in the `dc-mail` Secret. For a setup saved in **Administration >
+    Settings**, check the saved password. The mail service has already looked for a newer saved
+    setup and tried once more, so a password you just changed is not the cause.
   - `server-busy`: the server answered with a temporary error. It clears on its own; contracts
     tries again. `server-rejected`: the server refused the message for good. Ask the mail
     administrator why.
@@ -229,7 +231,11 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
     **Administration > Settings**.
   - `config-unavailable` (the caller sees 503 `mail-config-unavailable`): the mail service could not
     read the saved mail setup from identity, so it sends nothing. It never falls back to the chart's
-    `smtp.*` values. Check that the identity pod is ready.
+    `smtp.*` values. Check that the identity pod is ready. While identity is down, a mail pod that
+    has already read the setup keeps using it for up to 15 minutes (`mail.configMaxStaleS`), so a
+    newly started pod fails first. A refusal from identity is never covered by that grace period.
+    This code does not appear when the chart manages mail (`smtp.managedByHelm`) or the Mailpit
+    evaluation is on, because the mail service does not ask identity then.
   - `graph-token-refused`: the client ID or secret of the mail app registration was refused.
     Check the stored client ID and enter the client secret again; it may have expired.
     `graph-forbidden`: sending as the sender mailbox was refused. Check that the app has the

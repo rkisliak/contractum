@@ -102,19 +102,19 @@ client secret is not part of the section.
   level: a warning from 30 days, danger from 7 days, expired on the day itself. Days are counted
   from the current UTC date, so the level changes at midnight UTC.
 
-### Using the Mail tab
+### Mail tab walk-through
 
 Open **Administration > Settings > Mail**. Only a Global admin sees the tab.
 
 1. **Read the Active setup card.** It shows the delivery method (SMTP, Microsoft Graph or Mailpit
-   evaluation), where the setup comes from (**Helm**, **Admin** or **Default**), the server or
-   mailbox, the last test, the last send and, for Graph, when the client secret expires. A result
-   reads **Never** until the first test or send.
+   evaluation) and where the setup comes from (**Helm**, **Admin** or **Default**). It also shows
+   the server or mailbox, the last test, the last send and, for Graph, when the client secret
+   expires. A result reads **Never** until the first test or send.
 2. **Choose a delivery method.** Pick **SMTP** or **Microsoft Graph**. Saving one method removes
    the stored secret of the other.
 3. **Fill in the SMTP server.** A **Provider preset** for Microsoft 365 or Google Workspace fills
    only the host, port and encryption, and you can still edit them. Encryption is STARTTLS or
-   Implicit TLS. There is no choice without encryption.
+   Implicit TLS. You cannot turn encryption off.
 4. **Or fill in Microsoft Graph.** Enter the tenant ID, client ID, client secret, the sender
    mailbox and, if you like, the date the secret expires. The card warns you to restrict the app
    to that one mailbox. Contractum cannot tell whether you did. The steps are in

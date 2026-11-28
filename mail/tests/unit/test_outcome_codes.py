@@ -101,7 +101,7 @@ async def test_deliver_with_graph_calls_the_graph_transport() -> None:
     assert graph.calls == [(GRAPH, "client-secret", MESSAGE)]
 
 
-async def test_the_graph_slot_answers_graph_error_until_sending_exists() -> None:
+async def test_a_graph_send_whose_token_endpoint_fails_is_a_closed_code() -> None:
     http = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
     transports = build_transports(MailSettings(), http)
     assert isinstance(transports.graph, GraphTransport)
@@ -110,7 +110,7 @@ async def test_the_graph_slot_answers_graph_error_until_sending_exists() -> None
     )
     with pytest.raises(DeliveryFailed) as caught:
         await deliver(effective, MESSAGE, transports)
-    assert caught.value.code == "graph-error"
+    assert caught.value.code == "graph-unreachable"
     await http.aclose()
 
 

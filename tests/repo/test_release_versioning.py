@@ -6,6 +6,7 @@ both scripts end to end against a throwaway git repository.
 
 from __future__ import annotations
 
+import http.client
 import importlib.util
 import io
 import os
@@ -705,3 +706,29 @@ def test_the_scripts_walk_a_release_from_candidate_to_stable(repo: Path, tmp_pat
     assert "First feature" not in text  # released in v1.0.0
     assert "ghcr.io/acme/contractum/ui:1.0.1-rc.1" in text
     assert "/releases/download/v1.0.1-rc.1/contractum-1.0.1rc1-py3-none-any.whl" in text
+
+
+def test_a_token_is_never_sent_over_plain_http(monkeypatch: pytest.MonkeyPatch) -> None:
+    def never(request: object, timeout: float) -> object:
+        raise AssertionError("no request may be made")
+
+    monkeypatch.setattr(cl.urllib.request, "urlopen", never)
+    with pytest.raises(cl.ApiError, match="not https"):
+        cl.urllib_transport("http://api.example/x", {"Authorization": f"Bearer {FAKE_TOKEN}"})
+
+
+def test_a_response_cut_short_becomes_an_api_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Truncated(io.BytesIO):
+        def __enter__(self) -> Truncated:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            self.close()
+
+        def read(self, *args: object) -> bytes:
+            raise http.client.IncompleteRead(b"[", 10)
+
+    monkeypatch.setattr(cl.urllib.request, "urlopen", lambda request, timeout: Truncated())
+    with pytest.raises(cl.ApiError) as raised:
+        cl.urllib_transport("https://api.example/x", {})
+    assert str(raised.value) == "IncompleteRead"

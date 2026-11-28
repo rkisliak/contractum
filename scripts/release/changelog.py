@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import http.client
 import json
 import os
 import re
@@ -98,8 +99,12 @@ def default_api_url(server_url: str) -> str:
 
 
 def urllib_transport(url: str, headers: Mapping[str, str]) -> object:
-    if urllib.parse.urlsplit(url).scheme not in {"https", "http"}:
+    scheme = urllib.parse.urlsplit(url).scheme
+    if scheme not in {"https", "http"}:
         raise ApiError("the API URL is not http(s)")
+    if scheme != "https" and any(name.lower() == "authorization" for name in headers):
+        # A token never travels in clear text; plain http is only for the unauthenticated test.
+        raise ApiError("the API URL is not https, so the token is not sent")
     plain = {name: value for name, value in headers.items() if name.lower() != "authorization"}
     request = urllib.request.Request(url, headers=plain)  # noqa: S310 - http(s) checked above
     for name, value in headers.items():
@@ -113,7 +118,8 @@ def urllib_transport(url: str, headers: Mapping[str, str]) -> object:
         raise ApiError(f"HTTP {error.code}") from None
     except urllib.error.URLError as error:
         raise ApiError(f"not reachable: {error.reason}") from None
-    except (OSError, ValueError) as error:  # timeouts, resets, a body that is not JSON
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        # Timeouts, resets, a body that is not JSON, a body cut short (IncompleteRead).
         raise ApiError(type(error).__name__) from None
 
 

@@ -2,6 +2,7 @@
 
 import ipaddress
 import re
+from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
 from dc_core.settings import CoreSettings
@@ -65,6 +66,9 @@ class MailSettings(CoreSettings):
     # How long the stored sender (platform settings, section ``notifications``) is cached before
     # identity is asked again (quick 261120-0yd, D-26). DC_SETTINGS_TTL_S.
     settings_ttl_s: Annotated[float, Field(gt=0)] = 30.0
+    # Where the mail private keys (``mail_secret_private*.pem``) are mounted; the admin's stored
+    # SMTP password is opened with one of them. DC_MAIL_SECRET_KEY_DIR.
+    mail_secret_key_dir: Path = Path("/run/secrets")
 
     @model_validator(mode="after")
     def _login_is_all_or_nothing(self) -> Self:

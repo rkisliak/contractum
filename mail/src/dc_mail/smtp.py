@@ -10,12 +10,42 @@ import asyncio
 import smtplib
 import ssl
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
 from dc_core.mail import MailSendOut
 
 from dc_mail.settings import MailSettings
+
+
+@dataclass(frozen=True)
+class SmtpConnection:
+    """Everything one SMTP send needs, from either source (``DC_SMTP_*`` or the admin's setup).
+
+    ``tls`` is ``none`` only for the environment source (the settings validator limits it to
+    internal hosts without a login); a stored setup is ``starttls`` or ``implicit``. The password
+    is plaintext in memory only and never shown by ``repr``.
+    """
+
+    host: str
+    port: int
+    tls: str
+    username: str | None
+    password: str | None = field(repr=False)
+    timeout_s: float
+
+
+def connection_from_settings(settings: MailSettings) -> SmtpConnection:
+    """The environment source: ``DC_SMTP_*`` and the mounted ``smtp_password`` secret."""
+    return SmtpConnection(
+        host=settings.smtp_host or "",
+        port=settings.smtp_port,
+        tls=settings.smtp_tls,
+        username=settings.smtp_username,
+        password=settings.smtp_password.get_secret_value() if settings.smtp_password else None,
+        timeout_s=settings.smtp_timeout_s,
+    )
 
 
 class SmtpUnavailable(Exception):  # noqa: N818 - name fixed by the plan interface
@@ -66,30 +96,29 @@ def verified_tls_context() -> ssl.SSLContext:
     return context
 
 
-def _connect(settings: MailSettings, context: ssl.SSLContext) -> smtplib.SMTP:
+def _connect(connection: SmtpConnection, context: ssl.SSLContext) -> smtplib.SMTP:
     """Open the connection for the configured TLS mode; every TLS mode uses ``context``."""
-    assert settings.smtp_host is not None  # noqa: S101 - checked by send()
-    host, port, timeout = settings.smtp_host, settings.smtp_port, settings.smtp_timeout_s
-    if settings.smtp_tls == "implicit":
+    host, port, timeout = connection.host, connection.port, connection.timeout_s
+    if connection.tls == "implicit":
         return smtplib.SMTP_SSL(host, port, timeout=timeout, context=context)
     client = smtplib.SMTP(host, port, timeout=timeout)
-    if settings.smtp_tls == "starttls":
+    if connection.tls == "starttls":
         try:
             client.starttls(context=context)
         except BaseException:
             client.close()
             raise
-    # smtp_tls == "none" (the plaintext dev mode): reachable only for a host the MailSettings
+    # tls == "none" (the plaintext dev mode): reachable only for a host the MailSettings
     # validator accepted (loopback, single-label or cluster .svc name) and never with credentials.
     return client
 
 
 def _send_sync(
-    settings: MailSettings, message: EmailMessage, recipients: Sequence[str]
+    connection: SmtpConnection, message: EmailMessage, recipients: Sequence[str]
 ) -> dict[str, tuple[int, bytes]]:
-    with _connect(settings, verified_tls_context()) as smtp:
-        if settings.smtp_username and settings.smtp_password:
-            smtp.login(settings.smtp_username, settings.smtp_password.get_secret_value())
+    with _connect(connection, verified_tls_context()) as smtp:
+        if connection.username and connection.password:
+            smtp.login(connection.username, connection.password)
         return smtp.send_message(message, to_addrs=list(recipients))
 
 
@@ -99,13 +128,13 @@ def _deferred(refusals: Mapping[str, tuple[int, bytes]]) -> int:
 
 
 async def send(
-    settings: MailSettings, message: EmailMessage, recipients: Sequence[str]
+    connection: SmtpConnection, message: EmailMessage, recipients: Sequence[str]
 ) -> MailSendOut:
     """Send ``message`` to ``recipients``; a refused recipient is a count, not an error."""
-    if not settings.smtp_host:
+    if not connection.host:
         raise SmtpUnavailable("smtp-not-configured")
     try:
-        refused = await asyncio.to_thread(_send_sync, settings, message, recipients)
+        refused = await asyncio.to_thread(_send_sync, connection, message, recipients)
     except smtplib.SMTPRecipientsRefused as exc:
         return MailSendOut(accepted=0, refused=len(recipients), deferred=_deferred(exc.recipients))
     except smtplib.SMTPResponseException as exc:

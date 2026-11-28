@@ -6,6 +6,11 @@ authorized by the identity PDP (``mail:send``) like every other ``/internal`` ro
 The From name and address are the Global admin's stored sender (platform settings, section
 ``notifications``), resolved here with the request's own bearer and never taken from the caller;
 without a readable stored value ``DC_SMTP_FROM`` is used (quick 261120-0yd, D-26).
+
+The transport comes from identity on every send (a conditional GET with the caller's own bearer):
+a stored SMTP setup is used whole, its password opened with the mail private key; nothing stored
+means ``DC_SMTP_*``. When identity cannot answer and no earlier answer exists the send is refused
+with 503 ``mail-config-unavailable``; it never falls back to ``DC_SMTP_*``.
 """
 
 from __future__ import annotations
@@ -32,6 +37,9 @@ from dc_core.problems import ProblemError
 from fastapi import Depends, FastAPI, Request
 from pydantic import ValidationError
 
+from dc_mail.config_client import ConfigUnavailable, MailConfigClient
+from dc_mail.effective import EffectiveConfigError, resolve_effective
+from dc_mail.keyring import PrivateKeyRing
 from dc_mail.settings import MailSettings
 from dc_mail.smtp import SmtpUnavailable, build_message, send
 
@@ -98,6 +106,42 @@ def settings_client_hook(auth_settings: AuthSettings, settings: MailSettings) ->
     return _hook
 
 
+def mail_config_hook(auth_settings: AuthSettings, settings: MailSettings) -> LifespanHook:
+    """Lifespan hook: ``app.state.config_client`` and ``app.state.keyring`` (per-send pull)."""
+
+    @asynccontextmanager
+    async def _hook(app: FastAPI) -> AsyncIterator[None]:
+        app.state.config_client = MailConfigClient(
+            auth_settings.identity_internal_url, app.state.http
+        )
+        app.state.keyring = PrivateKeyRing(settings.mail_secret_key_dir)
+        yield
+
+    return _hook
+
+
+def _log_failed(principal: Principal, recipient_count: int, outcome: str) -> None:
+    """One warning with counts and an outcome code, never an address, host or secret."""
+    _log.warning(
+        "mail_send_failed",
+        request_id=correlation_id.get(),
+        principal_id=principal.id,
+        recipient_count=recipient_count,
+        accepted=0,
+        refused=0,
+        outcome=outcome,
+    )
+
+
+def _delivery_unavailable() -> ProblemError:
+    return ProblemError(
+        503,
+        "service-unavailable",
+        "Service Unavailable",
+        "Mail delivery is temporarily unavailable.",
+    )
+
+
 async def _read_body_capped(request: Request, max_bytes: int) -> bytes:
     declared = request.headers.get("content-length")
     if declared is not None and declared.isdigit() and int(declared) > max_bytes:
@@ -121,7 +165,11 @@ async def _read_body_capped(request: Request, max_bytes: int) -> bytes:
         403: {"description": "The caller does not hold mail:send"},
         404: {"description": "Not found"},
         422: {"description": "The request failed validation"},
-        503: {"description": "Mail delivery or authorization is temporarily unavailable"},
+        503: {
+            "description": (
+                "Mail delivery, the stored mail setup or authorization is temporarily unavailable"
+            )
+        },
     },
 )
 async def send_mail(
@@ -135,6 +183,28 @@ async def send_mail(
         payload = MailSendIn.model_validate_json(raw)
     except ValidationError as exc:
         raise _validation_problem(exc) from None
+    recipient_count = len(payload.to)
+    config_client: MailConfigClient = request.app.state.config_client
+    try:
+        fetched = await config_client.get(parse_bearer(request))
+    except ConfigUnavailable:
+        _log_failed(principal, recipient_count, "config-unavailable")
+        raise ProblemError(
+            503,
+            "mail-config-unavailable",
+            "Service Unavailable",
+            "The mail setup cannot be read right now.",
+        ) from None
+    try:
+        effective = resolve_effective(settings, fetched, request.app.state.keyring)
+    except EffectiveConfigError as exc:
+        _log_failed(principal, recipient_count, exc.code)
+        raise _delivery_unavailable() from None
+    connection = effective.connection
+    if connection is None:
+        # A stored Graph setup: its transport is not part of the mail service yet, so refuse.
+        _log_failed(principal, recipient_count, "smtp-not-configured")
+        raise _delivery_unavailable()
     from_header, from_address = await resolve_sender(request, settings)
     message = build_message(
         settings,
@@ -144,25 +214,11 @@ async def send_mail(
         from_header=from_header,
         from_address=from_address,
     )
-    recipient_count = len(payload.to)
     try:
-        result = await send(settings, message, payload.to)
+        result = await send(connection, message, payload.to)
     except SmtpUnavailable as exc:
-        _log.warning(
-            "mail_send_failed",
-            request_id=correlation_id.get(),
-            principal_id=principal.id,
-            recipient_count=recipient_count,
-            accepted=0,
-            refused=0,
-            outcome=exc.code,
-        )
-        raise ProblemError(
-            503,
-            "service-unavailable",
-            "Service Unavailable",
-            "Mail delivery is temporarily unavailable.",
-        ) from None
+        _log_failed(principal, recipient_count, exc.code)
+        raise _delivery_unavailable() from None
     outcome = "sent" if result.refused == 0 else "refused" if result.accepted == 0 else "partial"
     _log.info(
         "mail_sent",
@@ -207,5 +263,6 @@ def create_mail_app(
                 http_client=http_client,
             ),
             settings_client_hook(auth_settings, settings),
+            mail_config_hook(auth_settings, settings),
         ],
     )

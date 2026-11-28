@@ -159,7 +159,8 @@ def make_app(fake_issuer: FakeIssuer) -> Callable[..., Any]:
         return create_mail_app(
             MailSettings(**params),
             AuthSettings(issuers=[fake_issuer.issuer_config()]),
-            http_client=http_client,
+            # Identity always answers the mail config route; "nothing stored" unless a case says so.
+            http_client=http_client or IdentityStub().client(),
             authorizer_factory=lambda request: StubAuthorizer(),
         )
 
@@ -446,11 +447,11 @@ def smtp_calls(monkeypatch: pytest.MonkeyPatch, smtp_contexts: list[Any]) -> lis
 
 
 async def _send(host: str = "mail.example.test", **settings: Any) -> None:
-    from dc_mail.smtp import build_message, send
+    from dc_mail.smtp import build_message, connection_from_settings, send
 
     cfg = MailSettings(smtp_host=host, smtp_from="dc@example.test", **settings)
     message = build_message(cfg, ["a@example.test"], "s", "t")
-    await send(cfg, message, ["a@example.test"])
+    await send(connection_from_settings(cfg), message, ["a@example.test"])
 
 
 def _assert_verified(context: Any) -> None:
@@ -702,15 +703,45 @@ async def test_a_rejected_login_is_503_and_nothing_is_sent(
 
 
 class IdentityStub:
-    """Identity's runtime settings route: serves ``sections`` or fails, and records the bearers."""
+    """Identity's runtime settings and mail config routes.
 
-    def __init__(self, sender: dict[str, Any] | None = None, *, down: bool = False) -> None:
+    ``down`` fails only the runtime settings route (the sender); ``config`` is what the mail config
+    route serves (nothing stored by default) and ``config_down`` fails it. ``config_calls`` records
+    ``(If-None-Match, status)`` of every mail config request.
+    """
+
+    def __init__(
+        self,
+        sender: dict[str, Any] | None = None,
+        *,
+        down: bool = False,
+        config: dict[str, Any] | None = None,
+        config_down: bool = False,
+    ) -> None:
         self.sender = sender
         self.down = down
+        self.config = config if config is not None else {"revision": 0, "provider": None}
+        self.config_down = config_down
         self.bearers: list[str] = []
+        self.config_bearers: list[str] = []
+        self.config_calls: list[tuple[str | None, int]] = []
+
+    def _config_answer(self, request: httpx.Request) -> httpx.Response:
+        if self.config_down:
+            raise httpx.ConnectError("identity is unreachable", request=request)
+        self.config_bearers.append(request.headers["authorization"])
+        etag = f'"mail-r{self.config["revision"]}"'
+        sent = request.headers.get("if-none-match")
+        status = 304 if sent == etag else 200
+        self.config_calls.append((sent, status))
+        if status == 304:
+            return httpx.Response(304, headers={"ETag": etag})
+        return httpx.Response(200, json=self.config, headers={"ETag": etag})
 
     def client(self) -> httpx.AsyncClient:
         def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/internal/v1/settings/mail":
+                return self._config_answer(request)
             if self.down:
                 raise httpx.ConnectError("identity is unreachable", request=request)
             self.bearers.append(request.headers["authorization"])
@@ -812,3 +843,31 @@ async def test_the_logs_carry_no_address_when_a_sender_is_stored(
     rendered = repr(logs)
     for needle in ("corp.example", "Secret Name", "a@example.test", "b@example.test"):
         assert needle not in rendered
+
+
+# --- the per-send pull of the mail setup (D-14, D-15) -----------------------------------------
+
+
+async def test_without_an_answer_from_identity_nothing_is_sent_and_nothing_falls_back_to_env(
+    sink: SmtpSink, make_app: Callable[..., Any], fake_issuer: FakeIssuer, asgi_client: Client
+) -> None:
+    identity = IdentityStub(config_down=True)
+    async with asgi_client(make_app(sink, http_client=identity.client())) as client:
+        response = await client.post(SEND, json=BODY, headers=_auth(fake_issuer))
+    assert response.status_code == 503
+    assert response.json()["type"] == "urn:dc:problem:mail-config-unavailable"
+    assert sink.messages == []
+
+
+async def test_the_config_is_pulled_with_the_callers_bearer_on_every_send(
+    sink: SmtpSink, make_app: Callable[..., Any], fake_issuer: FakeIssuer, asgi_client: Client
+) -> None:
+    identity = IdentityStub()
+    headers = _auth(fake_issuer)
+    async with asgi_client(make_app(sink, http_client=identity.client())) as client:
+        first = await client.post(SEND, json=BODY, headers=headers)
+        second = await client.post(SEND, json=BODY, headers=headers)
+    assert first.status_code == second.status_code == 200
+    assert identity.config_bearers == [headers["Authorization"]] * 2
+    assert identity.config_calls == [(None, 200), ('"mail-r0"', 304)]
+    assert len(sink.messages) == 2

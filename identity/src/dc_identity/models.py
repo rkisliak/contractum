@@ -504,6 +504,58 @@ class PlatformSettingSeed(IdentityBase, AuditColumnsMixin):
     )
 
 
+class PlatformSecret(IdentityBase, AuditColumnsMixin):
+    """A sealed mail secret (phase 17): the SMTP password or the Entra client secret.
+
+    ``envelope`` is ``{v, kid, ct}``, an RSA-OAEP ciphertext made with the mail service's public
+    key (``dc_core.secret_box``), so identity can never open it. Never passed to
+    ``UnitOfWork.snapshot``: ``__audit_fields__`` is empty, so nothing of it can reach an audit
+    event. Only ``generation`` (how many times the secret was set) and the set or cleared
+    state may be recorded, by an explicit event payload.
+    """
+
+    __tablename__ = "platform_secret"
+    __audit_fields__: ClassVar[tuple[str, ...]] = ()
+    __table_args__ = (
+        CheckConstraint("name IN ('smtp_password', 'graph_client_secret')", name="name_values"),
+        CheckConstraint("generation >= 1", name="generation_positive"),
+    )
+
+    section: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    envelope: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    generation: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class MailStatus(IdentityBase, AuditColumnsMixin):
+    """The one row of last mail results (phase 17): outcome codes and times, nothing else.
+
+    ``__audit_fields__ = ()``: only a code from the closed outcome vocabulary and a time
+    are stored, never a message, a server reply or an address.
+    """
+
+    __tablename__ = "mail_status"
+    __audit_fields__: ClassVar[tuple[str, ...]] = ()
+    __table_args__ = (
+        CheckConstraint("id = 1", name="single_row"),
+        CheckConstraint(
+            "last_test_outcome IS NULL OR last_test_outcome ~ '^[a-z][a-z-]{0,39}$'",
+            name="test_outcome_shape",
+        ),
+        CheckConstraint(
+            "last_send_outcome IS NULL OR last_send_outcome ~ '^[a-z][a-z-]{0,39}$'",
+            name="send_outcome_shape",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    last_test_outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_test_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_test_by: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_send_outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_send_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class OutboxEvent(OutboxMixin, IdentityBase):
     __tablename__ = "outbox"
     __table_args__ = (

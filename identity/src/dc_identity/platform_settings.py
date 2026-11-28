@@ -329,12 +329,14 @@ def diff(
     return changes
 
 
-async def _lock(session: AsyncSession) -> None:
+async def lock_settings(session: AsyncSession) -> None:
     """Serialise settings writes (a missing row cannot be locked with FOR UPDATE)."""
     await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": _LOCK_KEY})
 
 
-async def _write(session: AsyncSession, stored: StoredSection, value: dict[str, Any]) -> None:
+async def write_section(
+    session: AsyncSession, stored: StoredSection, value: dict[str, Any]
+) -> None:
     if stored.revision == 0:
         session.add(PlatformSetting(section=stored.section, value=value, revision=1))
         return
@@ -362,7 +364,7 @@ async def update_section(
     The current values again is returned with no write and no event.
     """
     session = uow.session
-    await _lock(session)
+    await lock_settings(session)
     current = (await load_all(session))[section]
     require_if_match(if_match, current.etag)
     value = await validate_section(
@@ -375,7 +377,7 @@ async def update_section(
     )
     if value == current.value:
         return current
-    await _write(session, current, value)
+    await write_section(session, current, value)
     uow.audit(
         "settings.updated",
         "platform_settings",
@@ -413,7 +415,7 @@ async def seed_webhook_hosts(uow: UnitOfWork, store: SettingsStore, hosts: list[
     skipped). One ``settings.webhook_hosts_seeded`` event; a host is never echoed anywhere.
     """
     session = uow.session
-    await _lock(session)
+    await lock_settings(session)
     inserted = await session.execute(
         insert(PlatformSettingSeed)
         .values(name=WEBHOOK_HOSTS_SEED, created_by=uow.actor.id, updated_by=uow.actor.id)
@@ -437,7 +439,7 @@ async def seed_webhook_hosts(uow: UnitOfWork, store: SettingsStore, hosts: list[
         # Duplicates of a valid host are neither added nor skipped: they are one entry.
         if kept:
             value["webhook_allowed_hosts"] = kept
-            await _write(session, current, value)
+            await write_section(session, current, value)
             added = len(kept)
     uow.audit(
         "settings.webhook_hosts_seeded",
@@ -490,7 +492,7 @@ async def apply_import(
 ) -> list[dict[str, Any]]:
     """Apply an import in one transaction: combined ``If-Match``, one ``settings.imported``."""
     session = uow.session
-    await _lock(session)
+    await lock_settings(session)
     stored = await load_all(session)
     require_if_match(if_match, combined_etag(stored))
     validated, stored, changes = await plan_import(
@@ -500,7 +502,7 @@ async def apply_import(
         return []
     changed = sorted({c["section"] for c in changes})
     for section in changed:
-        await _write(session, stored[section], validated[section])
+        await write_section(session, stored[section], validated[section])
     uow.audit(
         "settings.imported",
         "platform_settings",

@@ -13,7 +13,9 @@ environment values stay the defaults. This module is the one place that knows th
 * ``RuntimeSettingsClient`` is how another service reads a runtime section: 30 s cache, keeps
   the last good value when identity cannot answer, ``None`` only when it never read the section.
 
-Nothing secret can be stored: secrets stay Docker/Kubernetes secrets. ``dc_core`` imports no other
+No section model holds a secret: secrets stay Docker/Kubernetes secrets, except the mail secrets,
+which identity stores only as sealed envelopes (``dc_core.secret_box``) outside the section value.
+``dc_core`` imports no other
 ``dc_*`` package, so checks that need identity data (the tenant list, the folder tree) stay in
 identity.
 """
@@ -26,7 +28,7 @@ import time
 import unicodedata
 import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
 import httpx
@@ -568,6 +570,90 @@ class SecuritySettings(SettingsModel):
         if value is not None and session_max is not None and value > session_max:
             raise ValueError("The idle timeout must not exceed the session length.")
         return value  # (the session length is validated first: it is declared first)
+
+
+SMTP_USERNAME_MAX = 256
+
+
+def _check_smtp_host(value: str) -> str:
+    """A lowercase DNS name (trailing dot removed, at most 253 characters) or an IP literal.
+
+    Fixed message; the input is never echoed.
+    """
+    message = "Enter a hostname such as smtp.example.com or an IP address."
+    host = value.strip().lower().removesuffix(".")
+    if not host or len(host) > HOST_MAX_CHARS or not host.isascii():
+        raise ValueError(message)
+    try:
+        return str(ipaddress.ip_address(host))
+    except ValueError:
+        pass
+    if _HOST_RE.fullmatch(host) is None or host.rpartition(".")[2].isdigit():
+        raise ValueError(message)
+    return host
+
+
+class SmtpTarget(SettingsModel):
+    """The SMTP destination of the admin-managed mail setup.
+
+    ``tls`` has no ``none``: credentials never travel unencrypted. Host, port, TLS mode and user
+    name are the fields a stored password is bound to (``dc_core.secret_box.destination_of``).
+    """
+
+    host: str
+    port: Annotated[int, Field(strict=True, ge=1, le=65535)]
+    tls: Literal["starttls", "implicit"]
+    username: Annotated[str, Field(min_length=1, max_length=SMTP_USERNAME_MAX)]
+
+    @field_validator("host")
+    @classmethod
+    def _host(cls, value: str) -> str:
+        return _check_smtp_host(value)
+
+    @field_validator("username")
+    @classmethod
+    def _username(cls, value: str) -> str:
+        text = check_plain_text(value)
+        if not text:
+            raise ValueError("The user name must not be empty.")
+        return text
+
+
+class GraphTarget(SettingsModel):
+    """The Microsoft Graph destination: one app registration sending as one mailbox.
+
+    ``secret_expires_at`` is the date the admin records for the client secret (a reminder only).
+    """
+
+    tenant_id: Annotated[str, Field(pattern=_GUID_SHAPE)]
+    client_id: Annotated[str, Field(pattern=_GUID_SHAPE)]
+    mailbox: str
+    secret_expires_at: date | None = None
+
+    @field_validator("mailbox")
+    @classmethod
+    def _mailbox(cls, value: str) -> str:
+        return check_email_address(value)
+
+
+class MailTransportSettings(SettingsModel):
+    """The ``mail`` section: which provider sends and where. Secrets are never part of it.
+
+    Both targets may be present (the one that is not active stays as a draft); the chosen
+    provider's target must be.
+    """
+
+    provider: Literal["smtp", "graph"] | None = None
+    smtp: SmtpTarget | None = None
+    graph: GraphTarget | None = None
+
+    @_model_validator(mode="after")
+    def _active_target_present(self) -> MailTransportSettings:
+        if (self.provider == "smtp" and self.smtp is None) or (
+            self.provider == "graph" and self.graph is None
+        ):
+            raise ValueError("The chosen provider needs its settings.")
+        return self
 
 
 SECTIONS: Mapping[str, type[SettingsModel]] = {

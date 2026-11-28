@@ -9,7 +9,7 @@ body carries only the location and the validator message).
 from __future__ import annotations
 
 import re
-from typing import Annotated
+from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
@@ -83,3 +83,79 @@ class MailSendOut(BaseModel):
     # Of the refused, how many were temporary (SMTP 4xx: greylisting, mailbox full). A caller that
     # retries should treat these as not delivered. Defaults to 0 so an older answer still parses.
     deferred: int = 0
+
+
+# --- admin-managed transport: what identity serves and mail reports back -------------------------
+
+MAIL_CONFIG_PATH = "/internal/v1/settings/mail"
+MAIL_STATUS_PATH = "/internal/v1/settings/mail/status"
+
+# The closed vocabulary of delivery outcomes. A code never carries server text, an address or any
+# part of a secret; callers trust only these values.
+MailOutcome = Literal[
+    "accepted",
+    "connection-failed",
+    "tls-failed",
+    "tls-required",
+    "credentials-rejected",
+    "recipient-refused",
+    "recipient-deferred",
+    "server-rejected",
+    "server-busy",
+    "incomplete",
+    "secret-unreadable",
+    "config-unavailable",
+    "smtp-not-configured",
+    "graph-token-refused",
+    "graph-forbidden",
+    "graph-throttled",
+    "graph-unreachable",
+    "graph-error",
+]
+MAIL_FAILURE_CODES: frozenset[str] = frozenset(get_args(MailOutcome)) - {"accepted"}
+
+
+class MailSecretEnvelope(BaseModel):
+    """One sealed secret as stored by identity and opened by mail (``dc_core.secret_box``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    v: Literal[1]
+    kid: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{16}$")]
+    ct: Annotated[str, StringConstraints(max_length=600)]
+
+
+class MailSmtpConfig(BaseModel):
+    """The SMTP destination of the stored setup (already normalised by identity)."""
+
+    host: str
+    port: int
+    tls: Literal["starttls", "implicit"]
+    username: str
+
+
+class MailGraphConfig(BaseModel):
+    """The Microsoft Graph destination of the stored setup."""
+
+    tenant_id: str
+    client_id: str
+    mailbox: str
+
+
+class MailTransportConfigOut(BaseModel):
+    """What identity's internal route hands the mail service: the stored setup and the active
+    provider's sealed secret. ``provider`` is None when nothing is stored."""
+
+    revision: int
+    provider: Literal["smtp", "graph"] | None = None
+    smtp: MailSmtpConfig | None = None
+    graph: MailGraphConfig | None = None
+    secret: MailSecretEnvelope | None = None
+
+
+class MailStatusIn(BaseModel):
+    """The write-back of mail's last send result: an outcome code, nothing else."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: MailOutcome

@@ -1,0 +1,208 @@
+"""Outgoing mail setup routes: save and reset for a Global admin, the pull for the mail service.
+
+``PUT /api/v1/identity/settings/mail`` saves the provider, its destination and (optionally) a
+secret in one transaction. The secret is sealed with the mail service's public key before it is
+stored, so identity can never open it again, and it is bound to the destination it was entered
+for. A save that changes the destination or sets a secret needs the admin's own password (403
+``step-up-required`` or ``step-up-invalid``, never 401, so the UI keeps its session). ``DELETE``
+clears the setup and both secrets with no password: it only returns mail to the Helm default.
+
+``GET /internal/v1/settings/mail`` is what the mail service pulls: the active provider's
+destination and its sealed secret, with the ETag ``"mail-r<revision>"`` (304 for a match). It reads
+the database directly, so a save is seen by the next pull on any identity replica. No response of
+this module ever carries a plaintext secret.
+
+This router is listed before the generic settings router so ``/settings/{section}`` never shadows
+``/settings/mail``.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+
+from dc_auth.deps import UnitOfWorkDep, authenticate, require
+from dc_auth.principal import Principal
+from dc_core.app import read_session
+from dc_core.conditional import parse_etag_list
+from dc_core.mail import MailTransportConfigOut
+from dc_core.platform_settings import MailTransportSettings
+from dc_core.policy import PolicyRouter
+from fastapi import Depends, Header, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from dc_identity import mail_settings as mail
+from dc_identity.platform_settings import section_etag
+from dc_identity.secret_store import SecretSealer
+
+router = PolicyRouter(prefix="/api/v1/identity/settings/mail")
+internal_router = PolicyRouter(prefix="/internal/v1/settings/mail")
+
+_ADMIN_ONLY: dict[int | str, dict[str, Any]] = {
+    401: {"description": "No valid token"},
+    403: {
+        "description": (
+            "Only a Global admin may change settings; or the save needs the admin's own "
+            "password (step-up-required, step-up-invalid, step-up-unavailable)"
+        )
+    },
+}
+
+
+class IdentityMailSecretsIn(BaseModel):
+    """The write-only secrets of a save. A field left out keeps the stored secret."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    smtp_password: SecretStr | None = Field(default=None, max_length=1024)
+    graph_client_secret: SecretStr | None = Field(default=None, max_length=1024)
+
+
+class IdentityMailSettingsIn(BaseModel):
+    """A mail save: the section values, the secrets and the admin's own password."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    values: MailTransportSettings
+    secrets: IdentityMailSecretsIn = Field(default_factory=IdentityMailSecretsIn)
+    current_password: SecretStr | None = Field(default=None, max_length=1024)
+
+
+class IdentityMailSecretStateOut(BaseModel):
+    """Whether each secret is stored. Never a value, a hint or a hash."""
+
+    smtp_password: bool
+    graph_client_secret: bool
+
+
+class IdentityMailSaveOut(BaseModel):
+    revision: int
+    etag: str
+    secrets: IdentityMailSecretStateOut
+
+
+def _out(result: mail.MailSaveResult) -> IdentityMailSaveOut:
+    return IdentityMailSaveOut(
+        revision=result.revision,
+        etag=result.etag,
+        secrets=IdentityMailSecretStateOut(
+            smtp_password=result.secrets["smtp_password"],
+            graph_client_secret=result.secrets["graph_client_secret"],
+        ),
+    )
+
+
+def _sealer(request: Request) -> SecretSealer:
+    sealer: SecretSealer = request.app.state.secret_sealer
+    return sealer
+
+
+@router.put(
+    "",
+    response_model=IdentityMailSaveOut,
+    dependencies=[require("settings:write")],
+    summary="Save the outgoing mail setup",
+    responses={
+        **_ADMIN_ONLY,
+        409: {"description": "The mail setup cannot be changed from here"},
+        412: {"description": "If-Match does not match the mail setup's current ETag"},
+        422: {
+            "description": (
+                "A value is invalid, or a secret is missing for this server or account "
+                "(mail-secret-required); the error carries a JSON pointer"
+            )
+        },
+        428: {"description": "The request carries no If-Match header"},
+        429: {"description": "Too many wrong passwords for this account or address"},
+        503: {"description": "Secrets cannot be stored right now (secret-store-unavailable)"},
+    },
+)
+async def put_mail(
+    body: IdentityMailSettingsIn,
+    request: Request,
+    response: Response,
+    uow: UnitOfWorkDep,
+    principal: Annotated[Principal, Depends(authenticate)],
+    if_match: Annotated[
+        str | None,
+        Header(description="The mail setup's current ETag (required)."),
+    ] = None,
+) -> IdentityMailSaveOut:
+    result = await mail.save_mail(
+        uow,
+        _sealer(request),
+        principal,
+        values=body.values,
+        secrets={
+            "smtp_password": body.secrets.smtp_password,
+            "graph_client_secret": body.secrets.graph_client_secret,
+        },
+        current_password=body.current_password,
+        if_match=if_match,
+        request=request,
+    )
+    response.headers["ETag"] = result.etag
+    return _out(result)
+
+
+@router.delete(
+    "",
+    response_model=IdentityMailSaveOut,
+    dependencies=[require("settings:write")],
+    summary="Clear the outgoing mail setup and its secrets",
+    responses={
+        **_ADMIN_ONLY,
+        412: {"description": "If-Match does not match the mail setup's current ETag"},
+        428: {"description": "The request carries no If-Match header"},
+    },
+)
+async def delete_mail(
+    response: Response,
+    uow: UnitOfWorkDep,
+    if_match: Annotated[
+        str | None,
+        Header(description="The mail setup's current ETag (required)."),
+    ] = None,
+) -> IdentityMailSaveOut:
+    result = await mail.reset_mail(uow, if_match=if_match)
+    response.headers["ETag"] = result.etag
+    return _out(result)
+
+
+def _matches(header: str | None, etag: str) -> bool:
+    """``If-None-Match`` (weak comparison): ``*`` or any listed tag equal to ``etag``."""
+    if header is None:
+        return False
+    parsed = parse_etag_list(header)
+    if parsed is None:
+        return False
+    if parsed == "*":
+        return True
+    current = etag.strip('"')
+    return any(opaque == current for _weak, opaque in parsed)
+
+
+@internal_router.get(
+    "",
+    response_model=MailTransportConfigOut,
+    dependencies=[require("mail:send")],
+    summary="The effective mail setup for the mail service (internal)",
+    responses={
+        304: {"description": "The setup has not changed since the ETag in If-None-Match"},
+        403: {"description": "The caller may not send mail"},
+    },
+)
+async def get_mail_config(
+    response: Response,
+    session: Annotated[AsyncSession, Depends(read_session)],
+    if_none_match: Annotated[str | None, Header()] = None,
+) -> Response | MailTransportConfigOut:
+    config = await mail.mail_config_view(session)
+    etag = section_etag(mail.SECTION, config.revision)
+    if _matches(if_none_match, etag):
+        return Response(status_code=304, headers={"ETag": etag})
+    response.headers["ETag"] = etag
+    return config
+
+
+__all__ = ["internal_router", "router"]

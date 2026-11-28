@@ -71,6 +71,11 @@ class IdentitySettings(CoreSettings):
     # last_used_at is flushed in one batched UPDATE this often (never written on the request path).
     credential_usage_flush_s: float = 60.0
 
+    # Phase 17: the public half of the mail service's secret key pair. Identity seals the mail
+    # secrets an admin saves with it and can never open them; a file that holds private key
+    # material is refused. Loaded on first use, so a missing file never stops identity starting.
+    mail_secret_public_key_file: Path = Path("/run/secrets/mail_secret_public_key.pem")
+
     # D-105: the contracts delivery worker's platform identity. The credential file holds one line
     # "<16 hex public id>:<64 hex SHA-256 of the secret>"; identity never sees the plaintext key.
     notifier_credential_file: Path = Path("/run/secrets/notifier_credential")

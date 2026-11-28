@@ -13,7 +13,8 @@ redeploy. Open **Administration > Settings** in the web app, or use the API unde
 - **Secrets are never shown.** Secrets stay in Kubernetes Secrets, with one exception: the
   password or client secret an admin saves for outgoing mail. Identity stores that only in sealed
   form (encrypted so that only the mail service can read it). No page, export or audit event shows
-  it. The settings pages show only metadata about secrets, such as an expiry date.
+  it. The settings pages show only metadata about secrets, such as an expiry date. You type the
+  mail secret in the Mail tab, and the tab never shows it again.
 - **Who may change them.** Only a Global admin may read and change settings. A change needs an
   interactive sign-in: a personal access token or a service-account key cannot change settings.
 - **Every change is audited.** Each effective save writes one audit event (`settings.updated`, or
@@ -21,7 +22,8 @@ redeploy. Open **Administration > Settings** in the web app, or use the API unde
 - **Concurrent edits are refused.** A section save through the API needs `If-Match` with the
   section's ETag (`"<section>-r<revision>"`), so two admins cannot overwrite each other.
 - **Bounds always apply.** Each setting has limits (listed below). A value outside them is refused.
-- **Reset to default.** Each field has a reset button that removes the override.
+- **Reset to default.** Each field has a reset button that removes the override. The Mail tab has
+  one **Reset to default** for the whole saved setup.
 
 ### When a change takes effect
 
@@ -99,6 +101,46 @@ client secret is not part of the section.
 - **Expiry warning.** The state gives the days left until the Graph client secret expires and a
   level: a warning from 30 days, danger from 7 days, expired on the day itself. Days are counted
   from the current UTC date, so the level changes at midnight UTC.
+
+### Using the Mail tab
+
+Open **Administration > Settings > Mail**. Only a Global admin sees the tab.
+
+1. **Read the Active setup card.** It shows the delivery method (SMTP, Microsoft Graph or Mailpit
+   evaluation), where the setup comes from (**Helm**, **Admin** or **Default**), the server or
+   mailbox, the last test, the last send and, for Graph, when the client secret expires. A result
+   reads **Never** until the first test or send.
+2. **Choose a delivery method.** Pick **SMTP** or **Microsoft Graph**. Saving one method removes
+   the stored secret of the other.
+3. **Fill in the SMTP server.** A **Provider preset** for Microsoft 365 or Google Workspace fills
+   only the host, port and encryption, and you can still edit them. Encryption is STARTTLS or
+   Implicit TLS. There is no choice without encryption.
+4. **Or fill in Microsoft Graph.** Enter the tenant ID, client ID, client secret, the sender
+   mailbox and, if you like, the date the secret expires. The card warns you to restrict the app
+   to that one mailbox. Contractum cannot tell whether you did. The steps are in
+   [Outgoing mail](outgoing-mail.md#sending-through-microsoft-graph).
+5. **Type the password or client secret.** The tab shows it as **Set** afterwards and never again
+   in clear. Press **Replace password** or **Replace client secret** to change it. If you change
+   the server, user name, tenant, client ID or mailbox, you have to enter it again.
+6. **Confirm it's you.** Enter your own password when you change where mail goes or enter a
+   secret. A wrong password shows on that field and does not sign you out. Changing only the
+   expiry date needs no password.
+7. **Press Save mail settings.** The next message uses the new setup, with no restart.
+
+**Reset to default** appears once an admin setup is saved. It asks for a confirmation, needs no
+password, and removes the saved setup and its stored secret.
+
+What the tab shows in the other cases:
+
+- **Helm manages mail.** The tab shows a **Managed in Helm (view only)** card and no form. Change
+  the values in Helm and run `helm upgrade`.
+- **Mailpit evaluation is on.** A warning says mail goes to the built-in test inbox. The form
+  still saves, but the saved setup is not used until you turn the evaluation off in Helm.
+- **A stored secret cannot be read.** A notice asks you to enter it again.
+- **You sign in with Microsoft.** The tab shows the setup but no form. You cannot change it
+  there yet. A Global admin with a local account can.
+
+[Outgoing mail](outgoing-mail.md) explains what a save needs and how secrets are protected.
 
 ## Governance
 

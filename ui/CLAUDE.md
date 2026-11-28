@@ -300,9 +300,9 @@ fetchPage(cursor) }` over `{ items, next_cursor }` pages, returns `rows`, `isPen
   - `src/lib/unexpected.ts`: `problemOf(error)` (the Problem for any error, generic for non-API errors) and
     `isNotFound(error)`. `src/api/types.ts`: short aliases of generated schema types (`Me`, `Folder`, `Capabilities`,
     `ContractSummary`); add aliases there rather than hand-writing shapes.
-- **Settings** (`src/features/settings/`, quick 261120-0yc, route `/admin/settings?tab=entra|notifications|governance|security|platform`,
+- **Settings** (`src/features/settings/`, quick 261120-0yc, route `/admin/settings?tab=entra|notifications|mail|governance|security|platform`,
   file `routes/_app/admin/settings/index.tsx`, nav entry gated by `settings:read`): `SettingsPage` renders one tab per settings section the API
-  returns, from the fixed `TAB_REGISTRY` (Entra, Notifications, Governance, Sign-in & security, Platform; an unknown or unavailable `tab`
+  returns, from the fixed `TAB_REGISTRY` (Entra, Notifications, Mail, Governance, Sign-in & security, Platform; an unknown or unavailable `tab`
   falls back to the first available), with Export
   and Import as page-level actions. A principal without `settings:read` sees `NotAvailable` and no settings request is made (`useSettings`,
   `useEntraOverview` and `useAbout` are `enabled` only for `hasGlobal(me, "settings:read")`). `api.ts` holds the keys under `["settings", ...]`
@@ -364,6 +364,16 @@ fetchPage(cursor) }` over `{ items, next_cursor }` pages, returns `rows`, `isPen
   parent clears it after a save and on unmount. A mutation that sends a secret must not be cached. `MailExpiryNotice` shows
   the server's expiry level and never the browser clock: a warning for 30 to 8 days, a danger notice for 7 to 1 days and for an
   expired secret, nothing otherwise. Only the warning can be dismissed.
+  `MailTab` (the Mail tab, after Notifications) composes them from the `mail` section's write-only state. Cards from the top:
+  notices (expiry, unreadable secret, Mailpit, Helm), Active setup (facts only: a Server row is left out under Helm, whose view-only card
+  carries it), Delivery method, the SMTP or Microsoft Graph card, Confirm it's you (local admins), then the result of the last save or
+  reset next to the buttons (Save mail settings, Discard changes when the draft differs, Reset to default at the far end, drawn only
+  when an admin setup is stored). `mailDraft.ts` holds the pure rules: the draft, the fields a stored secret is bound to
+  (`destinationChanged`), the presets and the request body. A save sends the values, the typed secret and the admin's password in one
+  `PUT` with `If-Match`; `useSaveMail` is `gcTime: 0` and resets its observer when the call ends, so no typed value stays in the mutation
+  cache. A 403 `step-up-invalid` or `step-up-required` is shown on the password field (never a sign-out), 409 `settings-managed-by-helm`,
+  503 `secret-store-unavailable` and 412 are warnings, 422 pointers land on fields (host and port with fixed messages). An Entra admin
+  gets the Active setup and a "Change mail setup" card, no disabled form. Reset needs no password: a `ConfirmDialog` is the safeguard.
 - **Access** (`src/features/access/`): `useMe()` (query key `["me"]`) and `hasGlobal(me, permission)`;
   `useCapabilities(folderId?, { enabled? })` (key `["capabilities", folderId ?? "global"]`) returns `{ can(permission), data,
 isPending }` and only hides or disables controls; `useHeldAccess()` (`useHeldAccess.ts`) unions `/me` global

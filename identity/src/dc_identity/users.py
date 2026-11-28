@@ -133,11 +133,40 @@ async def change_display_name(uow: UnitOfWork, user_id: uuid.UUID, display_name:
     return user
 
 
+async def change_email(uow: UnitOfWork, user_id: uuid.UUID, email: str | None) -> User:
+    """Set or clear a local user's own email; one ``user.updated`` per effective change.
+
+    The row is locked, so two concurrent changes serialise. The address is never audited: the
+    snapshot carries only the derived ``email_set`` flag (see ``User.__audit_fields__``). The
+    current address again is returned unchanged with no write and no event. An address is not
+    authority, so this does not take the authz write lock. Unknown id: 404 ``not-found``.
+    """
+    session = uow.session
+    user = await _locked_user(session, user_id)
+    if user.email == email:
+        return user
+    before = uow.snapshot(user)
+    user.email = email
+    await session.flush()
+    await session.refresh(user)
+    uow.audit(
+        "user.updated",
+        "user",
+        user.id,
+        before=before,
+        after=uow.snapshot(user),
+        scope_path=[await root_folder_id(session)],
+    )
+    await uow.commit()
+    return user
+
+
 __all__ = [
     "EMAIL_MAX_LENGTH",
     "EMAIL_PATTERN",
     "USERNAME_PATTERN",
     "change_display_name",
+    "change_email",
     "create_user",
     "normalize_username",
 ]

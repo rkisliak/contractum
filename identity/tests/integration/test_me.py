@@ -52,6 +52,7 @@ async def test_the_global_admin_learns_who_it_is_and_what_it_holds(
     assert body["read_only"] is False
     assert body["username"] == "admin"
     assert body["preferred_username"] is None
+    assert body["email"] is None  # the caller's own address, none set for the bootstrap admin
     assert body["groups"] == []
     assert "me:read" in body["global_permissions"]
     assert "user:create" in body["global_permissions"]

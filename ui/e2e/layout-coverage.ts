@@ -145,6 +145,8 @@ export const OVERLAYS: Record<string, RegExp[]> = {
     /^Revoke .+\?$/,
   ],
   "features/settings/ImportSettingsDialog.tsx": [/^Import settings$/],
+  // The reset confirmation of the Mail tab, titled "Reset mail to default?" (opened by hand in
+  // layout.spec.ts: the crawl never presses Reset, which writes).
   "features/settings/MailTab.tsx": [/^Reset mail to default\?$/],
   "features/settings/SendTestEmailDialog.tsx": [/^Send a test email$/],
   "features/admin/SourceList.tsx": [/^menu New$/],

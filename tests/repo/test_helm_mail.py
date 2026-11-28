@@ -22,7 +22,7 @@ pytestmark = [
 ]
 
 CHART = Path(__file__).resolve().parents[2] / "deploy" / "helm" / "contractum"
-MAIL_SECRET = "dc-mail"  # noqa: S105 - the default Secret name, not a secret value
+MAIL_SECRET_NAME = "dc-mail"  # the default Secret name
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 GRAPH_TOKEN = "https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token"  # noqa: S105
 
@@ -102,19 +102,21 @@ def test_only_the_mail_deployment_references_the_mail_secret(mailpit: bool) -> N
     holders = {
         doc["metadata"]["name"]
         for doc in docs
-        if any(v["secret"]["secretName"] == MAIL_SECRET for v in _secret_volumes(doc))
+        if any(v["secret"]["secretName"] == MAIL_SECRET_NAME for v in _secret_volumes(doc))
     }
     assert holders == {"mail"}
     # Nothing else names the Secret either (env valueFrom, projected volumes, other kinds).
     for doc in docs:
         if doc["metadata"]["name"] == "mail" and doc["kind"] == "Deployment":
             continue
-        assert MAIL_SECRET not in json.dumps(doc), doc["metadata"]["name"]
+        assert MAIL_SECRET_NAME not in json.dumps(doc), doc["metadata"]["name"]
 
 
 def test_the_mail_secret_is_a_directory_mount_without_subpath() -> None:
     pod = _mail_deployment(_render())["spec"]["template"]["spec"]
-    (volume,) = [v for v in pod["volumes"] if v.get("secret", {}).get("secretName") == MAIL_SECRET]
+    (volume,) = [
+        v for v in pod["volumes"] if v.get("secret", {}).get("secretName") == MAIL_SECRET_NAME
+    ]
     assert volume["secret"]["optional"] is True
     (container,) = pod["containers"]
     (mount,) = [m for m in container["volumeMounts"] if m["name"] == volume["name"]]

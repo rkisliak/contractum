@@ -19,13 +19,13 @@
 #   IMAGE         identity image that holds the generator (default contractum/identity:dev)
 #   KEYGEN        a shell command that prints one line "<kid> <public key base64> <private key base64>"
 #                 (each key is the base64 of its PEM). Replaces the Docker run; used by tests.
-#   IDENTITY_SECRET, MAIL_SECRET   Secret names (default dc-identity and dc-mail)
+#   IDENTITY_SECRET_NAME, MAIL_SECRET_NAME   Secret names (default dc-identity and dc-mail)
 set -euo pipefail
 
 NAMESPACE="${NAMESPACE:-contractum}"
 IMAGE="${IMAGE:-contractum/identity:dev}"
-IDENTITY_SECRET="${IDENTITY_SECRET:-dc-identity}"
-MAIL_SECRET="${MAIL_SECRET:-dc-mail}"
+IDENTITY_SECRET_NAME="${IDENTITY_SECRET_NAME:-dc-identity}"
+MAIL_SECRET_NAME="${MAIL_SECRET_NAME:-dc-mail}"
 PUBLIC_KEY_NAME="mail_secret_public_key.pem"
 KUBECTL=(kubectl)
 [ -n "${KUBE_CONTEXT:-}" ] && KUBECTL+=(--context "$KUBE_CONTEXT")
@@ -53,13 +53,13 @@ secret_key_names() {
 
 secret_exists() { "${KUBECTL[@]}" get secret "$1" >/dev/null 2>&1; }
 
-if ! secret_exists "$IDENTITY_SECRET"; then
-  echo "ERROR: secret/$IDENTITY_SECRET does not exist in namespace $NAMESPACE. Run scripts/create-secrets.sh first." >&2
+if ! secret_exists "$IDENTITY_SECRET_NAME"; then
+  echo "ERROR: secret/$IDENTITY_SECRET_NAME does not exist in namespace $NAMESPACE. Run scripts/create-secrets.sh first." >&2
   exit 1
 fi
 
-identity_keys="$(secret_key_names "$IDENTITY_SECRET")"
-mail_keys="$(secret_key_names "$MAIL_SECRET")"
+identity_keys="$(secret_key_names "$IDENTITY_SECRET_NAME")"
+mail_keys="$(secret_key_names "$MAIL_SECRET_NAME")"
 
 has_public=0
 has_private=0
@@ -67,14 +67,14 @@ grep -qx "$PUBLIC_KEY_NAME" <<<"$identity_keys" && has_public=1
 grep -qE '^mail_secret_private.*\.pem$' <<<"$mail_keys" && has_private=1
 
 if [ "$has_public" = 1 ] && [ "$has_private" = 1 ]; then
-  echo "kept    mail key pair (secret/$IDENTITY_SECRET has $PUBLIC_KEY_NAME, secret/$MAIL_SECRET has a private key)"
+  echo "kept    mail key pair (secret/$IDENTITY_SECRET_NAME has $PUBLIC_KEY_NAME, secret/$MAIL_SECRET_NAME has a private key)"
   exit 0
 fi
 if [ "$has_public" != "$has_private" ]; then
   if [ "$has_public" = 1 ]; then
-    echo "ERROR: secret/$IDENTITY_SECRET has $PUBLIC_KEY_NAME but secret/$MAIL_SECRET has no mail_secret_private_<kid>.pem." >&2
+    echo "ERROR: secret/$IDENTITY_SECRET_NAME has $PUBLIC_KEY_NAME but secret/$MAIL_SECRET_NAME has no mail_secret_private_<kid>.pem." >&2
   else
-    echo "ERROR: secret/$MAIL_SECRET has a mail private key but secret/$IDENTITY_SECRET has no $PUBLIC_KEY_NAME." >&2
+    echo "ERROR: secret/$MAIL_SECRET_NAME has a mail private key but secret/$IDENTITY_SECRET_NAME has no $PUBLIC_KEY_NAME." >&2
   fi
   echo "A new key pair would not match the half that exists, so nothing was written." >&2
   echo "Restore the missing half from your backup, or remove the lone half and run this script again." >&2
@@ -124,24 +124,24 @@ PRIVATE_NAME="mail_secret_private_${KID}.pem"
 # such as smtp_password, alone. The manifest goes through stdin: printf is a shell builtin, so the
 # private key is on no command line.
 if ! printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"%s","namespace":"%s"},"type":"Opaque","data":{"%s":"%s"}}' \
-  "$MAIL_SECRET" "$NAMESPACE" "$PRIVATE_NAME" "$PRIVATE_B64" \
+  "$MAIL_SECRET_NAME" "$NAMESPACE" "$PRIVATE_NAME" "$PRIVATE_B64" \
   | "${KUBECTL[@]}" apply --server-side --field-manager=add-mail-keys -f - >/dev/null; then
-  echo "ERROR: could not write $PRIVATE_NAME to secret/$MAIL_SECRET. Nothing was changed." >&2
+  echo "ERROR: could not write $PRIVATE_NAME to secret/$MAIL_SECRET_NAME. Nothing was changed." >&2
   exit 1
 fi
-echo "added   $PRIVATE_NAME to secret/$MAIL_SECRET"
+echo "added   $PRIVATE_NAME to secret/$MAIL_SECRET_NAME"
 
-if ! "${KUBECTL[@]}" patch secret "$IDENTITY_SECRET" --type=merge \
+if ! "${KUBECTL[@]}" patch secret "$IDENTITY_SECRET_NAME" --type=merge \
   -p "{\"data\":{\"$PUBLIC_KEY_NAME\":\"$PUBLIC_B64\"}}" >/dev/null; then
-  echo "ERROR: could not write $PUBLIC_KEY_NAME to secret/$IDENTITY_SECRET; removing $PRIVATE_NAME again." >&2
-  if ! "${KUBECTL[@]}" patch secret "$MAIL_SECRET" --type=json \
+  echo "ERROR: could not write $PUBLIC_KEY_NAME to secret/$IDENTITY_SECRET_NAME; removing $PRIVATE_NAME again." >&2
+  if ! "${KUBECTL[@]}" patch secret "$MAIL_SECRET_NAME" --type=json \
     -p "[{\"op\":\"remove\",\"path\":\"/data/$PRIVATE_NAME\"}]" >/dev/null; then
-    echo "ERROR: $PRIVATE_NAME is still in secret/$MAIL_SECRET. Remove that key by hand and run this script again." >&2
+    echo "ERROR: $PRIVATE_NAME is still in secret/$MAIL_SECRET_NAME. Remove that key by hand and run this script again." >&2
   fi
   exit 1
 fi
-echo "added   $PUBLIC_KEY_NAME to secret/$IDENTITY_SECRET"
+echo "added   $PUBLIC_KEY_NAME to secret/$IDENTITY_SECRET_NAME"
 
 echo "Done. The pods read the new files after the kubelet refreshes the mounted Secrets (about a minute);"
-echo "no restart is needed. Keep a backup of secret/$MAIL_SECRET: a database restored without its"
+echo "no restart is needed. Keep a backup of secret/$MAIL_SECRET_NAME: a database restored without its"
 echo "private key cannot open the stored mail secrets, and an administrator must enter them again."

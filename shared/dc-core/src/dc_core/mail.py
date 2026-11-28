@@ -15,6 +15,8 @@ from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from dc_core.netguard import embedded_ipv4, parse_address
+
 MAIL_SEND_PATH = "/internal/v1/mail/send"
 MAX_MAIL_RECIPIENTS = 20
 MAX_MAIL_BODY_BYTES = 65536
@@ -168,8 +170,6 @@ class MailStatusIn(BaseModel):
 
 DEFAULT_SMTP_PORTS: tuple[int, ...] = (25, 465, 587, 2525)
 _THIS_NETWORK = ipaddress.ip_network("0.0.0.0/8")
-_NAT64_WELL_KNOWN = ipaddress.ip_network("64:ff9b::/96")
-_NAT64_LOCAL_USE = ipaddress.ip_network("64:ff9b:1::/48")
 
 
 def smtp_port_allowed(port: int, allowed: Sequence[int] = DEFAULT_SMTP_PORTS) -> bool:
@@ -217,49 +217,22 @@ def _denied_v4(ip: ipaddress.IPv4Address) -> bool:
     )
 
 
-def _embedded_v4(ip: ipaddress.IPv6Address) -> list[ipaddress.IPv4Address]:
-    """The IPv4 addresses an IPv6 address carries inside it, so a translation form cannot hide one.
-
-    IPv4-mapped (``::ffff:a.b.c.d``), IPv4-compatible (``::a.b.c.d``), 6to4 (``2002::/16``, the
-    address after the prefix), NAT64 (``64:ff9b::/96``, the last 32 bits; ``64:ff9b:1::/48``, the
-    RFC 6052 layout for a /48 prefix, bits 48 to 63 and 72 to 87) and Teredo (``2001::/32``, both
-    the server and the client address). A plain IPv6 address carries none.
-    """
-    packed = ip.packed
-    if ip.ipv4_mapped is not None:
-        return [ip.ipv4_mapped]
-    if 1 < int(ip) < 2**32:  # ::a.b.c.d; :: and ::1 stay as they are
-        return [ipaddress.IPv4Address(int(ip))]
-    if ip.sixtofour is not None:
-        return [ip.sixtofour]
-    if ip in _NAT64_WELL_KNOWN:
-        return [ipaddress.IPv4Address(packed[12:])]
-    if ip in _NAT64_LOCAL_USE:
-        return [ipaddress.IPv4Address(packed[6:8] + packed[9:11])]
-    if ip.teredo is not None:
-        return list(ip.teredo)
-    return []
-
-
 def denied_address(address: str) -> bool:
     """Is ``address`` one no mail server of this platform may be reached at?
 
     Refused: loopback, link-local (169.254.169.254 included), unspecified, ``0.0.0.0/8``,
     multicast, reserved (``240.0.0.0/4``, broadcast included) and IPv6 site-local. An IPv6 address
     that carries an IPv4 address (IPv4-mapped, IPv4-compatible, 6to4, NAT64, Teredo; see
-    ``_embedded_v4``) is judged by that IPv4 address alone (a Teredo address by its server and its
+    ``dc_core.netguard.embedded_ipv4``) is judged by that IPv4 address alone (a Teredo address by its server and its
     client). Private (RFC 1918), unique-local and shared (``100.64.0.0/10``) addresses are allowed
     because company relays use them. Anything that does not parse is refused.
     """
-    try:
-        ip: ipaddress.IPv4Address | ipaddress.IPv6Address = ipaddress.ip_address(
-            address.split("%", 1)[0]
-        )
-    except ValueError:
+    ip = parse_address(address)
+    if ip is None:
         return True
     if isinstance(ip, ipaddress.IPv4Address):
         return _denied_v4(ip)
-    embedded = _embedded_v4(ip)
+    embedded = embedded_ipv4(ip)
     if embedded:
         # The embedded address decides: the IPv6 wrapper (``::/8`` is reserved) says nothing about
         # where the address really leads.

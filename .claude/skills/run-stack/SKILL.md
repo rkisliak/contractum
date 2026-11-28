@@ -77,6 +77,12 @@ Use whenever you need the running platform (manual checks, e2e tests, demos).
    never the secret) only into `identity`. They live in the `dev-secrets` volume under the
    `contracts/` and `identity/` subpaths written by `dev-init`, and are never mirrored to `./.dev/`
    or the host. Journey: `bash scripts/e2e.sh tests/e2e/test_phase41_subscriptions_journey.py`.
+   Admin-saved mail setups (Phase 17): `dev-init` also writes one mail key pair, the public key
+   only to `identity` (`mail_secret_public_key.pem`) and the private key only to `mail`
+   (`mail_secret_private_<kid>.pem`, with `ca.crt`, which mail trusts through `SSL_CERT_FILE`). The
+   test overlay adds `mailpit-auth` (STARTTLS on 2525, one exact login, a certificate for
+   `mailpit-auth` from the dev CA), read by the e2e fixture `mailpit_auth`; its password is the
+   e2e secret `mailpit_auth_password`. Journey: `bash scripts/e2e.sh tests/e2e/test_phase17_mail.py`.
 10. **Validation, rule workers and the publish gate (Phase 5).** Every contract publish calls
    `validation` on the compose network (`DC_VALIDATION_URL=http://validation:8000` on `contracts`,
    never through Traefik), and every draft save asks it for an advisory report. `validation` runs

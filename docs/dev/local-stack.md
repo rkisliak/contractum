@@ -242,6 +242,19 @@ reset them (`DELETE /api/v1/messages` on Mailpit, `POST /_sink/reset` on the sin
 Notices are asynchronous (outbox, NATS, the contracts consumer, then the delivery worker), so they
 arrive a moment after the lifecycle call.
 
+An admin can save their own mail setup in the platform settings. The stack supports that path
+with a mail key pair that `dev-init` creates once. The public key goes to `identity`, which seals
+the saved SMTP password with it. The private key goes to `mail`, which opens the password for each
+send. No other service gets either half. The `mail` container also trusts the dev CA, so it can
+verify the TLS certificate of the server a saved setup names.
+
+The test overlay (`compose.test.yaml`) adds a second catcher, `mailpit-auth`. It accepts mail on
+port 2525 only after STARTTLS and only for one login. Its certificate names `mailpit-auth` and is
+signed by the dev CA. A wrong password is a real SMTP 535. The mail journeys in the e2e container
+save a setup for this server, send through it and read the result at `http://mailpit-auth:8025`.
+The login password is in the e2e secrets as `mailpit_auth_password`. Like `mailpit`, the server
+has no published port and no gateway route.
+
 ## Logs, health and secrets
 
 - `docker compose ps` shows every container and its health. `docker compose logs -f <service>`

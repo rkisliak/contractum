@@ -1,4 +1,24 @@
 {{- /* mail, api-docs, ui and the gateway's problem responder. */ -}}
+{{- /* Key guard for a real install or upgrade. lookup returns nothing under helm template, a client dry
+run and Argo CD, so the guard is inert there; scripts/add-mail-keys.sh adds the keys in that case. */ -}}
+{{- if and .Values.mail.secretKeys.check (not .Values.smtp.managedByHelm) }}
+{{- $identitySecret := lookup "v1" "Secret" .Release.Namespace .Values.secrets.identity }}
+{{- if $identitySecret }}
+{{- if not (hasKey (default dict $identitySecret.data) "mail_secret_public_key.pem") }}
+{{- fail (printf "The Secret %s has no key mail_secret_public_key.pem. Add the mail key pair with deploy/helm/contractum/scripts/add-mail-keys.sh, or set mail.secretKeys.check=false." .Values.secrets.identity) }}
+{{- end }}
+{{- $mailSecret := lookup "v1" "Secret" .Release.Namespace .Values.secrets.mail }}
+{{- $privateKeys := 0 }}
+{{- if $mailSecret }}
+{{- range $name, $_ := (default dict $mailSecret.data) }}
+{{- if and (hasPrefix "mail_secret_private" $name) (hasSuffix ".pem" $name) }}{{ $privateKeys = add $privateKeys 1 }}{{ end }}
+{{- end }}
+{{- end }}
+{{- if eq $privateKeys 0 }}
+{{- fail (printf "The Secret %s has no key mail_secret_private_<kid>.pem. Add the mail key pair with deploy/helm/contractum/scripts/add-mail-keys.sh, or set mail.secretKeys.check=false." .Values.secrets.mail) }}
+{{- end }}
+{{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -52,6 +72,22 @@ spec:
             {{- end }}
             - name: DC_SMTP_FROM
               value: {{ .Values.smtp.from | quote }}
+            - name: DC_MAIL_MANAGED_BY_HELM
+              value: {{ .Values.smtp.managedByHelm | quote }}
+            - name: DC_MAIL_MAILPIT_EVALUATION
+              value: {{ .Values.mailpit.enabled | quote }}
+            {{- with .Values.smtp.allowedHosts }}
+            - name: DC_MAIL_ALLOWED_HOSTS
+              value: {{ . | toJson | quote }}
+            {{- end }}
+            - name: DC_MAIL_ALLOWED_PORTS
+              value: {{ .Values.smtp.allowedPorts | toJson | quote }}
+            - name: DC_MAIL_CONFIG_MAX_STALE_S
+              value: {{ .Values.mail.configMaxStaleS | quote }}
+            - name: DC_MAIL_GRAPH_BASE_URL
+              value: {{ .Values.mail.graph.baseUrl | quote }}
+            - name: DC_MAIL_GRAPH_TOKEN_URL_TEMPLATE
+              value: {{ .Values.mail.graph.tokenUrlTemplate | quote }}
           {{- include "dc.httpProbes" "http" | nindent 10 }}
           resources:
             {{- toYaml .Values.mail.resources | nindent 12 }}

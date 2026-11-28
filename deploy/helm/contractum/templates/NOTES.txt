@@ -10,5 +10,7 @@ Contractum {{ .Chart.AppVersion }} is installing in namespace {{ .Release.Namesp
 {{- end }}
 3. First sign-in: user "admin" with the bootstrap secret, then choose a new password:
      kubectl -n {{ .Release.Namespace }} get secret {{ .Values.secrets.identity }} -o jsonpath='{.data.bootstrap_admin_secret}' | base64 -d
+4. Outgoing mail needs one key pair: the public key in the Secret {{ .Values.secrets.identity }}, the private key in the Secret {{ .Values.secrets.mail }}.
+   scripts/create-secrets.sh creates both. For a release that has none, run deploy/helm/contractum/scripts/add-mail-keys.sh once.
 
 Guide: docs/admin/deploy-kubernetes.md

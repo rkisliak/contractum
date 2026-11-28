@@ -50,7 +50,7 @@ secrets:
   contracts: dc-contracts
   validation: dc-validation
   audit: dc-audit
-  mail: dc-mail                   # optional (key smtp_password); mounted only if it exists
+  mail: dc-mail                   # the mail private key and the optional smtp_password; only the mail pod mounts it
   gatewayTls: dc-gateway-tls      # type kubernetes.io/tls (tls.crt, tls.key)
   postgres: dc-postgres           # only with postgres.bundled
   nats: dc-nats                   # only with nats.bundled (key nats.conf)
@@ -87,6 +87,10 @@ smtp:
   tls: starttls                   # none | starttls | implicit; none only for an in-cluster or loopback host, the mail service refuses to start otherwise
   username: ""                    # the password is the key smtp_password in the mail Secret
   from: notifications@example.com
+  # Helm has the final say over what an administrator can save in the Mail tab.
+  managedByHelm: false            # true: the values above are the setup and the Mail tab is read-only
+  allowedHosts: []                # SMTP hosts an administrator may enter; empty allows any host
+  allowedPorts: [25, 465, 587, 2525]  # SMTP ports an administrator may enter
 
 mailpit:
   enabled: false                  # evaluation only: catches mail, never delivers it
@@ -130,6 +134,18 @@ audit:
   extraEnv: {}
 mail:
   replicas: 1
+  configMaxStaleS: 900            # seconds the mail service keeps sending with a setup it cannot refresh
+  # Microsoft Graph endpoints for Graph mail. Only Helm sets them; the Mail tab cannot.
+  graph:
+    baseUrl: https://graph.microsoft.com/v1.0
+    tokenUrlTemplate: https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token
+  # The chart never generates the mail key pair: the public key is in the identity Secret
+  # (mail_secret_public_key.pem), the private key in the mail Secret (mail_secret_private_<kid>.pem).
+  # secretKeys.check makes a real install or upgrade stop when either is missing. It cannot see the
+  # cluster under helm template, a client dry run or Argo CD, so those users add the keys with
+  # scripts/add-mail-keys.sh before syncing.
+  secretKeys:
+    check: true
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {cpu: 250m, memory: 256Mi}

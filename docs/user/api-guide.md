@@ -261,8 +261,9 @@ Long lists are paged with a cursor:
 ## Request IDs and limits
 
 - Send your own `X-Request-ID` header (a UUID). Problem bodies echo it as `request_id`, and the
-  audit trail records it, which helps support find your request. The platform always writes the
-  ID in the dashed form (`8-4-4-4-12`), also when you send it without dashes.
+  audit trail records it, which helps support find your request. A UUID comes back in the dashed
+  form (`8-4-4-4-12`), also when you send it without dashes, and an ID the platform makes for
+  you is always dashed.
 - The gateway refuses a request body above 2 MiB with 413 `payload-too-large`. A single contract
   document is limited to 1 MiB by default.
 - The gateway limits the request rate per client. Above it you get 429 `too-many-requests`. The

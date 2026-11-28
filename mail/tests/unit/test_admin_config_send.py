@@ -432,7 +432,8 @@ async def test_a_tampered_destination_is_503_before_any_connection_and_nothing_i
         with capture_logs() as logs:
             response = await client.post(SEND, json=BODY, headers=_auth(fake_issuer))
     assert response.status_code == 503
-    assert response.json()["type"] == "urn:dc:problem:service-unavailable"
+    assert response.json()["type"] == "urn:dc:problem:mail-delivery-failed"
+    assert response.json()["code"] == "secret-unreadable"
     assert smtp_calls == []
     failed = [e for e in logs if e["event"] == "mail_send_failed"]
     assert [e["outcome"] for e in failed] == ["secret-unreadable"]
@@ -463,7 +464,7 @@ async def test_an_empty_key_directory_keeps_the_default_path_and_refuses_a_store
     assert [c for c in smtp_calls if c[0] == "login"] == []
 
 
-async def test_a_stored_graph_setup_is_refused_until_the_graph_transport_exists(
+async def test_a_stored_graph_setup_goes_to_the_graph_transport_and_never_to_smtp(
     fake_issuer: FakeIssuer,
     asgi_client: Client,
     key_dir: Path,
@@ -482,6 +483,8 @@ async def test_a_stored_graph_setup_is_refused_until_the_graph_transport_exists(
     async with asgi_client(_app(fake_issuer, _identity(config), key_dir)) as client:
         response = await client.post(SEND, json=BODY, headers=_auth(fake_issuer))
     assert response.status_code == 503
+    assert response.json()["type"] == "urn:dc:problem:mail-delivery-failed"
+    assert response.json()["code"] == "graph-error"  # the slot refuses until Graph sending exists
     assert smtp_calls == []
 
 

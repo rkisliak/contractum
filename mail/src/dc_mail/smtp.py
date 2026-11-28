@@ -1,7 +1,8 @@
 """SMTP delivery: one plain-text message, stdlib ``smtplib`` in a worker thread, no retries.
 
 Nothing here logs or raises with the password, the addresses, the subject or the body: a failure
-is reported as a short ``code`` on :class:`SmtpUnavailable` and nothing else (D-105).
+is reported as one closed code on :class:`SmtpUnavailable` and nothing else. :func:`classify` is
+the only place that maps an SMTP or socket exception to a code.
 """
 
 from __future__ import annotations
@@ -12,11 +13,12 @@ import ssl
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from email.message import EmailMessage
-from email.utils import formatdate, make_msgid
+from email.utils import formataddr, formatdate, make_msgid
 
-from dc_core.mail import MailSendOut
+from dc_core.mail import MailOutcome, MailSendOut
 
 from dc_mail.settings import MailSettings
+from dc_mail.transport import DeliveryFailed, MailMessage
 
 
 @dataclass(frozen=True)
@@ -48,38 +50,52 @@ def connection_from_settings(settings: MailSettings) -> SmtpConnection:
     )
 
 
-class SmtpUnavailable(Exception):  # noqa: N818 - name fixed by the plan interface
-    """Mail cannot be delivered right now. ``code`` is ``smtp-not-configured``, ``smtp-error``
-    or ``smtp-<status>`` (the SMTP reply code), never anything the caller sent."""
+class SmtpUnavailable(DeliveryFailed):
+    """Mail cannot be delivered over SMTP right now. ``code`` is a closed failure code, never
+    anything the caller sent or the server answered."""
 
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: MailOutcome) -> None:
         super().__init__(code)
-        self.code = code
 
 
-def build_message(
-    settings: MailSettings,
-    to: Sequence[str],
-    subject: str,
-    text: str,
-    *,
-    from_header: str | None = None,
-    from_address: str | None = None,
-) -> EmailMessage:
-    """The message: From is fixed by the service, never by the caller.
+def classify(exc: BaseException) -> MailOutcome:
+    """The one mapping from an SMTP or socket exception to a closed failure code.
 
-    ``from_header`` is the sender the service itself resolved from the platform settings store
-    (``name <address>``, or just the address); without it ``DC_SMTP_FROM`` is used.
+    The order matters: several of these classes inherit from each other (a certificate error is an
+    ``ssl.SSLError`` and an ``OSError``, a failed login is an ``SMTPResponseException``, and every
+    ``SMTPException`` is an ``OSError``).
     """
-    message = EmailMessage()
-    address = from_address or settings.smtp_from
-    message["From"] = from_header or settings.smtp_from
-    message["To"] = ", ".join(to)
-    message["Subject"] = subject
-    message["Date"] = formatdate(usegmt=True)
-    message["Message-ID"] = make_msgid(domain=address.rpartition("@")[2] or None)
-    message.set_content(text)
-    return message
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        return "credentials-rejected"
+    if isinstance(exc, smtplib.SMTPNotSupportedError):
+        return "tls-required"
+    if isinstance(exc, ssl.SSLError):  # includes SSLCertVerificationError
+        return "tls-failed"
+    if isinstance(exc, smtplib.SMTPServerDisconnected | smtplib.SMTPConnectError):
+        return "connection-failed"
+    if isinstance(exc, smtplib.SMTPResponseException):
+        return "server-busy" if 400 <= exc.smtp_code < 500 else "server-rejected"
+    if isinstance(exc, smtplib.SMTPException):
+        return "server-rejected"
+    # Not an SMTP error, so a socket one: refused, reset, unreachable, timed out (TimeoutError).
+    # smtplib.SMTPException is itself an OSError, which is why it is handled above.
+    return "connection-failed" if isinstance(exc, OSError) else "server-rejected"
+
+
+def render(message: MailMessage) -> EmailMessage:
+    """The wire message: From is the service's resolved sender, never the caller's."""
+    email = EmailMessage()
+    email["From"] = (
+        formataddr((message.from_name, message.from_address))
+        if message.from_name
+        else message.from_address
+    )
+    email["To"] = ", ".join(message.to)
+    email["Subject"] = message.subject
+    email["Date"] = formatdate(usegmt=True)
+    email["Message-ID"] = make_msgid(domain=message.from_address.rpartition("@")[2] or None)
+    email.set_content(message.text)
+    return email
 
 
 def verified_tls_context() -> ssl.SSLContext:
@@ -118,7 +134,11 @@ def _send_sync(
 ) -> dict[str, tuple[int, bytes]]:
     with _connect(connection, verified_tls_context()) as smtp:
         if connection.username and connection.password:
-            smtp.login(connection.username, connection.password)
+            try:
+                smtp.login(connection.username, connection.password)
+            except smtplib.SMTPNotSupportedError:
+                # The server offers no login. That is a refusal, not a missing TLS upgrade.
+                raise smtplib.SMTPException("login not offered") from None
         return smtp.send_message(message, to_addrs=list(recipients))
 
 
@@ -137,10 +157,8 @@ async def send(
         refused = await asyncio.to_thread(_send_sync, connection, message, recipients)
     except smtplib.SMTPRecipientsRefused as exc:
         return MailSendOut(accepted=0, refused=len(recipients), deferred=_deferred(exc.recipients))
-    except smtplib.SMTPResponseException as exc:
-        raise SmtpUnavailable(f"smtp-{exc.smtp_code}") from None
-    except smtplib.SMTPException, OSError:
-        raise SmtpUnavailable("smtp-error") from None
+    except (smtplib.SMTPException, OSError) as exc:
+        raise SmtpUnavailable(classify(exc)) from None
     return MailSendOut(
         accepted=len(recipients) - len(refused),
         refused=len(refused),

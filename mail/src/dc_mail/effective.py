@@ -17,14 +17,11 @@ from dc_core.secret_box import SecretUnreadable, destination_of, open_secret
 from dc_mail.keyring import PrivateKeyRing
 from dc_mail.settings import MailSettings
 from dc_mail.smtp import SmtpConnection, connection_from_settings
+from dc_mail.transport import DeliveryFailed
 
 
-class EffectiveConfigError(Exception):
-    """The stored setup cannot be used. ``code`` is a closed outcome code, never a value."""
-
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class EffectiveConfigError(DeliveryFailed):
+    """The stored setup cannot be used. ``code`` is a closed failure code, never a value."""
 
 
 @dataclass(frozen=True)

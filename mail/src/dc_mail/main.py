@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from email.utils import formataddr
 from typing import Annotated, Any
 
 import httpx
@@ -38,10 +37,10 @@ from fastapi import Depends, FastAPI, Request
 from pydantic import ValidationError
 
 from dc_mail.config_client import ConfigUnavailable, MailConfigClient
-from dc_mail.effective import EffectiveConfigError, resolve_effective
+from dc_mail.effective import resolve_effective
 from dc_mail.keyring import PrivateKeyRing
 from dc_mail.settings import MailSettings
-from dc_mail.smtp import SmtpUnavailable, build_message, send
+from dc_mail.transport import DeliveryFailed, MailMessage, build_transports, deliver
 
 _log = structlog.get_logger("dc_mail")
 
@@ -72,8 +71,8 @@ def _validation_problem(exc: ValidationError) -> ProblemError:
     return _invalid(errors)
 
 
-async def resolve_sender(request: Request, settings: MailSettings) -> tuple[str, str]:
-    """The From header and its address, from the platform settings store (D-26).
+async def resolve_sender(request: Request, settings: MailSettings) -> tuple[str | None, str]:
+    """The From name (or None) and address, from the platform settings store (D-26).
 
     The service reads ``notifications.sender`` itself with the request's own bearer (the notifier
     key or a Global admin's token); a caller cannot choose it. Unreadable or invalid means the last
@@ -87,8 +86,7 @@ async def resolve_sender(request: Request, settings: MailSettings) -> tuple[str,
             sender = Sender.model_validate(raw["sender"])
         except ValidationError:
             sender = Sender()
-    address = sender.address or settings.smtp_from
-    return (formataddr((sender.name, address)) if sender.name else address), address
+    return sender.name or None, sender.address or settings.smtp_from
 
 
 def settings_client_hook(auth_settings: AuthSettings, settings: MailSettings) -> LifespanHook:
@@ -107,7 +105,7 @@ def settings_client_hook(auth_settings: AuthSettings, settings: MailSettings) ->
 
 
 def mail_config_hook(auth_settings: AuthSettings, settings: MailSettings) -> LifespanHook:
-    """Lifespan hook: ``app.state.config_client`` and ``app.state.keyring`` (per-send pull)."""
+    """Lifespan hook: ``app.state.config_client``, ``keyring`` and ``transports``."""
 
     @asynccontextmanager
     async def _hook(app: FastAPI) -> AsyncIterator[None]:
@@ -115,6 +113,7 @@ def mail_config_hook(auth_settings: AuthSettings, settings: MailSettings) -> Lif
             auth_settings.identity_internal_url, app.state.http
         )
         app.state.keyring = PrivateKeyRing(settings.mail_secret_key_dir)
+        app.state.transports = build_transports(settings, app.state.http)
         yield
 
     return _hook
@@ -163,12 +162,10 @@ def _log_failed(principal: Principal, recipient_count: int, outcome: str) -> Non
     )
 
 
-def _delivery_unavailable() -> ProblemError:
+def _delivery_failed(code: str) -> ProblemError:
+    """The one 503 for a failed delivery: a closed ``code`` and no server text."""
     return ProblemError(
-        503,
-        "service-unavailable",
-        "Service Unavailable",
-        "Mail delivery is temporarily unavailable.",
+        503, "mail-delivery-failed", "Service Unavailable", "Mail delivery failed.", code=code
     )
 
 
@@ -197,7 +194,8 @@ async def _read_body_capped(request: Request, max_bytes: int) -> bytes:
         422: {"description": "The request failed validation"},
         503: {
             "description": (
-                "Mail delivery, the stored mail setup or authorization is temporarily unavailable"
+                "Mail was not delivered (mail-delivery-failed, with a closed code), the stored "
+                "mail setup cannot be read, or authorization is unavailable"
             )
         },
     },
@@ -227,28 +225,18 @@ async def send_mail(
         ) from None
     try:
         effective = resolve_effective(settings, fetched, request.app.state.keyring)
-    except EffectiveConfigError as exc:
+        from_name, from_address = await resolve_sender(request, settings)
+        message = MailMessage(
+            to=payload.to,
+            subject=payload.subject,
+            text=payload.text,
+            from_name=from_name,
+            from_address=from_address,
+        )
+        result = await deliver(effective, message, request.app.state.transports)
+    except DeliveryFailed as exc:
         _log_failed(principal, recipient_count, exc.code)
-        raise _delivery_unavailable() from None
-    connection = effective.connection
-    if connection is None:
-        # A stored Graph setup: its transport is not part of the mail service yet, so refuse.
-        _log_failed(principal, recipient_count, "smtp-not-configured")
-        raise _delivery_unavailable()
-    from_header, from_address = await resolve_sender(request, settings)
-    message = build_message(
-        settings,
-        payload.to,
-        payload.subject,
-        payload.text,
-        from_header=from_header,
-        from_address=from_address,
-    )
-    try:
-        result = await send(connection, message, payload.to)
-    except SmtpUnavailable as exc:
-        _log_failed(principal, recipient_count, exc.code)
-        raise _delivery_unavailable() from None
+        raise _delivery_failed(exc.code) from None
     outcome = "sent" if result.refused == 0 else "refused" if result.accepted == 0 else "partial"
     _log.info(
         "mail_sent",

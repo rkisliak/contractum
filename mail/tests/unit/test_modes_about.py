@@ -166,8 +166,9 @@ def test_an_internal_fake_may_use_plain_http_for_graph(
         "https:///v1.0",
         "https://user:pw@graph.example.test/v1.0",
         "https://graph.example.test/v1.0?x=1",
+        "https://[::1/v1.0",
     ],
-    ids=["http-public", "other-scheme", "no-host", "userinfo", "query"],
+    ids=["http-public", "other-scheme", "no-host", "userinfo", "query", "unparsable"],
 )
 def test_a_graph_base_url_that_is_not_https_for_a_public_host_stops_startup(
     monkeypatch: pytest.MonkeyPatch, url: str

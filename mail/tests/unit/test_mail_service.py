@@ -358,11 +358,12 @@ async def test_every_recipient_refused_is_200_with_zero_accepted(
     assert response.json() == {"accepted": 0, "refused": 2, "deferred": 0}
 
 
-def _assert_unavailable(response: httpx.Response) -> None:
+def _assert_failed(response: httpx.Response, code: str) -> None:
     assert response.status_code == 503
     problem = response.json()
-    assert problem["type"] == "urn:dc:problem:service-unavailable"
-    assert problem["detail"] == "Mail delivery is temporarily unavailable."
+    assert problem["type"] == "urn:dc:problem:mail-delivery-failed"
+    assert problem["detail"] == "Mail delivery failed."
+    assert problem["code"] == code
 
 
 async def test_a_down_smtp_server_is_503(
@@ -372,7 +373,8 @@ async def test_a_down_smtp_server_is_503(
     sink.stop()  # nothing listens on the port any more: connection refused
     async with asgi_client(app) as client:
         response = await client.post(SEND, json=BODY, headers=_auth(fake_issuer))
-    _assert_unavailable(response)
+    _assert_failed(response, "connection-failed")
+    assert "127.0.0.1" not in response.text
 
 
 async def test_no_smtp_host_is_503(
@@ -380,7 +382,7 @@ async def test_no_smtp_host_is_503(
 ) -> None:
     async with asgi_client(make_app(None, smtp_host=None)) as client:
         response = await client.post(SEND, json=BODY, headers=_auth(fake_issuer))
-    _assert_unavailable(response)
+    _assert_failed(response, "smtp-not-configured")
 
 
 async def test_an_smtp_error_reply_is_503(
@@ -389,7 +391,8 @@ async def test_an_smtp_error_reply_is_503(
     sink.mail_from_reply = "421 try later"
     async with asgi_client(make_app(sink)) as client:
         response = await client.post(SEND, json=BODY, headers=_auth(fake_issuer))
-    _assert_unavailable(response)
+    _assert_failed(response, "server-busy")
+    assert "try later" not in response.text
     assert sink.messages == []
 
 
@@ -447,10 +450,11 @@ def smtp_calls(monkeypatch: pytest.MonkeyPatch, smtp_contexts: list[Any]) -> lis
 
 
 async def _send(host: str = "mail.example.test", **settings: Any) -> None:
-    from dc_mail.smtp import build_message, connection_from_settings, send
+    from dc_mail.smtp import connection_from_settings, render, send
+    from dc_mail.transport import MailMessage
 
     cfg = MailSettings(smtp_host=host, smtp_from="dc@example.test", **settings)
-    message = build_message(cfg, ["a@example.test"], "s", "t")
+    message = render(MailMessage(["a@example.test"], "s", "t", None, "dc@example.test"))
     await send(connection_from_settings(cfg), message, ["a@example.test"])
 
 
@@ -496,7 +500,7 @@ async def test_a_failing_starttls_closes_the_connection_and_is_a_503_code(
     monkeypatch.setattr(_FakeSmtp, "starttls", _refuse)
     with pytest.raises(SmtpUnavailable) as excinfo:
         await _send(smtp_tls="starttls")
-    assert excinfo.value.code == "smtp-error"
+    assert excinfo.value.code == "tls-required"
     assert smtp_calls == ["SMTP", "close"]
 
 
@@ -626,7 +630,7 @@ async def test_logs_carry_counts_and_an_outcome_and_never_content_or_secrets(
     assert sent[0]["recipient_count"] == 2
     assert (sent[0]["accepted"], sent[0]["refused"], sent[0]["outcome"]) == (1, 1, "partial")
     assert sent[0]["principal_id"] == NOTIFIER and sent[0]["request_id"]
-    assert failed[0]["outcome"] == "smtp-421" and failed[0]["recipient_count"] == 2
+    assert failed[0]["outcome"] == "server-busy" and failed[0]["recipient_count"] == 2
     everything = repr(ok_logs) + repr(failed_logs)
     for secret in ("a@example.test", "b@example.test", "orders 2.3.0", "Line 1", "s3cret-pw"):
         assert secret not in everything
@@ -694,8 +698,8 @@ async def test_a_rejected_login_is_503_and_nothing_is_sent(
     )
     async with asgi_client(app) as client:
         response = await client.post(SEND, json=BODY, headers=_auth(fake_issuer))
-    _assert_unavailable(response)
-    assert "s3cret-pw" not in response.text
+    _assert_failed(response, "credentials-rejected")
+    assert "s3cret-pw" not in response.text and "bad credentials" not in response.text
     assert sink.messages == []
 
 

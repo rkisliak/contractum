@@ -8,7 +8,9 @@ body carries only the location and the validator message).
 
 from __future__ import annotations
 
+import ipaddress
 import re
+from collections.abc import Sequence
 from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
@@ -159,3 +161,83 @@ class MailStatusIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     outcome: MailOutcome
+
+
+# --- where an admin-set SMTP server may be: the checks identity runs at save time and mail runs
+# --- again at every send --------------------------------------------------------------------------
+
+DEFAULT_SMTP_PORTS: tuple[int, ...] = (25, 465, 587, 2525)
+_THIS_NETWORK = ipaddress.ip_network("0.0.0.0/8")
+
+
+def smtp_port_allowed(port: int, allowed: Sequence[int] = DEFAULT_SMTP_PORTS) -> bool:
+    """Is ``port`` on the port allow-list? The list always applies to an admin-set host."""
+    return port in allowed
+
+
+def smtp_host_allowed(host: str, patterns: Sequence[str] | None) -> bool:
+    """Does ``host`` pass the optional host allow-list?
+
+    ``None`` or an empty list means any host or address is allowed (the opposite of the webhook
+    allow-list, where an empty list allows nothing). Otherwise the host must equal an entry or,
+    for a ``*.example.com`` entry, sit at least one label below it (never ``example.com`` itself),
+    ignoring case and one trailing dot. An IP literal never matches an entry.
+    """
+    if not patterns:
+        return True
+    name = host.strip().lower()
+    if name.endswith("."):
+        name = name[:-1]
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        pass
+    else:
+        return False
+    for pattern in patterns:
+        entry = pattern.lower()
+        if entry.startswith("*."):
+            if name.endswith(entry[1:]) and len(name) > len(entry) - 1:
+                return True
+        elif name == entry:
+            return True
+    return False
+
+
+def denied_address(address: str) -> bool:
+    """Is ``address`` one no mail server of this platform may be reached at?
+
+    Refused: loopback, link-local (169.254.169.254 included), unspecified, ``0.0.0.0/8``,
+    multicast, reserved (``240.0.0.0/4``, broadcast included) and IPv6 site-local, also when an
+    IPv4 address is written in IPv4-mapped or IPv4-compatible IPv6 form. Private (RFC 1918),
+    unique-local and shared (``100.64.0.0/10``) addresses are allowed because company relays use
+    them. Anything that does not parse is refused.
+    """
+    try:
+        ip: ipaddress.IPv4Address | ipaddress.IPv6Address = ipaddress.ip_address(
+            address.split("%", 1)[0]
+        )
+    except ValueError:
+        return True
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif 1 < int(ip) < 2**32:  # ::a.b.c.d (IPv4-compatible); :: and ::1 stay as they are
+            ip = ipaddress.IPv4Address(int(ip))
+    if isinstance(ip, ipaddress.IPv4Address):
+        return (
+            ip.is_loopback
+            or ip.is_link_local
+            or ip.is_unspecified
+            or ip in _THIS_NETWORK
+            or ip.is_multicast
+            or ip.is_reserved
+        )
+    return (
+        ip.is_loopback
+        or ip.is_link_local
+        or ip.is_unspecified
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_site_local
+    )

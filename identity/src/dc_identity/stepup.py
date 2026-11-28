@@ -14,10 +14,10 @@ Microsoft is asked again instead:
    expires.
 
 Rows hold only the SHA-256 of a token. Every refusal is a 403 with a fixed message (never an
-authentication failure, which would sign the admin out of the UI), and no token, claim or key detail is ever echoed or
-logged. A token that carries ``scp`` is an access token and is refused: only an ID token proves a
-sign-in. A nonce is spent by the first verified token that names it, so a token that fails a later
-check (tenant, user, age) cannot be retried with the same nonce.
+authentication failure, which would sign the admin out of the UI), and no token, claim or key
+detail is ever echoed or logged. A token that carries ``scp`` is an access token and is refused:
+only an ID token proves a sign-in. A nonce is spent by the first verified token that names it, so a
+token that fails a later check (tenant, user, age) cannot be retried with the same nonce.
 
 The grant is bound to the principal and the purpose and is a secret held only in the browser tab's
 memory; Entra token ids change on silent renewal, so they cannot serve as a session binding.

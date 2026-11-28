@@ -103,7 +103,7 @@ def _nat64_48(v4: str) -> str:
 
 
 def _forms(v4: str) -> list[str]:
-    """Every IPv6 form that carries ``v4``: mapped, compatible, 6to4, both NAT64 prefixes, Teredo."""
+    """Every IPv6 form that carries ``v4``: mapped, compatible, 6to4, both NAT64, Teredo."""
     ip = ipaddress.IPv4Address(v4)
     packed = ip.packed
     return [
@@ -121,7 +121,14 @@ def _forms(v4: str) -> list[str]:
 
 EMBEDDED_FORBIDDEN = [
     form
-    for v4 in ("127.0.0.1", "10.0.0.5", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1")
+    for v4 in (
+        "127.0.0.1",
+        "10.0.0.5",
+        "172.16.0.1",
+        "192.168.1.1",
+        "169.254.169.254",
+        "100.64.0.1",
+    )
     for form in _forms(v4)
 ]
 

@@ -59,6 +59,7 @@ import {
 } from "./mailDraft";
 import { SaveProblem } from "./SaveProblem";
 import { SecretField } from "./SecretField";
+import { SendMailTestDialog } from "./SendMailTestDialog";
 import styles from "./settings.module.css";
 
 type MailTabProps = {
@@ -136,7 +137,13 @@ function ResultFact({
   );
 }
 
-function ActiveSetupCard({ mail }: { mail: MailState }) {
+function ActiveSetupCard({
+  mail,
+  onTest,
+}: {
+  mail: MailState;
+  onTest: () => void;
+}) {
   const source = SOURCE_BADGE[mail.source];
   const server = mail.active_server;
   // Under Helm the view-only card below carries the connection details, so the row is left out.
@@ -144,7 +151,14 @@ function ActiveSetupCard({ mail }: { mail: MailState }) {
   const graphInForce =
     mail.active_method === "graph" && mail.source === "admin";
   return (
-    <Card title={mailCopy.activeSetupTitle}>
+    <Card
+      title={mailCopy.activeSetupTitle}
+      footer={
+        <Button variant="outline-neutral" size="small" onClick={onTest}>
+          {mailCopy.sendTest}
+        </Button>
+      }
+    >
       <div className={styles.stack}>
         {mail.source === "default" ? <p>{mailCopy.defaultSetup}</p> : null}
         <dl className={styles.facts}>
@@ -260,6 +274,7 @@ function MailBody({
   // Bumped after a save, a reset or a discard so the secret controls start in their stored state.
   const [epoch, setEpoch] = useState(0);
   const [resetOpen, setResetOpen] = useState(false);
+  const [testOpen, setTestOpen] = useState(false);
   const graphSecretBox = useRef<HTMLDivElement>(null);
 
   // A new etag (a save, a reload, someone else's save) means new stored values: take them.
@@ -443,6 +458,18 @@ function MailBody({
     </>
   );
 
+  const testDialog = (
+    <SendMailTestDialog
+      open={testOpen}
+      onOpenChange={setTestOpen}
+      draftDiffers={differs}
+      mailpit={mail.mailpit_evaluation}
+    />
+  );
+  const openTest = () => {
+    setTestOpen(true);
+  };
+
   // What the last save or reset answered, next to the buttons that caused it.
   const result = (
     <>
@@ -514,8 +541,9 @@ function MailBody({
     return (
       <div className={styles.wide}>
         {notices}
-        <ActiveSetupCard mail={mail} />
+        <ActiveSetupCard mail={mail} onTest={openTest} />
         <HelmCard mail={mail} />
+        {testDialog}
       </div>
     );
   }
@@ -524,7 +552,7 @@ function MailBody({
     return (
       <div className={styles.wide}>
         {notices}
-        <ActiveSetupCard mail={mail} />
+        <ActiveSetupCard mail={mail} onTest={openTest} />
         <Card title={mailCopy.changeSetupCardTitle}>
           <p>{mailCopy.entraLocked}</p>
         </Card>
@@ -533,6 +561,7 @@ function MailBody({
           <div className={styles.actions}>{resetButton}</div>
         )}
         {resetDialog}
+        {testDialog}
       </div>
     );
   }
@@ -540,7 +569,7 @@ function MailBody({
   return (
     <div className={styles.wide}>
       {notices}
-      <ActiveSetupCard mail={mail} />
+      <ActiveSetupCard mail={mail} onTest={openTest} />
       <form className={styles.wide} noValidate onSubmit={submit}>
         <Card title={mailCopy.deliveryMethod}>
           <div className={styles.stack}>
@@ -758,6 +787,7 @@ function MailBody({
         </div>
       </form>
       {resetDialog}
+      {testDialog}
     </div>
   );
 }

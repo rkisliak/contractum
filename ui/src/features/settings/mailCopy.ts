@@ -334,6 +334,12 @@ export const mailCopy = {
       text: "Set your email address, then send the test again.",
       link: "Set my email",
     },
+    addressUnusableLocal: {
+      title: "Your email address cannot be used.",
+      text: "The mail service does not accept the address in your profile. Set a different one, then send the test again.",
+      link: "Change my email",
+    },
+    close: "Close",
     noAddressEntra: {
       title: "Your Microsoft sign-in name is not an email address.",
       text: "There is nowhere to send the test. A Global admin with a local account can send it.",

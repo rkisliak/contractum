@@ -59,7 +59,7 @@ A central data-contract service for a large company with many data-engineering t
 | Starlette | 1.10.0 (transitive) | ASGI toolkit | Starlette is past 1.0. Do not pin separately; let the lock resolve it through FastAPI. | HIGH |
 | Pydantic | **2.14.3** | Validation, DTOs, JSON | v2 only. Never use the `pydantic.v1` shim. API DTOs, DB models and the ODCS document stay separate types. | HIGH |
 | pydantic-settings | 2.16.3 | Env/secret config | One `Settings` class per service. Supports `/run/secrets` files for Docker secrets. | HIGH |
-| uvicorn | 0.54.0 | ASGI server | One process per container (scale with compose replicas), or `--workers N`. Gunicorn is unnecessary. | HIGH |
+| uvicorn | 0.55.0 | ASGI server | One process per container (scale with compose replicas), or `--workers N`. Gunicorn is unnecessary. | HIGH |
 | httpx | **0.28.1** (pin) | Inter-service, JWKS and Graph calls | Mature, with first-class mocking via `respx` and `pytest-httpx`. **Caveat:** httpx has had no release since Dec 2024. Pydantic now stewards a successor, `httpx2` (2.16.0, May 2026), and FastAPI's `standard` extra now lists both. Keep all HTTP use behind one `dc_core.http` factory so a swap is a one-file change. Revisit when `respx` supports `httpx2`. | MEDIUM |
 | structlog | 26.1.0 | Structured JSON logs | Bind `request_id`, `principal_id` and `service`. Pair with `asgi-correlation-id` 5.0.1. | HIGH |
 
@@ -178,7 +178,7 @@ A central data-contract service for a large company with many data-engineering t
 
 | Library | Version | Purpose | When to Use |
 |---------|---------|---------|-------------|
-| uuid-utils | 1.2.0 | UUIDv7 in Python | Pre-generating IDs (outbox `event_id`) on Python 3.13. Python 3.14 has `uuid.uuid7()` in the stdlib; PG 18 has `uuidv7()` for DB defaults. |
+| uuid-utils | 1.3.0 | UUIDv7 in Python | Pre-generating IDs (outbox `event_id`) on Python 3.13. Python 3.14 has `uuid.uuid7()` in the stdlib; PG 18 has `uuidv7()` for DB defaults. |
 | cachetools | latest | In-process TTL caches | Authz decisions, JWKS, compiled CEL. |
 | tenacity | 9.2.1 | Retries with backoff | Outbox relay, Graph and JWKS fetches. |
 | email-validator | 2.3.0 | Email validation in DTOs | Local user registration. |

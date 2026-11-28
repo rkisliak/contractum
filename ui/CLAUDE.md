@@ -657,7 +657,7 @@ check (`node scripts/check-pin-age.mjs`).
 | pnpm                 | 12.23.0 (`packageManager`; installed with `npm i -g pnpm@12.23.0`, never on the host) |
 | nginx runtime        | `nginxinc/nginx-unprivileged:1.31.7-alpine-slim`                                      |
 | Playwright runner    | `mcr.microsoft.com/playwright:v1.65.1-noble` (equals `@playwright/test`)              |
-| monaco-editor        | 0.57.0 (installed with the contract screens)                                          |
+| monaco-editor        | 0.58.0 (installed with the contract screens)                                          |
 | @monaco-editor/react | 4.7.0 (installed with the contract screens)                                           |
 
 `src/features/editor/monacoSetup.ts` calls `loader.config({ monaco })` and sets `MonacoEnvironment.getWorker` to the
@@ -678,11 +678,11 @@ Runtime dependencies (`dependencies`):
 | `@radix-ui/react-tabs`          | 1.2.1    |
 | `@radix-ui/react-toast`         | 1.3.1    |
 | `@radix-ui/react-tooltip`       | 1.4.1    |
-| `@tanstack/react-query`         | 5.108.3  |
+| `@tanstack/react-query`         | 5.108.4  |
 | `@tanstack/react-router`        | 1.170.46 |
 | `jsonc-parser`                  | 3.3.1    |
-| `lucide-react`                  | 1.77.0   |
-| `monaco-editor`                 | 0.57.0   |
+| `lucide-react`                  | 1.78.0   |
+| `monaco-editor`                 | 0.58.0   |
 | `openapi-fetch`                 | 0.17.0   |
 | `react`                         | 19.3.1   |
 | `react-dom`                     | 19.3.1   |
@@ -714,7 +714,7 @@ Tooling (`devDependencies`):
 | `prettier`                    | 3.10.1  |
 | `stylelint`                   | 18.1.0  |
 | `typescript`                  | 6.0.3   |
-| `typescript-eslint`           | 8.73.0  |
+| `typescript-eslint`           | 8.74.0  |
 | `vite`                        | 8.3.8   |
 | `vitest`                      | 5.1.1   |
 

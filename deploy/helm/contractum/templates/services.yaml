@@ -75,6 +75,10 @@ spec:
             - name: DC_GRAPH_TOKEN_URL_TEMPLATE
               value: {{ $root.Values.auth.graph.tokenUrlTemplate | quote }}
             {{- end }}
+            {{- if and $root.Values.ui.entra.clientId (not (hasKey ($cfg.extraEnv | default dict) "DC_MAIL_STEP_UP_AUDIENCES")) }}
+            - name: DC_MAIL_STEP_UP_AUDIENCES
+              value: {{ list $root.Values.ui.entra.clientId | toJson | quote }}
+            {{- end }}
             {{- end }}
             {{- if eq $svc "contracts" }}
             - name: DC_MAIL_URL

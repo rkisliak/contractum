@@ -192,7 +192,7 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
   `POST .../settings/mail/step-up/start` hands an Entra admin a 5 minute single-use nonce, `POST .../settings/mail/step-up` verifies the ID token
   (RS256, the Entra issuer's keys through `TokenVerifier.signing_key`, iss, aud, tid, own oid, nonce, mandatory fresh `auth_time`, no `scp`) and
   hands out a 10 minute single-use grant that `consume_grant` spends with one atomic `UPDATE` in the save's own transaction. Settings
-  `DC_MAIL_STEP_UP_AUDIENCES` and `DC_MAIL_STEP_UP_MAX_AUTH_AGE_S`. The new setup is saved, the other method's secret row is deleted (its non-secret fields stay), and one
+  `DC_MAIL_STEP_UP_AUDIENCES` (the Helm chart renders it from `ui.entra.clientId`) and `DC_MAIL_STEP_UP_MAX_AUTH_AGE_S`. The new setup is saved, the other method's secret row is deleted (its non-secret fields stay), and one
   `settings.updated` event records the non-secret values, per secret `{set, generation}` and `after.mail_secret_changes` (`set`, `replaced`
   or `cleared` per changed slot; none for a no-op, and `{}` for an expiry-only edit). `DELETE` (`reset_mail`) needs no password and no facts, works
   under Helm management and records the cleared slots; an empty section is a no-op with no event. Both routes answer the mail section as

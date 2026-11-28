@@ -283,11 +283,12 @@ popups). For a real tenant:
    happened. In the SPA app registration open **Token configuration**, choose **Add optional claim**,
    pick token type **ID** and tick `auth_time`. Without it, mail changes from a Microsoft sign-in
    are refused with `step-up-unavailable`. A local Global admin can still save.
-   If the SPA is a separate app registration from the API, set
-   `identity.extraEnv.DC_MAIL_STEP_UP_AUDIENCES` to `["<spa-client-id>"]` (a JSON list). Identity
-   then accepts that app as the ID token's audience. By default it accepts the API audiences of
-   the issuer entry. `identity.extraEnv.DC_MAIL_STEP_UP_MAX_AUTH_AGE_S` (300, from 60 to 900) sets
-   how old the sign-in may be.
+   The chart passes `ui.entra.clientId` to identity as the audience of that ID token, so a SPA
+   that is a separate app registration from the API works without more settings. To accept another
+   audience, set `identity.extraEnv.DC_MAIL_STEP_UP_AUDIENCES` to `["<client-id>"]` (a JSON list);
+   it replaces the chart's value. Without `ui.entra.clientId`, identity accepts the API audiences
+   of the issuer entry. `identity.extraEnv.DC_MAIL_STEP_UP_MAX_AUTH_AGE_S` (300, from 60 to 900)
+   sets how old the sign-in may be.
 6. **Headers when you replace the UI's nginx.** The bridge page `/redirect.html` must be served
    with `frame-ancestors 'self'` and **no** `Cross-Origin-Opener-Policy` header (MSAL's silent
    renewal loads it in a hidden iframe). Every other page keeps `frame-ancestors 'none'` and COOP

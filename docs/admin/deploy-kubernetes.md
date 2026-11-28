@@ -480,6 +480,11 @@ set `auth.graph.clientId` and the `ui.entra` values, add the key `graph_client_s
 `dc-identity` Secret, and allow egress from the identity pods to `login.microsoftonline.com` and
 `graph.microsoft.com`. [Microsoft Entra ID setup](entra-setup.md) walks through every step.
 
+`ui.entra.clientId` also tells identity which ID-token audience to accept when an admin signs in
+to Microsoft again before changing the outgoing mail setup. The chart passes it to identity as
+`DC_MAIL_STEP_UP_AUDIENCES`. Set `identity.extraEnv.DC_MAIL_STEP_UP_AUDIENCES` yourself to use
+another value; it replaces the one from the chart.
+
 ## Security notes
 
 - NetworkPolicies (`networkPolicy.enabled`, default on): clients reach only the gateway. The

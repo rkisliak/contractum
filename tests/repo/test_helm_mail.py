@@ -135,6 +135,43 @@ def test_the_identity_secret_mount_has_no_subpath() -> None:
     assert "subPath" not in mount
 
 
+def _service_env(service: str, *sets: str) -> list[dict[str, str]]:
+    docs = _render(*sets)
+    deployment = next(
+        d for d in docs if d.get("kind") == "Deployment" and d["metadata"]["name"] == service
+    )
+    (container,) = deployment["spec"]["template"]["spec"]["containers"]
+    return [{"name": e["name"], "value": e.get("value", "")} for e in container["env"]]
+
+
+def test_identity_gets_no_step_up_audience_by_default() -> None:
+    names = [e["name"] for e in _service_env("identity")]
+    assert "DC_MAIL_STEP_UP_AUDIENCES" not in names
+
+
+def test_the_sign_in_app_client_id_becomes_identitys_step_up_audience() -> None:
+    env = _service_env("identity", "ui.entra.clientId=abc-123")
+    values = [e["value"] for e in env if e["name"] == "DC_MAIL_STEP_UP_AUDIENCES"]
+    assert len(values) == 1
+    assert json.loads(values[0]) == ["abc-123"]
+
+
+def test_the_step_up_audience_is_for_identity_only() -> None:
+    for service in ("contracts", "validation", "audit", "mail"):
+        names = [e["name"] for e in _service_env(service, "ui.entra.clientId=abc-123")]
+        assert "DC_MAIL_STEP_UP_AUDIENCES" not in names, service
+
+
+def test_an_operator_extra_env_wins_without_a_duplicate_variable() -> None:
+    env = _service_env(
+        "identity",
+        "ui.entra.clientId=abc-123",
+        'identity.extraEnv.DC_MAIL_STEP_UP_AUDIENCES=["other"]',
+    )
+    values = [e["value"] for e in env if e["name"] == "DC_MAIL_STEP_UP_AUDIENCES"]
+    assert len(values) == 1
+
+
 def test_the_key_guard_is_in_the_template_and_names_the_missing_keys() -> None:
     text = (CHART / "templates" / "edge.yaml").read_text(encoding="utf-8")
     assert text.count("lookup") >= 2

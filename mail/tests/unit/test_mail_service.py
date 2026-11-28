@@ -558,7 +558,7 @@ def test_plaintext_smtp_is_refused_for_everything_else(host: str) -> None:
 @pytest.mark.parametrize("tls", ["starttls", "implicit"])
 @pytest.mark.parametrize("host", ["mail.example.test", "smtp.example.com", "10.0.0.5"])
 def test_verified_tls_modes_accept_any_host(tls: str, host: str) -> None:
-    assert MailSettings(smtp_host=host, smtp_tls=tls).smtp_host == host  # type: ignore[arg-type]
+    assert MailSettings(smtp_host=host, smtp_tls=tls).smtp_host == host
 
 
 def test_plaintext_smtp_never_carries_credentials() -> None:

@@ -125,7 +125,7 @@ def test_a_garbage_key_file_is_skipped_and_the_good_one_still_loads(
 def test_the_ring_picks_up_a_key_that_appears_later(
     tmp_path: Path, mail_key: rsa.RSAPrivateKey
 ) -> None:
-    ring = PrivateKeyRing(tmp_path)
+    ring = PrivateKeyRing(tmp_path, recheck_s=0.0)
     assert ring.kids() == []
     (tmp_path / "mail_secret_private.pem").write_bytes(_pem(mail_key))
     assert ring.kids() == [kid_of(mail_key.public_key())]

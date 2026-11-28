@@ -7,10 +7,14 @@ The From name and address are the Global admin's stored sender (platform setting
 ``notifications``), resolved here with the request's own bearer and never taken from the caller;
 without a readable stored value ``DC_SMTP_FROM`` is used (quick 261120-0yd, D-26).
 
-The transport comes from identity on every send (a conditional GET with the caller's own bearer):
-a stored SMTP setup is used whole, its password opened with the mail private key; nothing stored
-means ``DC_SMTP_*``. When identity cannot answer and no earlier answer exists the send is refused
-with 503 ``mail-config-unavailable``; it never falls back to ``DC_SMTP_*``.
+Where the transport comes from is decided per send (``effective.py``): Mailpit evaluation and Helm
+management use ``DC_SMTP_*`` and never ask identity; otherwise identity is asked on every send (a
+conditional GET with the caller's own bearer). A stored setup is used whole, its secret opened with
+the mail private key; nothing stored means ``DC_SMTP_*``. When identity cannot answer within the
+stale bound, or refuses, the send is refused with 503 ``mail-config-unavailable``; it never falls
+back to ``DC_SMTP_*``. After a rejected credential the setup is fetched once more and the send is
+retried once if a new setup was saved in the meantime. The outcome of every send is reported to
+identity in the background.
 """
 
 from __future__ import annotations
@@ -29,17 +33,18 @@ from dc_auth.issuers import AuthSettings
 from dc_auth.principal import Principal
 from dc_auth.remote import remote_authorizer_factory
 from dc_core.app import LifespanHook, create_app
-from dc_core.mail import MAX_MAIL_BODY_BYTES, MailSendIn, MailSendOut
+from dc_core.mail import MAX_MAIL_BODY_BYTES, MailOutcome, MailSendIn, MailSendOut
 from dc_core.platform_settings import RuntimeSettingsClient, Sender
 from dc_core.policy import PolicyRouter
 from dc_core.problems import ProblemError
 from fastapi import Depends, FastAPI, Request
 from pydantic import ValidationError
 
-from dc_mail.config_client import ConfigUnavailable, MailConfigClient
+from dc_mail.config_client import ConfigUnavailable, FetchedConfig, MailConfigClient
 from dc_mail.effective import resolve_effective
 from dc_mail.keyring import PrivateKeyRing
 from dc_mail.settings import MailSettings
+from dc_mail.status_client import StatusReporter
 from dc_mail.transport import DeliveryFailed, MailMessage, build_transports, deliver
 
 _log = structlog.get_logger("dc_mail")
@@ -105,16 +110,25 @@ def settings_client_hook(auth_settings: AuthSettings, settings: MailSettings) ->
 
 
 def mail_config_hook(auth_settings: AuthSettings, settings: MailSettings) -> LifespanHook:
-    """Lifespan hook: ``app.state.config_client``, ``keyring`` and ``transports``."""
+    """Lifespan hook: ``app.state.config_client``, ``keyring``, ``transports`` and the running
+    ``status_reporter``."""
 
     @asynccontextmanager
     async def _hook(app: FastAPI) -> AsyncIterator[None]:
         app.state.config_client = MailConfigClient(
-            auth_settings.identity_internal_url, app.state.http
+            auth_settings.identity_internal_url,
+            app.state.http,
+            max_stale_s=settings.mail_config_max_stale_s,
         )
         app.state.keyring = PrivateKeyRing(settings.mail_secret_key_dir)
         app.state.transports = build_transports(settings, app.state.http)
-        yield
+        reporter = StatusReporter(auth_settings.identity_internal_url, app.state.http)
+        app.state.status_reporter = reporter
+        reporter.start()
+        try:
+            yield
+        finally:
+            await reporter.stop()
 
     return _hook
 
@@ -123,8 +137,9 @@ def mail_about_defaults(settings: MailSettings) -> Callable[[FastAPI], dict[str,
     """The ``setting_defaults`` of mail's About, computed on every request.
 
     Identity reads ``mail`` to learn the mode, the allow-lists, the key ids the service can open
-    secrets with and the ``DC_SMTP_*`` view. Key ids are public fingerprints; the password is only
-    reported as set or not set.
+    secrets with (looked up fresh on every About, so a key just added shows up) and the
+    ``DC_SMTP_*`` view. Key ids are public fingerprints; the password is only reported as set or
+    not set.
     """
 
     def _defaults(app: FastAPI) -> dict[str, Any]:
@@ -135,7 +150,7 @@ def mail_about_defaults(settings: MailSettings) -> Callable[[FastAPI], dict[str,
                 "mode": settings.mail_mode,
                 "allowed_hosts": settings.mail_allowed_hosts,
                 "allowed_ports": settings.mail_allowed_ports,
-                "key_ids": app.state.keyring.kids(),
+                "key_ids": sorted(app.state.keyring.refresh()),
                 "smtp": {
                     "host": settings.smtp_host,
                     "port": settings.smtp_port,
@@ -167,6 +182,49 @@ def _delivery_failed(code: str) -> ProblemError:
     return ProblemError(
         503, "mail-delivery-failed", "Service Unavailable", "Mail delivery failed.", code=code
     )
+
+
+# A rejected credential right after a rotation: the setup is fetched once more, and the send is
+# repeated once if a different one was saved in the meantime. Both happen before any message data
+# is sent, so the retry cannot send a message twice.
+_ROTATION_CODES = frozenset({"credentials-rejected", "graph-token-refused"})
+
+
+def _status_outcome(result: MailSendOut) -> MailOutcome:
+    """The outcome code reported to identity for a send that reached the server."""
+    if result.accepted > 0:
+        return "accepted"
+    return "recipient-deferred" if result.deferred == result.refused else "recipient-refused"
+
+
+async def _deliver_once(
+    request: Request, fetched: FetchedConfig | None, message: MailMessage
+) -> MailSendOut:
+    effective = resolve_effective(
+        request.app.state.settings,
+        fetched.config if fetched else None,
+        request.app.state.keyring,
+        etag=fetched.etag if fetched else None,
+    )
+    return await deliver(effective, message, request.app.state.transports)
+
+
+async def _deliver_with_rotation(
+    request: Request, bearer: str, fetched: FetchedConfig | None, message: MailMessage
+) -> MailSendOut:
+    """Deliver; on a rejected credential retry once if the saved setup changed since the fetch."""
+    try:
+        return await _deliver_once(request, fetched, message)
+    except DeliveryFailed as exc:
+        if fetched is None or exc.code not in _ROTATION_CODES:
+            raise
+        try:
+            fresh = await request.app.state.config_client.fetch(bearer, force=True)
+        except ConfigUnavailable:
+            raise exc from None
+        if fresh.etag is None or fresh.etag == fetched.etag:
+            raise
+    return await _deliver_once(request, fresh, message)
 
 
 async def _read_body_capped(request: Request, max_bytes: int) -> bytes:
@@ -212,31 +270,36 @@ async def send_mail(
     except ValidationError as exc:
         raise _validation_problem(exc) from None
     recipient_count = len(payload.to)
-    config_client: MailConfigClient = request.app.state.config_client
+    bearer = parse_bearer(request)
+    reporter: StatusReporter = request.app.state.status_reporter
+    fetched: FetchedConfig | None = None
+    if settings.mail_mode == "open":
+        try:
+            fetched = await request.app.state.config_client.fetch(bearer)
+        except ConfigUnavailable:
+            _log_failed(principal, recipient_count, "config-unavailable")
+            reporter.report(bearer, "config-unavailable")
+            raise ProblemError(
+                503,
+                "mail-config-unavailable",
+                "Service Unavailable",
+                "The mail setup cannot be read right now.",
+            ) from None
+    from_name, from_address = await resolve_sender(request, settings)
+    message = MailMessage(
+        to=payload.to,
+        subject=payload.subject,
+        text=payload.text,
+        from_name=from_name,
+        from_address=from_address,
+    )
     try:
-        fetched = await config_client.get(parse_bearer(request))
-    except ConfigUnavailable:
-        _log_failed(principal, recipient_count, "config-unavailable")
-        raise ProblemError(
-            503,
-            "mail-config-unavailable",
-            "Service Unavailable",
-            "The mail setup cannot be read right now.",
-        ) from None
-    try:
-        effective = resolve_effective(settings, fetched, request.app.state.keyring)
-        from_name, from_address = await resolve_sender(request, settings)
-        message = MailMessage(
-            to=payload.to,
-            subject=payload.subject,
-            text=payload.text,
-            from_name=from_name,
-            from_address=from_address,
-        )
-        result = await deliver(effective, message, request.app.state.transports)
+        result = await _deliver_with_rotation(request, bearer, fetched, message)
     except DeliveryFailed as exc:
         _log_failed(principal, recipient_count, exc.code)
+        reporter.report(bearer, exc.code)
         raise _delivery_failed(exc.code) from None
+    reporter.report(bearer, _status_outcome(result))
     outcome = "sent" if result.refused == 0 else "refused" if result.accepted == 0 else "partial"
     _log.info(
         "mail_sent",

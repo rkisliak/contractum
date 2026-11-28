@@ -221,7 +221,7 @@ sh scripts/setup-hooks.sh
 
 It sets `git config core.hooksPath .githooks` and runs `python3 scripts/docs_gate.py --sync`, which
 downloads the Vale packages pinned in `.vale.ini` and checks their SHA-256 (use it, not
-`vale sync`: Vale 3.28 ignores the pin). The pre-commit hook needs Vale 3.28.1 as `vale` on `PATH`,
+`vale sync`, so the digest check stays the repo's own). The pre-commit hook needs Vale 3.29.0 as `vale` on `PATH`,
 or a running Docker (the gate then uses the pinned official image); without either it stops with
 exit 2 and the setup steps. Commits that stage no doc do not need Vale. The developer page is
 "The docs gate" in `docs/dev/ci-and-github.md`.

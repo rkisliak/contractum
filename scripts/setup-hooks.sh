@@ -2,7 +2,7 @@
 # Turn on the repository's git hooks (.githooks: the docs gate) for this clone, and download the
 # pinned Vale packages the pre-commit hook needs. Run once per clone, from anywhere in it:
 #   sh scripts/setup-hooks.sh
-# The pre-commit hook also needs Vale 3.28.1 as `vale` on PATH, or a running Docker (see
+# The pre-commit hook also needs Vale 3.29.0 as `vale` on PATH, or a running Docker (see
 # "The docs gate" in docs/dev/ci-and-github.md).
 set -eu
 root=$(git rev-parse --show-toplevel)

@@ -60,7 +60,7 @@ seconds.
 | Setting | Default (environment variable) | Bounds |
 |---------|-------------------------------|--------|
 | Email templates (subject and body per event type) | built-in texts | Subject 1 to 200 characters, body 1 to 8000. Only the listed `{placeholders}`, plain substitution. |
-| Sender name and address | mail `DC_SMTP_FROM`, set by the chart from `smtp.from` | Name up to 100 characters. |
+| Sender name and address | mail `DC_SMTP_FROM`, set by the chart from `smtp.from` | Name up to 100 characters. The address is not used when mail goes through Microsoft Graph. |
 | Retry schedule (seconds between attempts) | contracts `DC_NOTIFY_RETRY_SCHEDULE_S` (60, 300, 1800, 7200, 21600, 43200) | 1 to 10 entries, each 10 to 86400. |
 | Maximum attempts | contracts `DC_NOTIFY_MAX_ATTEMPTS` (7) | 1 to 20. |
 | Sunset reminder lead times (days) | contracts `DC_SUNSET_LEAD_DAYS` (30 and 7) | 1 to 5 entries, each 1 to 365, no duplicates. |
@@ -101,6 +101,8 @@ client secret is not part of the section.
 - **Expiry warning.** The state gives the days left until the Graph client secret expires and a
   level: a warning from 30 days, danger from 7 days, expired on the day itself. Days are counted
   from the current UTC date, so the level changes at midnight UTC.
+  A Global admin sees the same warning above every Administration page, and the Mail tab shows
+  it once.
 
 ### Mail tab walk-through
 
@@ -129,9 +131,9 @@ Open **Administration > Settings > Mail**. Only a Global admin sees the tab.
 
 **Send test email** sits on the Active setup card and works at any time. It sends one short
 message with the saved setup to your own address, and there is no field to type an address in. A
-local admin needs an email address on their profile first. Changes you have not saved are not
-tested, and the dialog says so when the form differs from the saved setup. The dialog shows one
-result and never claims the message arrived. **Accepted by server** means the mail server took it.
+local admin needs an email address on their profile first (**Account settings > Profile > Email
+address**). Changes you have not saved are not tested, and the dialog says so when the form
+differs from the saved setup. The dialog shows one result and never claims the message arrived. **Accepted by server** means the mail server took it.
 Check your inbox. Every other result names what to check, as listed in
 [Test results](outgoing-mail.md#test-results). At most 5 tests per 10 minutes. The card then shows
 the result as **Last test**.

@@ -46,6 +46,10 @@ The UI follows your system theme (light or dark) and works on a phone.
   1.4.0") and lists the web UI, Identity, Contracts, Validation, Audit and API docs with their
   version, commit and build time. A component on another version than the web app is marked
   **Different version**; name the versions when you report a problem.
+- **Profile** (in **Account settings**) lets a local account change its display name and its
+  **Email address**. **Send test email** in the settings sends to that address. Clear the field
+  to remove the address. A Microsoft sign-in has no email field, because Microsoft manages the
+  name and address.
 
 ![The folder tree: Root, organizations, projects and teams](../images/ui/folders.png)
 
@@ -157,7 +161,12 @@ everything.
   **Mail**, **Governance**, **Sign-in & security** and **Platform**, with export and import. The
   **Mail** tab shows how Contractum sends email and where that setup comes from, and lets you
   switch between SMTP and Microsoft Graph. It can also send a test email to your own address.
-  Only a Global admin sees it.
+  Only a Global admin sees it. When mail goes through Microsoft Graph, the sender address on the
+  **Notifications** tab is not used, and a note there links to the **Mail** tab. When the Graph
+  client secret is close to its expiry date, a Global admin also sees a notice above every
+  Administration page, with a link to the **Mail** tab. From 30 to 8 days left, the notice warns
+  you, and you can dismiss it until the browser session ends. From 7 days left, and after the
+  date, it turns red and stays.
 - **Audit log**: every write, read and refusal you are allowed to see, filtered by time, person,
   category and object. Open an event to see its details and changes. Global admins and readers, and
   the admins of an organization, project or team, see the audit log of their part of the tree.

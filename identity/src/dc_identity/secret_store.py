@@ -30,6 +30,18 @@ def _unavailable() -> ProblemError:
     )
 
 
+def secret_unreadable_by_mail() -> ProblemError:
+    """The sealing key is not one the mail service can open: a secret sealed with it would be
+    stored and then never usable, so the save is refused instead."""
+    return ProblemError(
+        503,
+        "secret-store-unavailable",
+        "Service Unavailable",
+        "Secrets cannot be stored right now. The mail service cannot open secrets sealed with "
+        "this key.",
+    )
+
+
 class SecretSealer:
     """Lazy, mtime-cached holder of the mail public key."""
 

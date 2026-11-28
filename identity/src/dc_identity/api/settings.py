@@ -312,7 +312,7 @@ def _defaults_for(section: str, found: dict[str, dict[str, Any]]) -> dict[str, d
 _SERVICE_SECTIONS = ("notifications", "mail", "governance", "platform")
 
 
-async def _section_out(
+async def section_out(
     request: Request, stored: StoredSection, found: dict[str, dict[str, Any]] | None = None
 ) -> IdentitySettingsSectionOut:
     if found is None:
@@ -378,7 +378,7 @@ async def list_settings(request: Request) -> IdentitySettingsOut:
     stored = await _store(request).all()
     found = await service_defaults(request)
     return IdentitySettingsOut(
-        sections=[await _section_out(request, s, found) for s in _ordered(stored)],
+        sections=[await section_out(request, s, found) for s in _ordered(stored)],
         etag=store.combined_etag(stored),
         choices=IdentitySettingsChoicesOut(
             entra_tenants=list(_tenants(request)),
@@ -933,7 +933,7 @@ async def put_section(
         security=_security_context(request, principal),
     )
     response.headers["ETag"] = updated.etag
-    return await _section_out(request, updated)
+    return await section_out(request, updated)
 
 
 # --- internal: the runtime sections other services read -----------------------------------------

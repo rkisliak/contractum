@@ -26,23 +26,26 @@ from dc_core.conditional import require_if_match
 from dc_core.mail import MailGraphConfig, MailSecretEnvelope, MailSmtpConfig, MailTransportConfigOut
 from dc_core.platform_settings import MailTransportSettings
 from dc_core.problems import ProblemError
-from dc_core.secret_box import SECRET_SLOTS, SecretBoxError, destination_of, seal
+from dc_core.secret_box import SECRET_SLOTS, SecretBoxError, destination_of, kid_of, seal
 from dc_core.uow import UnitOfWork
 from fastapi import Request
 from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dc_identity.mail_state import MailServiceFacts
 from dc_identity.models import PlatformSecret, PlatformSetting, User
 from dc_identity.passwords import PasswordService
 from dc_identity.platform_settings import (
+    SettingsStore,
     StoredSection,
+    load_all,
     lock_settings,
     section_etag,
     write_section,
 )
-from dc_identity.principal_ids import parse_principal_id
-from dc_identity.secret_store import SecretSealer
+from dc_identity.principal_ids import ENTRA_PREFIX, parse_principal_id
+from dc_identity.secret_store import SecretSealer, secret_unreadable_by_mail
 from dc_identity.security_policy import request_policy
 from dc_identity.sessions import root_folder_id
 from dc_identity.settings import IdentitySettings
@@ -61,16 +64,6 @@ class MailState:
     value: dict[str, Any]
     revision: int
     secrets: dict[str, tuple[dict[str, Any], int]]
-
-    @property
-    def etag(self) -> str:
-        return section_etag(SECTION, self.revision)
-
-
-@dataclass(frozen=True)
-class MailSaveResult:
-    revision: int
-    secrets: dict[str, bool]
 
     @property
     def etag(self) -> str:
@@ -129,6 +122,24 @@ def _event_view(value: dict[str, Any], secrets: dict[str, tuple[dict[str, Any], 
     return {SECTION: value, "mail_secrets": _secret_state(secrets)}
 
 
+def _transitions(
+    before: dict[str, tuple[dict[str, Any], int]],
+    after: dict[str, tuple[dict[str, Any], int]],
+    supplied: set[str],
+) -> dict[str, str]:
+    """Per secret slot that changed: ``set`` (none before), ``replaced`` (a new secret was entered
+    over a stored one) or ``cleared`` (stored before, none now). Never a value, hash or fragment."""
+    changes: dict[str, str] = {}
+    for slot in SECRET_SLOTS:
+        if slot in after and slot not in before:
+            changes[slot] = "set"
+        elif slot in before and slot not in after:
+            changes[slot] = "cleared"
+        elif slot in after and slot in supplied:
+            changes[slot] = "replaced"
+    return changes
+
+
 async def _verify_own_password(
     request: Request, principal: Principal, password: SecretStr | None
 ) -> None:
@@ -138,6 +149,15 @@ async def _verify_own_password(
     the login throttle of that account and client address exactly as a sign-in does; a locked key
     answers 429 before any hashing. A caller that is not a local user has no password to re-enter.
     """
+    if principal.id.startswith(ENTRA_PREFIX):
+        # A Microsoft account has no password here; it must re-authenticate with Microsoft, which
+        # needs a fresh-sign-in grant that does not exist yet. Refused, not skipped.
+        raise ProblemError(
+            403,
+            "step-up-required",
+            "Forbidden",
+            "Confirm this change by signing in again with Microsoft.",
+        )
     ref = parse_principal_id(principal.id)
     if ref is None or ref.kind != "local_user":
         raise ProblemError(
@@ -177,26 +197,56 @@ async def _verify_own_password(
     await throttler.reset(keys[0])
 
 
+_MAIL_UNREACHABLE = "The mail service could not be reached. Nothing was changed."
+
+
+def _require_facts(facts: MailServiceFacts | None) -> MailServiceFacts:
+    """A save is decided on what the mail service says (Helm management, the keys it can open),
+    so a mail service that cannot be asked makes the save fail closed."""
+    if facts is None:
+        raise ProblemError(503, "service-unavailable", "Service Unavailable", _MAIL_UNREACHABLE)
+    if facts.mode == "helm":
+        raise ProblemError(
+            409,
+            "settings-managed-by-helm",
+            "Conflict",
+            "Mail is managed with the Helm values. Change it there; nothing was changed.",
+        )
+    return facts
+
+
+async def _current(session: AsyncSession) -> StoredSection:
+    return (await load_all(session))[SECTION]
+
+
 async def save_mail(
     uow: UnitOfWork,
+    store: SettingsStore,
     sealer: SecretSealer,
     principal: Principal,
     *,
+    facts: MailServiceFacts | None,
     values: MailTransportSettings,
     secrets: dict[str, SecretStr | None],
     current_password: SecretStr | None,
     if_match: str | None,
     request: Request,
-) -> MailSaveResult:
+) -> StoredSection:
     """Save the mail setup (and a secret) in one audited transaction.
 
-    A no-change save writes nothing and records nothing. A destination change needs a new secret
-    (422 ``mail-secret-required``) and the admin's password; so does setting a secret.
+    The checks run in a fixed order under the settings lock: ``If-Match``, what the mail service
+    says (503 when it cannot be asked, 409 under Helm management), the values, the secret rules
+    (a destination change or an active provider with no stored secret needs that provider's secret
+    in the same request, 422 ``mail-secret-required``), the key the secret is sealed with (503),
+    and last the admin's own password (403) when the destination changes or a secret is entered.
+    A save that changes nothing writes nothing and records nothing. Saving one provider drops the
+    other provider's sealed secret and keeps its non-secret fields.
     """
     session = uow.session
     await lock_settings(session)
     state = await load_mail(session)
     require_if_match(if_match, state.etag)
+    readable = _require_facts(facts).key_ids
 
     new_value = values.model_dump(mode="json")
     provider = new_value["provider"]
@@ -218,13 +268,13 @@ async def save_mail(
             slug="mail-secret-required",
         )
     if new_value == state.value and not supplied:
-        return MailSaveResult(
-            state.revision, {slot: slot in state.secrets for slot in SECRET_SLOTS}
-        )
+        return await _current(session)
 
     sealed: dict[str, dict[str, Any]] = {}
     if active is not None and active in supplied:  # stray secrets were refused above
         key = await sealer.public_key()  # 503 before the password is checked or counted
+        if kid_of(key) not in readable:
+            raise secret_unreadable_by_mail()
         try:
             sealed[active] = seal(
                 key, active, supplied[active], destination_of(provider, new_value[provider])
@@ -267,24 +317,30 @@ async def save_mail(
         "platform_settings",
         SECTION,
         before=_event_view(state.value, state.secrets),
-        after=_event_view(new_value, after_secrets),
+        after={
+            **_event_view(new_value, after_secrets),
+            "mail_secret_changes": _transitions(state.secrets, after_secrets, set(supplied)),
+        },
         scope_path=[await root_folder_id(session)],
     )
+    result = await _current(session)
     await uow.commit()
-    return MailSaveResult(
-        state.revision + 1, {slot: slot in after_secrets for slot in SECRET_SLOTS}
-    )
+    store.clear()
+    return result
 
 
-async def reset_mail(uow: UnitOfWork, *, if_match: str | None) -> MailSaveResult:
+async def reset_mail(
+    uow: UnitOfWork, store: SettingsStore, *, if_match: str | None
+) -> StoredSection:
     """Clear the stored setup and both secrets (no password: it only returns mail to the Helm
-    default). Nothing stored means nothing written and no event."""
+    default; allowed under Helm management and when the mail service cannot be asked). Nothing
+    stored means nothing written and no event."""
     session = uow.session
     await lock_settings(session)
     state = await load_mail(session)
     require_if_match(if_match, state.etag)
     if not state.raw and not state.secrets:
-        return MailSaveResult(state.revision, {slot: False for slot in SECRET_SLOTS})
+        return await _current(session)
     for row in (await _secret_rows(session)).values():
         await session.delete(row)
     stored = StoredSection(SECTION, state.raw, state.revision, None, None)
@@ -294,11 +350,16 @@ async def reset_mail(uow: UnitOfWork, *, if_match: str | None) -> MailSaveResult
         "platform_settings",
         SECTION,
         before=_event_view(state.value, state.secrets),
-        after=_event_view(_canonical({}), {}),
+        after={
+            **_event_view(_canonical({}), {}),
+            "mail_secret_changes": _transitions(state.secrets, {}, set()),
+        },
         scope_path=[await root_folder_id(session)],
     )
+    result = await _current(session)
     await uow.commit()
-    return MailSaveResult(state.revision + 1, {slot: False for slot in SECRET_SLOTS})
+    store.clear()
+    return result
 
 
 async def mail_config_view(session: AsyncSession) -> MailTransportConfigOut:

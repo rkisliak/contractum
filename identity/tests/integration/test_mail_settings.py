@@ -8,6 +8,7 @@ the tests keep it only to play the mail service's side.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -18,6 +19,7 @@ from typing import Any
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from dc_auth.testing import ENTRA_TENANT_ID
 from dc_core.secret_box import SecretUnreadable, destination_of, kid_of, open_secret
 
 pytestmark = pytest.mark.integration
@@ -30,18 +32,6 @@ SMTP_VALUES: dict[str, Any] = {
     "provider": "smtp",
     "smtp": {"host": "smtp.example.com", "port": 587, "tls": "starttls", "username": "mailer"},
 }
-
-
-def keypair(directory: Path) -> tuple[Path, rsa.RSAPrivateKey]:
-    """A mail key pair: the public PEM goes to identity, the private key plays the mail service."""
-    private = rsa.generate_private_key(public_exponent=65537, key_size=3072)
-    public_path = directory / "mail_secret_public_key.pem"
-    public_path.write_bytes(
-        private.public_key().public_bytes(
-            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-        )
-    )
-    return public_path, private
 
 
 def bearer(token: str, **extra: str) -> dict[str, str]:
@@ -68,9 +58,13 @@ async def test_tracer_a_saved_smtp_setup_is_stored_sealed_and_pulled_back_openab
     admin_token: Callable[[Any, Any], Awaitable[str]],
     sql: Callable[..., list[dict[str, Any]]],
     tmp_path: Path,
+    mail_keypair: Callable[[Path], Any],
+    mail_about: Any,
 ) -> None:
-    public_path, private = keypair(tmp_path)
-    env = make_identity(mail_secret_public_key_file=public_path)
+    keys = mail_keypair(tmp_path)
+    private = keys.private
+    mail_about.serve([keys.kid])
+    env = make_identity(mail_secret_public_key_file=keys.public_path)
     async with asgi_client(env.app) as client:
         token = await admin_token(client, env)
 
@@ -79,7 +73,10 @@ async def test_tracer_a_saved_smtp_setup_is_stored_sealed_and_pulled_back_openab
         )
         assert saved.status_code == 200, saved.text
         assert saved.headers["etag"] == '"mail-r1"'
-        assert saved.json()["secrets"] == {"smtp_password": True, "graph_client_secret": False}
+        assert saved.json()["mail"]["secrets"] == {
+            "smtp_password": "set",
+            "graph_client_secret": "not-set",
+        }
         assert SMTP_PASSWORD not in saved.text
 
         stored = sql(env.db_url, "SELECT section, name, envelope, generation FROM platform_secret")
@@ -106,7 +103,10 @@ async def test_tracer_a_saved_smtp_setup_is_stored_sealed_and_pulled_back_openab
 
         cleared = await client.delete(MAIL, headers=bearer(token, **{"If-Match": '"mail-r1"'}))
         assert cleared.status_code == 200, cleared.text
-        assert cleared.json()["secrets"] == {"smtp_password": False, "graph_client_secret": False}
+        assert cleared.json()["mail"]["secrets"] == {
+            "smtp_password": "not-set",
+            "graph_client_secret": "not-set",
+        }
         after = await client.get(INTERNAL_MAIL, headers=bearer(token))
         assert after.status_code == 200
         assert after.json()["provider"] is None
@@ -135,6 +135,7 @@ class Mail:
     private: rsa.RSAPrivateKey
     sql: Callable[..., list[dict[str, Any]]]
     tmp_path: Path
+    about: Any
 
     async def put(self, body: dict[str, Any], etag: str | None, *, token: str | None = None) -> Any:
         extra = {} if etag is None else {"If-Match": etag}
@@ -176,11 +177,16 @@ async def mail(
     admin_token: Callable[[Any, Any], Awaitable[str]],
     sql: Callable[..., list[dict[str, Any]]],
     tmp_path: Path,
+    mail_keypair: Callable[[Path], Any],
+    mail_about: Any,
 ) -> AsyncIterator[Mail]:
-    public_path, private = keypair(tmp_path)
-    env = make_identity(mail_secret_public_key_file=public_path)
+    keys = mail_keypair(tmp_path)
+    mail_about.serve([keys.kid])
+    env = make_identity(mail_secret_public_key_file=keys.public_path)
     async with asgi_client(env.app) as client:
-        yield Mail(env, client, await admin_token(client, env), private, sql, tmp_path)
+        yield Mail(
+            env, client, await admin_token(client, env), keys.private, sql, tmp_path, mail_about
+        )
 
 
 def problem_slug(response: Any) -> str:
@@ -323,7 +329,7 @@ async def test_saving_the_same_values_again_writes_nothing_and_needs_no_password
     again = await mail.put(save_body(password=None, current=None), '"mail-r1"')
     assert again.status_code == 200
     assert again.json()["revision"] == 1
-    assert again.json()["secrets"]["smtp_password"] is True
+    assert again.json()["mail"]["secrets"]["smtp_password"] == "set"
     assert len(mail.events()) == 1
     # Clearing the provider is a destination change: it needs the password, and it drops the secret.
     clearing = {"values": {"provider": None}, "secrets": {}}
@@ -333,7 +339,7 @@ async def test_saving_the_same_values_again_writes_nothing_and_needs_no_password
     cleared = await mail.put({**clearing, "current_password": ADMIN_PASSWORD}, '"mail-r1"')
     assert cleared.status_code == 200
     assert cleared.json()["revision"] == 2
-    assert cleared.json()["secrets"]["smtp_password"] is False
+    assert cleared.json()["mail"]["secrets"]["smtp_password"] == "not-set"
     assert mail.secrets() == []
     assert (await mail.pull()).json()["provider"] is None
 
@@ -343,7 +349,10 @@ async def test_switching_provider_seals_the_new_secret_and_drops_the_old_one(mai
     graph = {"values": GRAPH_VALUES, "secrets": {"graph_client_secret": GRAPH_SECRET}}
     switched = await mail.put({**graph, "current_password": ADMIN_PASSWORD}, '"mail-r1"')
     assert switched.status_code == 200, switched.text
-    assert switched.json()["secrets"] == {"smtp_password": False, "graph_client_secret": True}
+    assert switched.json()["mail"]["secrets"] == {
+        "smtp_password": "not-set",
+        "graph_client_secret": "set",
+    }
     assert mail.secrets() == [{"name": "graph_client_secret", "generation": 1}]
     pulled = await mail.pull()
     assert pulled.json()["provider"] == "graph"
@@ -441,8 +450,12 @@ async def test_a_public_key_file_that_holds_a_private_block_makes_a_save_503_onl
     asgi_client: Any,
     admin_token: Callable[[Any, Any], Awaitable[str]],
     tmp_path: Path,
+    mail_keypair: Callable[[Path], Any],
+    mail_about: Any,
 ) -> None:
-    public_path, private = keypair(tmp_path)
+    keys = mail_keypair(tmp_path)
+    public_path, private = keys.public_path, keys.private
+    mail_about.serve([keys.kid])
     public_path.write_bytes(
         public_path.read_bytes()
         + private.private_bytes(
@@ -470,6 +483,8 @@ async def test_a_missing_key_file_is_503_until_it_appears(
     asgi_client: Any,
     admin_token: Callable[[Any, Any], Awaitable[str]],
     tmp_path: Path,
+    mail_keypair: Callable[[Path], Any],
+    mail_about: Any,
 ) -> None:
     public_path = tmp_path / "later" / "mail_secret_public_key.pem"
     env = make_identity(mail_secret_public_key_file=public_path)
@@ -478,8 +493,9 @@ async def test_a_missing_key_file_is_503_until_it_appears(
         headers = bearer(token, **{"If-Match": '"mail-r0"'})
         assert (await client.put(MAIL, json=save_body(), headers=headers)).status_code == 503
         public_path.parent.mkdir()
-        keypair_path, _private = keypair(public_path.parent)
-        assert keypair_path == public_path
+        keys = mail_keypair(public_path.parent)
+        assert keys.public_path == public_path
+        mail_about.serve([keys.kid])
         assert (await client.put(MAIL, json=save_body(), headers=headers)).status_code == 200
 
 
@@ -528,3 +544,285 @@ async def test_the_sealed_key_id_is_the_mail_key(mail: Mail) -> None:
     secret = (await mail.pull()).json()["secret"]
     assert secret["kid"] == kid_of(mail.private.public_key())
     assert set(secret) == {"v", "kid", "ct"}
+
+
+# --- the complete save rules --------------------------------------------------------------------
+
+
+def secret_changes(event: dict[str, Any]) -> dict[str, str]:
+    changes: dict[str, str] = event["after"]["mail_secret_changes"]
+    return changes
+
+
+async def test_a_first_save_records_set_and_a_rotation_records_replaced(mail: Mail) -> None:
+    assert (await mail.put(save_body(), '"mail-r0"')).status_code == 200
+    assert secret_changes(mail.events()[0]) == {"smtp_password": "set"}
+    moved = {**SMTP_VALUES, "smtp": {**SMTP_VALUES["smtp"], "host": "smtp2.example.com"}}
+    saved = await mail.put(save_body(moved, password="a new password 789"), '"mail-r1"')
+    assert saved.status_code == 200
+    assert secret_changes(mail.events()[1]) == {"smtp_password": "replaced"}
+    assert mail.events()[1]["after"]["mail_secrets"]["smtp_password"] == {
+        "set": True,
+        "generation": 2,
+    }
+
+
+async def test_a_host_change_without_the_secret_is_refused_at_the_missing_slot(
+    mail: Mail,
+) -> None:
+    assert (await mail.put(save_body(), '"mail-r0"')).status_code == 200
+    moved = {**SMTP_VALUES, "smtp": {**SMTP_VALUES["smtp"], "host": "elsewhere.example.com"}}
+    refused = await mail.put(save_body(moved, password=None), '"mail-r1"')
+    assert refused.status_code == 422
+    assert problem_slug(refused) == "mail-secret-required"
+    assert refused.json()["errors"][0]["pointer"] == "/secrets/smtp_password"
+    # username, port and TLS mode are bound too
+    for change in ({"username": "other"}, {"port": 465}, {"tls": "implicit"}):
+        again = {**SMTP_VALUES, "smtp": {**SMTP_VALUES["smtp"], **change}}
+        assert (await mail.put(save_body(again, password=None), '"mail-r1"')).status_code == 422
+    assert mail.secrets() == [{"name": "smtp_password", "generation": 1}]
+    assert len(mail.events()) == 1
+
+
+async def test_a_graph_destination_is_bound_too(mail: Mail) -> None:
+    graph = {"values": GRAPH_VALUES, "secrets": {"graph_client_secret": GRAPH_SECRET}}
+    first = await mail.put({**graph, "current_password": ADMIN_PASSWORD}, '"mail-r0"')
+    assert first.status_code == 200, first.text
+    for field in ("tenant_id", "client_id", "mailbox"):
+        value = "someone@example.org" if field == "mailbox" else GRAPH_VALUES["graph"]["tenant_id"]
+        if field != "mailbox":
+            value = value.replace("1111", "3333")
+        moved = {"provider": "graph", "graph": {**GRAPH_VALUES["graph"], field: value}}
+        refused = await mail.put({"values": moved, "secrets": {}}, '"mail-r1"')
+        assert refused.status_code == 422, field
+        assert refused.json()["errors"][0]["pointer"] == "/secrets/graph_client_secret"
+    assert len(mail.events()) == 1
+
+
+async def test_switching_to_graph_clears_the_smtp_secret_and_keeps_its_fields(
+    mail: Mail,
+) -> None:
+    assert (await mail.put(save_body(), '"mail-r0"')).status_code == 200
+    graph = {
+        "values": {**GRAPH_VALUES, "smtp": SMTP_VALUES["smtp"]},
+        "secrets": {"graph_client_secret": GRAPH_SECRET},
+        "current_password": ADMIN_PASSWORD,
+    }
+    switched = await mail.put(graph, '"mail-r1"')
+    assert switched.status_code == 200, switched.text
+    assert secret_changes(mail.events()[-1]) == {
+        "graph_client_secret": "set",
+        "smtp_password": "cleared",
+    }
+    stored = mail.sql(mail.env.db_url, "SELECT value FROM platform_setting")[0]["value"]
+    assert stored["provider"] == "graph"
+    assert stored["smtp"]["host"] == "smtp.example.com"
+    assert mail.secrets() == [{"name": "graph_client_secret", "generation": 1}]
+
+
+async def test_an_expiry_only_change_needs_no_password_and_records_no_secret_change(
+    mail: Mail,
+) -> None:
+    graph = {"values": GRAPH_VALUES, "secrets": {"graph_client_secret": GRAPH_SECRET}}
+    assert (
+        await mail.put({**graph, "current_password": ADMIN_PASSWORD}, '"mail-r0"')
+    ).status_code == 200
+    dated = {
+        "provider": "graph",
+        "graph": {**GRAPH_VALUES["graph"], "secret_expires_at": "2027-06-30"},
+    }
+    saved = await mail.put({"values": dated, "secrets": {}}, '"mail-r1"')
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["mail"]["secret_expiry"]["expires_on"] == "2027-06-30"
+    assert secret_changes(mail.events()[-1]) == {}
+    assert mail.secrets() == [{"name": "graph_client_secret", "generation": 1}]
+
+
+async def test_an_entra_global_admin_is_asked_to_confirm_and_cannot_yet(
+    mail: Mail, fake_issuer: Any
+) -> None:
+    oid = "5b8e0f4a-1c2d-4e3f-9a7b-6c5d4e3f2a1b"
+    mail.env.directory.add_principal("user", oid, tenant_id=ENTRA_TENANT_ID)
+    mail.sql(
+        mail.env.db_url,
+        "INSERT INTO entra_registrations (kind, tenant_id, object_id, owner_folder_id,"
+        " display_name, is_active, directly_registered, created_by, updated_by)"
+        " VALUES ('user', %s, %s, NULL, 'Entra admin', true, true, 'test', 'test')",
+        ENTRA_TENANT_ID,
+        oid,
+    )
+    root = mail.sql(mail.env.db_url, "SELECT id FROM folder WHERE kind = 'root'")[0]["id"]
+    mail.sql(
+        mail.env.db_url,
+        "INSERT INTO role_assignments (folder_id, principal_type, principal_id, role,"
+        " created_by, updated_by) VALUES (%s, 'user', %s, 'global_admin', 'test', 'test')",
+        root,
+        f"entra:{ENTRA_TENANT_ID}:{oid}",
+    )
+    token = fake_issuer.mint_entra(oid)
+    refused = await mail.put(save_body(current=None), '"mail-r0"', token=token)
+    assert refused.status_code == 403, refused.text
+    assert problem_slug(refused) == "step-up-required"
+    # Sending a password does not help: an Entra account has no password here.
+    with_password = await mail.put(save_body(), '"mail-r0"', token=token)
+    assert with_password.status_code == 403
+    assert problem_slug(with_password) == "step-up-required"
+    assert mail.secrets() == []
+    assert mail.events() == []
+
+
+async def test_helm_management_refuses_a_save_with_409_and_changes_nothing(mail: Mail) -> None:
+    mail.about.serve([kid_of(mail.private.public_key())], mode="helm")
+    refused = await mail.put(save_body(), '"mail-r0"')
+    assert refused.status_code == 409
+    assert problem_slug(refused) == "settings-managed-by-helm"
+    assert mail.secrets() == []
+    assert mail.events() == []
+    assert mail.sql(mail.env.db_url, "SELECT 1 FROM platform_setting") == []
+    # A reset still works: it only returns mail to the Helm default.
+    assert (await mail.delete('"mail-r0"')).status_code == 200
+
+
+async def test_mailpit_evaluation_still_accepts_a_save(mail: Mail) -> None:
+    mail.about.serve([kid_of(mail.private.public_key())], mode="mailpit")
+    saved = await mail.put(save_body(), '"mail-r0"')
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["mail"]["mailpit_evaluation"] is True
+
+
+async def test_a_mail_service_that_cannot_be_asked_makes_a_save_503_and_a_reset_work(
+    mail: Mail,
+) -> None:
+    assert (await mail.put(save_body(), '"mail-r0"')).status_code == 200
+    mail.about.down()
+    refused = await mail.put(save_body(password="another password 123"), '"mail-r1"')
+    assert refused.status_code == 503
+    assert problem_slug(refused) == "service-unavailable"
+    assert refused.json()["detail"] == "The mail service could not be reached. Nothing was changed."
+    assert mail.secrets() == [{"name": "smtp_password", "generation": 1}]
+    assert len(mail.events()) == 1
+    # A no-change save is refused too: Helm management cannot be confirmed.
+    assert (await mail.put(save_body(password=None), '"mail-r1"')).status_code == 503
+    cleared = await mail.delete('"mail-r1"')
+    assert cleared.status_code == 200
+    assert mail.secrets() == []
+
+
+async def test_a_sealing_key_the_mail_service_cannot_open_is_503_and_changes_nothing(
+    mail: Mail,
+) -> None:
+    mail.about.serve(["some-other-key-id"])
+    refused = await mail.put(save_body(), '"mail-r0"')
+    assert refused.status_code == 503
+    assert problem_slug(refused) == "secret-store-unavailable"
+    assert SMTP_PASSWORD not in refused.text
+    assert mail.sql(mail.env.db_url, "SELECT 1 FROM login_throttle") == []  # before the password
+    assert mail.secrets() == []
+    assert mail.events() == []
+
+
+async def test_a_secret_of_257_bytes_is_422_and_never_echoed(mail: Mail) -> None:
+    secret = "é" * 128 + "a"
+    assert len(secret.encode()) == 257
+    refused = await mail.put(save_body(password=secret), '"mail-r0"')
+    assert refused.status_code == 422
+    assert secret not in refused.text
+    assert (await mail.put(save_body(password="x" * 2000), '"mail-r0"')).status_code == 422
+    assert mail.events() == []
+
+
+async def test_two_saves_with_the_same_if_match_serialise_and_the_second_is_412(
+    mail: Mail,
+) -> None:
+    first, second = await asyncio.gather(
+        mail.put(save_body(password="first password 111"), '"mail-r0"'),
+        mail.put(save_body(password="second password 222"), '"mail-r0"'),
+    )
+    assert sorted([first.status_code, second.status_code]) == [200, 412]
+    assert mail.secrets() == [{"name": "smtp_password", "generation": 1}]
+    assert len(mail.events()) == 1
+
+
+async def test_two_effective_saves_in_a_row_are_two_events_with_distinct_ids_in_order(
+    mail: Mail,
+) -> None:
+    assert (await mail.put(save_body(), '"mail-r0"')).status_code == 200
+    assert (
+        await mail.put(save_body(password="rotated password 456"), '"mail-r1"')
+    ).status_code == 200
+    rows = mail.sql(
+        mail.env.db_url,
+        "SELECT event_id, after FROM outbox WHERE action = 'settings.updated' ORDER BY id",
+    )
+    assert len(rows) == 2
+    assert rows[0]["event_id"] != rows[1]["event_id"]
+    generations = [row["after"]["mail_secrets"]["smtp_password"]["generation"] for row in rows]
+    assert generations == [1, 2]
+    assert [secret_changes(row) for row in rows] == [
+        {"smtp_password": "set"},
+        {"smtp_password": "replaced"},
+    ]
+
+
+async def test_a_save_answers_the_mail_section_with_its_etag(mail: Mail) -> None:
+    saved = await mail.put(save_body(), '"mail-r0"')
+    body = saved.json()
+    assert body["section"] == "mail"
+    assert body["etag"] == '"mail-r1"' == saved.headers["etag"]
+    assert body["values"]["smtp"]["host"] == "smtp.example.com"
+    assert body["mail"]["active_method"] == "smtp"
+    assert body["mail"]["source"] == "admin"
+    reset = await mail.delete('"mail-r1"')
+    assert reset.json()["section"] == "mail"
+    assert reset.json()["values"] == {}
+    assert reset.headers["etag"] == '"mail-r2"'
+
+
+async def test_a_reset_lists_each_cleared_secret_and_an_empty_reset_records_nothing(
+    mail: Mail,
+) -> None:
+    assert (await mail.delete('"mail-r0"')).status_code == 200
+    assert mail.events() == []
+    assert (await mail.put(save_body(), '"mail-r0"')).status_code == 200
+    assert (await mail.delete('"mail-r1"')).status_code == 200
+    assert secret_changes(mail.events()[-1]) == {"smtp_password": "cleared"}
+    assert len(mail.events()) == 2
+    # Saving "no provider" over a reset section changes nothing: no write, no event.
+    cleared = await mail.put({"values": {"provider": None}, "secrets": {}}, '"mail-r2"')
+    assert cleared.status_code == 200
+    assert cleared.json()["revision"] == 2
+    assert len(mail.events()) == 2
+
+
+async def test_a_reader_an_org_admin_and_an_admin_pat_cannot_save_or_reset(
+    mail: Mail,
+    create_user: Callable[..., Awaitable[Any]],
+    login: Callable[..., Awaitable[str]],
+    grant_sql: Callable[..., None],
+    folder_chain: Callable[..., Awaitable[tuple[str, str, str]]],
+    create_pat: Callable[..., Awaitable[dict[str, Any]]],
+) -> None:
+    root = mail.sql(mail.env.db_url, "SELECT id FROM folder WHERE kind = 'root'")[0]["id"]
+    org, _project, _team = await folder_chain(mail.client, mail.token, root, "acme")
+    reader = await create_user(mail.client, mail.token, "mail-reader")
+    grant_sql(mail.env.db_url, reader.principal_id, "global_reader", root)
+    org_admin = await create_user(mail.client, mail.token, "mail-org-admin")
+    grant_sql(mail.env.db_url, org_admin.principal_id, "org_admin", org)
+    tokens = {
+        "reader": await login(mail.client, reader.username, reader.password),
+        "org admin": await login(mail.client, org_admin.username, org_admin.password),
+    }
+    for who, token in tokens.items():
+        put = await mail.put(save_body(), '"mail-r0"', token=token)
+        assert put.status_code == 403, who
+        assert problem_slug(put) != "step-up-required", who
+        deleted = await mail.client.delete(MAIL, headers=bearer(token, **{"If-Match": '"mail-r0"'}))
+        assert deleted.status_code == 403, who
+    pat = (await create_pat(mail.client, mail.token))["token"]
+    put = await mail.put(save_body(), '"mail-r0"', token=pat)
+    assert put.status_code == 403
+    assert problem_slug(put) == "interactive-session-required"
+    deleted = await mail.client.delete(MAIL, headers=bearer(pat, **{"If-Match": '"mail-r0"'}))
+    assert deleted.status_code == 403
+    assert problem_slug(deleted) == "interactive-session-required"
+    assert mail.secrets() == []

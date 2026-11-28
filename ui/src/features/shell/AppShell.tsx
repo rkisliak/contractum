@@ -11,6 +11,7 @@ import { TooltipProvider } from "@/components/Tooltip";
 import { VisuallyHidden } from "@/components/VisuallyHidden";
 import { cx } from "@/lib/cx";
 import { AnnouncementBanner } from "./AnnouncementBanner";
+import { MailExpiryBanner } from "./MailExpiryBanner";
 import { Rail } from "./Rail";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
@@ -139,6 +140,7 @@ export function AppShell() {
                 </Alert>
               ) : null}
               <AnnouncementBanner />
+              <MailExpiryBanner />
               <Outlet />
             </div>
           </main>

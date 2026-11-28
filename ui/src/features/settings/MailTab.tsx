@@ -45,6 +45,7 @@ import {
   type MailPresetId,
 } from "./mailCopy";
 import { MailExpiryNotice, formatExpiryDate } from "./MailExpiryNotice";
+import { mailExpiryApplies } from "./mailExpiry";
 import {
   applyPreset,
   buildBody,
@@ -490,11 +491,7 @@ function MailBody({
     provider !== draft.method &&
     mail.secrets[otherSlot] !== "not-set";
 
-  const expiryShown =
-    mail.source === "admin" &&
-    !mail.managed_by_helm &&
-    !mail.mailpit_evaluation &&
-    mail.secret_expiry !== null;
+  const expiryShown = mailExpiryApplies(mail);
   const unreadable =
     mail.secrets.smtp_password === "unreadable" ||
     mail.secrets.graph_client_secret === "unreadable";

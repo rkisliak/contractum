@@ -20,7 +20,9 @@ from typing import Any
 
 import jwt
 import pytest
+from dc_auth.jwks import JwksUnavailableError
 from dc_auth.testing import ENTRA_AUDIENCE, ENTRA_TENANT_ID, FakeIssuer
+from dc_auth.verify import TokenVerifier
 
 pytestmark = pytest.mark.integration
 
@@ -82,7 +84,7 @@ class Stack:
         assert response.status_code == 200, response.text
         return str(response.json()["nonce"])
 
-    def id_token(self, nonce: str, *, auth_time: Any = "fresh", **mint: Any) -> str:
+    def id_token(self, nonce: Any, *, auth_time: Any = "fresh", **mint: Any) -> str:
         """An ID token of a sign-in: no ``scp``, the nonce and (unless ``auth_time=None``) a fresh
         ``auth_time``."""
         extra: dict[str, Any] = {"nonce": nonce}
@@ -365,6 +367,43 @@ async def test_an_attempt_that_fails_before_the_nonce_is_read_leaves_it_usable(
     assert slug(await stack.verify(stack.id_token(nonce, aud="other"))) == "step-up-invalid"
     assert stack.rows("nonce")[0]["used_at"] is None
     assert (await stack.verify(stack.id_token(nonce))).status_code == 200
+
+
+async def test_an_empty_id_token_is_step_up_invalid_and_leaves_the_nonce_usable(
+    stack: Stack,
+) -> None:
+    nonce = await stack.nonce()
+    refused = await stack.verify("")
+    assert refused.status_code == 403, refused.text
+    assert slug(refused) == "step-up-invalid"
+    assert stack.rows("nonce")[0]["used_at"] is None
+    assert (await stack.verify(stack.id_token(nonce))).status_code == 200
+
+
+async def test_a_nonce_claim_that_is_not_a_string_is_step_up_invalid(stack: Stack) -> None:
+    await stack.nonce()
+    refused = await stack.verify(stack.id_token(12345))
+    assert refused.status_code == 403, refused.text
+    assert slug(refused) == "step-up-invalid"
+    assert stack.rows("grant") == []
+
+
+async def test_a_key_outage_at_the_issuer_is_503_and_leaves_the_nonce_usable(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nonce = await stack.nonce()
+    token = stack.id_token(nonce)
+
+    async def down(self: TokenVerifier, cfg: Any, kid: str) -> Any:
+        raise JwksUnavailableError("the issuer's keys cannot be fetched")
+
+    with monkeypatch.context() as outage:
+        outage.setattr(TokenVerifier, "signing_key", down)
+        unavailable = await stack.verify(token)
+    assert unavailable.status_code == 503, unavailable.text
+    assert slug(unavailable) == "service-unavailable"
+    assert stack.rows("nonce")[0]["used_at"] is None
+    assert (await stack.verify(token)).status_code == 200
 
 
 async def test_a_nonce_works_once_and_not_for_another_principal_or_after_expiry(

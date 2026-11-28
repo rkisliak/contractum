@@ -4,7 +4,7 @@ rules that need no database and the reduction of mail's answer to the closed set
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -19,6 +19,7 @@ from dc_identity.mail_test import (
     MailTestLimiter,
     SendStatusThrottle,
     _answer_outcome,
+    record_send_status,
     resolve_recipient,
 )
 
@@ -199,3 +200,16 @@ def test_an_oversized_or_mistyped_problem_is_never_read() -> None:
     )
     assert _answer_outcome(big) == "mail-unreachable"
     assert _answer_outcome(wrong_type) == "mail-unreachable"
+
+
+@pytest.mark.parametrize("content", [b"not json at all", b'["a", "list"]', b'"a string"'])
+def test_a_problem_body_that_is_not_a_json_object_is_never_read(content: bytes) -> None:
+    unreadable = httpx.Response(
+        503, headers={"content-type": "application/problem+json"}, content=content
+    )
+    assert _answer_outcome(unreadable) == "mail-unreachable"
+
+
+async def test_an_outcome_outside_the_closed_set_is_never_recorded() -> None:
+    with pytest.raises(ValueError, match="closed set"):
+        await record_send_status(cast(Any, None), "invented-outcome")

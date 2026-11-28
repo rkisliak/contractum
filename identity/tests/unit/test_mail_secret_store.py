@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from dc_auth.principal import Principal
 from dc_core.problems import ProblemError
-from dc_identity.mail_settings import _verify_own_password
+from dc_identity.mail_settings import _confirm_change
 from dc_identity.secret_store import SecretSealer
 
 pytestmark = pytest.mark.unit
@@ -75,7 +75,7 @@ ENTRA_ID = "entra:11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-2
         (
             ENTRA_ID,
             "step-up-required",
-        ),  # a Microsoft account must re-authenticate, not type a password
+        ),  # a Microsoft account must present a grant, not type a password
         ("fake:someone", "step-up-unavailable"),
         ("sa:11111111-1111-4111-8111-111111111111", "step-up-unavailable"),
     ],
@@ -93,6 +93,6 @@ async def test_a_principal_that_is_not_a_local_user_has_no_password_to_confirm_w
         scopes=frozenset({"api"}),
     )
     with pytest.raises(ProblemError) as error:
-        await _verify_own_password(None, principal, None)  # type: ignore[arg-type]
+        await _confirm_change(None, None, principal, None, None)  # type: ignore[arg-type]
     assert error.value.status == 403
     assert error.value.slug == slug

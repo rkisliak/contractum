@@ -76,6 +76,13 @@ class IdentitySettings(CoreSettings):
     # material is refused. Loaded on first use, so a missing file never stops identity starting.
     mail_secret_public_key_file: Path = Path("/run/secrets/mail_secret_public_key.pem")
 
+    # Phase 17: the Microsoft re-authentication that confirms a mail change by an Entra admin.
+    # The ID token's audience defaults to the Entra issuer's audiences; set the sign-in app's
+    # client id here when it is a separate app registration (env DC_MAIL_STEP_UP_AUDIENCES, a JSON
+    # list). The ID token must carry auth_time no older than this many seconds (60 to 900).
+    mail_step_up_audiences: list[str] | None = None
+    mail_step_up_max_auth_age_s: int = 300
+
     # D-105: the contracts delivery worker's platform identity. The credential file holds one line
     # "<16 hex public id>:<64 hex SHA-256 of the secret>"; identity never sees the plaintext key.
     notifier_credential_file: Path = Path("/run/secrets/notifier_credential")
@@ -130,6 +137,13 @@ class IdentitySettings(CoreSettings):
             raise ValueError("notifier_renewal_interval_s must be > 0")
         if not self.notifier_account_name.strip() or len(self.notifier_account_name) > 100:
             raise ValueError("notifier_account_name must be 1 to 100 characters")
+        if not 60 <= self.mail_step_up_max_auth_age_s <= 900:
+            raise ValueError("mail_step_up_max_auth_age_s must be between 60 and 900")
+        if self.mail_step_up_audiences is not None and (
+            not self.mail_step_up_audiences
+            or any(not a.strip() for a in self.mail_step_up_audiences)
+        ):
+            raise ValueError("mail_step_up_audiences must be a non-empty list of audiences")
         if self.principal_resolve_names_per_minute < 1:
             raise ValueError("principal_resolve_names_per_minute must be >= 1")
         return self

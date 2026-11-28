@@ -638,7 +638,7 @@ async def test_an_expiry_only_change_needs_no_password_and_records_no_secret_cha
     assert mail.secrets() == [{"name": "graph_client_secret", "generation": 1}]
 
 
-async def test_an_entra_global_admin_is_asked_to_confirm_and_cannot_yet(
+async def test_an_entra_global_admin_is_asked_for_a_microsoft_confirmation_not_a_password(
     mail: Mail, fake_issuer: Any
 ) -> None:
     oid = "5b8e0f4a-1c2d-4e3f-9a7b-6c5d4e3f2a1b"

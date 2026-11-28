@@ -5,9 +5,13 @@ secret in one transaction and answers the mail section like ``GET /settings`` do
 write-only state, ``ETag``). It is refused with 409 while Helm manages mail and with 503 when the
 mail service cannot be asked. The secret is sealed with the mail service's public key before it is
 stored, so identity can never open it again, and it is bound to the destination it was entered
-for. A save that changes the destination or sets a secret needs the admin's own password (403
-``step-up-required`` or ``step-up-invalid``, never 401, so the UI keeps its session). ``DELETE``
-clears the setup and both secrets with no password: it only returns mail to the Helm default.
+for. A save that changes the destination or sets a secret must be confirmed (403
+``step-up-required``, ``step-up-invalid`` or ``step-up-unavailable``, never 401, so the UI keeps its
+session): a local admin sends their own password, an Entra admin the grant of a fresh Microsoft
+sign-in. ``POST /step-up/start`` hands an Entra admin the single-use nonce for that sign-in and
+``POST /step-up`` turns the resulting ID token into the single-use grant (``stepup.py``).
+``DELETE`` clears the setup and both secrets with no confirmation: it only returns mail to the Helm
+default.
 
 ``GET /internal/v1/settings/mail`` is what the mail service pulls: the active provider's
 destination and its sealed secret, with the ETag ``"mail-r<revision>"`` (304 for a match). It reads
@@ -20,6 +24,7 @@ This router is listed before the generic settings router so ``/settings/{section
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Any
 
 from dc_auth.deps import UnitOfWorkDep, authenticate, parse_bearer, require
@@ -48,6 +53,8 @@ from dc_identity.mail_test import (
 )
 from dc_identity.platform_settings import SettingsStore, section_etag
 from dc_identity.secret_store import SecretSealer
+from dc_identity.settings import IdentitySettings
+from dc_identity.stepup import start_step_up, verify_id_token_step_up
 
 router = PolicyRouter(prefix="/api/v1/identity/settings/mail")
 internal_router = PolicyRouter(prefix="/internal/v1/settings/mail")
@@ -57,7 +64,8 @@ _ADMIN_ONLY: dict[int | str, dict[str, Any]] = {
     403: {
         "description": (
             "Only a Global admin may change settings; or the save needs the admin's own "
-            "password (step-up-required, step-up-invalid, step-up-unavailable)"
+            "password or Microsoft re-authentication grant (step-up-required, step-up-invalid, "
+            "step-up-unavailable)"
         )
     },
 }
@@ -80,6 +88,33 @@ class IdentityMailSettingsIn(BaseModel):
     values: MailTransportSettings
     secrets: IdentityMailSecretsIn = Field(default_factory=IdentityMailSecretsIn)
     current_password: SecretStr | None = Field(default=None, max_length=1024)
+    step_up_grant: SecretStr | None = Field(
+        default=None,
+        max_length=256,
+        description="The grant of a fresh Microsoft sign-in (Entra admins). Single use.",
+    )
+
+
+class IdentityMailStepUpStartOut(BaseModel):
+    """The nonce an Entra admin sends to Microsoft with the sign-in request."""
+
+    nonce: str
+    expires_at: datetime
+
+
+class IdentityMailStepUpIn(BaseModel):
+    """The ID token that Microsoft returned for the sign-in that carried the nonce."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id_token: SecretStr = Field(max_length=8192)
+
+
+class IdentityMailStepUpOut(BaseModel):
+    """The single-use grant that confirms one mail save."""
+
+    grant: str
+    expires_at: datetime
 
 
 def _store(request: Request) -> SettingsStore:
@@ -141,6 +176,7 @@ async def put_mail(
             "graph_client_secret": body.secrets.graph_client_secret,
         },
         current_password=body.current_password,
+        step_up_grant=body.step_up_grant,
         if_match=if_match,
         request=request,
     )
@@ -212,6 +248,65 @@ async def post_mail_test(
     return await run_mail_test(
         uow, request.app.state.settings, principal, parse_bearer(request), recipient
     )
+
+
+_STEP_UP_ERRORS: dict[int | str, dict[str, Any]] = {
+    **_ADMIN_ONLY,
+    403: {
+        "description": (
+            "Only a Global admin may change settings; or this account cannot re-authenticate "
+            "with Microsoft (step-up-unavailable), or the confirmation is not valid "
+            "(step-up-invalid)"
+        )
+    },
+}
+
+
+@router.post(
+    "/step-up/start",
+    response_model=IdentityMailStepUpStartOut,
+    dependencies=[require("settings:write")],
+    summary="Start a Microsoft re-authentication for a mail change",
+    responses=_STEP_UP_ERRORS,
+)
+async def post_step_up_start(
+    request: Request,
+    principal: Annotated[Principal, Depends(authenticate)],
+) -> IdentityMailStepUpStartOut:
+    """For an Entra admin only: a single-use nonce (5 minutes) for the sign-in with prompt=login."""
+    async with request.app.state.session_factory() as session:
+        nonce, expires_at = await start_step_up(session, principal)
+        await session.commit()
+    return IdentityMailStepUpStartOut(nonce=nonce, expires_at=expires_at)
+
+
+@router.post(
+    "/step-up",
+    response_model=IdentityMailStepUpOut,
+    dependencies=[require("settings:write")],
+    summary="Turn a fresh Microsoft sign-in into a single-use grant for a mail change",
+    responses={
+        **_STEP_UP_ERRORS,
+        503: {"description": "Microsoft's signing keys cannot be fetched right now"},
+    },
+)
+async def post_step_up(
+    body: IdentityMailStepUpIn,
+    request: Request,
+    principal: Annotated[Principal, Depends(authenticate)],
+) -> IdentityMailStepUpOut:
+    """The ID token must be signed by the Entra issuer, carry the nonce from the start call, the
+    caller's own object id and an ``auth_time`` no older than 5 minutes. The grant is valid 10
+    minutes and works once."""
+    settings: IdentitySettings = request.app.state.settings
+    grant, expires_at = await verify_id_token_step_up(
+        request.app.state.session_factory,
+        principal,
+        body.id_token.get_secret_value(),
+        request.app.state.verifier,
+        settings,
+    )
+    return IdentityMailStepUpOut(grant=grant, expires_at=expires_at)
 
 
 def _matches(header: str | None, etag: str) -> bool:

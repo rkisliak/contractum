@@ -6,8 +6,9 @@ code that touches the secrets. A secret is sealed with the mail service's public
 written (``dc_core.secret_box``) and stored only as an envelope in ``platform_secret``, so identity
 can never open it. The envelope is bound to the destination it was entered for: a save that changes
 the destination (provider, server, port, TLS mode, user name, tenant, client id or mailbox) must
-carry a new secret, and a save that changes the destination or sets a secret must carry the acting
-admin's own password.
+carry a new secret, and a save that changes the destination or sets a secret must be confirmed by
+the acting admin: a local admin re-enters their own password, an Entra admin presents the grant of
+a fresh Microsoft sign-in (``stepup.py``), spent in the same transaction as the save.
 
 The revision is bumped on every effective write, secrets included, so the one ETag covers the
 setup and its secrets for the admin's ``If-Match`` and for the mail service's conditional pull.
@@ -49,6 +50,7 @@ from dc_identity.secret_store import SecretSealer, secret_unreadable_by_mail
 from dc_identity.security_policy import request_policy
 from dc_identity.sessions import root_folder_id
 from dc_identity.settings import IdentitySettings
+from dc_identity.stepup import consume_grant
 from dc_identity.throttle import LoginThrottler, throttle_keys
 
 SECTION = "mail"
@@ -140,24 +142,32 @@ def _transitions(
     return changes
 
 
-async def _verify_own_password(
-    request: Request, principal: Principal, password: SecretStr | None
+async def _confirm_change(
+    request: Request,
+    session: AsyncSession,
+    principal: Principal,
+    password: SecretStr | None,
+    grant: SecretStr | None,
 ) -> None:
-    """MAIL-06: the acting local admin re-enters their own password.
+    """MAIL-06: the acting admin confirms the change.
 
-    Always 403 (never 401, which would sign the admin out of the UI). A wrong password counts on
-    the login throttle of that account and client address exactly as a sign-in does; a locked key
-    answers 429 before any hashing. A caller that is not a local user has no password to re-enter.
+    A local admin re-enters their own password; an Entra admin presents the single-use grant of a
+    fresh Microsoft sign-in, which is spent in ``session``, the save's own transaction, so a save
+    that fails afterwards leaves it usable. Always 403 (never 401, which would sign the admin out
+    of the UI). A wrong password counts on the login throttle of that account and client address
+    exactly as a sign-in does; a locked key answers 429 before any hashing. Any other caller has
+    nothing to confirm with.
     """
     if principal.id.startswith(ENTRA_PREFIX):
-        # A Microsoft account has no password here; it must re-authenticate with Microsoft, which
-        # needs a fresh-sign-in grant that does not exist yet. Refused, not skipped.
-        raise ProblemError(
-            403,
-            "step-up-required",
-            "Forbidden",
-            "Confirm this change by signing in again with Microsoft.",
-        )
+        if grant is None:
+            raise ProblemError(
+                403,
+                "step-up-required",
+                "Forbidden",
+                "Confirm this change by signing in again with Microsoft.",
+            )
+        await consume_grant(session, principal, grant.get_secret_value())
+        return
     ref = parse_principal_id(principal.id)
     if ref is None or ref.kind != "local_user":
         raise ProblemError(
@@ -229,6 +239,7 @@ async def save_mail(
     values: MailTransportSettings,
     secrets: dict[str, SecretStr | None],
     current_password: SecretStr | None,
+    step_up_grant: SecretStr | None = None,
     if_match: str | None,
     request: Request,
 ) -> StoredSection:
@@ -238,7 +249,8 @@ async def save_mail(
     says (503 when it cannot be asked, 409 under Helm management), the values, the secret rules
     (a destination change or an active provider with no stored secret needs that provider's secret
     in the same request, 422 ``mail-secret-required``), the key the secret is sealed with (503),
-    and last the admin's own password (403) when the destination changes or a secret is entered.
+    and last the confirmation (403): the admin's own password, or for an Entra admin the grant of a
+    fresh Microsoft sign-in, when the destination changes or a secret is entered.
     A save that changes nothing writes nothing and records nothing. Saving one provider drops the
     other provider's sealed secret and keeps its non-secret fields.
     """
@@ -246,7 +258,8 @@ async def save_mail(
     await lock_settings(session)
     state = await load_mail(session)
     require_if_match(if_match, state.etag)
-    readable = _require_facts(facts).key_ids
+    known = _require_facts(facts)
+    readable = known.key_ids
 
     new_value = values.model_dump(mode="json")
     provider = new_value["provider"]
@@ -286,7 +299,7 @@ async def save_mail(
                 slug="mail-secret-required" if not supplied[active] else "validation-error",
             ) from None
     if destination_changed or supplied:
-        await _verify_own_password(request, principal, current_password)
+        await _confirm_change(request, session, principal, current_password, step_up_grant)
 
     rows = await _secret_rows(session)
     after_secrets: dict[str, tuple[dict[str, Any], int]] = {}

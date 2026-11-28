@@ -27,7 +27,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import BYTEA, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import UserDefinedType
@@ -568,3 +568,33 @@ class OutboxEvent(OutboxMixin, IdentityBase):
     # D-173: only identity's outbox carries a flat ``detail`` (the denial rows written by
     # ``dc_identity.denials``); ``build_envelope`` adds it to the envelope only when not null.
     detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+
+
+class MailStepUp(IdentityBase, AuditColumnsMixin):
+    """A nonce or a grant of the Microsoft re-authentication for a mail change (phase 17).
+
+    ``token_sha256`` is the SHA-256 of the one-time token; the token itself is never stored. A row
+    is bound to one principal and the purpose ``mail-settings``, single use (``used_at``) and
+    short lived (``expires_at``). Nothing in it reaches an audit event: the mail save that
+    consumes a grant is audited with its actor, and issuing a nonce or a grant changes no setting.
+    """
+
+    __tablename__ = "mail_step_up"
+    __audit_fields__: ClassVar[tuple[str, ...]] = ()
+    __audit_event_required__: ClassVar[bool] = False
+    __table_args__ = (
+        CheckConstraint("kind IN ('nonce', 'grant')", name="kind_values"),
+        CheckConstraint("purpose = 'mail-settings'", name="purpose_values"),
+        CheckConstraint("octet_length(token_sha256) = 32", name="digest_length"),
+        UniqueConstraint("token_sha256", name="token_sha256_key"),
+        Index("ix_mail_step_up_principal", "principal_id", "kind"),
+        Index("ix_mail_step_up_expires_at", "expires_at"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    token_sha256: Mapped[bytes] = mapped_column(BYTEA, nullable=False)
+    principal_id: Mapped[str] = mapped_column(Text, nullable=False)
+    purpose: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

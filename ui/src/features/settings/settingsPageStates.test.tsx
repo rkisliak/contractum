@@ -96,6 +96,34 @@ describe("the Settings page states", () => {
     expect(screen.getByRole("button", { name: "Export" })).toBeVisible();
   });
 
+  it("lists the tabs in the registry order, with Mail after Notifications", async () => {
+    const names = [
+      "platform",
+      "security",
+      "governance",
+      "mail",
+      "notifications",
+      "entra",
+    ];
+    show("/admin/settings", [
+      http.get(SETTINGS, () =>
+        HttpResponse.json({
+          ...settingsBody(),
+          sections: names.map((name, index) => section(name, {}, index)),
+        }),
+      ),
+    ]);
+    await screen.findByRole("tab", { name: "Mail" }, LOAD);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Entra",
+      "Notifications",
+      "Mail",
+      "Governance",
+      "Sign-in & security",
+      "Platform",
+    ]);
+  });
+
   it("switches tabs and keeps the chosen tab in the URL", async () => {
     const { actor, router } = show("/admin/settings");
     await actor.click(

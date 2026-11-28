@@ -856,6 +856,31 @@
   "target": "folder",
   "targets": "org_a/team_a/team_b"
  },
+ "delete_mail_api_v1_identity_settings_mail_delete": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "DELETE",
+  "no_grant": "403",
+  "path": "/api/v1/identity/settings/mail",
+  "permission": "settings:write",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "403",
+   "global_admin": "200",
+   "global_reader": "403",
+   "notifier": "403",
+   "org_admin": "403",
+   "org_reader": "403",
+   "policy_manager": "403",
+   "project_admin": "403",
+   "project_editor": "403",
+   "team_admin": "403",
+   "team_editor": "403",
+   "team_reader": "403"
+  },
+  "target": "root",
+  "targets": "none"
+ },
  "delete_rule_set_route_api_v1_validation_rule_sets__rule_set_id__delete": {
   "allow_restricted": false,
   "anonymous": "401",
@@ -2947,6 +2972,31 @@
   },
   "target": "folder",
   "targets": "org_a/team_a/team_b"
+ },
+ "put_mail_api_v1_identity_settings_mail_put": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "PUT",
+  "no_grant": "403",
+  "path": "/api/v1/identity/settings/mail",
+  "permission": "settings:write",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "403",
+   "global_admin": "200",
+   "global_reader": "403",
+   "notifier": "403",
+   "org_admin": "403",
+   "org_reader": "403",
+   "policy_manager": "403",
+   "project_admin": "403",
+   "project_editor": "403",
+   "team_admin": "403",
+   "team_editor": "403",
+   "team_reader": "403"
+  },
+  "target": "root",
+  "targets": "none"
  },
  "put_section_api_v1_identity_settings__section__put": {
   "allow_restricted": false,

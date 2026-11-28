@@ -3471,6 +3471,45 @@
         "title": "FixtureCtx",
         "type": "object"
       },
+      "GraphTarget": {
+        "additionalProperties": false,
+        "description": "The Microsoft Graph destination: one app registration sending as one mailbox.\n\n``secret_expires_at`` is the date the admin records for the client secret (a reminder only).",
+        "properties": {
+          "client_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Client Id",
+            "type": "string"
+          },
+          "mailbox": {
+            "title": "Mailbox",
+            "type": "string"
+          },
+          "secret_expires_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret Expires At"
+          },
+          "tenant_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "client_id",
+          "mailbox"
+        ],
+        "title": "GraphTarget",
+        "type": "object"
+      },
       "IdentityAboutOut": {
         "properties": {
           "services": {
@@ -5270,6 +5309,114 @@
         "title": "IdentityLogoutIn",
         "type": "object"
       },
+      "IdentityMailSaveOut": {
+        "properties": {
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "secrets": {
+            "$ref": "#/components/schemas/IdentityMailSecretStateOut"
+          }
+        },
+        "required": [
+          "revision",
+          "etag",
+          "secrets"
+        ],
+        "title": "IdentityMailSaveOut",
+        "type": "object"
+      },
+      "IdentityMailSecretStateOut": {
+        "description": "Whether each secret is stored. Never a value, a hint or a hash.",
+        "properties": {
+          "graph_client_secret": {
+            "title": "Graph Client Secret",
+            "type": "boolean"
+          },
+          "smtp_password": {
+            "title": "Smtp Password",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "smtp_password",
+          "graph_client_secret"
+        ],
+        "title": "IdentityMailSecretStateOut",
+        "type": "object"
+      },
+      "IdentityMailSecretsIn": {
+        "additionalProperties": false,
+        "description": "The write-only secrets of a save. A field left out keeps the stored secret.",
+        "properties": {
+          "graph_client_secret": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 1024,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Graph Client Secret"
+          },
+          "smtp_password": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 1024,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Smtp Password"
+          }
+        },
+        "title": "IdentityMailSecretsIn",
+        "type": "object"
+      },
+      "IdentityMailSettingsIn": {
+        "additionalProperties": false,
+        "description": "A mail save: the section values, the secrets and the admin's own password.",
+        "properties": {
+          "current_password": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 1024,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Password"
+          },
+          "secrets": {
+            "$ref": "#/components/schemas/IdentityMailSecretsIn"
+          },
+          "values": {
+            "$ref": "#/components/schemas/MailTransportSettings"
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "title": "IdentityMailSettingsIn",
+        "type": "object"
+      },
       "IdentityMeAssignmentOut": {
         "properties": {
           "folder_id": {
@@ -6774,6 +6921,49 @@
         "title": "IdentityUserOut",
         "type": "object"
       },
+      "MailTransportSettings": {
+        "additionalProperties": false,
+        "description": "The ``mail`` section: which provider sends and where. Secrets are never part of it.\n\nBoth targets may be present (the one that is not active stays as a draft); the chosen\nprovider's target must be.",
+        "properties": {
+          "graph": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GraphTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "enum": [
+                  "smtp",
+                  "graph"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "smtp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SmtpTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "MailTransportSettings",
+        "type": "object"
+      },
       "Problem": {
         "additionalProperties": true,
         "description": "RFC 9457 problem details. Extensions such as report, run_id and reasons may appear.",
@@ -7462,6 +7652,44 @@
           "built_at"
         ],
         "title": "ServiceVersionOut",
+        "type": "object"
+      },
+      "SmtpTarget": {
+        "additionalProperties": false,
+        "description": "The SMTP destination of the admin-managed mail setup.\n\n``tls`` has no ``none``: credentials never travel unencrypted. Host, port, TLS mode and user\nname are the fields a stored password is bound to (``dc_core.secret_box.destination_of``).",
+        "properties": {
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "port": {
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "type": "integer"
+          },
+          "tls": {
+            "enum": [
+              "starttls",
+              "implicit"
+            ],
+            "title": "Tls",
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "tls",
+          "username"
+        ],
+        "title": "SmtpTarget",
         "type": "object"
       },
       "SubscriberCardCreateIn": {
@@ -25952,6 +26180,286 @@
           }
         ],
         "summary": "Import settings (dry run by default)",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/settings/mail": {
+      "delete": {
+        "operationId": "delete_mail_api_v1_identity_settings_mail_delete",
+        "parameters": [
+          {
+            "description": "The mail setup's current ETag (required).",
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The mail setup's current ETag (required).",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMailSaveOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No valid token"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Only a Global admin may change settings; or the save needs the admin's own password (step-up-required, step-up-invalid, step-up-unavailable)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match does not match the mail setup's current ETag"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request carries no If-Match header"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A dependency (such as the authorization service) is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Clear the outgoing mail setup and its secrets",
+        "tags": [
+          "identity"
+        ]
+      },
+      "put": {
+        "operationId": "put_mail_api_v1_identity_settings_mail_put",
+        "parameters": [
+          {
+            "description": "The mail setup's current ETag (required).",
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The mail setup's current ETag (required).",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityMailSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMailSaveOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No valid token"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Only a Global admin may change settings; or the save needs the admin's own password (step-up-required, step-up-invalid, step-up-unavailable)"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The mail setup cannot be changed from here"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match does not match the mail setup's current ETag"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A value is invalid, or a secret is missing for this server or account (mail-secret-required); the error carries a JSON pointer"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request carries no If-Match header"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many wrong passwords for this account or address"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Secrets cannot be stored right now (secret-store-unavailable)"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Save the outgoing mail setup",
         "tags": [
           "identity"
         ]

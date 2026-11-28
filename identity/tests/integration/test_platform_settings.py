@@ -596,7 +596,7 @@ async def test_about_lists_five_services_and_marks_an_unreachable_one(
         assert list(services) == ["identity", "contracts", "validation", "audit", "mail"]
         assert services["identity"]["status"] == "ok"
         assert services["identity"]["database"] == "ok"
-        assert services["identity"]["migration_head"] == "0014_settings_seed"
+        assert services["identity"]["migration_head"] == "0015_mail_secrets"
         assert services["contracts"]["migration_head"] == "contracts_head"
         assert services["contracts"]["version"] == "1.4.0"
         assert services["identity"]["version"] == "dev"  # no DC_VERSION outside an image

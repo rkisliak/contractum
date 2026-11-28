@@ -2155,6 +2155,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identity/settings/mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save the outgoing mail setup */
+        put: operations["put_mail_api_v1_identity_settings_mail_put"];
+        post?: never;
+        /** Clear the outgoing mail setup and its secrets */
+        delete: operations["delete_mail_api_v1_identity_settings_mail_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identity/settings/notifications/preview": {
         parameters: {
             query?: never;
@@ -4236,6 +4254,22 @@ export interface components {
             /** Organization Id */
             organization_id?: string | null;
         };
+        /**
+         * GraphTarget
+         * @description The Microsoft Graph destination: one app registration sending as one mailbox.
+         *
+         *     ``secret_expires_at`` is the date the admin records for the client secret (a reminder only).
+         */
+        GraphTarget: {
+            /** Client Id */
+            client_id: string;
+            /** Mailbox */
+            mailbox: string;
+            /** Secret Expires At */
+            secret_expires_at?: string | null;
+            /** Tenant Id */
+            tenant_id: string;
+        };
         /** IdentityAboutOut */
         IdentityAboutOut: {
             /** Services */
@@ -4903,6 +4937,44 @@ export interface components {
             /** Refresh Token */
             refresh_token?: string | null;
         };
+        /** IdentityMailSaveOut */
+        IdentityMailSaveOut: {
+            /** Etag */
+            etag: string;
+            /** Revision */
+            revision: number;
+            secrets: components["schemas"]["IdentityMailSecretStateOut"];
+        };
+        /**
+         * IdentityMailSecretStateOut
+         * @description Whether each secret is stored. Never a value, a hint or a hash.
+         */
+        IdentityMailSecretStateOut: {
+            /** Graph Client Secret */
+            graph_client_secret: boolean;
+            /** Smtp Password */
+            smtp_password: boolean;
+        };
+        /**
+         * IdentityMailSecretsIn
+         * @description The write-only secrets of a save. A field left out keeps the stored secret.
+         */
+        IdentityMailSecretsIn: {
+            /** Graph Client Secret */
+            graph_client_secret?: string | null;
+            /** Smtp Password */
+            smtp_password?: string | null;
+        };
+        /**
+         * IdentityMailSettingsIn
+         * @description A mail save: the section values, the secrets and the admin's own password.
+         */
+        IdentityMailSettingsIn: {
+            /** Current Password */
+            current_password?: string | null;
+            secrets?: components["schemas"]["IdentityMailSecretsIn"];
+            values: components["schemas"]["MailTransportSettings"];
+        };
         /** IdentityMeAssignmentOut */
         IdentityMeAssignmentOut: {
             /**
@@ -5495,6 +5567,19 @@ export interface components {
             username: string;
         };
         /**
+         * MailTransportSettings
+         * @description The ``mail`` section: which provider sends and where. Secrets are never part of it.
+         *
+         *     Both targets may be present (the one that is not active stays as a draft); the chosen
+         *     provider's target must be.
+         */
+        MailTransportSettings: {
+            graph?: components["schemas"]["GraphTarget"] | null;
+            /** Provider */
+            provider?: ("smtp" | "graph") | null;
+            smtp?: components["schemas"]["SmtpTarget"] | null;
+        };
+        /**
          * Problem
          * @description RFC 9457 problem details. Extensions such as report, run_id and reasons may appear.
          */
@@ -5751,6 +5836,26 @@ export interface components {
             service: string;
             /** Version */
             version: string;
+        };
+        /**
+         * SmtpTarget
+         * @description The SMTP destination of the admin-managed mail setup.
+         *
+         *     ``tls`` has no ``none``: credentials never travel unencrypted. Host, port, TLS mode and user
+         *     name are the fields a stored password is bound to (``dc_core.secret_box.destination_of``).
+         */
+        SmtpTarget: {
+            /** Host */
+            host: string;
+            /** Port */
+            port: number;
+            /**
+             * Tls
+             * @enum {string}
+             */
+            tls: "starttls" | "implicit";
+            /** Username */
+            username: string;
         };
         /** SubscriberCardCreateIn */
         SubscriberCardCreateIn: {
@@ -18497,6 +18602,218 @@ export interface operations {
                 };
             };
             /** @description Applying needs an If-Match header */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_mail_api_v1_identity_settings_mail_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The mail setup's current ETag (required). */
+                "if-match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityMailSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityMailSaveOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Only a Global admin may change settings; or the save needs the admin's own password (step-up-required, step-up-invalid, step-up-unavailable) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The mail setup cannot be changed from here */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match does not match the mail setup's current ETag */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A value is invalid, or a secret is missing for this server or account (mail-secret-required); the error carries a JSON pointer */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request carries no If-Match header */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many wrong passwords for this account or address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Secrets cannot be stored right now (secret-store-unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_mail_api_v1_identity_settings_mail_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The mail setup's current ETag (required). */
+                "if-match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityMailSaveOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Only a Global admin may change settings; or the save needs the admin's own password (step-up-required, step-up-invalid, step-up-unavailable) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match does not match the mail setup's current ETag */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request carries no If-Match header */
             428: {
                 headers: {
                     [name: string]: unknown;

@@ -115,10 +115,24 @@ CI run this way.
 first and nothing is tagged until everything else is published.
 
 `plan` computes the version, checks the gate and writes the release notes with
-`scripts/release/changelog.py`: every commit since the previous stable tag, grouped as Breaking
-changes, Features, Fixes, Security, Performance and Other changes, sorted by scope, each line
-linking its pull request. For a promote it also names the candidate and the version its images were
-built under.
+`scripts/release/changelog.py`. The notes cover every change since the previous stable tag.
+`main` is squash-merged, so the script reads each pull request's own commits from the GitHub API
+(the job's `GITHUB_TOKEN`, with `pull-requests: read`). The script never prints the token and
+never sends it on to a redirected request. Each pull request then shows every user-facing change,
+not only its title. The notes have three parts:
+
+- **Highlights**: the titles of the feature, security and breaking pull requests.
+- **Changes**: the commits grouped as Breaking changes, Features, Fixes, Security, Performance and
+  Other changes, sorted by scope, each line linking its pull request. `docs`, `test`, `ci`,
+  `style`, `build` and `chore` commits are left out, and identical lines appear once. A pull
+  request whose own commits are all left out keeps its title line when the title is user-facing.
+- **Install and verify**: the images, the Helm chart, the Python SDK and CLI and the verify
+  commands, in a collapsed section at the end.
+
+When the API does not list a pull request's commits, the notes show its title instead. A note
+under Changes says so, and the run log shows a warning. A promotion keeps the change list of its
+candidate and names that candidate in its first line. For a promote, `plan` also outputs the
+candidate and the version its images were built under.
 
 *Pre-release: build once and test by digest.*
 

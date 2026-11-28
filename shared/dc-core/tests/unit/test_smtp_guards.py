@@ -58,6 +58,90 @@ def test_a_private_or_public_address_is_allowed(address: str) -> None:
     assert denied_address(address) is False
 
 
+def _teredo(server: str, client: str, flags: int = 0x8000, port: int = 0x63BF) -> str:
+    """A Teredo address (2001::/32) of ``server`` and ``client`` (the client is stored inverted)."""
+    packed = (
+        bytes([0x20, 0x01, 0, 0])
+        + ipaddress.IPv4Address(server).packed
+        + flags.to_bytes(2, "big")
+        + (port ^ 0xFFFF).to_bytes(2, "big")
+        + (int(ipaddress.IPv4Address(client)) ^ 0xFFFFFFFF).to_bytes(4, "big")
+    )
+    return str(ipaddress.IPv6Address(packed))
+
+
+def _nat64_48(prefix: str, v4: str) -> str:
+    """An address under a /48 NAT64 prefix: the IPv4 address sits in bits 48-63 and 72-87."""
+    octets = ipaddress.IPv4Address(v4).packed
+    base = ipaddress.IPv6Address(prefix).packed
+    packed = base[:6] + octets[:2] + b"\x00" + octets[2:] + b"\x00" * 5
+    return str(ipaddress.IPv6Address(packed))
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        # IPv4-mapped, hex written
+        "::ffff:7f00:1",
+        "::ffff:a9fe:a9fe",
+        "0:0:0:0:0:ffff:7f00:1",
+        # 6to4 (2002::/16) of a denied IPv4 address
+        "2002:7f00:1::",
+        "2002:7f00:1::1",
+        "2002:a9fe:a9fe::1",
+        "2002:0:0::1",
+        "2002:e000:1::1",
+        "2002:ffff:ffff::1",
+        # NAT64 well-known prefix (64:ff9b::/96)
+        "64:ff9b::7f00:1",
+        "64:ff9b::127.0.0.1",
+        "64:ff9b::a9fe:a9fe",
+        "64:ff9b::e000:1",
+        "64:ff9b::",
+        # NAT64 local-use prefix (64:ff9b:1::/48, RFC 6052 layout)
+        _nat64_48("64:ff9b:1::", "127.0.0.1"),
+        _nat64_48("64:ff9b:1::", "169.254.169.254"),
+        _nat64_48("64:ff9b:1::", "224.0.0.1"),
+        # Teredo (2001::/32): a denied client, a denied server, or both
+        _teredo("65.54.227.120", "127.0.0.1"),
+        _teredo("65.54.227.120", "169.254.169.254"),
+        _teredo("127.0.0.1", "8.8.8.8"),
+        _teredo(str(ipaddress.IPv4Address(0)), "8.8.8.8"),
+    ],
+)
+def test_an_ipv6_form_that_embeds_a_denied_ipv4_address_is_denied(address: str) -> None:
+    assert denied_address(address) is True
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "::ffff:808:808",
+        "2002:808:808::1",
+        "2002:a00:5::1",  # 6to4 of 10.0.0.5: private is allowed like 10.0.0.5 itself
+        "64:ff9b::808:808",
+        "64:ff9b::a00:5",
+        _nat64_48("64:ff9b:1::", "8.8.8.8"),
+        _nat64_48("64:ff9b:1::", "10.0.0.5"),
+        _teredo("65.54.227.120", "8.8.8.8"),
+        _teredo("65.54.227.120", "10.0.0.5"),
+    ],
+)
+def test_an_ipv6_form_that_embeds_an_allowed_ipv4_address_is_allowed(address: str) -> None:
+    assert denied_address(address) is False
+
+
+def test_the_helpers_build_the_forms_they_claim() -> None:
+    teredo = ipaddress.IPv6Address(_teredo("65.54.227.120", "192.168.0.1"))
+    assert teredo.teredo == (
+        ipaddress.IPv4Address("65.54.227.120"),
+        ipaddress.IPv4Address("192.168.0.1"),
+    )
+    assert ipaddress.IPv6Address(_nat64_48("64:ff9b:1::", "1.2.3.4")) in ipaddress.ip_network(
+        "64:ff9b:1::/48"
+    )
+
+
 @pytest.mark.parametrize("patterns", [None, []])
 @pytest.mark.parametrize("host", ["relay.example.com", "10.0.0.5", "::1", "anything"])
 def test_without_an_allow_list_every_host_passes(host: str, patterns: list[str] | None) -> None:

@@ -206,6 +206,9 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
     down, refusing connections or not answering in time. Or the platform's rules may not allow
     the destination. That happens when the host name does not resolve, or resolves to a loopback
     or link-local address (cloud metadata addresses included), or to another refused address.
+    An IPv6 address that carries an IPv4 address is judged by the IPv4 address inside it. That
+    covers the IPv4-mapped, 6to4, NAT64 and Teredo forms, so `::ffff:127.0.0.1` is refused like
+    `127.0.0.1`.
     It also happens when the port is not on the allowed list or the host is not on the host list.
     The message never says which. Check the host, the port and the network path from the mail
     pod. Then check the Helm values `smtp.allowedHosts` (empty means any host) and

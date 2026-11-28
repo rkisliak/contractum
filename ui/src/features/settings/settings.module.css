@@ -138,3 +138,16 @@
   align-items: center;
   gap: var(--spacing-2);
 }
+
+/* Mail tab: Host and Port side by side, stacking on a narrow screen with no breakpoint. */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+/* The destructive action sits apart from the primary one, at the end of the button row. */
+.actionsEnd {
+  margin-inline-start: auto;
+}

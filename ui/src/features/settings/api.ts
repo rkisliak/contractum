@@ -3,9 +3,12 @@
 // reads are enabled only for a caller that holds `settings:read` (the page renders NotAvailable
 // otherwise), so a non-admin never makes a settings request. The API re-checks every call.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 import type {
   EntraOverview,
   EntraTest,
+  MailSettingsIn,
+  MailTestOut,
   NotificationPreview,
   NotificationPreviewIn,
   SettingsAbout,
@@ -211,6 +214,85 @@ export function useSendTestEmail() {
         body: { to },
       });
       if (data === undefined) throw new Error("test email had no body");
+      return data;
+    },
+  });
+}
+
+/**
+ * Saves the mail setup. The body can carry a typed secret and the admin's password, so the
+ * mutation is never kept: `gcTime: 0` drops it from the mutation cache once it settles, and the
+ * observer is reset when the call ends, so nothing typed outlives the request. The caller reacts
+ * through the per-call callbacks (a screen owns its own error and success state).
+ */
+export function useSaveMail() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    gcTime: 0,
+    mutationFn: async (input: {
+      body: MailSettingsIn;
+      etag: string;
+    }): Promise<SettingsSection> => {
+      const { data } = await api.PUT("/api/v1/identity/settings/mail", {
+        params: { header: { "if-match": input.etag } },
+        body: input.body,
+      });
+      if (data === undefined) throw new Error("PUT /settings/mail had no body");
+      return data;
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: settingsKeys.all }),
+  });
+  const { mutate: run, reset } = mutation;
+  const mutate = useCallback(
+    (
+      input: { body: MailSettingsIn; etag: string },
+      callbacks: {
+        onSuccess?: () => void;
+        onError?: (error: unknown) => void;
+      },
+    ) => {
+      run(input, {
+        ...callbacks,
+        onSettled: () => {
+          reset();
+        },
+      });
+    },
+    [run, reset],
+  );
+  return { mutate, isPending: mutation.isPending };
+}
+
+/** Clears the stored mail setup and both secrets: no password, the dialog is the safeguard. */
+export function useResetMail() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { etag: string }): Promise<SettingsSection> => {
+      const { data } = await api.DELETE("/api/v1/identity/settings/mail", {
+        params: { header: { "if-match": input.etag } },
+      });
+      if (data === undefined)
+        throw new Error("DELETE /settings/mail had no body");
+      return data;
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: settingsKeys.all }),
+  });
+}
+
+/** One test message with the saved setup to the acting admin's own address (no body fields). */
+export function useSendMailTest() {
+  const api = useApi();
+  return useMutation({
+    mutationFn: async (): Promise<MailTestOut> => {
+      const { data } = await api.POST("/api/v1/identity/settings/mail/test", {
+        body: {},
+      });
+      if (data === undefined)
+        throw new Error("POST /settings/mail/test had no body");
       return data;
     },
   });

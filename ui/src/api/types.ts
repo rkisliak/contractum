@@ -82,6 +82,10 @@ export type MailExpiry = Schemas["IdentityMailExpiryOut"];
 export type MailSecretState =
   Schemas["IdentityMailSecretsStatusOut"]["smtp_password"];
 export type MailTestOutcome = Schemas["IdentityMailTestOut"]["outcome"];
+export type MailState = Schemas["IdentityMailStateOut"];
+export type MailSettingsIn = Schemas["IdentityMailSettingsIn"];
+export type MailTestOut = Schemas["IdentityMailTestOut"];
+export type MeEmailIn = Schemas["IdentityEmailIn"];
 export type SettingsPublic = Schemas["IdentitySettingsPublicOut"];
 export type SettingsBanner = Schemas["IdentityBannerOut"];
 export type SettingsImport = Schemas["IdentitySettingsImportOut"];

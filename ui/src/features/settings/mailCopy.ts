@@ -235,6 +235,11 @@ export const mailCopy = {
     "Only ports your platform allows can be used (by default 25, 465, 587 and 2525).",
   encryptionLabel: "Encryption",
   username: "Username",
+  fieldRequired: "Enter a value.",
+  stateMissing: {
+    title: "Mail settings are not available.",
+    text: "The settings answer carries no mail state. Reload to try again.",
+  },
   hostError:
     "This host could not be used. Check the name, or ask your platform operator whether it is allowed.",
   portError: "This port is not allowed.",

@@ -194,6 +194,23 @@ async function explicitStates(page: Page, width: Width): Promise<void> {
   await audit(page, width, "versions dialog", false);
   await dismiss(page);
 
+  // The Mail tab's reset confirmation. The crawl never presses "Reset to default" (it writes), and
+  // the button is drawn only once a mail setup is stored, so this opens the dialog by hand when it
+  // is there and leaves it unanswered (Escape), which changes nothing.
+  await page.goto("/admin/settings?tab=mail");
+  await settle(page);
+  const resetMail = page.getByRole("button", { name: "Reset to default" });
+  if (await resetMail.isVisible().catch(() => false)) {
+    await resetMail.click();
+    const confirmReset = page.getByRole("alertdialog", {
+      name: "Reset mail to default?",
+    });
+    await expect(confirmReset).toBeVisible();
+    opened.add(await nameOfOverlay(confirmReset));
+    await audit(page, width, "mail reset confirm", false);
+    await dismiss(page);
+  }
+
   // The audit event drawer.
   await page.goto("/audit");
   await settle(page);

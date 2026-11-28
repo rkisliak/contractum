@@ -36,6 +36,7 @@ export const ROUTES: Record<string, (d: Demo) => (string | null)[]> = {
   "admin/settings/index": () => [
     "/admin/settings?tab=entra",
     "/admin/settings?tab=notifications",
+    "/admin/settings?tab=mail",
     "/admin/settings?tab=governance",
     "/admin/settings?tab=security",
     "/admin/settings?tab=platform",
@@ -144,6 +145,7 @@ export const OVERLAYS: Record<string, RegExp[]> = {
     /^Revoke .+\?$/,
   ],
   "features/settings/ImportSettingsDialog.tsx": [/^Import settings$/],
+  "features/settings/MailTab.tsx": [/^Reset mail to default\?$/],
   "features/settings/SendTestEmailDialog.tsx": [/^Send a test email$/],
   "features/admin/SourceList.tsx": [/^menu New$/],
   "features/admin/TokensPages.tsx": [/^Your new /, /^Revoke .+\?$/],
@@ -234,6 +236,7 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
   "admin/settings/index": () => [
     "/admin/settings?tab=entra",
     "/admin/settings?tab=notifications",
+    "/admin/settings?tab=mail",
     "/admin/settings?tab=governance",
     "/admin/settings?tab=security",
     "/admin/settings?tab=platform",

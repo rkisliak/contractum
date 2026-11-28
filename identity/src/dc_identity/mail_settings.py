@@ -187,9 +187,9 @@ async def _confirm_change(
     settings: IdentitySettings = request.app.state.settings
     passwords: PasswordService = request.app.state.passwords
     factory = request.app.state.session_factory
-    async with factory() as session:
+    async with factory() as own_session:  # not ``session``: that is the save's transaction
         user = (
-            await session.execute(select(User).where(User.id == ref.local_id))
+            await own_session.execute(select(User).where(User.id == ref.local_id))
         ).scalar_one_or_none()
     if user is None or not user.is_active or user.password_hash is None:
         raise ProblemError(

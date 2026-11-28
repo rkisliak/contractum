@@ -5437,47 +5437,6 @@
         "title": "IdentityMailResultOut",
         "type": "object"
       },
-      "IdentityMailSaveOut": {
-        "properties": {
-          "etag": {
-            "title": "Etag",
-            "type": "string"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "integer"
-          },
-          "secrets": {
-            "$ref": "#/components/schemas/IdentityMailSecretStateOut"
-          }
-        },
-        "required": [
-          "revision",
-          "etag",
-          "secrets"
-        ],
-        "title": "IdentityMailSaveOut",
-        "type": "object"
-      },
-      "IdentityMailSecretStateOut": {
-        "description": "Whether each secret is stored. Never a value, a hint or a hash.",
-        "properties": {
-          "graph_client_secret": {
-            "title": "Graph Client Secret",
-            "type": "boolean"
-          },
-          "smtp_password": {
-            "title": "Smtp Password",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "smtp_password",
-          "graph_client_secret"
-        ],
-        "title": "IdentityMailSecretStateOut",
-        "type": "object"
-      },
       "IdentityMailSecretsIn": {
         "additionalProperties": false,
         "description": "The write-only secrets of a save. A field left out keeps the stored secret.",
@@ -26688,7 +26647,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IdentityMailSaveOut"
+                  "$ref": "#/components/schemas/IdentitySettingsSectionOut"
                 }
               }
             },
@@ -26822,7 +26781,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IdentityMailSaveOut"
+                  "$ref": "#/components/schemas/IdentitySettingsSectionOut"
                 }
               }
             },
@@ -26866,7 +26825,7 @@
                 }
               }
             },
-            "description": "The mail setup cannot be changed from here"
+            "description": "Helm manages mail (settings-managed-by-helm)"
           },
           "412": {
             "content": {
@@ -26926,7 +26885,7 @@
                 }
               }
             },
-            "description": "Secrets cannot be stored right now (secret-store-unavailable)"
+            "description": "The mail service cannot be asked (service-unavailable) or secrets cannot be stored right now (secret-store-unavailable)"
           }
         },
         "security": [

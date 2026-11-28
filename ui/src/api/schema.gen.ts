@@ -5012,24 +5012,6 @@ export interface components {
             /** Outcome */
             outcome: string;
         };
-        /** IdentityMailSaveOut */
-        IdentityMailSaveOut: {
-            /** Etag */
-            etag: string;
-            /** Revision */
-            revision: number;
-            secrets: components["schemas"]["IdentityMailSecretStateOut"];
-        };
-        /**
-         * IdentityMailSecretStateOut
-         * @description Whether each secret is stored. Never a value, a hint or a hash.
-         */
-        IdentityMailSecretStateOut: {
-            /** Graph Client Secret */
-            graph_client_secret: boolean;
-            /** Smtp Password */
-            smtp_password: boolean;
-        };
         /**
          * IdentityMailSecretsIn
          * @description The write-only secrets of a save. A field left out keeps the stored secret.
@@ -18891,7 +18873,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IdentityMailSaveOut"];
+                    "application/json": components["schemas"]["IdentitySettingsSectionOut"];
                 };
             };
             /** @description Bad request (for example an encoded slash or NUL in the path) */
@@ -18921,7 +18903,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The mail setup cannot be changed from here */
+            /** @description Helm manages mail (settings-managed-by-helm) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18975,7 +18957,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Secrets cannot be stored right now (secret-store-unavailable) */
+            /** @description The mail service cannot be asked (service-unavailable) or secrets cannot be stored right now (secret-store-unavailable) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -19004,7 +18986,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IdentityMailSaveOut"];
+                    "application/json": components["schemas"]["IdentitySettingsSectionOut"];
                 };
             };
             /** @description Bad request (for example an encoded slash or NUL in the path) */

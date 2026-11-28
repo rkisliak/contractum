@@ -66,16 +66,22 @@ async def test_a_weak_key_is_refused_and_a_later_good_file_recovers(tmp_path: Pa
     assert await sealer.public_key() is not None
 
 
+ENTRA_ID = "entra:11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222"
+
+
 @pytest.mark.parametrize(
-    "principal_id",
+    ("principal_id", "slug"),
     [
-        "entra:11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222",
-        "fake:someone",
-        "sa:11111111-1111-4111-8111-111111111111",
+        (
+            ENTRA_ID,
+            "step-up-required",
+        ),  # a Microsoft account must re-authenticate, not type a password
+        ("fake:someone", "step-up-unavailable"),
+        ("sa:11111111-1111-4111-8111-111111111111", "step-up-unavailable"),
     ],
 )
 async def test_a_principal_that_is_not_a_local_user_has_no_password_to_confirm_with(
-    principal_id: str,
+    principal_id: str, slug: str
 ) -> None:
     principal = Principal(
         id=principal_id,
@@ -89,4 +95,4 @@ async def test_a_principal_that_is_not_a_local_user_has_no_password_to_confirm_w
     with pytest.raises(ProblemError) as error:
         await _verify_own_password(None, principal, None)  # type: ignore[arg-type]
     assert error.value.status == 403
-    assert error.value.slug == "step-up-unavailable"
+    assert error.value.slug == slug

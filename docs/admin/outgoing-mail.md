@@ -60,3 +60,37 @@ mail.
 
 Every save and every reset is audited as one `settings.updated` event. The event says whether each
 secret was set, replaced or cleared. It never holds a secret.
+
+## Sending through Microsoft Graph
+
+Choose Microsoft Graph when your mail goes through Microsoft 365. Enter four things in the mail
+setup: the tenant ID, the client ID, the client secret and the sender mailbox. The client ID and
+secret belong to an app registration made for mail only. Identity's directory app cannot send
+mail and this app cannot read the directory. See
+[the Entra setup guide](entra-setup.md#13-mail-app-registration).
+
+- **One sender.** Every message is sent from the sender mailbox you entered. Nobody else can
+  choose the sender, and the notification sender name is the display name.
+- **A copy is kept.** Each message is saved in the Sent Items folder of that mailbox.
+- **Accepted is not delivered.** A successful test says "accepted by the server". Microsoft
+  confirms that it took the message, not that the recipient received it. Graph reports nothing
+  per recipient, so every recipient counts as accepted.
+- **Limited retries.** The mail service waits and tries again only when Microsoft asks it to slow
+  down, for at most 30 seconds in total, or when the connection never started. After a refused
+  sign-in token it fetches a new token and tries once more. It never retries after a server
+  error or a timeout once the message was sent, because that could send the message twice. A
+  failed send is retried later by the notice worker, not by the mail service.
+- **Four at a time.** Each mail pod sends at most four messages to Microsoft at once.
+
+When a send fails, the test result and the troubleshooting page show one of these messages:
+
+| Message | Meaning |
+|---------|---------|
+| `graph-token-refused` | Microsoft refused the client ID or secret. The secret may be wrong or expired. |
+| `graph-forbidden` | Microsoft refused to send as this mailbox. Check the `Mail.Send` permission and any mailbox restriction. |
+| `graph-throttled` | Microsoft asked the service to slow down and the wait was too long. |
+| `graph-unreachable` | Microsoft could not be reached in time. |
+| `graph-error` | Microsoft answered with an error that no other message covers. |
+
+The pod needs to reach `login.microsoftonline.com` and `graph.microsoft.com`. See
+[Mail is not delivered](troubleshooting.md#mail-is-not-delivered) for what to check first.

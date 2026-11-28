@@ -227,6 +227,16 @@ the following and configures a real tenant instead.
   `POST /_fake/groups/{id}`, and restore the seed with `POST /_fake/reset`. Always reset afterwards,
   because every e2e test shares the state. Identity caches the directory for 60 seconds, so a
   disabled or reset principal is seen after up to a minute.
+- **Fake Graph mail.** The same service also stands in for sending mail through Graph. It accepts
+  a second app, the mail app, with its own client ID and a generated secret (the
+  `mail_graph_client_secret` file, given only to `fake-graph` and the e2e runner). Its token is
+  different from the directory app's token, and each app's token is refused by the other's routes.
+  `POST /v1.0/users/{mailbox}/sendMail` answers 202 and records the message.
+  `GET /_fake/mail/sent` lists what was recorded, with the `saveToSentItems` flag.
+  `POST /_fake/mail/mode` with `{"mode": "..."}` changes how the next sends answer: `ok`, `429` (once,
+  with `Retry-After: 1`), `403`, `401-once` and `500`. `POST /_fake/reset` clears the recorded
+  messages and the mode. The `mail` service reaches the fake through `DC_MAIL_GRAPH_BASE_URL` and
+  `DC_MAIL_GRAPH_TOKEN_URL_TEMPLATE`.
 
 After editing `infra/mock-oidc/config.json`, run `docker compose restart mock-oidc`. The file is
 read at start, and `docker compose up -d` does not restart the container for a changed bind mount.

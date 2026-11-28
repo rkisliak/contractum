@@ -1,6 +1,6 @@
 # mail (package `dc_mail`, workspace member `dc-mail`)
 
-Sends one plain-text notification email over SMTP on behalf of other services.
+Sends one plain-text notification email over SMTP or Microsoft Graph on behalf of other services.
 
 ## What this module owns
 
@@ -8,8 +8,7 @@ Sends one plain-text notification email over SMTP on behalf of other services.
   on the backend network only. Wire models `MailSendIn` / `MailSendOut` live in `dc_core.mail`,
   shared with the caller (the contracts delivery worker).
 - Delivery through one dispatch (`transport.deliver`): SMTP through stdlib `smtplib` in a worker
-  thread (`asyncio.to_thread`), and a Microsoft Graph slot that answers `graph-error` until Graph
-  sending is added. SMTP TLS modes
+  thread (`asyncio.to_thread`), and Microsoft Graph `sendMail` (`graph.py`). SMTP TLS modes
   `none`, `starttls` and `implicit`, and `MailSettings` (`DC_SMTP_*`, the password only from the
   Docker secret `/run/secrets/smtp_password`). These are the default, used only when no mail setup
   is saved in the platform settings. STARTTLS and implicit TLS share one verified context
@@ -37,8 +36,14 @@ Sends one plain-text notification email over SMTP on behalf of other services.
   empty), `DC_MAIL_CONFIG_MAX_STALE_S` (default and ceiling 900) and the Helm-only
   `DC_MAIL_GRAPH_BASE_URL`, `DC_MAIL_GRAPH_TOKEN_URL_TEMPLATE` (must hold `{tenant_id}`) and
   `DC_MAIL_GRAPH_TIMEOUT_S`. The Graph URLs are https unless the host is a single-label or `.svc` name.
-- No database, no outbox, no audit events and no retries. The contracts delivery worker owns
-  retries and the record of what was sent; this service answers once per call.
+- Graph sends as the stored mailbox only (`from` is the mailbox plus the Notifications sender name,
+  `SEND_DISPLAY_NAME` drops the name), keeps a copy in Sent Items and answers 202 as accepted, never
+  delivered. It retries only a 429 (within a bounded total wait), a connection that never started
+  and one 401 after one forced token refresh; a 5xx or a timeout after the request went out is never
+  retried, so a message cannot be sent twice. At most four requests run at once per process. The
+  restriction of `Mail.Send` to one mailbox is the tenant admin's job and is never read from a token.
+- No database, no outbox, no audit events and no retries beyond those Graph rules. The contracts
+  delivery worker owns retries and the record of what was sent; this service answers once per call.
 
 ## What it must never import
 
@@ -55,7 +60,9 @@ identity over HTTP through `dc_auth.remote`. The `dc_*` libraries never import s
   send's destination from either source), `send(connection, ...)`, `classify(exc)`,
   `SmtpUnavailable` (a `DeliveryFailed` that carries a closed `code` only).
   `src/dc_mail/transport.py`: `MailMessage`, `DeliveryFailed`, `Transports`, `build_transports`,
-  `deliver`. `src/dc_mail/graph.py`: `GraphTransport`.
+  `deliver`. `src/dc_mail/graph.py`: `GraphTokenProvider` (client credentials over `dc_core.http`,
+  cached per tenant, client id and secret fingerprint, refreshed single-flight), `GraphTransport`
+  and `classify_graph`, the only mapping from a Graph status or exception to a `graph-*` code.
 - `src/dc_mail/config_client.py`: `MailConfigClient`, `ConfigUnavailable`.
   `src/dc_mail/effective.py`: `resolve_effective` (default or saved setup).
   `src/dc_mail/keyring.py`: `PrivateKeyRing`.
@@ -74,7 +81,8 @@ identity over HTTP through `dc_auth.remote`. The `dc_*` libraries never import s
 - Service behaviour: `mail/tests/unit/test_mail_service.py`; the saved setup, key ring and config
   pull: `mail/tests/unit/test_admin_config_send.py`; the settings, modes and About:
   `mail/tests/unit/test_modes_about.py`; the failure codes and the dispatch:
-  `mail/tests/unit/test_outcome_codes.py`.
+  `mail/tests/unit/test_outcome_codes.py`; Graph: `test_graph_token.py` and `test_graph_transport.py`
+  (respx, injectable sleep).
 - Types: `uv run mypy mail/src`. Whole repo gate: `bash scripts/ci.sh`.
 
 ## Platform rules that apply here

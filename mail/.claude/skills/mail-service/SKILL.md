@@ -22,8 +22,9 @@ Use when changing `mail/src/dc_mail/` or `dc_core.mail`, or when wiring a new ca
    `credentials-rejected`, `server-busy`, `server-rejected`, `smtp-not-configured`, `incomplete`,
    `secret-unreadable`, `graph-error` ...). `smtp.classify` is the only exception-to-code mapping; add a
    case there and in `test_outcome_codes.py`, never format a server reply into a code. All of them are
-   `DeliveryFailed` and leave through `transport.deliver`, the one dispatch (SMTP, and a Graph slot that
-   answers `graph-error` until Graph sending exists). When identity cannot answer the config pull and no
+   `DeliveryFailed` and leave through `transport.deliver`, the one dispatch (SMTP, and `GraphTransport`;
+   `graph.classify_graph` is the only Graph status-to-code mapping, and Graph retries only a 429, a
+   connection that never started and one 401 after a forced token refresh). When identity cannot answer the config pull and no
    earlier answer exists, the answer is `503 mail-config-unavailable`. The service never retries; the
    contracts delivery worker retries.
 4. **TLS and credentials.** `DC_SMTP_TLS` is `none`, `starttls` (default, runs before login) or

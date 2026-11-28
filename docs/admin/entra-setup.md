@@ -84,7 +84,25 @@ Create these registrations in the tenant (Entra admin center, App registrations)
    Entra membership, so the list is always what Entra reports now. A Graph refusal or outage shows
    a warning on the card, not an error page.
 
-### 1.3 Clients for testing and pipelines
+### 1.3 Mail app registration
+
+Only needed when you send mail through Microsoft Graph (see
+[Outgoing mail](outgoing-mail.md#sending-through-microsoft-graph)). Mail uses its own app
+registration, separate from the Graph app in 1.2. The reason is least privilege: the directory app
+can only read, and this one can only send mail. Neither app can do what the other does.
+
+1. New registration, single tenant. Note its Application (client) ID.
+2. Certificates and secrets: create a client secret. You enter it in
+   **Administration > Settings** with the client ID, the tenant ID and the sender mailbox. Never
+   put it in a values file.
+3. API permissions, Microsoft Graph, **Application permissions**: `Mail.Send`, then "Grant admin
+   consent for <tenant>".
+
+`Mail.Send` lets the app send as any mailbox in the tenant. Restrict it to the sender mailbox in
+Exchange Online. The Graph addresses are Helm values only (`mail.graph.baseUrl` and
+`mail.graph.tokenUrlTemplate`); change them only for a national cloud.
+
+### 1.4 Clients for testing and pipelines
 
 - A delegated client: a SPA or native registration with the redirect URI your test tool needs and
   permission to the API app's `Contracts.Access` scope, for user access tokens.
@@ -144,10 +162,12 @@ kubectl -n contractum get secret dc-identity -o json \
 kubectl -n contractum rollout restart deployment/identity
 ```
 
-Only identity talks to Graph, so only identity needs the secret.
+Only identity uses this app and its secret. The mail service has its own app registration (see
+[1.3](#13-mail-app-registration)).
 
 **Network.** Identity must reach `login.microsoftonline.com` and `graph.microsoft.com`, and every
-service must reach `login.microsoftonline.com` for the token signing keys. The chart restricts no
+service must reach `login.microsoftonline.com` for the token signing keys. The mail service must
+reach both hosts too when you send mail through Graph. The chart restricts no
 egress, but your platform may: allow these hosts there.
 
 **Startup refusal.** An Entra issuer in `auth.issuers` without `auth.graph.clientId` makes
@@ -278,7 +298,7 @@ token only:
 - **CI with an Entra service principal:** its own access token for the Contractum API app in
   `CONTRACTUM_TOKEN`, for example from
   `az account get-access-token --scope api://<api-client-id>/.default`. Its app needs the API
-  app's `Contracts.Access` application role (see [1.3](#13-clients-for-testing-and-pipelines)) and
+  app's `Contracts.Access` application role (see [1.4](#14-clients-for-testing-and-pipelines)) and
   must be registered in Contractum with a role (see [Admission](#3-admission)). The token does not
   refresh, so fetch it in the job that uses it.
 

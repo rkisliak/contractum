@@ -227,7 +227,17 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
   - `config-unavailable` (the caller sees 503 `mail-config-unavailable`): the mail service could not
     read the saved mail setup from identity, so it sends nothing. It never falls back to the chart's
     `smtp.*` values. Check that the identity pod is ready.
-  - `graph-error`: sending through Microsoft Graph is not available yet.
+  - `graph-token-refused`: the client ID or secret of the mail app registration was refused.
+    Check the stored client ID and enter the client secret again; it may have expired.
+    `graph-forbidden`: sending as the sender mailbox was refused. Check that the app has the
+    `Mail.Send` permission with admin consent and that any mailbox restriction includes this mailbox.
+  - `graph-throttled`: the service was asked to slow down for longer than the mail service
+    waits. Contracts tries again later. `graph-unreachable`: no answer came in time or the
+    connection failed. Check that the pod can reach `login.microsoftonline.com` and
+    `graph.microsoft.com`.
+  - `graph-error`: the answer was an error that no other code covers, such as a server
+    error. The mail service does not retry it, so the message is not sent twice. Contracts tries
+    again later.
 - When a mail setup is saved in **Administration > Settings**, check that setup first: it replaces
   the chart's `smtp.*` values.
 - A mail server saved in **Administration > Settings** may be a private relay: private

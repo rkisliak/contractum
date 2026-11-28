@@ -364,6 +364,13 @@ fetchPage(cursor) }` over `{ items, next_cursor }` pages, returns `rows`, `isPen
   parent clears it after a save and on unmount. A mutation that sends a secret must not be cached. `MailExpiryNotice` shows
   the server's expiry level and never the browser clock: a warning for 30 to 8 days, a danger notice for 7 to 1 days and for an
   expired secret, nothing otherwise. Only the warning can be dismissed.
+  `mailExpiry.ts` (`mailExpiryApplies`) is the one rule for when it shows (a stored setup saved here, not Helm, not the Mailpit
+  override, with a recorded date); the Mail tab and `features/shell/MailExpiryBanner.tsx` both use it. `AppShell` mounts the banner
+  next to `AnnouncementBanner`: it renders only for `settings:read` holders on `/admin` routes (the settings request lives in an
+  inner component, so no other page or person makes one), links "Replace client secret" to `/admin/settings?tab=mail`, is left out
+  on that tab (the tab shows the notice itself) and dismisses the 30-day warning per browser session under the `sessionStorage`
+  key `dc-mail-expiry-dismissed:<expires_on>`. The Notifications tab's Sender card adds an info note with an "Open the Mail tab"
+  link when the mail section says `active_method` graph from an admin setup; the fields stay editable.
   `MailTab` (the Mail tab, after Notifications) composes them from the `mail` section's write-only state. Cards from the top:
   notices (expiry, unreadable secret, Mailpit, Helm), Active setup (facts only: a Server row is left out under Helm, whose view-only card
   carries it), Delivery method, the SMTP or Microsoft Graph card, Confirm it's you (local admins), then the result of the last save or
@@ -424,7 +431,12 @@ isPending }` and only hides or disables controls; `useHeldAccess()` (`useHeldAcc
   menu's "Account settings" target; tabs Profile, Password, Access tokens) edits the caller's own display name with
   `PATCH /api/v1/identity/me` (success toast, then `settle(users, principalName, principalNames)` which also
   refreshes `["me"]`: Home, Your account and the account menu; a local interactive user edits, an Entra user sees the
-  read-only field with "Your name comes from Microsoft Entra ID"; 422 pointers arrive as `/body/display_name`).
+  read-only field with "Your name comes from Microsoft Entra ID"; 422 pointers arrive as `/body/display_name`). A local
+  interactive user also gets an optional "Email address" field (`id="profile-email"`, pre-filled from `GET /me`) that Settings > Mail
+  sends the test email to: Save sends `PATCH /me` only when the name changed (or when nothing changed) and
+  `PUT /api/v1/identity/me/email` only when the email changed (empty sends `null`; a 422 at `/body/email` lands on the field).
+  `/account/profile#profile-email` focuses it: `AppShell` focuses the element a `#fragment` names inside `main` after a route
+  change and only falls back to the page heading, so the heading no longer takes focus from an anchor target.
   `SessionsCard.tsx` (quick 261120-s0p) is the Sessions card below the Profile card (`mode="self"`, `GET /me/sessions`: device, signed in, last active, ends, a "This session" badge, no ids shown; an Entra account sees "Microsoft Entra ID manages your sign-in sessions." and requests nothing) and, as `mode="admin"`, on `/admin/users/$userId` (listed with `user:read`, sign-out controls with `user:deactivate`). Interactive sign-ins only get "Sign out" per row and "Sign out everywhere else" (ConfirmDialogs, success toasts); the note says a sign-out ends at the next refresh and the issued access token lives up to `access_token_lifetime_s`. `e2e/sessions.spec.ts` walks it as the dedicated persona `sessions-user` (Team reader, in `PERSONAS`) in two browser contexts and as the Global admin; the layout crawl's DENY only skips an exact "Sign out" button so these dialogs open.
   `ChangePasswordPage.tsx` at `/account/password`: current, new and confirm fields; success clears the token and goes
   to `/signin?notice=password-changed` (the API revokes every session).

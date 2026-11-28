@@ -7,10 +7,12 @@ both scripts end to end against a throwaway git repository.
 from __future__ import annotations
 
 import importlib.util
+import io
 import os
 import subprocess
 import sys
 import urllib.error
+import urllib.request
 from collections.abc import Mapping
 from email.message import Message
 from pathlib import Path
@@ -492,6 +494,33 @@ def test_an_http_error_names_only_its_status(monkeypatch: pytest.MonkeyPatch) ->
     assert str(raised.value) == "HTTP 401"
     assert raised.value.__cause__ is None
     assert raised.value.__suppress_context__
+
+
+def test_the_token_is_not_carried_over_a_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[urllib.request.Request] = []
+
+    class Response(io.BytesIO):
+        def __enter__(self) -> Response:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            self.close()
+
+    def answer(request: urllib.request.Request, timeout: float) -> Response:
+        seen.append(request)
+        return Response(b"[]")
+
+    monkeypatch.setattr(cl.urllib.request, "urlopen", answer)
+    headers = {"Authorization": f"Bearer {FAKE_TOKEN}", "Accept": "application/vnd.github+json"}
+    assert cl.urllib_transport("https://api.example/x", headers) == []
+    request = seen[0]
+    assert request.unredirected_hdrs == {"Authorization": f"Bearer {FAKE_TOKEN}"}
+    assert "Authorization" not in request.headers
+    redirected = urllib.request.HTTPRedirectHandler().redirect_request(
+        request, io.BytesIO(), 302, "Found", Message(), "https://elsewhere.example/x"
+    )
+    assert redirected is not None
+    assert not redirected.has_header("Authorization")
 
 
 def test_the_api_url_follows_the_server(monkeypatch: pytest.MonkeyPatch) -> None:

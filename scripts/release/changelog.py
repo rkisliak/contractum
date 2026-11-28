@@ -100,7 +100,12 @@ def default_api_url(server_url: str) -> str:
 def urllib_transport(url: str, headers: Mapping[str, str]) -> object:
     if urllib.parse.urlsplit(url).scheme not in {"https", "http"}:
         raise ApiError("the API URL is not http(s)")
-    request = urllib.request.Request(url, headers=dict(headers))  # noqa: S310 - http(s) checked above
+    plain = {name: value for name, value in headers.items() if name.lower() != "authorization"}
+    request = urllib.request.Request(url, headers=plain)  # noqa: S310 - http(s) checked above
+    for name, value in headers.items():
+        if name.lower() == "authorization":
+            # Not copied to a redirected request, so a redirect to another host never gets it.
+            request.add_unredirected_header(name, value)
     try:
         with urllib.request.urlopen(request, timeout=API_TIMEOUT_S) as response:  # noqa: S310 - http(s) checked above
             return json.loads(response.read().decode("utf-8"))

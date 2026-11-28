@@ -117,8 +117,9 @@ first and nothing is tagged until everything else is published.
 `plan` computes the version, checks the gate and writes the release notes with
 `scripts/release/changelog.py`. The notes cover every change since the previous stable tag.
 `main` is squash-merged, so the script reads each pull request's own commits from the GitHub API
-(the job's `GITHUB_TOKEN`, with `pull-requests: read`). Each pull request then shows every
-user-facing change, not only its title. The notes have three parts:
+(the job's `GITHUB_TOKEN`, with `pull-requests: read`). The script never prints the token and
+never sends it on to a redirected request. Each pull request then shows every user-facing change,
+not only its title. The notes have three parts:
 
 - **Highlights**: the titles of the feature, security and breaking pull requests.
 - **Changes**: the commits grouped as Breaking changes, Features, Fixes, Security, Performance and

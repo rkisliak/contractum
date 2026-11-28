@@ -185,9 +185,14 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
   rules (a destination change, meaning provider, host, port, TLS mode, user name, tenant, client id or mailbox, or an active provider with no
   stored secret, must carry that provider's secret, else 422 `mail-secret-required` at `/secrets/<slot>`; a secret for the other provider is 422);
   the sealing key (503 `secret-store-unavailable` when its id is not in the facts' `key_ids`); and last the step-up. A destination change or an
-  entered secret needs the acting local admin's own password through the login throttle (403 `step-up-required`, `step-up-invalid` or
-  `step-up-unavailable`, never 401; an `entra:` principal is always 403 `step-up-required` until a fresh-sign-in grant exists, the branch in
-  `_verify_own_password`). The new setup is saved, the other method's secret row is deleted (its non-secret fields stay), and one
+  entered secret is confirmed in `_confirm_change`: a local admin's own password through the login throttle, an Entra admin's `step_up_grant`
+  (403 `step-up-required`, `step-up-invalid` or `step-up-unavailable`, never 401). Before the sealing key, `mail_destination.py` checks a changed
+  SMTP host or port with `dc_core.mail`'s guards and mail's allow-lists (fixed 422 messages, one lookup bound `LOOKUP_TIMEOUT_S`).
+  `stepup.py` and migration `0016_mail_step_up` (table `mail_step_up`, SHA-256 digests only) hold the Microsoft re-authentication:
+  `POST .../settings/mail/step-up/start` hands an Entra admin a 5 minute single-use nonce, `POST .../settings/mail/step-up` verifies the ID token
+  (RS256, the Entra issuer's keys through `TokenVerifier.signing_key`, iss, aud, tid, own oid, nonce, mandatory fresh `auth_time`, no `scp`) and
+  hands out a 10 minute single-use grant that `consume_grant` spends with one atomic `UPDATE` in the save's own transaction. Settings
+  `DC_MAIL_STEP_UP_AUDIENCES` and `DC_MAIL_STEP_UP_MAX_AUTH_AGE_S`. The new setup is saved, the other method's secret row is deleted (its non-secret fields stay), and one
   `settings.updated` event records the non-secret values, per secret `{set, generation}` and `after.mail_secret_changes` (`set`, `replaced`
   or `cleared` per changed slot; none for a no-op, and `{}` for an expiry-only edit). `DELETE` (`reset_mail`) needs no password and no facts, works
   under Helm management and records the cleared slots; an empty section is a no-op with no event. Both routes answer the mail section as
@@ -216,7 +221,7 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
 - Integration (needs Docker, real Postgres 18): `uv run pytest -m integration identity`
 - Route policy walker: `identity/tests/unit/test_route_policies.py`.
 - Platform settings: `identity/tests/integration/test_platform_settings.py` and `identity/tests/unit/test_graph_settings_probes.py` (respx).
-- Mail setup: `identity/tests/integration/test_mail_settings.py` (the `mail_keypair` and `mail_about` fixtures in `conftest.py` stand in for the mail service: a generated key pair and a respx About answering the facts a test sets), `identity/tests/integration/test_mail_test.py` (the test email and the status write-back, mail as a respx stand-in) with `identity/tests/unit/test_mail_test_helpers.py`, `identity/tests/integration/test_mail_canary.py` (a planted SMTP password and Graph secret must reach no identity body, header, ETag, outbox row, log line or table column, in text, hex or base64) and `identity/tests/unit/test_mail_secret_store.py`.
+- Mail setup: `identity/tests/integration/test_mail_settings.py` (the `mail_keypair` and `mail_about` fixtures in `conftest.py` stand in for the mail service: a generated key pair and a respx About answering the facts a test sets), `identity/tests/integration/test_mail_test.py` (the test email and the status write-back, mail as a respx stand-in) with `identity/tests/unit/test_mail_test_helpers.py`, `identity/tests/integration/test_mail_stepup.py` (the Microsoft re-authentication, ID tokens minted by `FakeIssuer`), `identity/tests/integration/test_mail_save_guard.py` (the save-time host and port check; the `mail_dns` fixture of the conftest keeps every name lookup off the network), `identity/tests/integration/test_mail_canary.py` (a planted SMTP password and Graph secret must reach no identity body, header, ETag, outbox row, log line or table column, in text, hex or base64) and `identity/tests/unit/test_mail_secret_store.py`.
 - Folder delete: `identity/tests/integration/test_folder_delete.py` (fake usage port),
   `identity/tests/unit/test_folder_usage_client.py` (respx), and the whole chain in
   `contracts/tests/integration/test_folder_usage.py`.

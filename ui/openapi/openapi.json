@@ -5589,6 +5589,21 @@
           "secrets": {
             "$ref": "#/components/schemas/IdentityMailSecretsIn"
           },
+          "step_up_grant": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 256,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The grant of a fresh Microsoft sign-in (Entra admins). Single use.",
+            "title": "Step Up Grant"
+          },
           "values": {
             "$ref": "#/components/schemas/MailTransportSettings"
           }
@@ -5700,6 +5715,64 @@
           "secret_expiry"
         ],
         "title": "IdentityMailStateOut",
+        "type": "object"
+      },
+      "IdentityMailStepUpIn": {
+        "additionalProperties": false,
+        "description": "The ID token that Microsoft returned for the sign-in that carried the nonce.",
+        "properties": {
+          "id_token": {
+            "format": "password",
+            "maxLength": 8192,
+            "title": "Id Token",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "id_token"
+        ],
+        "title": "IdentityMailStepUpIn",
+        "type": "object"
+      },
+      "IdentityMailStepUpOut": {
+        "description": "The single-use grant that confirms one mail save.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "grant": {
+            "title": "Grant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "grant",
+          "expires_at"
+        ],
+        "title": "IdentityMailStepUpOut",
+        "type": "object"
+      },
+      "IdentityMailStepUpStartOut": {
+        "description": "The nonce an Entra admin sends to Microsoft with the sign-in request.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "nonce": {
+            "title": "Nonce",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nonce",
+          "expires_at"
+        ],
+        "title": "IdentityMailStepUpStartOut",
         "type": "object"
       },
       "IdentityMailTestIn": {
@@ -26748,7 +26821,7 @@
                 }
               }
             },
-            "description": "Only a Global admin may change settings; or the save needs the admin's own password (step-up-required, step-up-invalid, step-up-unavailable)"
+            "description": "Only a Global admin may change settings; or the save needs the admin's own password or Microsoft re-authentication grant (step-up-required, step-up-invalid, step-up-unavailable)"
           },
           "412": {
             "content": {
@@ -26882,7 +26955,7 @@
                 }
               }
             },
-            "description": "Only a Global admin may change settings; or the save needs the admin's own password (step-up-required, step-up-invalid, step-up-unavailable)"
+            "description": "Only a Global admin may change settings; or the save needs the admin's own password or Microsoft re-authentication grant (step-up-required, step-up-invalid, step-up-unavailable)"
           },
           "409": {
             "content": {
@@ -26966,6 +27039,190 @@
         ]
       }
     },
+    "/api/v1/identity/settings/mail/step-up": {
+      "post": {
+        "description": "The ID token must be signed by the Entra issuer, carry the nonce from the start call, the\ncaller's own object id and an ``auth_time`` no older than 5 minutes. The grant is valid 10\nminutes and works once.",
+        "operationId": "post_step_up_api_v1_identity_settings_mail_step_up_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityMailStepUpIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMailStepUpOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No valid token"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Only a Global admin may change settings; or this account cannot re-authenticate with Microsoft (step-up-unavailable), or the confirmation is not valid (step-up-invalid)"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Microsoft's signing keys cannot be fetched right now"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Turn a fresh Microsoft sign-in into a single-use grant for a mail change",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/settings/mail/step-up/start": {
+      "post": {
+        "description": "For an Entra admin only: a single-use nonce (5 minutes) for the sign-in with prompt=login.",
+        "operationId": "post_step_up_start_api_v1_identity_settings_mail_step_up_start_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMailStepUpStartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No valid token"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Only a Global admin may change settings; or this account cannot re-authenticate with Microsoft (step-up-unavailable), or the confirmation is not valid (step-up-invalid)"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A dependency (such as the authorization service) is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Start a Microsoft re-authentication for a mail change",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
     "/api/v1/identity/settings/mail/test": {
       "post": {
         "description": "The body is empty on purpose: a recipient can never be named in the request.",
@@ -27026,7 +27283,7 @@
                 }
               }
             },
-            "description": "Only a Global admin may change settings; or the save needs the admin's own password (step-up-required, step-up-invalid, step-up-unavailable)"
+            "description": "Only a Global admin may change settings; or the save needs the admin's own password or Microsoft re-authentication grant (step-up-required, step-up-invalid, step-up-unavailable)"
           },
           "409": {
             "content": {

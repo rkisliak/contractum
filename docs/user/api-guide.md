@@ -397,9 +397,9 @@ can return.
 
 | Type | Status | Meaning |
 | --- | --- | --- |
-| `urn:dc:problem:step-up-required` | 403 | This change needs your own password. Send it as `current_password`. |
-| `urn:dc:problem:step-up-invalid` | 403 | The password is not correct. Wrong passwords count towards the sign-in lockout. |
-| `urn:dc:problem:step-up-unavailable` | 403 | This account has no password to confirm the change with. |
+| `urn:dc:problem:step-up-required` | 403 | This change needs a confirmation. A local admin sends their own password as `current_password`; a Microsoft admin sends the `step_up_grant` of a fresh sign-in. |
+| `urn:dc:problem:step-up-invalid` | 403 | The password is not correct, or the Microsoft grant is not valid (used, expired, or not yours). Wrong passwords count towards the sign-in lockout. |
+| `urn:dc:problem:step-up-unavailable` | 403 | This account cannot confirm the change: it has no password, or its Microsoft ID token carries no `auth_time`. |
 | `urn:dc:problem:mail-secret-required` | 422 | Enter the SMTP password or client secret again: the server or account changed, or the secret is empty. |
 | `urn:dc:problem:secret-store-unavailable` | 503 | Secrets cannot be stored right now because the mail secret key is not available. Nothing was saved. |
 | `urn:dc:problem:settings-managed-by-helm` | 409 | The operator fixed this setting in the Helm values, so it cannot be changed here. |

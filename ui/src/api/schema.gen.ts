@@ -2196,6 +2196,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identity/settings/mail/step-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn a fresh Microsoft sign-in into a single-use grant for a mail change
+         * @description The ID token must be signed by the Entra issuer, carry the nonce from the start call, the
+         *     caller's own object id and an ``auth_time`` no older than 5 minutes. The grant is valid 10
+         *     minutes and works once.
+         */
+        post: operations["post_step_up_api_v1_identity_settings_mail_step_up_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/settings/mail/step-up/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a Microsoft re-authentication for a mail change
+         * @description For an Entra admin only: a single-use nonce (5 minutes) for the sign-in with prompt=login.
+         */
+        post: operations["post_step_up_start_api_v1_identity_settings_mail_step_up_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identity/settings/mail/test": {
         parameters: {
             query?: never;
@@ -5085,6 +5127,11 @@ export interface components {
             /** Current Password */
             current_password?: string | null;
             secrets?: components["schemas"]["IdentityMailSecretsIn"];
+            /**
+             * Step Up Grant
+             * @description The grant of a fresh Microsoft sign-in (Entra admins). Single use.
+             */
+            step_up_grant?: string | null;
             values: components["schemas"]["MailTransportSettings"];
         };
         /**
@@ -5114,6 +5161,43 @@ export interface components {
              * @enum {string}
              */
             source: "helm" | "admin" | "default";
+        };
+        /**
+         * IdentityMailStepUpIn
+         * @description The ID token that Microsoft returned for the sign-in that carried the nonce.
+         */
+        IdentityMailStepUpIn: {
+            /**
+             * Id Token
+             * Format: password
+             */
+            id_token: string;
+        };
+        /**
+         * IdentityMailStepUpOut
+         * @description The single-use grant that confirms one mail save.
+         */
+        IdentityMailStepUpOut: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Grant */
+            grant: string;
+        };
+        /**
+         * IdentityMailStepUpStartOut
+         * @description The nonce an Entra admin sends to Microsoft with the sign-in request.
+         */
+        IdentityMailStepUpStartOut: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Nonce */
+            nonce: string;
         };
         /**
          * IdentityMailTestIn
@@ -18934,7 +19018,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Only a Global admin may change settings; or the save needs the admin's own password (step-up-required, step-up-invalid, step-up-unavailable) */
+            /** @description Only a Global admin may change settings; or the save needs the admin's own password or Microsoft re-authentication grant (step-up-required, step-up-invalid, step-up-unavailable) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19047,7 +19131,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Only a Global admin may change settings; or the save needs the admin's own password (step-up-required, step-up-invalid, step-up-unavailable) */
+            /** @description Only a Global admin may change settings; or the save needs the admin's own password or Microsoft re-authentication grant (step-up-required, step-up-invalid, step-up-unavailable) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19076,6 +19160,158 @@ export interface operations {
             };
             /** @description The request carries no If-Match header */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_step_up_api_v1_identity_settings_mail_step_up_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityMailStepUpIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityMailStepUpOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Only a Global admin may change settings; or this account cannot re-authenticate with Microsoft (step-up-unavailable), or the confirmation is not valid (step-up-invalid) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Microsoft's signing keys cannot be fetched right now */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_step_up_start_api_v1_identity_settings_mail_step_up_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityMailStepUpStartOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Only a Global admin may change settings; or this account cannot re-authenticate with Microsoft (step-up-unavailable), or the confirmation is not valid (step-up-invalid) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19143,7 +19379,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Only a Global admin may change settings; or the save needs the admin's own password (step-up-required, step-up-invalid, step-up-unavailable) */
+            /** @description Only a Global admin may change settings; or the save needs the admin's own password or Microsoft re-authentication grant (step-up-required, step-up-invalid, step-up-unavailable) */
             403: {
                 headers: {
                     [name: string]: unknown;

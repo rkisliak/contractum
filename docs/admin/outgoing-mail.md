@@ -52,13 +52,19 @@ A save is refused, and nothing changes, unless it follows these rules:
   encryption or user name, or the Graph tenant, client ID or mailbox, needs the password or client
   secret in the same save. A stored secret is never reused for a new destination. The answer is
   422 `mail-secret-required`.
-- **Enter your own password.** Changing where mail goes, or entering a secret, needs the password
-  of the admin who saves. A missing password is 403 `step-up-required` and a wrong one is 403
-  `step-up-invalid`. A wrong password counts towards the sign-in lockout, like a wrong sign-in.
-- **Sign in locally to save.** An account that signs in with Microsoft has no password in
-  Contractum, so a save from it answers 403 `step-up-required`. Use a local Global admin.
+- **Use a server that mail may reach.** A new SMTP server or port is checked when you save. The
+  port must be one the mail service allows, the host must pass the optional host list, and the name
+  must resolve to addresses that are allowed. Loopback, link-local and similar addresses are
+  refused; private company addresses are fine. The answer is 422 with "This host could not be used."
+  or "This port is not allowed." and never says which rule refused it. The mail service checks again
+  at every send.
+- **Confirm the change.** Changing where mail goes, or entering a secret, needs a confirmation
+  from the admin who saves. A local admin sends their own password. A missing password is 403
+  `step-up-required` and a wrong one is 403 `step-up-invalid`. A wrong password counts towards the
+  sign-in lockout, like a wrong sign-in. An admin who signs in with Microsoft confirms with a fresh
+  Microsoft sign-in instead (see below).
 - **Expiry dates need neither.** Changing only the date the Graph client secret expires needs no
-  secret and no password.
+  secret and no confirmation.
 - **Helm may hold the setup.** When `smtp.managedByHelm` is `true`, the Helm values are the setup
   and a save answers 409 `settings-managed-by-helm`.
 - **The mail service must answer.** A save checks with the mail service first. If it cannot be
@@ -69,11 +75,33 @@ Saving one method removes the stored secret of the other method and keeps its ot
 Saving the same values again writes nothing.
 
 To return to the Helm default, send `DELETE /api/v1/identity/settings/mail`. A reset needs no
-password. It removes the stored setup and both stored secrets, and it works even while Helm manages
+confirmation. It removes the stored setup and both stored secrets, and it works even while Helm manages
 mail.
 
 Every save and every reset is audited as one `settings.updated` event. The event says whether each
 secret was set, replaced or cleared. It never holds a secret.
+
+## Admins who sign in with Microsoft
+
+A Global admin who signs in with Microsoft has no password in Contractum. Before the mail form
+opens for a change, Microsoft asks them to sign in again. The confirmation lasts 10 minutes and
+works once: one save uses it up, and the next change asks again. A save that is refused leaves it
+usable until it runs out.
+
+Two API calls make this work, and the web app makes them for you:
+
+1. `POST /api/v1/identity/settings/mail/step-up/start` returns a one-time `nonce`, valid for 5
+   minutes. The app sends it to Microsoft with a forced sign-in.
+2. `POST /api/v1/identity/settings/mail/step-up` takes the ID token Microsoft returns and answers a
+   one-time `grant`, valid for 10 minutes. The save sends it as `step_up_grant`.
+
+The ID token must be signed by your tenant and be meant for the web app. It must carry the nonce and
+the admin's own object ID, and show a sign-in no older than 5 minutes. Only Microsoft admins can use these
+calls; a local admin gets 403 `step-up-unavailable`. A token that fails a check is 403
+`step-up-invalid`, never 401, so the admin stays signed in. If the ID token has no `auth_time`, the
+answer is 403 `step-up-unavailable`: add the claim as described in
+[the Entra setup guide](entra-setup.md#5-web-ui-sign-in-spa-app-registration). A local Global admin
+can always save with their password.
 
 ## Testing the setup
 

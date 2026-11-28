@@ -278,7 +278,17 @@ popups). For a real tenant:
 4. **Admission** is unchanged (see [Admission](#3-admission)): a user signs in only after they, or
    one of their groups, are registered. Otherwise the callback ends on a failure card with the
    API's `principal-not-registered` problem.
-5. **Headers when you replace the UI's nginx.** The bridge page `/redirect.html` must be served
+5. **Add the `auth_time` claim to the ID token.** Changing the outgoing mail setup asks a Microsoft
+   admin to sign in again. Contractum accepts the new sign-in only when the ID token says when it
+   happened. In the SPA app registration open **Token configuration**, choose **Add optional claim**,
+   pick token type **ID** and tick `auth_time`. Without it, mail changes from a Microsoft sign-in
+   are refused with `step-up-unavailable`. A local Global admin can still save.
+   If the SPA is a separate app registration from the API, set
+   `identity.extraEnv.DC_MAIL_STEP_UP_AUDIENCES` to `["<spa-client-id>"]` (a JSON list). Identity
+   then accepts that app as the ID token's audience. By default it accepts the API audiences of
+   the issuer entry. `identity.extraEnv.DC_MAIL_STEP_UP_MAX_AUTH_AGE_S` (300, from 60 to 900) sets
+   how old the sign-in may be.
+6. **Headers when you replace the UI's nginx.** The bridge page `/redirect.html` must be served
    with `frame-ancestors 'self'` and **no** `Cross-Origin-Opener-Policy` header (MSAL's silent
    renewal loads it in a hidden iframe). Every other page keeps `frame-ancestors 'none'` and COOP
    `same-origin`. The bundled `ui` image already does this.

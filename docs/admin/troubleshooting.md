@@ -225,7 +225,8 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
   the chart's `smtp.*` values.
 - With `mailpit.enabled: true`, mail is caught by Mailpit and never delivered.
 - Use **Send test email** on **Administration > Settings > Notifications** to test the path end
-  to end.
+  to end. A failed send is shown with the code above, written as `mail-` and the code, for
+  example `mail-credentials-rejected`.
 - The delivery state of each notice (per channel) is on the subscriber card's **Notices** tab.
 
 ## Webhooks are not sent

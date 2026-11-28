@@ -295,6 +295,48 @@ async def test_a_mail_service_error_status_is_a_failed_attempt(
         assert "boom" not in json.dumps(row, default=str)
 
 
+def _mail_problem(slug: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "type": f"urn:dc:problem:{slug}",
+        "title": "Service Unavailable",
+        "status": 503,
+        "detail": "Mail delivery failed.",
+        **extra,
+    }
+
+
+@pytest.mark.parametrize(
+    ("problem", "code"),
+    [
+        (
+            _mail_problem("mail-delivery-failed", code="credentials-rejected"),
+            "mail-credentials-rejected",
+        ),
+        (_mail_problem("mail-delivery-failed", code="recipient-refused"), "mail-recipient-refused"),
+        (_mail_problem("mail-delivery-failed", code="graph-throttled"), "mail-graph-throttled"),
+        (_mail_problem("mail-config-unavailable"), "mail-config-unavailable"),
+        (_mail_problem("mail-delivery-failed", code="not-a-closed-code"), "mail-http-503"),
+        (_mail_problem("mail-delivery-failed", code={"nested": "tls-failed"}), "mail-http-503"),
+    ],
+)
+async def test_a_closed_mail_failure_code_is_recorded_and_the_delivery_is_retried(
+    make_stack: MakeStack, sql: Sql, mail_sink: Any, problem: dict[str, Any], code: str
+) -> None:
+    # Every failure the mail service names keeps the worker's own retry schedule: the delivery
+    # stays pending with a next attempt, never terminal after one answer, and no body is stored.
+    mail_sink.respond_json(503, problem, "application/problem+json")
+    async with make_stack(**mail_settings(mail_sink, new_key(), **FAST_RETRY)) as stack:
+        w = await email_world(stack)
+        await one_pass(stack, w["contract"])
+        row = only_row(sql, stack, w["card"]["id"])
+        assert row["status"] == "pending"
+        assert row["attempts"] == 1
+        assert row["last_error"] == code
+        assert row["last_status"] == 503
+        assert 0.5 <= wait_seconds(sql, stack, row["id"]) <= 1.3
+        assert "Mail delivery failed" not in json.dumps(row, default=str)
+
+
 async def test_an_unreadable_answer_is_a_failed_attempt(
     make_stack: MakeStack, sql: Sql, mail_sink: Any
 ) -> None:

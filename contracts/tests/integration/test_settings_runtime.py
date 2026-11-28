@@ -549,6 +549,31 @@ async def test_a_global_admin_sends_a_test_email_through_the_mail_service_and_it
         ),
         ((503, {"type": "x"}), "unavailable", "mail-http-503"),
         ((403, {"type": "x"}), "refused", "mail-http-403"),
+        (
+            (503, {"type": "urn:dc:problem:mail-delivery-failed", "code": "smtp-not-configured"}),
+            "not-configured",
+            "mail-smtp-not-configured",
+        ),
+        (
+            (503, {"type": "urn:dc:problem:mail-delivery-failed", "code": "recipient-refused"}),
+            "refused",
+            "mail-recipient-refused",
+        ),
+        (
+            (503, {"type": "urn:dc:problem:mail-delivery-failed", "code": "credentials-rejected"}),
+            "unavailable",
+            "mail-credentials-rejected",
+        ),
+        (
+            (503, {"type": "urn:dc:problem:mail-config-unavailable"}),
+            "unavailable",
+            "mail-config-unavailable",
+        ),
+        (
+            (503, {"type": "urn:dc:problem:mail-delivery-failed", "code": "made-up"}),
+            "unavailable",
+            "mail-http-503",
+        ),
     ],
 )
 async def test_the_outcome_follows_the_mail_service_answer(
@@ -560,7 +585,7 @@ async def test_the_outcome_follows_the_mail_service_answer(
     code: str,
 ) -> None:
     mail = type(webhook_sink)()
-    mail.respond_json(*answer)
+    mail.respond_json(*answer, media_type="application/problem+json")
     try:
         async with make_stack(
             mail_url=f"http://localhost:{mail.port}", mail_api_key=SecretStr(new_key())

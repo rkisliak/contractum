@@ -103,9 +103,13 @@ class TestEmailLimiter:
 def _outcome(result: EmailOutcome) -> Literal["sent", "refused", "unavailable", "not-configured"]:
     if result.ok:
         return "sent"
-    if result.error == "mail-not-configured":
+    if result.error in ("mail-not-configured", "mail-smtp-not-configured"):
         return "not-configured"
-    if result.error in ("mail-recipients-refused", "mail-invalid-message"):
+    if result.error in (
+        "mail-recipients-refused",
+        "mail-recipient-refused",
+        "mail-invalid-message",
+    ):
         return "refused"
     if result.status is not None and 400 <= result.status < 500:
         return "refused"

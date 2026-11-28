@@ -1,6 +1,7 @@
 // Helpers for the whole-UI journey (`full-journey.spec.ts`): an API client for discovering demo
 // data and seeding, a per-page issue collector (console errors, page errors, failed API calls) and
 // `visit`, which loads a route and asserts the page rendered cleanly.
+import { readFileSync } from "node:fs";
 import {
   request,
   type APIRequestContext,
@@ -53,6 +54,11 @@ export type Api = {
   ): Promise<{ status: number; type: string | null }>;
   /** DELETE; a 404 (already gone) is not an error. */
   delete(path: string): Promise<void>;
+  /** DELETE with `If-Match` (a settings section that is reset). */
+  deleteWithEtag<T = Record<string, unknown>>(
+    path: string,
+    etag: string,
+  ): Promise<T>;
   dispose(): Promise<void>;
 };
 
@@ -121,8 +127,76 @@ export async function adminApi(): Promise<Api> {
           `DELETE ${path} ${String(res.status())}: ${await res.text()}`,
         );
     },
+    async deleteWithEtag<T>(path: string, etag: string) {
+      const res = await ctx.delete(`/api/v1/${path}`, {
+        headers: { ...headers, "If-Match": etag },
+      });
+      if (!res.ok())
+        throw new Error(
+          `DELETE ${path} ${String(res.status())}: ${await res.text()}`,
+        );
+      return (await res.json()) as T;
+    },
     dispose: () => ctx.dispose(),
   };
+}
+
+// ---------- outgoing mail (Phase 17) ----------
+
+/** The e2e secrets the runner mounts read-only (`/run/secrets`, the `e2e` subpath of dev-secrets). */
+export function e2eSecret(name: string): string {
+  return readFileSync(
+    `${process.env.DC_UI_E2E_SECRETS ?? "/run/secrets"}/${name}`,
+    "utf8",
+  ).trim();
+}
+
+/** The compose test stack's mail catcher with STARTTLS and a login (compose.test.yaml). */
+export const MAIL_E2E = {
+  host: "mailpit-auth",
+  port: 2525,
+  username: "e2e-mail",
+} as const;
+
+async function mailEtag(api: Api): Promise<string> {
+  const listed = await api.get<{
+    sections: { section: string; etag: string }[];
+  }>("identity/settings");
+  const mail = listed.sections.find((s) => s.section === "mail");
+  if (mail === undefined) throw new Error("the settings have no mail section");
+  return mail.etag;
+}
+
+/**
+ * Stores an SMTP setup for the e2e catcher as the built-in admin, confirmed with that admin's own
+ * password. `username` can be made long to give the Mail tab long stored values.
+ */
+export async function saveSmtpSetup(
+  api: Api,
+  username: string = MAIL_E2E.username,
+): Promise<void> {
+  await api.putWithEtag(
+    "identity/settings/mail",
+    {
+      values: {
+        provider: "smtp",
+        smtp: {
+          host: MAIL_E2E.host,
+          port: MAIL_E2E.port,
+          tls: "starttls",
+          username,
+        },
+      },
+      secrets: { smtp_password: e2eSecret("mailpit_auth_password") },
+      current_password: adminPassword(),
+    },
+    await mailEtag(api),
+  );
+}
+
+/** Clears the stored mail setup and both secrets (mail goes back to the default; needs no password). */
+export async function resetMailSetup(api: Api): Promise<void> {
+  await api.deleteWithEtag("identity/settings/mail", await mailEtag(api));
 }
 
 /** Folders the journey creates under Acme > Payments are named with this prefix. */

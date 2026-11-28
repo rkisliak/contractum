@@ -201,7 +201,14 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
 - `mail_send_failed` with `smtp-not-configured`: `smtp.host` is empty.
 - `smtp-error` or an `smtp-<code>` reply: the SMTP server refused the connection or the message.
   Check the host, port, TLS mode, `smtp.username` and the `smtp_password` key in the `dc-mail`
-  Secret.
+  Secret. When a mail setup is saved in **Administration > Settings**, check that setup instead:
+  it replaces the chart's `smtp.*` values.
+- `mail_send_failed` with `config-unavailable` (the caller sees 503 `mail-config-unavailable`): the
+  mail service could not read the saved mail setup from identity, so it sends nothing. It never
+  falls back to the chart's `smtp.*` values. Check that the identity pod is ready.
+- `mail_send_failed` with `secret-unreadable`: the saved password cannot be opened. The mail pod
+  needs a `mail_secret_private*.pem` key in the `dc-mail` Secret, and that key must be the one the
+  saved password was sealed with. Enter the password again in **Administration > Settings**.
 - With `mailpit.enabled: true`, mail is caught by Mailpit and never delivered.
 - Use **Send test email** on **Administration > Settings > Notifications** to test the path end
   to end.

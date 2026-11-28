@@ -19,11 +19,25 @@ helm install dc . -n contractum -f my-values.yaml
 
 The install notes print how to open the gateway and read the one-time admin secret.
 
+## Mail values
+
+- `smtp.managedByHelm`, `smtp.allowedHosts`, `smtp.allowedPorts`: what an administrator may save
+  in the Mail tab. Only Helm changes them.
+- `mail.configMaxStaleS`: how long the mail service sends with a setup it cannot refresh.
+- `mail.graph.baseUrl`, `mail.graph.tokenUrlTemplate`: the Microsoft Graph addresses.
+- `mail.secretKeys.check`: makes a real install or upgrade stop when a mail key is missing.
+- `mailpit.enabled`: all mail goes only to Mailpit (evaluation).
+
+The mail key pair is not a value: the public key is `mail_secret_public_key.pem` in the identity
+Secret and the private key is `mail_secret_private_<kid>.pem` in the mail Secret.
+
 ## What is in this folder
 
 - `values.yaml`: every option, commented.
 - `scripts/create-secrets.sh`: creates every Secret the chart expects, with fresh random values.
   It never overwrites a Secret that already exists.
+- `scripts/add-mail-keys.sh`: adds the mail key pair to a release that has none. It never
+  overwrites a key.
 - `files/`: copies of the compose gateway configuration, the problem responder and the Postgres
   init script. `tests/repo/test_helm_chart_sync.py` fails when a copy differs from its source.
 - `templates/`: the Kubernetes resources.

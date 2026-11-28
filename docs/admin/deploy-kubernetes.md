@@ -15,7 +15,7 @@ After the install, continue with [First run](first-run.md). For later releases, 
 | Component | Kind | Notes |
 |-----------|------|-------|
 | `identity`, `contracts`, `validation`, `audit` | Deployment + Service | Python services, each with its own database. Port 8000. |
-| `mail` | Deployment + Service | Sends notification email through your SMTP server. Port 8000. |
+| `mail` | Deployment + Service | Sends email through your SMTP server or a Microsoft Graph mailbox. Port 8000. The only pod that mounts the mail private key. |
 | `ui` | Deployment + Service | The web app (static files on unprivileged nginx). Port 8080. |
 | `api-docs` | Deployment + Service | The merged OpenAPI document and Swagger UI at `/api/v1/docs/`. Port 8080. |
 | `gateway` | Deployment + Service | Traefik with the routes, limits and security headers. Optional (see [Gateway and ingress](#gateway-and-ingress)). |
@@ -35,7 +35,7 @@ on). Install **one release per namespace**.
   can pull from (see [Images](#images)).
 - **PostgreSQL 18** with the `ltree` extension, or the bundled one for evaluation.
 - **NATS 2.15 with JetStream** and persistent storage, or the bundled one.
-- An SMTP server for notification email.
+- An SMTP server (or a Microsoft Graph mailbox) for email.
 - A TLS certificate for the public host name (for example from cert-manager).
 - Optional: a Microsoft Entra tenant for single sign-on (see [Microsoft Entra sign-in](#microsoft-entra-sign-in)).
 - A CNI that enforces NetworkPolicies (most do). Without one the policies are ignored. In that
@@ -198,22 +198,29 @@ read-only at `/run/secrets`, and each key is a file name the service reads.
 
 | Secret (values key) | Keys |
 |---------------------|------|
-| `dc-identity` (`secrets.identity`) | `db_password`, `nats_password`, `jwt_signing_key.pem` (RSA private key, PEM), `jwt_previous_public_key.pem` (the previous public key during a key rotation), `bootstrap_admin_secret` (one-time admin secret, at least 32 characters), `notifier_credential` (`<public id>:<sha256 hex of the notifier secret>`), `graph_client_secret` (used only with Entra) |
+| `dc-identity` (`secrets.identity`) | `db_password`, `nats_password`, `jwt_signing_key.pem` (RSA private key, PEM), `jwt_previous_public_key.pem` (the previous public key during a key rotation), `mail_secret_public_key.pem` (the mail public key, PEM; identity seals the mail secrets with it), `bootstrap_admin_secret` (one-time admin secret, at least 32 characters), `notifier_credential` (`<public id>:<sha256 hex of the notifier secret>`), `graph_client_secret` (used only with Entra) |
 | `dc-contracts` (`secrets.contracts`) | `db_password`, `nats_password`, `webhook_secret_key` (Fernet key: urlsafe base64 of 32 random bytes), `mail_api_key` (`dcp_<public id>_<notifier secret>`, matching `notifier_credential`) |
 | `dc-validation` (`secrets.validation`) | `db_password`, `nats_password` |
 | `dc-audit` (`secrets.audit`) | `db_password`, `nats_password` |
-| `dc-mail` (`secrets.mail`, optional) | `smtp_password` |
+| `dc-mail` (`secrets.mail`) | `mail_secret_private_<kid>.pem` (the mail private key, PEM, one file per key; `<kid>` is the key id), `smtp_password` (optional; the SMTP password) |
 | `dc-gateway-tls` (`secrets.gatewayTls`) | type `kubernetes.io/tls`: `tls.crt`, `tls.key` |
 | `dc-postgres` (`secrets.postgres`, bundled only) | `postgres_password`, and `<service>_db_password` for the four services |
 | `dc-nats` (`secrets.nats`, bundled only) | `nats.conf` (rendered from `infra/nats/nats.conf.tmpl` with the four NATS passwords) |
 
 Any service Secret may also hold `database_url` (see [Managed PostgreSQL](#managed-postgresql)).
 
+The mail key pair is one RSA-3072 key pair. Identity holds only the public key and the mail
+service holds the private key, so a stolen identity database cannot reveal a saved mail password.
+The chart never generates the keys and `helm upgrade` never replaces them. Only the mail pod
+mounts `dc-mail`. Both Secrets are mounted as directories, so a key added later reaches running
+pods within about a minute, without a restart.
+
 ### Option A: the script
 
 `deploy/helm/contractum/scripts/create-secrets.sh` generates every value with the same generator
-the compose stack uses, and creates the Secrets. It needs Docker and the identity image. It never
-overwrites a Secret that already exists. It always uses the default Secret names above.
+the compose stack uses, and creates the Secrets, the mail key pair included. It needs Docker and
+the identity image. It never overwrites a Secret that already exists. It always uses the default
+Secret names above.
 
 ```bash
 NAMESPACE=contractum KUBE_CONTEXT=my-cluster \
@@ -228,7 +235,10 @@ IMAGE=myregistry.azurecr.io/contractum/identity:1.0.0 \
   roles, and the NATS passwords into your NATS users.
 - Without `TLS_CERT` and `TLS_KEY`, the gateway gets a self-signed certificate for `localhost`
   only.
-- `SMTP_PASSWORD` creates the optional `dc-mail` Secret.
+- `SMTP_PASSWORD` adds the key `smtp_password` when the script creates `dc-mail`.
+- A release that already has `dc-identity` and no mail key pair gets one from
+  `deploy/helm/contractum/scripts/add-mail-keys.sh` (see
+  [Add the mail key pair to an existing release](upgrade-backup.md#add-the-mail-key-pair-to-an-existing-release)).
 
 ### Option B: a secret manager
 
@@ -379,6 +389,7 @@ smtp:
   tls: starttls
   username: contractum
   from: contractum@example.com
+  allowedHosts: [smtp.example.com]
 gateway:
   service:
     type: LoadBalancer        # or ClusterIP behind your own load balancer
@@ -394,6 +405,26 @@ validation:
 verify the server certificate and host name, and need TLS 1.2 or newer. `none` (plain text) is
 only for an in-cluster or loopback host such as the bundled Mailpit. The mail service refuses to
 start when `none` names any other host, or when it is combined with `smtp.username`.
+
+**Mail settings.** An administrator can enter the mail setup in the web app. These values decide
+what that setup may be, and only Helm can change them:
+
+- `smtp.managedByHelm` (default `false`): when `true`, the `smtp.*` values are the mail setup and
+  the web app cannot change it.
+- `smtp.allowedHosts` (default empty): the SMTP hosts an administrator may enter. Empty allows any
+  host.
+- `smtp.allowedPorts` (default `25, 465, 587, 2525`): the SMTP ports an administrator may enter.
+- `mail.configMaxStaleS` (default `900`): the time in seconds that the mail service keeps sending with a
+  setup it can no longer refresh from identity.
+- `mail.graph.baseUrl` and `mail.graph.tokenUrlTemplate`: the Microsoft Graph and sign-in
+  addresses for Graph mail. Change them only for a national cloud or a test server.
+- `mail.secretKeys.check` (default `true`): a real install or upgrade stops with a message that
+  names the missing key when `dc-identity` has no `mail_secret_public_key.pem` or `dc-mail` has no
+  `mail_secret_private_<kid>.pem`. The check is off when `smtp.managedByHelm` is `true`. It cannot
+  read Secrets under `helm template`, a client-side dry run or Argo CD, so it skips there. Add
+  the keys first with `add-mail-keys.sh` in those cases.
+- `mailpit.enabled`: all mail goes only to the bundled Mailpit, even when an administrator saved
+  another setup. Use it for evaluation only.
 
 **Extra environment.** `identity.extraEnv`, `contracts.extraEnv`, `validation.extraEnv` and
 `audit.extraEnv` add environment variables to that service, for example

@@ -218,7 +218,7 @@ to install, configure and upgrade it: [Deploy on Kubernetes](../../admin/deploy-
 | NATS | A single-pod StatefulSet `nats` (NATS 2.15 with JetStream, 5 GiB volume) when `nats.bundled` is true, or an external server through `nats.url` |
 | Mail catcher | A `mailpit` Deployment only when `mailpit.enabled` is true, for evaluation. It catches mail and never delivers it |
 | Network policies | With `networkPolicy.enabled` (default on): ingress is denied by default; anyone may reach the gateway on 443; the gateway reaches the edge and app pods; app and edge pods reach the app pods; only app pods reach Postgres and NATS. Egress stays open for DNS, a managed database, SMTP, Entra and Microsoft Graph |
-| Secrets | The chart never creates a Secret. Create them first with `deploy/helm/contractum/scripts/create-secrets.sh` or your secret manager: `dc-identity`, `dc-contracts`, `dc-validation`, `dc-audit`, `dc-gateway-tls`, the optional `dc-mail`, and `dc-postgres` and `dc-nats` for the bundled backing services. Each pod mounts only its own Secret at `/run/secrets`, as in compose |
+| Secrets | The chart never creates a Secret. Create them first with `deploy/helm/contractum/scripts/create-secrets.sh` or your secret manager: `dc-identity`, `dc-contracts`, `dc-validation`, `dc-audit`, `dc-gateway-tls`, `dc-mail` (the mail private key), and `dc-postgres` and `dc-nats` for the bundled backing services. Each pod mounts only its own Secret at `/run/secrets`, as in compose |
 
 What differs from the compose stack:
 

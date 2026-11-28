@@ -150,7 +150,7 @@ describe("the label table content", () => {
       .update(canonical({ PERMISSION_LABELS, AREA_COPY }))
       .digest("hex");
     expect(digest).toBe(
-      "685adc7942d4e7a038cb559f5e2311db24e5ad02d38510cdab2b62843a92dc83",
+      "4e95afc4bd1e2c5d858edd9a75a2c94adeb21c753a87bc84b0b773b10dcb5ec0",
     );
   });
 });

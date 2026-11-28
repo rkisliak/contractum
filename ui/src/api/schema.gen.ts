@@ -2196,6 +2196,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identity/settings/mail/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test email to your own address
+         * @description The body is empty on purpose: a recipient can never be named in the request.
+         */
+        post: operations["post_mail_test_api_v1_identity_settings_mail_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identity/settings/notifications/preview": {
         parameters: {
             query?: never;
@@ -5094,6 +5114,26 @@ export interface components {
              * @enum {string}
              */
             source: "helm" | "admin" | "default";
+        };
+        /**
+         * IdentityMailTestIn
+         * @description The test request has no fields: the recipient is never the caller's to choose.
+         */
+        IdentityMailTestIn: Record<string, never>;
+        /**
+         * IdentityMailTestOut
+         * @description The result of one test. ``sent_to`` is the admin's own address and only when accepted.
+         */
+        IdentityMailTestOut: {
+            /** Outcome */
+            outcome: ("accepted" | "connection-failed" | "tls-failed" | "tls-required" | "credentials-rejected" | "recipient-refused" | "recipient-deferred" | "server-rejected" | "server-busy" | "incomplete" | "secret-unreadable" | "config-unavailable" | "smtp-not-configured" | "graph-token-refused" | "graph-forbidden" | "graph-throttled" | "graph-unreachable" | "graph-error") | "mail-unreachable";
+            /** Sent To */
+            sent_to: string | null;
+            /**
+             * Tested At
+             * Format: date-time
+             */
+            tested_at: string;
         };
         /** IdentityMeAssignmentOut */
         IdentityMeAssignmentOut: {
@@ -19044,6 +19084,102 @@ export interface operations {
                 };
             };
             /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_mail_test_api_v1_identity_settings_mail_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["IdentityMailTestIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityMailTestOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Only a Global admin may change settings; or the save needs the admin's own password (step-up-required, step-up-invalid, step-up-unavailable) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Your account has no usable address: none in your profile (mail-test-no-address) or a sign-in name that is not an email address (mail-test-address-unusable) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description At most 5 test emails per 10 minutes per admin (Retry-After) */
             429: {
                 headers: {
                     [name: string]: unknown;

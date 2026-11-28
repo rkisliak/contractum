@@ -151,6 +151,19 @@ A local user sets or clears their own email address with `PUT /api/v1/identity/m
 body `{"email": "name@example.com"}` (or `{"email": null}`). The address is where the test email of
 the mail settings goes. It needs an interactive sign-in, and an Entra account cannot use it.
 
+A Global admin tests the saved mail setup with `POST /api/v1/identity/settings/mail/test`. It needs
+an interactive sign-in and takes no body fields: it sends one fixed message to your own address and
+to nobody else. A local account uses the address from `PUT /api/v1/identity/me/email`. An Entra
+account uses its sign-in name, but only when that name is an email address. Without a usable
+address the answer is 409 `mail-test-no-address` or `mail-test-address-unusable`, and nothing is
+sent. Every other result is a 200 with `outcome` and `tested_at`. `outcome` is `accepted`, one of
+the mail codes listed under `mail-delivery-failed` below, or `mail-unreachable` when the mail
+service could not be asked. `sent_to` holds your address only when the outcome is `accepted`.
+Accepted means the server took the message, not that it reached the inbox. You can send 5 tests per
+10 minutes (429 `too-many-attempts` with `Retry-After`). The built-in notifier service account holds
+`mail:send`, and the mail service reports the result of its last send to identity with
+`mail:report-status`.
+
 ### Not found or forbidden
 
 Contractum does not reveal that something exists to a caller who may not see it:

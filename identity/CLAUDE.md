@@ -41,7 +41,7 @@ Local IdP, folder hierarchy and the policy decision point (PDP) for the whole pl
   account, its API key and a ROOT grant of the `notifier` role from the `notifier_credential` file
   (public id and SHA-256 of the secret only; the plaintext never reaches identity). A restart
   renews the key in place when it has lapsed or is inside the warning window, and never revives a
-  revoked key. The `notifier` role holds only `mail:send` and `settings:seed-webhook-hosts` (the one-time webhook allow-list seed); contracts' delivery worker presents the
+  revoked key. The `notifier` role holds only `mail:send`, `mail:report-status` (the write-back of the last send result) and `settings:seed-webhook-hosts` (the one-time webhook allow-list seed); contracts' delivery worker presents the
   key to the mail service, which authorizes it through this module's PDP. Provisioning writes one
   `system.notifier_provisioned` event on a change, none on a no-op restart (`bootstrap.py`).
 - Database `identity` (role `identity`), version table `alembic_version_identity`.
@@ -192,7 +192,15 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
   or `cleared` per changed slot; none for a no-op, and `{}` for an expiry-only edit). `DELETE` (`reset_mail`) needs no password and no facts, works
   under Helm management and records the cleared slots; an empty section is a no-op with no event. Both routes answer the mail section as
   `IdentitySettingsSectionOut` (built by `api.settings.section_out`) with the new `ETag`; the response never repeats a secret.
-  Table `mail_status` (one row for the last test and send result codes) exists but no route writes it yet.
+  Table `mail_status` holds one row of result codes and times (the model is exempt from the audit tripwire; the last test is written with
+  its own event). `mail_test.py` owns `POST /api/v1/identity/settings/mail/test` (`settings:write`, empty body with `extra="forbid"`): `resolve_recipient`
+  takes the address from the acting principal only (a local user's `users.email`; an Entra user's `username_hint` only when `MailSendIn`
+  accepts it; else 409 `mail-test-no-address` or `mail-test-address-unusable`), `MailTestLimiter` (5 per 10 min per principal, 30 per hour per
+  process, 429 `too-many-attempts`), `ask_mail_service` (the caller's own bearer, fixed subject and body, `DC_MAIL_TEST_TIMEOUT_S`) reduces the answer to
+  a closed outcome (a `MAIL_FAILURE_CODES` value, `mail-unreachable`, never server text), and `run_mail_test` stores the last test and writes one
+  `settings.mail_test` event with the outcome only; `sent_to` is returned only for `accepted`. The internal `POST /internal/v1/settings/mail/status`
+  (`mail:report-status`, 204, body `MailStatusIn`) records the mail service's last send through `record_send_status` behind `SendStatusThrottle`
+  (one write per outcome change or per minute); it is not audited.
   The `mail` section is registered in `SECTIONS` and `SECTION_ORDER` (after `notifications`) but never in `RUNTIME_SECTIONS`; `update_section`
   refuses it (409 `settings-dedicated-route`) and an import refuses a mail section that changes the provider or a bound field (422
   `settings-import-invalid`, pointer under `/sections/mail`; only `graph.secret_expires_at` may change, and no import touches `platform_secret`).
@@ -208,7 +216,7 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
 - Integration (needs Docker, real Postgres 18): `uv run pytest -m integration identity`
 - Route policy walker: `identity/tests/unit/test_route_policies.py`.
 - Platform settings: `identity/tests/integration/test_platform_settings.py` and `identity/tests/unit/test_graph_settings_probes.py` (respx).
-- Mail setup: `identity/tests/integration/test_mail_settings.py` (the `mail_keypair` and `mail_about` fixtures in `conftest.py` stand in for the mail service: a generated key pair and a respx About answering the facts a test sets), `identity/tests/integration/test_mail_canary.py` (a planted SMTP password and Graph secret must reach no identity body, header, ETag, outbox row, log line or table column, in text, hex or base64) and `identity/tests/unit/test_mail_secret_store.py`.
+- Mail setup: `identity/tests/integration/test_mail_settings.py` (the `mail_keypair` and `mail_about` fixtures in `conftest.py` stand in for the mail service: a generated key pair and a respx About answering the facts a test sets), `identity/tests/integration/test_mail_test.py` (the test email and the status write-back, mail as a respx stand-in) with `identity/tests/unit/test_mail_test_helpers.py`, `identity/tests/integration/test_mail_canary.py` (a planted SMTP password and Graph secret must reach no identity body, header, ETag, outbox row, log line or table column, in text, hex or base64) and `identity/tests/unit/test_mail_secret_store.py`.
 - Folder delete: `identity/tests/integration/test_folder_delete.py` (fake usage port),
   `identity/tests/unit/test_folder_usage_client.py` (respx), and the whole chain in
   `contracts/tests/integration/test_folder_usage.py`.

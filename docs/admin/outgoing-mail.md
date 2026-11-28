@@ -75,6 +75,23 @@ mail.
 Every save and every reset is audited as one `settings.updated` event. The event says whether each
 secret was set, replaced or cleared. It never holds a secret.
 
+## Testing the setup
+
+A Global admin can send a test email with the saved setup. It goes to the admin's own address and
+to nobody else, and the request cannot name another one.
+
+- **Whose address.** A local admin needs an email in their profile. A Microsoft admin's address is
+  their sign-in name, and only when that name is an email address. Otherwise the test is refused
+  with 409 `mail-test-no-address` or `mail-test-address-unusable` before anything is sent.
+- **The result.** Every test answers with one outcome: `accepted`, one of the messages in
+  the tables on this page and on the troubleshooting page, or `mail-unreachable`. The last one
+  means the mail service could not be asked. The address is returned only when the message was
+  accepted.
+- **Limits.** At most 5 tests in 10 minutes per admin, and 30 per hour per identity process. The
+  last test (result, time and who) is kept, and each test is audited with its outcome only.
+- **Last send.** The mail service reports the result of its most recent send to identity, so the
+  Mail tab can show it next to the last test. A test counts as a send.
+
 ## Sending through Microsoft Graph
 
 Choose Microsoft Graph when your mail goes through Microsoft 365. Enter four things in the mail

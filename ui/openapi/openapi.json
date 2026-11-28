@@ -5702,6 +5702,73 @@
         "title": "IdentityMailStateOut",
         "type": "object"
       },
+      "IdentityMailTestIn": {
+        "additionalProperties": false,
+        "description": "The test request has no fields: the recipient is never the caller's to choose.",
+        "properties": {},
+        "title": "IdentityMailTestIn",
+        "type": "object"
+      },
+      "IdentityMailTestOut": {
+        "description": "The result of one test. ``sent_to`` is the admin's own address and only when accepted.",
+        "properties": {
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "accepted",
+                  "connection-failed",
+                  "tls-failed",
+                  "tls-required",
+                  "credentials-rejected",
+                  "recipient-refused",
+                  "recipient-deferred",
+                  "server-rejected",
+                  "server-busy",
+                  "incomplete",
+                  "secret-unreadable",
+                  "config-unavailable",
+                  "smtp-not-configured",
+                  "graph-token-refused",
+                  "graph-forbidden",
+                  "graph-throttled",
+                  "graph-unreachable",
+                  "graph-error"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "mail-unreachable",
+                "type": "string"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "sent_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent To"
+          },
+          "tested_at": {
+            "format": "date-time",
+            "title": "Tested At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "sent_to",
+          "tested_at"
+        ],
+        "title": "IdentityMailTestOut",
+        "type": "object"
+      },
       "IdentityMeAssignmentOut": {
         "properties": {
           "folder_id": {
@@ -26894,6 +26961,130 @@
           }
         ],
         "summary": "Save the outgoing mail setup",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/settings/mail/test": {
+      "post": {
+        "description": "The body is empty on purpose: a recipient can never be named in the request.",
+        "operationId": "post_mail_test_api_v1_identity_settings_mail_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/IdentityMailTestIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMailTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No valid token"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Only a Global admin may change settings; or the save needs the admin's own password (step-up-required, step-up-invalid, step-up-unavailable)"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Your account has no usable address: none in your profile (mail-test-no-address) or a sign-in name that is not an email address (mail-test-address-unusable)"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "At most 5 test emails per 10 minutes per admin (Retry-After)"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A dependency (such as the authorization service) is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Send a test email to your own address",
         "tags": [
           "identity"
         ]

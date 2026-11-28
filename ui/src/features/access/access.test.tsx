@@ -123,7 +123,7 @@ describe("role and kind copy", () => {
     expect(roleMeaning("data_steward_lead")).toBe("");
     // notifier is the built-in notifier account's service role, never a people role.
     expect(roleMeaning("notifier")).toBe(
-      "Service role of the built-in notifier account: sends notice emails and copies webhook hosts to the allowed-hosts list once. Never grant it to people.",
+      "Service role of the built-in notifier account: sends notice emails, reports the last mail result and copies webhook hosts to the allowed-hosts list once. Never grant it to people.",
     );
     expect(roleMeaning("notifier")).not.toMatch(/receives/i);
   });

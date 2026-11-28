@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 
 import pytest
@@ -122,7 +123,8 @@ async def test_unhandled_exception_is_generic_500_with_request_id(asgi_client) -
         assert body["detail"] == "Internal server error"
         assert "hunter2" not in response.text
         # The 500 response is rendered outside CorrelationIdMiddleware, so no response header.
-        assert body["request_id"] == request_id
+        # A client ID in the undashed form comes back in the canonical dashed form.
+        assert body["request_id"] == str(uuid.UUID(request_id))
 
 
 @pytest.mark.parametrize(
@@ -176,3 +178,13 @@ def test_a_problem_rendered_outside_a_request_has_no_request_id_or_detail() -> N
         "title": "Service Unavailable",
         "status": 503,
     }
+
+
+async def test_generated_request_ids_are_dashed_uuids(asgi_client) -> None:  # type: ignore[no-untyped-def]
+    # Dashed groups never hold 13 digits in a row, so no ID can look like a card number.
+    async with asgi_client(_app(), raise_app_exceptions=False) as client:
+        for _ in range(20):
+            response = await client.get("/api/v1/probe/missing-route")
+            request_id = response.headers["X-Request-ID"]
+            assert str(uuid.UUID(request_id)) == request_id
+            assert re.search(r"\d{13}", request_id) is None

@@ -12,6 +12,7 @@ header except a well-formed ``X-Request-ID`` are never reflected (T-01-62).
 
 import json
 import re
+import uuid
 from typing import Any
 
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
@@ -59,8 +60,18 @@ def _request_id(scope: dict[str, Any]) -> str | None:
                 text = value.decode("ascii")
             except UnicodeDecodeError:
                 return None
-            return text if _REQUEST_ID.fullmatch(text) else None
+            if not _REQUEST_ID.fullmatch(text):
+                return None
+            return _canonical(text)
     return None
+
+
+def _canonical(text: str) -> str:
+    """A UUID in any spelling comes back dashed, as the services write it; other IDs as sent."""
+    try:
+        return str(uuid.UUID(text))
+    except ValueError:
+        return text
 
 
 def _status_for(path: str) -> int:

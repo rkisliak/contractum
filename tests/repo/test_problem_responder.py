@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import uuid
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -134,3 +135,9 @@ def test_responder_depends_on_the_standard_library_only() -> None:
     text = RESPONDER.read_text(encoding="utf-8")
     assert "fastapi" not in text
     assert "import dc_" not in text and "from dc_" not in text
+
+
+async def test_an_undashed_uuid_request_id_comes_back_dashed(client: httpx.AsyncClient) -> None:
+    value = uuid.uuid4()
+    response = await client.get("/429", headers={"X-Request-ID": value.hex})
+    assert _assert_problem(response, 429, "too-many-requests")["request_id"] == str(value)

@@ -376,6 +376,47 @@ can return.
 | `urn:dc:problem:settings-unavailable` | 503 | The list of allowed webhook hosts cannot be read right now. Try again. |
 | `urn:dc:problem:signin-lockout-risk` | 409 or 422 | The change would lock admins out: it turns off your own sign-in method, the last one an admin can use, or both methods (422). |
 
+#### Outgoing mail
+
+| Type | Status | Meaning |
+| --- | --- | --- |
+| `urn:dc:problem:step-up-required` | 403 | This change needs your own password. Send it as `current_password`. |
+| `urn:dc:problem:step-up-invalid` | 403 | The password is not correct. Wrong passwords count towards the sign-in lockout. |
+| `urn:dc:problem:step-up-unavailable` | 403 | This account has no password to confirm the change with. |
+| `urn:dc:problem:mail-secret-required` | 422 | Enter the SMTP password or client secret again: the server or account changed, or the secret is empty. |
+| `urn:dc:problem:secret-store-unavailable` | 503 | Secrets cannot be stored right now because the mail secret key is not available. Nothing was saved. |
+| `urn:dc:problem:settings-managed-by-helm` | 409 | The operator fixed this setting in the Helm values, so it cannot be changed here. |
+| `urn:dc:problem:settings-dedicated-route` | 409 | This settings section is saved through its own route, not through the generic one. |
+| `urn:dc:problem:mail-config-unavailable` | 503 | The mail service cannot read the mail setup right now, so it sends nothing. Try again later. |
+| `urn:dc:problem:mail-delivery-failed` | 503 | The mail was not sent. The `code` member names why; see the table below. |
+| `urn:dc:problem:mail-test-no-address` | 409 | Your account has no email address, so there is nowhere to send the test email. |
+| `urn:dc:problem:mail-test-address-unusable` | 409 | Your sign-in name is not an email address, so the test email cannot be sent to you. |
+| `urn:dc:problem:email-managed-externally` | 409 | The email address of this account comes from Entra ID and cannot be changed here. |
+
+A refused mail delivery carries one `code` from a closed list. A code never includes the
+server's reply, an address or any part of a password.
+
+| Code | Meaning |
+| --- | --- |
+| `accepted` | The server accepted the message. That does not prove delivery. |
+| `connection-failed` | The server could not be reached, or the host is not allowed. |
+| `tls-failed` | The encrypted connection failed, for example because the certificate does not match the host. |
+| `tls-required` | The server does not offer the encryption that the setup requires. |
+| `credentials-rejected` | The server refused the user name or password. |
+| `recipient-refused` | The server refused every recipient for good. |
+| `recipient-deferred` | The server refused a recipient with a temporary error. A later attempt may work. |
+| `server-rejected` | The server refused the message. |
+| `server-busy` | The mail service is at its limit of simultaneous messages. |
+| `incomplete` | The server closed the connection before it confirmed the message. |
+| `secret-unreadable` | The stored secret cannot be opened. Enter it again. |
+| `config-unavailable` | The mail setup could not be read. |
+| `smtp-not-configured` | No mail server is set up. |
+| `graph-token-refused` | Microsoft refused the app registration's sign-in. Check the client id and secret. |
+| `graph-forbidden` | Microsoft refused to send as this mailbox. Check the app's permission and its mailbox restriction. |
+| `graph-throttled` | Microsoft asked the service to slow down. |
+| `graph-unreachable` | Microsoft could not be reached in time. |
+| `graph-error` | Microsoft answered with an error that no other code covers. |
+
 #### Contracts, drafts and versions
 
 | Type | Status | Meaning |

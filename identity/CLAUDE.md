@@ -170,6 +170,18 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
   `DC_MAX_SESSIONS_PER_USER`, default 5, 1 to 100): `sessions.enforce_session_limit` locks the user row at password sign-in and ends the oldest
   live sessions beyond the limit with one `user.sessions_evicted` event; sign-in is never refused and the restricted bootstrap login never evicts.
   The compose test stack sets 100 because API seeding and parallel Playwright workers sign the same users in many times.
+- Outgoing mail setup (`mail_settings.py`, `secret_store.py`, `api/mail_settings.py`, migration `0015_mail_secrets`):
+  `PUT` and `DELETE /api/v1/identity/settings/mail` (`settings:write`, `If-Match` `"mail-r<rev>"`, listed before `settings_router`) and the
+  internal `GET /internal/v1/settings/mail` (`mail:send`; the active provider's destination and sealed secret, `If-None-Match` answers 304,
+  always a fresh database read). The `mail` section is not in `SECTIONS`: only these routes write it. Identity seals but never decrypts: a
+  secret is sealed with the mail service's public key (`dc_core.secret_box`, RSA-OAEP bound to slot, key id and destination) and stored only
+  as an envelope in `platform_secret`, never in `platform_setting` and never in an event. `secret_store.SecretSealer` loads the public key
+  from `DC_MAIL_SECRET_PUBLIC_KEY_FILE` on first use; a missing file, a weak key or a file that contains private key material is 503
+  `secret-store-unavailable` for a save with a secret and never stops identity starting. A destination change (provider, host, port, TLS
+  mode, user name, tenant, client id, mailbox) must carry a new secret (422 `mail-secret-required`); a save that changes the destination or
+  sets a secret needs the acting local admin's own password through the login throttle (403 `step-up-required`, `step-up-invalid` or
+  `step-up-unavailable`, never 401). `DELETE` needs no password. One `settings.updated` event per effective write with the non-secret values
+  and, per secret, only `set` and `generation`. Table `mail_status` (one row for the last test and send result codes) exists but no route writes it yet.
 - `src/dc_identity/migrate.py` and `migrations/`: `python -m dc_identity.migrate upgrade head`.
 
 ## Tests
@@ -178,6 +190,7 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
 - Integration (needs Docker, real Postgres 18): `uv run pytest -m integration identity`
 - Route policy walker: `identity/tests/unit/test_route_policies.py`.
 - Platform settings: `identity/tests/integration/test_platform_settings.py` and `identity/tests/unit/test_graph_settings_probes.py` (respx).
+- Mail setup: `identity/tests/integration/test_mail_settings.py` (a generated key pair stands in for the mail service) and `identity/tests/unit/test_mail_secret_store.py`.
 - Folder delete: `identity/tests/integration/test_folder_delete.py` (fake usage port),
   `identity/tests/unit/test_folder_usage_client.py` (respx), and the whole chain in
   `contracts/tests/integration/test_folder_usage.py`.

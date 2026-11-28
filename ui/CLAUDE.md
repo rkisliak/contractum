@@ -80,7 +80,7 @@ detail route is rendered as "Not found", never as forbidden (D-UI-08-25).
 - **Layout audit** (`e2e/layout.spec.ts`, `e2e/layout-helpers.ts`, `e2e/layout-coverage.ts`): rules R1 to R12 (row
   alignment, token sizes, label gaps, stacking, viewport, containment, clipping, card heights, icon centring, overlap,
   table row centres, field spacing) measured on every route at 1440/1024/390 and on every dialog, menu, drawer, tab and
-  form state a page button opens; screenshots in `test-results/audit/<project>/<width>/`. Register a new route or
+  form state a page button opens; screenshots in `test-results/audit/<project>/<width>/`. The audit (and the volume audit) stores an SMTP setup with a 200-character user name in `beforeAll` and clears it in `afterAll`, so the Mail tab's "Reset to default" and its confirmation dialog are reached. Register a new route or
   overlay component in `e2e/layout-coverage.ts` (`src/test/layoutCoverage.test.ts` fails otherwise). Shared layout
   hooks the rules read: `data-field`, `data-control`, `data-checkbox`, `data-button`, `data-card`, `data-badge`. Use
   `Identifier` (one-line id, ellipsis + title), `Breakable` (wraps at `. _ : /`) and `ButtonLink` (a link sized like a
@@ -319,7 +319,7 @@ fetchPage(cursor) }` over `{ items, next_cursor }` pages, returns `rows`, `isPen
   `GET /settings/public` as React text (never HTML), info or warning Alert, dismissible per browser session (`sessionStorage` key
   `dc-banner-dismissed:<hash of severity, start and text>`), nothing when absent or failed. The Register Entra dialogs pre-fill the default
   tenant and, only when it is one of the caller's own `entra:manage` owner options, the default owner. `renderApp` answers
-  `/settings/public` with an empty answer by default. Specs: `e2e/settings.spec.ts` (admin journey plus the `ledger-editor` refusal).
+  `/settings/public` with an empty answer by default. Specs: `e2e/settings.spec.ts` (admin journey plus the `ledger-editor` refusal) and `e2e/mail-settings.spec.ts` (the Mail tab: a dedicated local Global admin `mail-admin` sets the profile email, saves SMTP and Graph setups, sends the test email, sees the expiry notice on `/admin/users` and resets; the Ledger editor gets NotAvailable with no settings request and 403 from the three mail routes; Alice, granted Global admin for the run, finds the tab locked and "Edit mail setup" reaches the mock's sign-in form. The mock puts `scp` into the ID token of `ui-alice`, which identity refuses, so the browser re-authentication ends on "Sign-in again was not completed."; the success path is in `tests/e2e/test_phase17_mail.py`). `journey-helpers.ts` has `saveSmtpSetup` and `resetMailSetup` for specs that need a stored mail setup.
   `NotificationsTab` (quick 261120-0yd, N1 to N6): one form over the whole `notifications` section (saved with `If-Match`; a field equal to
   its default is not stored). Email templates: a Notice Select with plain labels (Version published, Published with breaking changes, Latest
   version changed, Version deprecated, Sunset approaching, Unpublish blocked, Pin removed, Other notices), Subject and Body in the normal font

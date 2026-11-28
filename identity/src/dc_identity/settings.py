@@ -99,6 +99,9 @@ class IdentitySettings(CoreSettings):
     # caller's own bearer. These are the compose and Helm Service names; set env only to differ.
     audit_url: str = "http://audit:8000"
     mail_url: str = "http://mail:8000"
+    # The Mail settings' test email waits this long for the mail service (an SMTP handshake or a
+    # Graph call can be slow); a longer wait is reported as mail-unreachable.
+    mail_test_timeout_s: float = 30.0
     folder_usage_timeout_s: float = 5.0
 
     @model_validator(mode="after")

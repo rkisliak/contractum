@@ -30,7 +30,7 @@ const ROLE_MEANINGS: Record<string, string> = {
   policy_manager: "Authors rule sets and templates here and below.",
   consumer: "Fetches published contracts here and below.",
   notifier:
-    "Service role of the built-in notifier account: sends notice emails and copies webhook hosts to the allowed-hosts list once. Never grant it to people.",
+    "Service role of the built-in notifier account: sends notice emails, reports the last mail result and copies webhook hosts to the allowed-hosts list once. Never grant it to people.",
 };
 
 /** What holding the role means, in one sentence ("" for an unknown role). */

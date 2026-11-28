@@ -536,6 +536,9 @@ class MailStatus(IdentityBase, AuditColumnsMixin):
 
     __tablename__ = "mail_status"
     __audit_fields__: ClassVar[tuple[str, ...]] = ()
+    # The last send is status, not a change: mail reports it often and it is not audited. The last
+    # test is written together with its own settings.mail_test event.
+    __audit_event_required__: ClassVar[bool] = False
     __table_args__ = (
         CheckConstraint("id = 1", name="single_row"),
         CheckConstraint(

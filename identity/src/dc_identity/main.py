@@ -43,6 +43,7 @@ from dc_identity.folder_usage import FolderUsagePort, folder_usage_hook
 from dc_identity.gate import PrincipalGate
 from dc_identity.internal_api import router as internal_router
 from dc_identity.keys import RECOMMENDED_KEY_BITS, SigningKeys
+from dc_identity.mail_test import MailTestLimiter, SendStatusThrottle
 from dc_identity.migrate import VERSION_TABLE
 from dc_identity.models import OutboxEvent
 from dc_identity.passwords import PasswordService
@@ -235,4 +236,6 @@ def create_identity_app(
     app.state.secret_sealer = SecretSealer(settings.mail_secret_public_key_file)
     app.state.secret_expiry = SecretExpiryCache()
     app.state.test_limiter = TestRateLimiter()
+    app.state.mail_test_limiter = MailTestLimiter()
+    app.state.mail_send_status_throttle = SendStatusThrottle()
     return app

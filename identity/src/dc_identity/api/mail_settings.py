@@ -22,13 +22,14 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from dc_auth.deps import UnitOfWorkDep, authenticate, require
+from dc_auth.deps import UnitOfWorkDep, authenticate, parse_bearer, require
 from dc_auth.principal import Principal
 from dc_core.app import read_session
 from dc_core.conditional import parse_etag_list
-from dc_core.mail import MailTransportConfigOut
+from dc_core.mail import MailStatusIn, MailTransportConfigOut
 from dc_core.platform_settings import MailTransportSettings
 from dc_core.policy import PolicyRouter
+from dc_core.problems import ProblemError
 from fastapi import Depends, Header, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +37,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dc_identity import mail_settings as mail
 from dc_identity.api.settings import IdentitySettingsSectionOut, section_out, service_defaults
 from dc_identity.mail_state import mail_facts
+from dc_identity.mail_test import (
+    IdentityMailTestIn,
+    IdentityMailTestOut,
+    MailTestLimiter,
+    SendStatusThrottle,
+    record_send_status,
+    resolve_recipient,
+    run_mail_test,
+)
 from dc_identity.platform_settings import SettingsStore, section_etag
 from dc_identity.secret_store import SecretSealer
 
@@ -163,6 +173,47 @@ async def delete_mail(
     return await section_out(request, stored)
 
 
+@router.post(
+    "/test",
+    response_model=IdentityMailTestOut,
+    dependencies=[require("settings:write")],
+    summary="Send a test email to your own address",
+    responses={
+        **_ADMIN_ONLY,
+        409: {
+            "description": (
+                "Your account has no usable address: none in your profile (mail-test-no-address) "
+                "or a sign-in name that is not an email address (mail-test-address-unusable)"
+            )
+        },
+        429: {"description": "At most 5 test emails per 10 minutes per admin (Retry-After)"},
+    },
+)
+async def post_mail_test(
+    request: Request,
+    uow: UnitOfWorkDep,
+    principal: Annotated[Principal, Depends(authenticate)],
+    body: IdentityMailTestIn | None = None,
+) -> IdentityMailTestOut:
+    """The body is empty on purpose: a recipient can never be named in the request."""
+    async with request.app.state.session_factory() as session:
+        recipient = await resolve_recipient(session, principal)
+    limiter: MailTestLimiter = request.app.state.mail_test_limiter
+    wait = limiter.check(principal.id)
+    if wait is not None:
+        raise ProblemError(
+            429,
+            "too-many-attempts",
+            "Too Many Requests",
+            "Too many test emails; try again later.",
+            headers={"Retry-After": str(wait)},
+            retry_after_s=wait,
+        )
+    return await run_mail_test(
+        uow, request.app.state.settings, principal, parse_bearer(request), recipient
+    )
+
+
 def _matches(header: str | None, etag: str) -> bool:
     """``If-None-Match`` (weak comparison): ``*`` or any listed tag equal to ``etag``."""
     if header is None:
@@ -197,6 +248,23 @@ async def get_mail_config(
         return Response(status_code=304, headers={"ETag": etag})
     response.headers["ETag"] = etag
     return config
+
+
+@internal_router.post(
+    "/status",
+    status_code=204,
+    dependencies=[require("mail:report-status")],
+    summary="Report the last mail send result (internal)",
+    responses={
+        204: {"description": "The result was recorded, or ignored as a repeat of the last one"},
+        403: {"description": "The caller may not report mail status"},
+    },
+)
+async def post_mail_status(body: MailStatusIn, request: Request, uow: UnitOfWorkDep) -> Response:
+    throttle: SendStatusThrottle = request.app.state.mail_send_status_throttle
+    if throttle.allow(body.outcome):
+        await record_send_status(uow, body.outcome)
+    return Response(status_code=204)
 
 
 __all__ = ["internal_router", "router"]

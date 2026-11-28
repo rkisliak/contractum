@@ -174,6 +174,10 @@ _SPECS: tuple[tuple[str, PermissionSpec], ...] = (
     # D-105: sending mail through the mail service is a root write held by the notifier role and
     # the Global admin only. Not interactive-only: the notifier is a service-account key.
     _spec("mail:send", "root", "write", visible_via=None),
+    # Phase 17: the mail service reports the outcome code of its last send to identity with the
+    # caller's own bearer (the notifier's key, or a Global admin's test). Narrow on purpose: it
+    # cannot send mail or read settings. Not interactive-only: the notifier is a key.
+    _spec("mail:report-status", "root", "write", visible_via=None),
     # Quick 261120-s0p (item 6): the contracts notifier seeds the webhook allow-list once, from the
     # hosts of the channels that already exist. Not interactive-only: the notifier is a key.
     _spec("settings:seed-webhook-hosts", "root", "write", visible_via=None),
@@ -415,7 +419,10 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
         Role.CONSUMER: _FOLDER_READ | {"contract:read-published", "contract:view", "card:create"},
         # D-105: exactly mail:send, bound to ROOT, grantable by a Global admin only.
         # Quick 261120-s0p: and the one-time seed of the webhook allow-list.
-        Role.NOTIFIER: frozenset({"mail:send", "settings:seed-webhook-hosts"}),
+        # Phase 17: and the write-back of the last send result (mail:report-status).
+        Role.NOTIFIER: frozenset(
+            {"mail:send", "mail:report-status", "settings:seed-webhook-hosts"}
+        ),
     }
 )
 

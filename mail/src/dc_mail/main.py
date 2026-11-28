@@ -15,10 +15,10 @@ with 503 ``mail-config-unavailable``; it never falls back to ``DC_SMTP_*``.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from email.utils import formataddr
-from typing import Annotated
+from typing import Annotated, Any
 
 import httpx
 import structlog
@@ -118,6 +118,36 @@ def mail_config_hook(auth_settings: AuthSettings, settings: MailSettings) -> Lif
         yield
 
     return _hook
+
+
+def mail_about_defaults(settings: MailSettings) -> Callable[[FastAPI], dict[str, Any]]:
+    """The ``setting_defaults`` of mail's About, computed on every request.
+
+    Identity reads ``mail`` to learn the mode, the allow-lists, the key ids the service can open
+    secrets with and the ``DC_SMTP_*`` view. Key ids are public fingerprints; the password is only
+    reported as set or not set.
+    """
+
+    def _defaults(app: FastAPI) -> dict[str, Any]:
+        password = settings.smtp_password
+        return {
+            "notifications": {"sender": {"name": None, "address": settings.smtp_from}},
+            "mail": {
+                "mode": settings.mail_mode,
+                "allowed_hosts": settings.mail_allowed_hosts,
+                "allowed_ports": settings.mail_allowed_ports,
+                "key_ids": app.state.keyring.kids(),
+                "smtp": {
+                    "host": settings.smtp_host,
+                    "port": settings.smtp_port,
+                    "tls": settings.smtp_tls,
+                    "username": settings.smtp_username,
+                    "password_set": password is not None and bool(password.get_secret_value()),
+                },
+            },
+        }
+
+    return _defaults
 
 
 def _log_failed(principal: Principal, recipient_count: int, outcome: str) -> None:
@@ -249,12 +279,7 @@ def create_mail_app(
         routers=[],
         internal_routers=[
             router,
-            about_router(
-                "mail",
-                setting_defaults={
-                    "notifications": {"sender": {"name": None, "address": settings.smtp_from}}
-                },
-            ),
+            about_router("mail", setting_defaults=mail_about_defaults(settings)),
         ],
         lifespan_hooks=[
             auth_lifespan(

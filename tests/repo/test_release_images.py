@@ -66,7 +66,12 @@ PROMOTE = "needs.plan.outputs.prerelease == 'false'"
 
 def test_least_privilege_per_job() -> None:
     jobs = _workflow()["jobs"]
-    assert jobs["plan"]["permissions"] == {"contents": "read", "actions": "read"}
+    # pull-requests: read lets the release notes list each pull request's own commits.
+    assert jobs["plan"]["permissions"] == {
+        "contents": "read",
+        "actions": "read",
+        "pull-requests": "read",
+    }
     assert jobs["image"]["permissions"] == PUBLISH
     assert jobs["chart"]["permissions"] == PUBLISH
     assert jobs["cli-image"]["permissions"] == PUBLISH
@@ -499,7 +504,13 @@ def test_the_plan_computes_the_version_gates_on_the_three_workflows_and_writes_n
         assert (ROOT / ".github" / "workflows" / workflow).is_file()
     assert 'head_sha="$SHA"' in gate
     assert "status=success" in gate
-    assert "scripts/release/changelog.py" in steps["Release notes"]["run"]
+    release_notes = steps["Release notes"]
+    assert "scripts/release/changelog.py" in release_notes["run"]
+    assert '--candidate "$CANDIDATE"' in release_notes["run"]
+    assert release_notes["env"]["CANDIDATE"] == "${{ steps.version.outputs.candidate }}"
+    # The token reaches the script only through its environment, never its arguments.
+    assert release_notes["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
+    assert "TOKEN" not in release_notes["run"]
     outputs = _workflow()["jobs"]["plan"]["outputs"]
     assert outputs["python-version"] == "${{ steps.version.outputs.python-version }}"
 

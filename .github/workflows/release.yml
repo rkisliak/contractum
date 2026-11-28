@@ -58,7 +58,8 @@
 #   gh attestation verify contractum-<python-version>-py3-none-any.whl --repo <owner>/contractum
 # The only token is the workflow's GITHUB_TOKEN. packages: write is granted only to the jobs that
 # push, id-token/attestations only to the jobs that attest, contents: write only to the release
-# job. The jobs that test the images get packages: read, and the registry credential is removed
+# job, pull-requests: read only to plan (the release notes read each pull request's commits). The
+# jobs that test the images get packages: read, and the registry credential is removed
 # before the test stack starts. Tags it creates trigger nothing (GITHUB_TOKEN events start no
 # workflow), so nothing builds twice. Pull requests and pushes to main never publish: ci.yml builds
 # every image, sdk.yml dry-runs the SDK build and the CLI image (job sdk-package) and security.yml
@@ -93,6 +94,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+      # The release notes list each squash-merged pull request's own commits.
+      pull-requests: read
     outputs:
       version: ${{ steps.version.outputs.version }}
       python-version: ${{ steps.version.outputs.python-version }}
@@ -165,11 +168,13 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           SHA: ${{ steps.version.outputs.sha }}
           PREVIOUS: ${{ steps.version.outputs.previous }}
+          CANDIDATE: ${{ steps.version.outputs.candidate }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python3 scripts/release/changelog.py --version "$VERSION" --to "$SHA" \
-            --since "$PREVIOUS" --repo "$GITHUB_REPOSITORY" --server-url "$GITHUB_SERVER_URL" \
-            --output release-notes.md
+            --since "$PREVIOUS" --candidate "$CANDIDATE" --repo "$GITHUB_REPOSITORY" \
+            --server-url "$GITHUB_SERVER_URL" --output release-notes.md
           cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -58,7 +58,7 @@ def test_every_identity_route_declares_a_policy_and_only_documented_routes_are_p
         module="identity",
         allowed_non_api=ALLOWED_NON_API,
         allowed_public=ALLOWED_PUBLIC,
-        min_routes=97,
+        min_routes=98,
         known_permissions=frozenset(PERMISSIONS),
     )
 

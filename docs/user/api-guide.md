@@ -147,6 +147,10 @@ To see what you can do, call `GET /api/v1/identity/me` (your identity, groups an
 `GET /api/v1/identity/me/capabilities?folder_id=<id>` (your roles and permissions at one folder).
 These answers only inform a client. The server checks every request again.
 
+A local user sets or clears their own email address with `PUT /api/v1/identity/me/email` and the
+body `{"email": "name@example.com"}` (or `{"email": null}`). The address is where the test email of
+the mail settings goes. It needs an interactive sign-in, and an Entra account cannot use it.
+
 ### Not found or forbidden
 
 Contractum does not reveal that something exists to a caller who may not see it:
@@ -372,7 +376,7 @@ can return.
 | Type | Status | Meaning |
 | --- | --- | --- |
 | `urn:dc:problem:settings-section-not-found` | 404 | There is no settings section with this name. |
-| `urn:dc:problem:settings-import-invalid` | 422 | The settings file has an unknown format, version, section or field. |
+| `urn:dc:problem:settings-import-invalid` | 422 | The settings file has an unknown format, version, section or field, or its `mail` section changes where mail is sent. |
 | `urn:dc:problem:settings-unavailable` | 503 | The list of allowed webhook hosts cannot be read right now. Try again. |
 | `urn:dc:problem:signin-lockout-risk` | 409 or 422 | The change would lock admins out: it turns off your own sign-in method, the last one an admin can use, or both methods (422). |
 

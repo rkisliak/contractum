@@ -1828,6 +1828,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identity/me/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or clear the caller's own email
+         * @description Set or clear the caller's own email (local users only); one audited write.
+         *
+         *     The address is the destination of the test email an admin sends from the Mail settings. It is
+         *     never audited (only the derived ``email_set`` flag is) and never echoed in an error.
+         */
+        put: operations["update_my_email_api_v1_identity_me_email_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identity/me/sessions": {
         parameters: {
             query?: never;
@@ -4403,6 +4426,14 @@ export interface components {
             /** Roles */
             roles: string[];
         };
+        /**
+         * IdentityEmailIn
+         * @description The caller's own email: an address, or ``null`` to clear it. No other field.
+         */
+        IdentityEmailIn: {
+            /** Email */
+            email: string | null;
+        };
         /** IdentityEntraDirectoryMatchOut */
         IdentityEntraDirectoryMatchOut: {
             /** Already Registered */
@@ -4937,6 +4968,50 @@ export interface components {
             /** Refresh Token */
             refresh_token?: string | null;
         };
+        /**
+         * IdentityMailExpiryOut
+         * @description The recorded client-secret expiry. ``days_left`` counts from identity's UTC date.
+         */
+        IdentityMailExpiryOut: {
+            /** Days Left */
+            days_left: number;
+            /**
+             * Expires On
+             * Format: date
+             */
+            expires_on: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "none" | "warning" | "danger" | "expired";
+        };
+        /**
+         * IdentityMailHelmSmtpOut
+         * @description The Helm-managed SMTP setup, view only. The password is only the flag ``password_set``.
+         */
+        IdentityMailHelmSmtpOut: {
+            /** Host */
+            host: string | null;
+            /** Password Set */
+            password_set: boolean;
+            /** Port */
+            port: number;
+            /** Tls */
+            tls: string;
+            /** Username */
+            username: string | null;
+        };
+        /**
+         * IdentityMailResultOut
+         * @description The last test or send result: a code from the closed vocabulary and when it happened.
+         */
+        IdentityMailResultOut: {
+            /** At */
+            at: string | null;
+            /** Outcome */
+            outcome: string;
+        };
         /** IdentityMailSaveOut */
         IdentityMailSaveOut: {
             /** Etag */
@@ -4966,6 +5041,41 @@ export interface components {
             smtp_password?: string | null;
         };
         /**
+         * IdentityMailSecretsStatusOut
+         * @description Per secret only ``set``, ``not-set`` or ``unreadable`` (the mail service cannot open it).
+         */
+        IdentityMailSecretsStatusOut: {
+            /**
+             * Graph Client Secret
+             * @enum {string}
+             */
+            graph_client_secret: "set" | "not-set" | "unreadable";
+            /**
+             * Smtp Password
+             * @enum {string}
+             */
+            smtp_password: "set" | "not-set" | "unreadable";
+        };
+        /**
+         * IdentityMailServerOut
+         * @description Where mail goes now: host, port and encryption for SMTP, the sender mailbox for Graph.
+         */
+        IdentityMailServerOut: {
+            /** Host */
+            host: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "smtp" | "graph";
+            /** Mailbox */
+            mailbox: string | null;
+            /** Port */
+            port: number | null;
+            /** Tls */
+            tls: string | null;
+        };
+        /**
          * IdentityMailSettingsIn
          * @description A mail save: the section values, the secrets and the admin's own password.
          */
@@ -4974,6 +5084,34 @@ export interface components {
             current_password?: string | null;
             secrets?: components["schemas"]["IdentityMailSecretsIn"];
             values: components["schemas"]["MailTransportSettings"];
+        };
+        /**
+         * IdentityMailStateOut
+         * @description The write-only state of the mail setup. Never a secret, a hash, a ciphertext or a key id.
+         */
+        IdentityMailStateOut: {
+            /**
+             * Active Method
+             * @enum {string}
+             */
+            active_method: "smtp" | "graph" | "mailpit";
+            active_server: components["schemas"]["IdentityMailServerOut"] | null;
+            helm_smtp: components["schemas"]["IdentityMailHelmSmtpOut"] | null;
+            last_send: components["schemas"]["IdentityMailResultOut"] | null;
+            last_test: components["schemas"]["IdentityMailResultOut"] | null;
+            /** Mail Service Reachable */
+            mail_service_reachable: boolean;
+            /** Mailpit Evaluation */
+            mailpit_evaluation: boolean;
+            /** Managed By Helm */
+            managed_by_helm: boolean;
+            secret_expiry: components["schemas"]["IdentityMailExpiryOut"] | null;
+            secrets: components["schemas"]["IdentityMailSecretsStatusOut"];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "helm" | "admin" | "default";
         };
         /** IdentityMeAssignmentOut */
         IdentityMeAssignmentOut: {
@@ -5025,6 +5163,8 @@ export interface components {
             assignments: components["schemas"]["IdentityMeAssignmentOut"][];
             /** Display Name */
             display_name: string;
+            /** Email */
+            email?: string | null;
             /** Global Permissions */
             global_permissions: string[];
             /** Groups */
@@ -5209,6 +5349,8 @@ export interface components {
         IdentityProfileOut: {
             /** Display Name */
             display_name: string;
+            /** Email */
+            email?: string | null;
             /** Principal Id */
             principal_id: string;
             /**
@@ -5475,6 +5617,7 @@ export interface components {
             defaults_source: "identity" | "service" | "built-in";
             /** Etag */
             etag: string;
+            mail?: components["schemas"]["IdentityMailStateOut"] | null;
             /** Revision */
             revision: number;
             /** Section */
@@ -16772,6 +16915,102 @@ export interface operations {
                 };
             };
             /** @description Invalid folder id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_my_email_api_v1_identity_me_email_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityEmailIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityProfileOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Restricted bootstrap session (password-rotation-required), or a PAT, key or other non-interactive credential (interactive-session-required) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The email is managed by the identity provider: an Entra principal or a service account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not a plain email address, or an extra field */
             422: {
                 headers: {
                     [name: string]: unknown;

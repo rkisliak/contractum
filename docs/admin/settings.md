@@ -10,8 +10,10 @@ redeploy. Open **Administration > Settings** in the web app, or use the API unde
   *overrides*), one record per section. A field that was never saved uses the owning service's
   Helm or environment value. To change a default, set the environment variable through the
   service's `extraEnv` in your values (for example `identity.extraEnv`) and run `helm upgrade`.
-- **Nothing secret is stored.** Secrets stay in Kubernetes Secrets. The settings pages show only
-  metadata about them, such as an expiry date.
+- **Secrets are never shown.** Secrets stay in Kubernetes Secrets, with one exception: the
+  password or client secret an admin saves for outgoing mail. Identity stores that only in sealed
+  form (encrypted so that only the mail service can read it). No page, export or audit event shows
+  it. The settings pages show only metadata about secrets, such as an expiry date.
 - **Who may change them.** Only a Global admin may read and change settings. A change needs an
   interactive sign-in: a personal access token or a service-account key cannot change settings.
 - **Every change is audited.** Each effective save writes one audit event (`settings.updated`, or
@@ -32,6 +34,7 @@ retention is the exception: audit takes it from the newest settings event in its
 |---------|---------|
 | Entra | identity |
 | Notifications | contracts and mail |
+| Mail | identity only (other services never read it through the runtime settings) |
 | Governance | contracts and validation |
 | Sign-in & security | identity only (never sent to another service) |
 | Platform | identity serves the banner; audit reads the retention from the settings events it already stores |
@@ -77,6 +80,23 @@ seconds.
 
 **Test email.** The tab can send a test email through the mail service. It is limited to 5 per 10
 minutes per admin, and the audit event records only the recipient's domain.
+
+## Mail
+
+The mail section holds the saved outgoing mail setup: the provider (SMTP or Microsoft Graph), its
+server or its tenant and mailbox, and the date the Graph client secret expires. The password or
+client secret is not part of the section.
+
+- **Own route.** Mail is saved only through `PUT /api/v1/identity/settings/mail` (and cleared with
+  `DELETE`), never through the generic section save. The generic save refuses it with 409
+  `settings-dedicated-route` and writes nothing.
+- **State, never a secret.** The settings list adds a state to this section. It shows which setup
+  is in use and where it comes from (Helm, admin or default), and the active server. For each
+  secret it shows only whether the secret is set, not set or cannot be read. It also shows the
+  last test and last send result.
+- **Expiry warning.** The state gives the days left until the Graph client secret expires and a
+  level: a warning from 30 days, danger from 7 days, expired on the day itself. Days are counted
+  from the current UTC date, so the level changes at midnight UTC.
 
 ## Governance
 
@@ -183,6 +203,10 @@ the other services, which the default NetworkPolicies already allow.
 ## Export and import
 
 - **Export** downloads a versioned `contractum-settings` JSON file of the saved overrides. It holds
-  no secrets.
+  no secrets, and its mail section holds values only.
 - **Import** shows the differences first (a dry run), then applies them as one audited event. The
   same checks as a normal save apply, including the sign-in lockout safety.
+- **Import cannot change where mail is sent.** Import refuses a mail section that differs from the
+  saved one in the provider, SMTP host, port, encryption or user name, or the Graph tenant, client
+  ID or mailbox. The answer is 422 `settings-import-invalid`. Only the Graph client secret expiry
+  date can change by import, and an import never touches a stored secret.

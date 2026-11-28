@@ -3883,6 +3883,28 @@
         "title": "IdentityEffectiveAccessOut",
         "type": "object"
       },
+      "IdentityEmailIn": {
+        "additionalProperties": false,
+        "description": "The caller's own email: an address, or ``null`` to clear it. No other field.",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "IdentityEmailIn",
+        "type": "object"
+      },
       "IdentityEntraDirectoryMatchOut": {
         "properties": {
           "already_registered": {
@@ -5309,6 +5331,112 @@
         "title": "IdentityLogoutIn",
         "type": "object"
       },
+      "IdentityMailExpiryOut": {
+        "description": "The recorded client-secret expiry. ``days_left`` counts from identity's UTC date.",
+        "properties": {
+          "days_left": {
+            "title": "Days Left",
+            "type": "integer"
+          },
+          "expires_on": {
+            "format": "date",
+            "title": "Expires On",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "none",
+              "warning",
+              "danger",
+              "expired"
+            ],
+            "title": "Level",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires_on",
+          "days_left",
+          "level"
+        ],
+        "title": "IdentityMailExpiryOut",
+        "type": "object"
+      },
+      "IdentityMailHelmSmtpOut": {
+        "description": "The Helm-managed SMTP setup, view only. The password is only the flag ``password_set``.",
+        "properties": {
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "password_set": {
+            "title": "Password Set",
+            "type": "boolean"
+          },
+          "port": {
+            "title": "Port",
+            "type": "integer"
+          },
+          "tls": {
+            "title": "Tls",
+            "type": "string"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "tls",
+          "username",
+          "password_set"
+        ],
+        "title": "IdentityMailHelmSmtpOut",
+        "type": "object"
+      },
+      "IdentityMailResultOut": {
+        "description": "The last test or send result: a code from the closed vocabulary and when it happened.",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "at"
+        ],
+        "title": "IdentityMailResultOut",
+        "type": "object"
+      },
       "IdentityMailSaveOut": {
         "properties": {
           "etag": {
@@ -5386,6 +5514,101 @@
         "title": "IdentityMailSecretsIn",
         "type": "object"
       },
+      "IdentityMailSecretsStatusOut": {
+        "description": "Per secret only ``set``, ``not-set`` or ``unreadable`` (the mail service cannot open it).",
+        "properties": {
+          "graph_client_secret": {
+            "enum": [
+              "set",
+              "not-set",
+              "unreadable"
+            ],
+            "title": "Graph Client Secret",
+            "type": "string"
+          },
+          "smtp_password": {
+            "enum": [
+              "set",
+              "not-set",
+              "unreadable"
+            ],
+            "title": "Smtp Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "smtp_password",
+          "graph_client_secret"
+        ],
+        "title": "IdentityMailSecretsStatusOut",
+        "type": "object"
+      },
+      "IdentityMailServerOut": {
+        "description": "Where mail goes now: host, port and encryption for SMTP, the sender mailbox for Graph.",
+        "properties": {
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "kind": {
+            "enum": [
+              "smtp",
+              "graph"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mailbox": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mailbox"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          },
+          "tls": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tls"
+          }
+        },
+        "required": [
+          "kind",
+          "host",
+          "port",
+          "tls",
+          "mailbox"
+        ],
+        "title": "IdentityMailServerOut",
+        "type": "object"
+      },
       "IdentityMailSettingsIn": {
         "additionalProperties": false,
         "description": "A mail save: the section values, the secrets and the admin's own password.",
@@ -5415,6 +5638,109 @@
           "values"
         ],
         "title": "IdentityMailSettingsIn",
+        "type": "object"
+      },
+      "IdentityMailStateOut": {
+        "description": "The write-only state of the mail setup. Never a secret, a hash, a ciphertext or a key id.",
+        "properties": {
+          "active_method": {
+            "enum": [
+              "smtp",
+              "graph",
+              "mailpit"
+            ],
+            "title": "Active Method",
+            "type": "string"
+          },
+          "active_server": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityMailServerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "helm_smtp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityMailHelmSmtpOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_send": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityMailResultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityMailResultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mail_service_reachable": {
+            "title": "Mail Service Reachable",
+            "type": "boolean"
+          },
+          "mailpit_evaluation": {
+            "title": "Mailpit Evaluation",
+            "type": "boolean"
+          },
+          "managed_by_helm": {
+            "title": "Managed By Helm",
+            "type": "boolean"
+          },
+          "secret_expiry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityMailExpiryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "secrets": {
+            "$ref": "#/components/schemas/IdentityMailSecretsStatusOut"
+          },
+          "source": {
+            "enum": [
+              "helm",
+              "admin",
+              "default"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "active_method",
+          "managed_by_helm",
+          "mailpit_evaluation",
+          "mail_service_reachable",
+          "active_server",
+          "helm_smtp",
+          "secrets",
+          "last_test",
+          "last_send",
+          "secret_expiry"
+        ],
+        "title": "IdentityMailStateOut",
         "type": "object"
       },
       "IdentityMeAssignmentOut": {
@@ -5548,6 +5874,17 @@
           "display_name": {
             "title": "Display Name",
             "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           },
           "global_permissions": {
             "items": {
@@ -6039,6 +6376,17 @@
           "display_name": {
             "title": "Display Name",
             "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           },
           "principal_id": {
             "title": "Principal Id",
@@ -6668,6 +7016,16 @@
           "etag": {
             "title": "Etag",
             "type": "string"
+          },
+          "mail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityMailStateOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "revision": {
             "title": "Revision",
@@ -23859,6 +24217,123 @@
           }
         ],
         "summary": "Get Capabilities",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/me/email": {
+      "put": {
+        "description": "Set or clear the caller's own email (local users only); one audited write.\n\nThe address is the destination of the test email an admin sends from the Mail settings. It is\nnever audited (only the derived ``email_set`` flag is) and never echoed in an error.",
+        "operationId": "update_my_email_api_v1_identity_me_email_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityEmailIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Restricted bootstrap session (password-rotation-required), or a PAT, key or other non-interactive credential (interactive-session-required)"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The email is managed by the identity provider: an Entra principal or a service account"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not a plain email address, or an extra field"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A dependency (such as the authorization service) is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Set or clear the caller's own email",
         "tags": [
           "identity"
         ]

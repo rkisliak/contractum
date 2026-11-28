@@ -74,7 +74,9 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
   uniform recorded 404. The UI never decides access; every write re-checks (D-UI-08-21). `PATCH
   /api/v1/identity/me` (`me:update`, interactive only, quick 261119-16f) is local self-service rename of the
   caller's display name (one audited `user.display_name_changed`; an Entra principal gets 409
-  `display-name-managed-externally`); `text.py` holds the shared `DisplayName` (1-200 characters under the
+  `display-name-managed-externally`); `PUT /api/v1/identity/me/email` (`me:update`, same gate, no password) sets or clears the caller's own email for the
+  test email of the mail settings (`users.change_email`: one `user.updated` event carrying `email_set`, never the address; Entra and service
+  accounts get 409 `email-managed-externally`); `GET /me` returns the caller's own `email`. `text.py` holds the shared `DisplayName` (1-200 characters under the
   `dc_core.names` rule; also used by user creation and folders).
 - `src/dc_identity/api/principals.py`: `POST /api/v1/identity/principals/names` turns at most 100
   principal ids (`local:`, `sa:`, `entra:`) into display names for any non-restricted principal
@@ -182,6 +184,13 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
   sets a secret needs the acting local admin's own password through the login throttle (403 `step-up-required`, `step-up-invalid` or
   `step-up-unavailable`, never 401). `DELETE` needs no password. One `settings.updated` event per effective write with the non-secret values
   and, per secret, only `set` and `generation`. Table `mail_status` (one row for the last test and send result codes) exists but no route writes it yet.
+  The `mail` section is registered in `SECTIONS` and `SECTION_ORDER` (after `notifications`) but never in `RUNTIME_SECTIONS`; `update_section`
+  refuses it (409 `settings-dedicated-route`) and an import refuses a mail section that changes the provider or a bound field (422
+  `settings-import-invalid`, pointer under `/sections/mail`; only `graph.secret_expires_at` may change, and no import touches `platform_secret`).
+  `mail_state.py` builds the write-only state `GET /settings` adds to the mail section (`IdentityMailStateOut`): source (Helm, admin, default),
+  active method, Mailpit evaluation, active server, each secret as `set`, `not-set` or `unreadable` (a stored envelope whose key id the mail
+  service does not list), the last test and send, and the Graph secret expiry level (`expiry_level`, days from identity's UTC date). The mail
+  service's side comes from `setting_defaults["mail"]` of its About (`mail_facts`); no answer or a malformed one is the same as unreachable.
 - `src/dc_identity/migrate.py` and `migrations/`: `python -m dc_identity.migrate upgrade head`.
 
 ## Tests

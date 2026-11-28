@@ -136,6 +136,7 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `GET` | `/api/v1/identity/me` | Get Me | `me:read` | yes |
 | `PATCH` | `/api/v1/identity/me` | Update Me | `me:update` | yes |
 | `GET` | `/api/v1/identity/me/capabilities` | Get Capabilities | `me:read` | yes |
+| `PUT` | `/api/v1/identity/me/email` | Set or clear the caller's own email | `me:update` | yes |
 | `GET` | `/api/v1/identity/me/sessions` | List the caller's active sessions | `me:read` | yes |
 | `POST` | `/api/v1/identity/me/sessions/revoke-others` | Sign out every session except the current one | `me:update` | yes |
 | `DELETE` | `/api/v1/identity/me/sessions/{session_id}` | Sign one of the caller's sessions out | `me:update` | yes |

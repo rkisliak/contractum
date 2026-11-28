@@ -65,6 +65,7 @@ nav:
       - Upgrade and backup: admin/upgrade-backup.md
       - Troubleshooting: admin/troubleshooting.md
       - Settings: admin/settings.md
+      - Outgoing mail: admin/outgoing-mail.md
   - For developers:
       - Local stack: dev/local-stack.md
       - CI and GitHub: dev/ci-and-github.md

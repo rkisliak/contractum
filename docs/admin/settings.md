@@ -89,7 +89,8 @@ client secret is not part of the section.
 
 - **Own route.** Mail is saved only through `PUT /api/v1/identity/settings/mail` (and cleared with
   `DELETE`), never through the generic section save. The generic save refuses it with 409
-  `settings-dedicated-route` and writes nothing.
+  `settings-dedicated-route` and writes nothing. What a save needs, such as the secret again and
+  your own password, is on [Outgoing mail](outgoing-mail.md#saving-a-mail-setup).
 - **State, never a secret.** The settings list adds a state to this section. It shows which setup
   is in use and where it comes from (Helm, admin or default), and the active server. For each
   secret it shows only whether the secret is set, not set or cannot be read. It also shows the

@@ -175,15 +175,24 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
 - Outgoing mail setup (`mail_settings.py`, `secret_store.py`, `api/mail_settings.py`, migration `0015_mail_secrets`):
   `PUT` and `DELETE /api/v1/identity/settings/mail` (`settings:write`, `If-Match` `"mail-r<rev>"`, listed before `settings_router`) and the
   internal `GET /internal/v1/settings/mail` (`mail:send`; the active provider's destination and sealed secret, `If-None-Match` answers 304,
-  always a fresh database read). The `mail` section is not in `SECTIONS`: only these routes write it. Identity seals but never decrypts: a
+  always a fresh database read). Only these routes write the `mail` section and its secrets. Identity seals but never decrypts: a
   secret is sealed with the mail service's public key (`dc_core.secret_box`, RSA-OAEP bound to slot, key id and destination) and stored only
   as an envelope in `platform_secret`, never in `platform_setting` and never in an event. `secret_store.SecretSealer` loads the public key
   from `DC_MAIL_SECRET_PUBLIC_KEY_FILE` on first use; a missing file, a weak key or a file that contains private key material is 503
-  `secret-store-unavailable` for a save with a secret and never stops identity starting. A destination change (provider, host, port, TLS
-  mode, user name, tenant, client id, mailbox) must carry a new secret (422 `mail-secret-required`); a save that changes the destination or
-  sets a secret needs the acting local admin's own password through the login throttle (403 `step-up-required`, `step-up-invalid` or
-  `step-up-unavailable`, never 401). `DELETE` needs no password. One `settings.updated` event per effective write with the non-secret values
-  and, per secret, only `set` and `generation`. Table `mail_status` (one row for the last test and send result codes) exists but no route writes it yet.
+  `secret-store-unavailable` for a save with a secret and never stops identity starting. `save_mail` checks in a fixed order under the settings
+  lock: `If-Match`; the mail service's facts from About (`service_defaults` then `mail_facts`, passed in by the route: none is 503
+  `service-unavailable` and nothing is written, mode `helm` is 409 `settings-managed-by-helm`, Mailpit still saves); the values; the secret
+  rules (a destination change, meaning provider, host, port, TLS mode, user name, tenant, client id or mailbox, or an active provider with no
+  stored secret, must carry that provider's secret, else 422 `mail-secret-required` at `/secrets/<slot>`; a secret for the other provider is 422);
+  the sealing key (503 `secret-store-unavailable` when its id is not in the facts' `key_ids`); and last the step-up. A destination change or an
+  entered secret needs the acting local admin's own password through the login throttle (403 `step-up-required`, `step-up-invalid` or
+  `step-up-unavailable`, never 401; an `entra:` principal is always 403 `step-up-required` until a fresh-sign-in grant exists, the branch in
+  `_verify_own_password`). The new setup is saved, the other method's secret row is deleted (its non-secret fields stay), and one
+  `settings.updated` event records the non-secret values, per secret `{set, generation}` and `after.mail_secret_changes` (`set`, `replaced`
+  or `cleared` per changed slot; none for a no-op, and `{}` for an expiry-only edit). `DELETE` (`reset_mail`) needs no password and no facts, works
+  under Helm management and records the cleared slots; an empty section is a no-op with no event. Both routes answer the mail section as
+  `IdentitySettingsSectionOut` (built by `api.settings.section_out`) with the new `ETag`; the response never repeats a secret.
+  Table `mail_status` (one row for the last test and send result codes) exists but no route writes it yet.
   The `mail` section is registered in `SECTIONS` and `SECTION_ORDER` (after `notifications`) but never in `RUNTIME_SECTIONS`; `update_section`
   refuses it (409 `settings-dedicated-route`) and an import refuses a mail section that changes the provider or a bound field (422
   `settings-import-invalid`, pointer under `/sections/mail`; only `graph.secret_expires_at` may change, and no import touches `platform_secret`).
@@ -199,7 +208,7 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
 - Integration (needs Docker, real Postgres 18): `uv run pytest -m integration identity`
 - Route policy walker: `identity/tests/unit/test_route_policies.py`.
 - Platform settings: `identity/tests/integration/test_platform_settings.py` and `identity/tests/unit/test_graph_settings_probes.py` (respx).
-- Mail setup: `identity/tests/integration/test_mail_settings.py` (a generated key pair stands in for the mail service) and `identity/tests/unit/test_mail_secret_store.py`.
+- Mail setup: `identity/tests/integration/test_mail_settings.py` (the `mail_keypair` and `mail_about` fixtures in `conftest.py` stand in for the mail service: a generated key pair and a respx About answering the facts a test sets), `identity/tests/integration/test_mail_canary.py` (a planted SMTP password and Graph secret must reach no identity body, header, ETag, outbox row, log line or table column, in text, hex or base64) and `identity/tests/unit/test_mail_secret_store.py`.
 - Folder delete: `identity/tests/integration/test_folder_delete.py` (fake usage port),
   `identity/tests/unit/test_folder_usage_client.py` (respx), and the whole chain in
   `contracts/tests/integration/test_folder_usage.py`.

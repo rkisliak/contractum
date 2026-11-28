@@ -14,7 +14,7 @@ contracts in a folder tree: Root, then Organization, Project and Team.
 - **[Users](user/getting-started.md)** sign in, find contracts, fetch versions and test their data
   against them. They can also [subscribe](user/subscriptions.md) to be told when a contract changes.
 - **[Administrators](admin/deploy-kubernetes.md)** deploy Contractum, set up sign-in and keep it
-  running.
+  running. They can also store an [outgoing mail](admin/outgoing-mail.md) setup.
 - **[Developers](dev/local-stack.md)** run the stack locally, change the code and work with the CI.
 
 ## Security

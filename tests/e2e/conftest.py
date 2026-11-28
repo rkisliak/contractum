@@ -7,8 +7,8 @@ session-scoped; the runner passes ``-o asyncio_default_test_loop_scope=session``
 and the image's default command), so no test needs a per-test marker.
 
 Fixtures: ``gateway``, ``internal``, ``operation_registry``, ``admin_password``, ``admin_token``,
-``users``, ``non_admin_token``, ``entra_token``, ``fake_graph``, ``mailpit``, ``mailpit_auth``,
-``webhook_sink``,
+``users``, ``non_admin_token``, ``entra_token``, ``entra_id_token``, ``fake_graph``, ``mailpit``,
+``mailpit_auth``, ``webhook_sink``,
 ``compose`` and the ``wait_for`` helper.
 
 ``operation_registry`` (D-181 part 3) is the set of ``(method, path)`` of every request sent through
@@ -32,6 +32,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
@@ -399,6 +400,63 @@ async def entra_token() -> Callable[[str], Awaitable[str]]:
     return get
 
 
+# The OAuth client of the step-up journey: `infra/mock-oidc/config.json` answers it with Alice's
+# claims for an ID token (no `scp`, the tenant, her object id and the API audience), the way a real
+# Entra ID token looks. The mock adds `auth_time` and echoes the `nonce` of the request itself.
+STEP_UP_CLIENT_ID = "stepup-alice"
+STEP_UP_REDIRECT = "http://localhost/step-up-e2e"
+
+
+@pytest_asyncio.fixture(scope="session")
+async def entra_id_token() -> Callable[[str], Awaitable[str]]:
+    """``await entra_id_token(nonce)`` -> the ID token of a fresh Microsoft sign-in of Alice.
+
+    It drives the mock's authorization-code flow like the browser does for the Mail tab's
+    re-authentication: ``prompt=login`` (the mock then shows its sign-in form, so a request that
+    ignored the prompt would fail here), ``max_age=0`` and the caller's ``nonce``; the form is
+    submitted, the code taken from the redirect and exchanged. The returned token carries the nonce
+    and a current ``auth_time``. The in-network calls send the browser-visible origin the platform
+    trusts as the issuer (``ENTRA_ISSUER_HEADERS``).
+    """
+    base = _env("DC_E2E_ENTRA_OIDC_URL").rstrip("/")
+
+    async def mint(nonce: str) -> str:
+        params = {
+            "client_id": STEP_UP_CLIENT_ID,
+            "response_type": "code",
+            "redirect_uri": STEP_UP_REDIRECT,
+            "scope": "openid",
+            "nonce": nonce,
+            "state": "step-up-e2e",
+            "prompt": "login",
+            "max_age": "0",
+        }
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(10.0), headers=ENTRA_ISSUER_HEADERS
+        ) as client:
+            form = await client.get(f"{base}/authorize", params=params)
+            assert form.status_code == 200, form.text[:200]
+            assert "Mock OAuth2 Server Sign-in" in form.text, "the mock ignored prompt=login"
+            signed = await client.post(
+                f"{base}/authorize", params=params, data={"username": "alice"}
+            )
+            assert signed.status_code == 302, signed.text[:200]
+            code = parse_qs(urlparse(signed.headers["location"]).query)["code"][0]
+            exchanged = await client.post(
+                f"{base}/token",
+                data={
+                    "grant_type": "authorization_code",
+                    "client_id": STEP_UP_CLIENT_ID,
+                    "code": code,
+                    "redirect_uri": STEP_UP_REDIRECT,
+                },
+            )
+            assert exchanged.status_code == 200, exchanged.text[:200]
+            return str(exchanged.json()["id_token"])
+
+    return mint
+
+
 class FakeGraph:
     """The test mutators of the fake Microsoft Graph (``DC_E2E_FAKE_GRAPH_URL``)."""
 
@@ -412,6 +470,19 @@ class FakeGraph:
     async def set_principal(self, oid: str, **fields: Any) -> None:
         response = await self._client.post(f"/_fake/principals/{oid}", json=fields)
         assert response.status_code in (200, 201, 204), response.text
+
+    async def mail_sent(self) -> list[dict[str, Any]]:
+        """Every ``sendMail`` the mail app's token got accepted since the last reset."""
+        response = await self._client.get("/_fake/mail/sent")
+        assert response.status_code == 200, response.text
+        found: list[dict[str, Any]] = response.json()
+        return found
+
+    async def mail_mode(self, mode: str) -> None:
+        """How the next ``sendMail`` calls answer: ``ok``, ``429`` (once), ``403``, ``401-once``
+        or ``500``. ``reset`` (also run when a test ends) puts it back to ``ok``."""
+        response = await self._client.post("/_fake/mail/mode", json={"mode": mode})
+        assert response.status_code == 200, response.text
 
 
 @pytest_asyncio.fixture

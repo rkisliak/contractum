@@ -135,7 +135,8 @@ With `--schema-only`, the client reads the column names, types and NOT NULL mark
 catalog and compares them with the contract. It reads no row of the table.
 
 Without it, the client reads the first 10,000 rows of the columns the contract uses, or the first
-`--limit N` rows, and runs the checks on them. The first rows are the rows PostgreSQL returns
+`--limit N` rows, and runs the checks on them. A contract that uses no column reads only the
+table's first column, to count the rows. The first rows are the rows PostgreSQL returns
 first, not a random sample, and `--sample` is refused. The client asks for one row more than the
 limit: a table that fits inside the limit is read whole, and the report shows its row count.
 

@@ -23,7 +23,7 @@ the driver exception.
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, LiteralString, Self
@@ -118,7 +118,12 @@ _Row = tuple[Any, ...]
 class PostgresSource:
     """A read-only connection to one PostgreSQL database."""
 
-    def __init__(self, spec: SourceSpec) -> None:
+    def __init__(self, spec: SourceSpec, *, connect: Callable[..., Any] | None = None) -> None:
+        """Open the connection ``spec`` describes.
+
+        ``connect`` replaces ``psycopg.connect`` (tests pass a recording connection); it gets the
+        same keyword arguments.
+        """
         if spec.host is None or spec.database is None:
             raise UsageError("a PostgreSQL source needs a host and a database")
         if os.environ.get(_SERVICE_VARIABLE):
@@ -143,7 +148,8 @@ class PostgresSource:
         self._oids: dict[tuple[str, ...], int] = {}
         self._schemas: dict[tuple[str, ...], pa.Schema] = {}
         with self._guard("connect"):
-            self._conn: psycopg.Connection[_Row] = driver.connect(
+            opener = connect if connect is not None else driver.connect
+            self._conn: psycopg.Connection[_Row] = opener(
                 host=spec.host,
                 port=spec.port,
                 dbname=spec.database,
@@ -240,16 +246,19 @@ class PostgresSource:
         """The first ``limit`` rows of ``columns`` (catalog names) of ``ref``.
 
         One more row than asked is fetched, so a table no larger than the limit is read whole
-        and the result says it is not partial.
+        and the result says it is not partial. With no column asked for, the window is read
+        through the first catalog column only (never every column) and the result holds the rows
+        but no column.
         """
         wanted = limit if limit is not None else DEFAULT_ROWS
         schema = self.schema(ref)
         fields = [schema.field(name) for name in columns]
-        if not fields:
+        selected = fields or list(schema)[:1]
+        if not selected:
             return ReadResult(pa.table({}), 0, False, None)
         psql = _sql()
         query = psql.SQL("SELECT {columns} FROM {schema}.{table} LIMIT {limit}").format(
-            columns=psql.SQL(", ").join(psql.Identifier(field.name) for field in fields),
+            columns=psql.SQL(", ").join(psql.Identifier(field.name) for field in selected),
             schema=psql.Identifier(ref.parts[0]),
             table=psql.Identifier(ref.parts[1]),
             limit=psql.Literal(wanted + 1),
@@ -258,9 +267,11 @@ class PostgresSource:
         partial = len(rows) > wanted
         rows = rows[:wanted]
         arrays = [
-            _column(field, [row[index] for row in rows]) for index, field in enumerate(fields)
+            _column(field, [row[index] for row in rows]) for index, field in enumerate(selected)
         ]
-        table = pa.Table.from_arrays(arrays, schema=pa.schema(fields))
+        table = pa.Table.from_arrays(arrays, schema=pa.schema(selected))
+        if not fields:
+            table = table.drop_columns(table.column_names)
         return ReadResult(table, table.num_rows, partial, "rows" if partial else None)
 
     def _split(self, candidate: str) -> tuple[str | None, str]:

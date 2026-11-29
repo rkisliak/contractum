@@ -133,7 +133,8 @@ contractum config unset ca_bundle
 contractum config path           # where the profiles file is
 ```
 
-Profile keys: `url`, `ca_bundle`, `allow_insecure_http`.
+Profile keys: `url`, `ca_bundle`, `allow_insecure_http`. The same file can also hold saved
+database connections for live tables; see [Test a live table](live-sources.md#connect-with-a-url-or-a-saved-profile).
 
 | Setting | Flag | Environment variable |
 |---------|------|----------------------|

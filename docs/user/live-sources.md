@@ -29,12 +29,53 @@ contractum test --contract-file contracts/orders.yaml \
 The result is the same report as for a file. The exit codes are the same too: 0 when every check
 passed, 1 when the data does not match, 2 on any error.
 
-- The URL has the form `postgresql://USER@HOST:PORT/DATABASE`. `postgres://` works too, and the
-  port defaults to 5432. `--source` also takes the name of a saved `[sources.NAME]` profile.
-- The password comes only from `CONTRACTUM_SOURCE_PASSWORD`. A URL that carries a password, or a
-  query option other than `sslmode` and `sslrootcert`, is refused with exit 2 before the client
-  connects.
+- The password comes only from `CONTRACTUM_SOURCE_PASSWORD`, never from the URL.
 - Give either a `DATA` file or `--source`, not both.
+
+## Connect with a URL or a saved profile
+
+`--source` takes a database URL or the name of a saved source profile.
+
+The URL has the form `postgresql://USER@HOST:PORT/DATABASE`. `postgres://` works too, and the
+port defaults to 5432. Two query options are accepted:
+
+- `sslmode`: `disable`, `allow`, `prefer`, `require`, `verify-ca` or `verify-full`
+- `sslrootcert`: the path of the CA certificate file that signs the server certificate
+
+```bash
+contractum test --contract-file contracts/orders.yaml \
+  --source "postgresql://analyst@db.example.com/shop?sslmode=verify-full" --table public.orders
+```
+
+To save the settings, add a `[sources.NAME]` table to the profiles file that
+`contractum config path` prints. Then pass the name instead of the URL:
+
+```toml
+[sources.prod-pg]
+kind = "postgres"
+host = "db.example.com"
+port = 5432
+database = "shop"
+username = "analyst"
+sslmode = "verify-full"
+```
+
+```bash
+contractum test --contract-file contracts/orders.yaml --source prod-pg --table public.orders
+```
+
+A PostgreSQL profile takes the keys `kind`, `host`, `port`, `database`, `username`, `sslmode` and
+`sslrootcert`. The `contractum config` commands manage server profiles only and keep these tables
+as they are.
+
+The client refuses these with exit 2 before it connects, and never repeats the value:
+
+- a password in the URL, such as `postgresql://analyst:PASSWORD@...`
+- a query option or profile key whose name contains `password`, `passwd`, `pwd`, `secret`,
+  `token`, `key` or `passphrase`. The message names the environment variable to use instead.
+- any other query option or profile key that PostgreSQL does not take, so a typo cannot drop a
+  setting silently
+- an empty `--source`, a port outside 1 to 65535, and control characters
 
 ## Choose the table
 
@@ -46,8 +87,11 @@ The client takes the table name from the first of these that is set:
 
 A name is `TABLE` or `SCHEMA.TABLE`. `DATABASE.SCHEMA.TABLE` also works when `DATABASE` is the
 one in `--source`. Put a part that holds a dot in double quotes: `"sales.eu".orders`. Each part
-has at most 128 characters. The client looks the name up in the database catalog: the exact spelling first,
-then a single match that differs only in case. Without a schema it searches every schema except
+has at most 128 characters. A name with more than three parts, an empty part, or a control or
+invisible formatting character is refused before any statement is sent.
+
+The client looks the name up in the database catalog: the exact spelling first, then a single
+match that differs only in case. Without a schema it searches every schema except
 the system schemas. When more than one schema holds a table of that name, the run stops and lists
 the schemas: add the schema to the name. Tables, views, materialized views, partitioned tables and
 foreign tables can be tested.

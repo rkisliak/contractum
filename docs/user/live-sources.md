@@ -209,8 +209,9 @@ back to a file. When the database refuses the sign-in, the hint names the variab
 the keyring entry when a keyring is usable.
 
 The password never appears in the output, the reports or the logs. The client masks it as `***`
-in every message, including database errors and the `CONTRACTUM_DEBUG=1` traceback. It does not
-read `PGPASSWORD`, `~/.pgpass` or a PostgreSQL service file.
+in every message, including database errors, the `CONTRACTUM_DEBUG=1` traceback and the log
+records of the database drivers, whatever logger level you set. It does not read `PGPASSWORD`,
+`~/.pgpass` or a PostgreSQL service file.
 
 ## Connection security
 

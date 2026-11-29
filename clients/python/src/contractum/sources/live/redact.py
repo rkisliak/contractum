@@ -8,7 +8,9 @@ of ``user:password@`` and the value of ``password=...``-style keys.
 There is no shared list of secrets: a redactor is tracked only in a weak set, so the debug
 traceback of the CLI can pass through every live redactor (``clean_all``), and two sources used
 in parallel threads never remove each other's secrets. ``quiet_driver_loggers`` raises the
-database driver loggers to CRITICAL with a redacting filter while a driver call runs.
+database driver loggers to CRITICAL while a driver call runs and installs a log record factory
+that masks every record when it is created, so the child loggers of the drivers, children with
+their own level and loggers created during the call are covered before any handler sees them.
 """
 
 from __future__ import annotations
@@ -19,8 +21,9 @@ import threading
 import traceback
 import urllib.parse
 import weakref
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from typing import Any
 
 MASK = "***"
 MAX_MESSAGE_CHARS = 1000
@@ -75,11 +78,15 @@ class Redactor:
 
     def clean(self, text: str) -> str:
         """``text`` with every registered secret and every secret-looking pattern masked."""
+        return _clean_patterns(self.mask_registered(text))
+
+    def mask_registered(self, text: str) -> str:
+        """``text`` with only the registered secrets masked (no pattern matching)."""
         with self._lock:
             values = sorted(self._values, key=len, reverse=True)
         for value in values:
             text = text.replace(value, MASK)
-        return _clean_patterns(text)
+        return text
 
     def clean_exception(self, exc: BaseException) -> str:
         """A one-line, redacted description of ``exc`` and the exceptions behind it.
@@ -123,62 +130,95 @@ def _describe(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {message}"
 
 
-class _RedactingFilter(logging.Filter):
-    """Masks a record's message (with its arguments and traceback) through one redactor."""
+def _in_driver_namespace(name: str) -> bool:
+    return any(name == root or name.startswith(root + ".") for root in DRIVER_LOGGERS)
 
-    def __init__(self, redactor: Redactor) -> None:
-        super().__init__()
-        self._redactor = redactor
 
-    def filter(self, record: logging.LogRecord) -> bool:
+def _redact_record(record: logging.LogRecord, redactors: tuple[Redactor, ...]) -> None:
+    """Mask a record's message, arguments and traceback through every active redactor.
+
+    A record of a driver logger (or any of its children) is always rewritten to its cleaned,
+    formatted text. Any other record is rewritten only when it holds a registered secret, so
+    the records of the caller keep their arguments and traceback otherwise.
+    """
+    try:
         text = record.getMessage()
-        if record.exc_info:
-            text += "\n" + "".join(traceback.format_exception(*record.exc_info))
-        elif record.exc_text:
-            text += "\n" + record.exc_text
-        record.msg = self._redactor.clean(text)
-        record.args = None
-        record.exc_info = None
-        record.exc_text = None
-        record.stack_info = None
-        return True
+    except (TypeError, ValueError):
+        text = str(record.msg)
+    if record.exc_info:
+        text += "\n" + "".join(traceback.format_exception(*record.exc_info))
+    masked = text
+    for redactor in redactors:
+        masked = redactor.mask_registered(masked)
+    if masked == text and not _in_driver_namespace(record.name):
+        return
+    record.msg = _clean_patterns(masked)
+    record.args = None
+    record.exc_info = None
+    record.exc_text = None
+    record.stack_info = None
 
 
 _quiet_lock = threading.Lock()
-_quiet_depth = 0
 _saved_levels: dict[str, int] = {}
+_active: tuple[Redactor, ...] = ()
+_previous_factory: Callable[..., logging.LogRecord] | None = None
+_factory_in_chain = False
+
+
+def _redacting_factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
+    """The record factory installed while a driver call runs: every record is masked at birth.
+
+    Masking where the record is created (not in a logger filter) covers the child loggers of
+    the drivers, children with their own level and loggers created during the call, before
+    any handler sees the record.
+    """
+    previous = _previous_factory or logging.LogRecord
+    record = previous(*args, **kwargs)
+    redactors = _active
+    if redactors:
+        _redact_record(record, redactors)
+    return record
 
 
 @contextmanager
 def quiet_driver_loggers(redactor: Redactor) -> Iterator[None]:
-    """Raise ``DRIVER_LOGGERS`` to CRITICAL and mask what still gets through, for the block.
+    """Raise ``DRIVER_LOGGERS`` to CRITICAL and mask every log record, for the block.
 
-    The levels are restored when the last block running in any thread ends; each block removes
-    only its own filter.
+    While any block runs in any thread, each new log record passes through every active
+    redactor. The levels and the previous record factory are restored when the last block
+    ends; each block removes only its own redactor.
     """
-    global _quiet_depth
+    global _active, _previous_factory, _factory_in_chain
     loggers = [logging.getLogger(name) for name in DRIVER_LOGGERS]
-    filter_ = _RedactingFilter(redactor)
     with _quiet_lock:
-        if _quiet_depth == 0:
+        if not _active:
             _saved_levels.clear()
             _saved_levels.update({logger.name: logger.level for logger in loggers})
             for logger in loggers:
                 logger.setLevel(logging.CRITICAL)
-        _quiet_depth += 1
-        for logger in loggers:
-            logger.addFilter(filter_)
+            if not _factory_in_chain:
+                _previous_factory = logging.getLogRecordFactory()
+                logging.setLogRecordFactory(_redacting_factory)
+                _factory_in_chain = True
+        _active = (*_active, redactor)
     try:
         yield
     finally:
         with _quiet_lock:
-            for logger in loggers:
-                logger.removeFilter(filter_)
-            _quiet_depth -= 1
-            if _quiet_depth == 0:
+            remaining = list(_active)
+            remaining.remove(redactor)
+            _active = tuple(remaining)
+            if not _active:
                 for logger in loggers:
                     logger.setLevel(_saved_levels.get(logger.name, logging.NOTSET))
                 _saved_levels.clear()
+                # A factory installed by someone else during the block wraps ours, so ours
+                # stays in its chain as a pass-through and is reused by the next block.
+                if logging.getLogRecordFactory() is _redacting_factory:
+                    logging.setLogRecordFactory(_previous_factory or logging.LogRecord)
+                    _previous_factory = None
+                    _factory_in_chain = False
 
 
 __all__ = [

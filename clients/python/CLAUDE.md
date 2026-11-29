@@ -31,6 +31,9 @@ workspace and root ruff, so the server gates (lock, lint, coverage) never see th
   "database drivers only in their adapter"; add the driver and its `ignore_imports` line with
   each new adapter). `contractum.sources.live` stays free of click, rich, httpx and the CLI,
   transport and auth layers; engine, odcs and report import neither it nor any driver.
+- Only `sources/live/gate.py` executes a statement (`execute_readonly`, fixed templates checked
+  with sqlglot before sending). No other module calls `execute` on a driver
+  (`tests/unit/test_execute_choke_point.py`); a new adapter adds its templates to the gate.
 
 ## Rules
 
@@ -103,6 +106,23 @@ uv sync --all-extras                                   # install with the lock
 uv run pytest -m unit -q                               # unit tests
 bash scripts/combined_coverage.sh                      # coverage, labelled (unit+integration+live for D-48)
 CONTRACTUM_REQUIRE_DOCKER=1 uv run pytest -m live -q   # live database tests (needs Docker)
+CONTRACTUM_REQUIRE_DOCKER=1 CONTRACTUM_REQUIRE_ALL_EXTRAS=1 uv run pytest -m live -q  # fail, not skip
+uv run pytest -m unit -q tests/unit/test_live_docs.py  # live-source docs equal the code
+```
+
+On macOS the SQL Server driver needs Homebrew's OpenSSL 3, and `uv run` drops
+`DYLD_LIBRARY_PATH`, so run the SQL Server live tests with the venv's Python:
+
+```bash
+DYLD_LIBRARY_PATH="$(brew --prefix openssl@3)/lib" CONTRACTUM_REQUIRE_DOCKER=1 \
+  .venv/bin/python -m pytest -m live -q tests/live/test_sqlserver.py
+```
+
+Snowflake and Databricks have no live container: their tests run against faithful fakes of the
+official drivers (`tests/support/live_snowflake.py`, `tests/support/live_databricks.py`) in the
+unit suite.
+
+```bash
 bash scripts/check_extras.sh                           # every database extra installs from wheels
 uv run lint-imports --config pyproject.toml            # import fences (server code, layers, drivers)
 uv run mypy                                            # strict typing

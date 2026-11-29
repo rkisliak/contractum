@@ -1,8 +1,8 @@
 # Test a live table
 
 For data engineers who want to check a database table against a contract where the table lives,
-without exporting it to a file first. This page covers PostgreSQL, SQL Server, Azure SQL,
-Snowflake and Databricks. For files, DataFrames, reports and exit codes, see
+without exporting it to a file first. This page covers PostgreSQL, SQL Server (with Azure SQL
+and Fabric), Snowflake and Databricks. For files, DataFrames, reports and exit codes, see
 [SDK and CLI](sdk-cli.md).
 
 ## Install a database extra
@@ -59,6 +59,32 @@ when every check passed, 1 when the data does not match, 2 on any error.
 - The password comes from the environment or the OS keyring, never from the URL. See
   [Where the password comes from](#where-the-password-comes-from).
 - Give either a `DATA` file or `--source`, not both.
+
+## Schema only or a sample
+
+A run either compares only the table structure or also reads rows:
+
+| | `--schema-only` | A sample (the default) |
+|---|---|---|
+| Reads | the catalog: column names and types | the catalog, then the first rows of the columns the contract uses |
+| Checks | the columns: names, extra columns and types; other checks are skipped | the same, plus required columns and the value checks on the rows read |
+| Snowflake | needs no running warehouse | needs a named warehouse |
+| Databricks | runs on the warehouse or cluster of `http_path`, or in the notebook's Spark session | the same |
+
+With `--schema-only`, the client compares the catalog with the contract and reads no row of the
+table.
+
+Without it, the client reads the first 10,000 rows of the columns the contract uses, or the first
+`--limit N` rows, and runs the checks on them. See [Limits and timeouts](#limits-and-timeouts). A
+contract that uses no column reads only the table's first column, to count the rows. The first
+rows are the rows the database returns first, not a random sample, and `--sample` is refused. The
+client asks for one row more than the limit: a table that fits inside the limit is read whole, and
+the report shows its row count.
+
+When the table has more rows than were read, checks that need every row never pass. Unique,
+primary-key and duplicate checks fail on a violation in the rows read and are skipped otherwise.
+Row-count checks are skipped. See "Samples and limited reads" in
+[SDK and CLI](sdk-cli.md#test-data).
 
 ## Check the connection
 
@@ -199,16 +225,21 @@ TLS or its certificate does not match the host name.
 | `sslmode=verify-ca` or `sslmode=require` | that mode, as given |
 | `sslmode=disable`, `allow` or `prefer` | no connection: exit 2, because these modes can send the password unprotected |
 
-A local host (`localhost`, `127.0.0.1` or `::1`) keeps the PostgreSQL defaults, so a database in a
-local container works without TLS. The report shows the TLS mode in its source block.
+A local host (`localhost` or a loopback address, such as `127.0.0.1` or `::1`) keeps the
+PostgreSQL defaults, so a database in a local container works without TLS. The report shows the
+TLS mode in its source block.
 
-The client ignores the PostgreSQL client files and variables that could change where it connects
-or how it signs in:
+The client ignores these PostgreSQL client files and variables, which could change where it
+connects or how it signs in:
 
 - It reads no `~/.pgpass` file and never uses `PGPASSWORD`.
 - It reads no service file. It stops with exit 2 while `PGSERVICE` is set.
 - Host, port, database, password and session settings are always passed explicitly, so `PGHOST`,
   `PGPORT` and `PGOPTIONS` change nothing.
+
+Two libpq defaults still apply. Without a user name in the URL or profile, libpq signs in as
+`PGUSER` or your operating system user, so put the user name in the source. When a server asks for
+a client certificate, libpq sends `~/.postgresql/postgresql.crt` and its key if they exist.
 
 The system trusted certificates need libpq 16 or newer. The PostgreSQL extra installs psycopg
 with its own libpq, which is new enough. With an older system libpq, set `sslrootcert` to a CA
@@ -216,11 +247,9 @@ file.
 
 ## Choose the table
 
-The client takes the table name from the first of these that is set:
-
-1. `--table NAME`
-2. the `physicalName` of the contract's schema object
-3. the `name` of the schema object
+The client takes the table name from `--table NAME`. Without it, the client looks up the
+`physicalName` of the contract's schema object, then its `name`, and takes the first that names a
+table.
 
 A name is `TABLE` or `SCHEMA.TABLE`. `DATABASE.SCHEMA.TABLE` also works when `DATABASE` is the
 one in `--source`. Put a part that holds a dot in double quotes: `"sales.eu".orders`. Each part
@@ -237,22 +266,6 @@ tested, and names match as the database collation says, which by default ignores
 Snowflake, tables can be tested but views cannot, and the schema name may also differ in case. See
 [Snowflake table names](#snowflake-table-names). In Databricks, tables and views of Unity Catalog
 can be tested. See [Databricks table names](#databricks-table-names).
-
-## Schema only or a sample
-
-With `--schema-only`, the client reads the column names, types and NOT NULL markers from the
-catalog and compares them with the contract. It reads no row of the table.
-
-Without it, the client reads the first 10,000 rows of the columns the contract uses, or the first
-`--limit N` rows, and runs the checks on them. See [Limits and timeouts](#limits-and-timeouts). A contract that uses no column reads only the
-table's first column, to count the rows. The first rows are the rows the database returns
-first, not a random sample, and `--sample` is refused. The client asks for one row more than the
-limit: a table that fits inside the limit is read whole, and the report shows its row count.
-
-When the table has more rows than were read, checks that need every row never pass. Unique,
-primary-key and duplicate checks fail on a violation in the rows read and are skipped otherwise.
-Row-count checks are skipped. See "Samples and limited reads" in
-[SDK and CLI](sdk-cli.md#test-data).
 
 ## How column types are compared
 
@@ -524,7 +537,7 @@ schema = "SALES"
 username = "ANALYST"
 warehouse = "TESTING"
 auth = "keypair"
-private_key_file = "/home/analyst/.snowflake/rsa_key.p8"
+private_key_file = "~/.snowflake/rsa_key.p8"
 ```
 
 ### Sign in to Snowflake
@@ -705,6 +718,8 @@ In a notebook or job, give the source without a host. The client then uses the r
 session and needs no token or secret. It reads with the Unity Catalog rights of whoever runs the
 notebook or job.
 
+Install the wheel of the release you pin: replace `1.0.0` in the URL.
+
 ```python
 %pip install "contractum[databricks] @ https://github.com/rkisliak/contractum/releases/download/v1.0.0/contractum-1.0.0-py3-none-any.whl"
 
@@ -712,7 +727,7 @@ from contractum import connect, run_test, TestOptions
 
 with connect("databricks:///main/sales") as live:
     report = run_test("/Workspace/contracts/orders.yaml", live, options=TestOptions(table="orders"))
-print(report.summary_text)
+print(report.summary_text())
 ```
 
 - The client finds the session through `DATABRICKS_RUNTIME_VERSION`, which Databricks sets on its

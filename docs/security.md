@@ -22,6 +22,8 @@ The linked pages have the details.
   address is refused. An IPv6 address that carries an IPv4 address inside it (IPv4-mapped, 6to4,
   NAT64 or Teredo) is judged by that IPv4 address too, so it cannot hide one. The mail check
   shares this unfolding.
+- **Live-table checks only read.** The Python client sends only fixed, checked read statements to
+  a database. It keeps database credentials out of URLs, reports and logs.
 - **Everything is audited:** every change, read and refusal, with who did it and when.
 - **Hardened deployment:** the Helm chart runs every container with a read-only root file system
   and no privilege escalation, and the application containers as non-root (the exceptions are in

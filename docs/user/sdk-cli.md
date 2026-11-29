@@ -62,7 +62,7 @@ Features that need a third-party package are extras. A missing extra is a clear 
 uv tool install "contractum[delta] @ $WHEEL"
 ```
 
-**Docker image.** Each release also pushes a hardened, non-root image of the CLI (`clients/python/Dockerfile`, entrypoint `contractum`, working directory `/work`) to `ghcr.io/rkisliak/contractum-cli`, tagged with the platform version (`1.0.0`, or `1.1.0-rc.1` for a release candidate); a stable release also moves `latest`. Pin the version. It carries the `delta` and `sql` extras, not pandas or polars, and no credential: pass `CONTRACTUM_URL` and `CONTRACTUM_TOKEN` at run time. If the package is not public, `docker login ghcr.io` first. To try a change that is not in a release, build the image from a checkout with `docker build -t contractum:test clients/python`.
+**Docker image.** Each release also pushes a hardened, non-root image of the CLI to `ghcr.io/rkisliak/contractum-cli` (`clients/python/Dockerfile`, entrypoint `contractum`, working directory `/work`). The tag is the platform version (`1.0.0`, or `1.1.0-rc.1` for a release candidate), and a stable release also moves `latest`. Pin the version. It carries the `delta` and `sql` extras, not pandas, polars or any database driver. It holds no credential: pass `CONTRACTUM_URL` and `CONTRACTUM_TOKEN` at run time. If the package is not public, `docker login ghcr.io` first. To try a change that is not in a release, build the image from a checkout with `docker build -t contractum:test clients/python`.
 
 ```bash
 docker run --rm ghcr.io/rkisliak/contractum-cli:1.0.0 --version
@@ -493,6 +493,7 @@ Reproducible CI: run `contractum pull payments.orders@1.4.0` once, commit `contr
 - **Masking.** Failing values of classified columns are masked by default, and every value is bounded and escaped (see "Test data").
 - **Integrity.** `pull` records a SHA-256 of each contract. `--frozen` and `--offline` verify it and stop on any difference, so a tampered file or cache entry is never used.
 - **TLS.** An `https` URL is required. A plain `http` URL needs `--allow-insecure-http` and is for local development only.
+- **Live tables.** A live test only reads, through fixed and checked statements. Database passwords, keys and tokens come from the environment or the OS keyring, never from the URL, and never appear in output or reports. See [Read-only by design](live-sources.md#read-only-by-design).
 
 ## Troubleshooting
 
@@ -515,5 +516,5 @@ Reproducible CI: run `contractum pull payments.orders@1.4.0` once, commit `contr
 - Quality rules of type `sql` and `custom` are skipped, each with its reason in the report. The client never runs SQL from a contract, or user code. Use `--fail-on-skipped` to make a skip fail the run.
 - A `physicalType` that has no Arrow mapping, nesting deeper than ten levels and unsupported formats are skipped with a reason. A skipped check is never reported as passed.
 - Local governance rules (the Policy Manager rule sets) are not evaluated: a published version has already passed every mandatory rule of its folder, and `contractum show --report` displays the stored publish report.
-- The client tests data it can read locally (files, Delta tables, DDL, DataFrames) and live PostgreSQL, SQL Server, Azure SQL and Snowflake tables (see [Test a live table](live-sources.md)). It does not connect to other databases or query engines, generate synthetic data, or report results back to Contractum.
+- The client tests data it can read locally (files, Delta tables, DDL, DataFrames) and live PostgreSQL, SQL Server, Azure SQL, Snowflake and Databricks tables (see [Test a live table](live-sources.md)). It does not connect to other databases or query engines, generate synthetic data, or report results back to Contractum.
 - Contracts are ODCS; versions are read through the consumer API, so a draft is never testable.

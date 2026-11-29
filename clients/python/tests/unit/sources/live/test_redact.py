@@ -45,6 +45,7 @@ def test_clean_masks_a_registered_value_and_its_url_quoted_forms(
         ("postgresql://alice:hunter2-xyz@db/shop", "postgresql://alice:***@db/shop"),
         ("host=db password=hunter2-xyz dbname=shop", "host=db password=*** dbname=shop"),
         ("PWD={hunter2;xyz};Server=db", "PWD=***;Server=db"),
+        ("PWD={hun}}ter2;x}}yz};Server=db", "PWD=***;Server=db"),
         ('{"access_token": "hunter2-xyz"}', '{"access_token": ***}'),
         ("client_secret='hunter2 xyz'", "client_secret=***"),
     ],

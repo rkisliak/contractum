@@ -233,6 +233,21 @@ def test_entra_sp_passes_a_client_secret_credential_and_no_secret_in_the_string(
     assert identity.built[0][1].closed
 
 
+def test_a_password_with_a_closing_brace_is_masked_as_the_connection_string_holds_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    password = f"{CANARY}}}tail"
+    monkeypatch.setenv("CONTRACTUM_SOURCE_PASSWORD", password)
+    adapter = ms.SqlServerAdapter(parse_source(_URL), connect=lambda text, **kw: _FakeConn())
+    held = ms.connection_string(parse_source(_URL), adapter._secrets)
+
+    # A driver message quoting the value without its key is masked by the registered forms.
+    cleaned = adapter.redactor.clean(f"login failed near {held.split('PWD=')[1]}")
+
+    assert "}}tail" in held
+    assert CANARY not in cleaned and "tail" not in cleaned
+
+
 def test_entra_default_uses_the_default_credential_and_masks_its_variables(
     identity: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:

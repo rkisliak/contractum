@@ -40,11 +40,12 @@ DRIVER_LOGGERS: tuple[str, ...] = (
 
 # The password of user:password@ in a URL or connection string.
 _USERINFO = re.compile(r"(?P<user>[^\s:/@'\"]+):(?P<secret>[^\s@/'\"]+)@")
-# The value of a secret-looking key: password=..., "token": "...", PWD={...}.
+# The value of a secret-looking key: password=..., "token": "...", PWD={...}. A braced ODBC value
+# writes each } inside it as }}, so a doubled brace does not end the value.
 _SECRET_KEY = re.compile(
     r"(?P<key>[\w.-]*(?:password|passwd|pwd|secret|token|passphrase)[\w.-]*)"
     r"(?P<sep>['\"]?\s*[=:]\s*)"
-    r"(?P<value>'[^']*'|\"[^\"]*\"|\{[^}]*\}|[^\s;&,'\"]+)",
+    r"(?P<value>'[^']*'|\"[^\"]*\"|\{(?:[^}]|\}\})*\}|[^\s;&,'\"]+)",
     re.IGNORECASE,
 )
 

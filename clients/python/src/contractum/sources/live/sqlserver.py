@@ -155,6 +155,10 @@ class SqlServerAdapter:
         driver = _mssql()
         self.redactor = Redactor()
         self._secrets = resolve_secrets(spec, self.redactor)
+        if self._secrets.password is not None:
+            # The connection string holds the password with each } doubled (odbc_escape), so a
+            # driver message that repeats it is masked in that form too.
+            self.redactor.register(odbc_escape(self._secrets.password)[1:-1])
         if auth == "entra-sp" and self._secrets.client_secret is None:
             raise UsageError(
                 "auth=entra-sp needs the client secret of the service principal",

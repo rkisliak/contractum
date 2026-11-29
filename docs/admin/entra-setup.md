@@ -96,6 +96,9 @@ permission to the sender mailbox with the steps in
 [Restrict Graph Mail.Send to one mailbox](outgoing-mail.md#restrict-graph-mailsend-to-one-mailbox).
 Never put the client secret in a values file. The Graph addresses are Helm values only
 (`mail.graph.baseUrl` and `mail.graph.tokenUrlTemplate`); change them only for a national cloud.
+For a national cloud, set both to that cloud's addresses. Mail asks for its token for the Graph
+in `mail.graph.baseUrl`: `https://graph.microsoft.us/v1.0` gets a token for
+`https://graph.microsoft.us/.default`.
 
 ### 1.4 Clients for testing and pipelines
 

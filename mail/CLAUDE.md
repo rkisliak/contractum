@@ -61,6 +61,7 @@ Sends one plain-text notification email over SMTP or Microsoft Graph on behalf o
   empty), `DC_MAIL_CONFIG_MAX_STALE_S` (default and ceiling 900) and the Helm-only
   `DC_MAIL_GRAPH_BASE_URL`, `DC_MAIL_GRAPH_TOKEN_URL_TEMPLATE` (must hold `{tenant_id}`) and
   `DC_MAIL_GRAPH_TIMEOUT_S`. The Graph URLs are https unless the host is a single-label or `.svc` name.
+  The token scope is the origin of `DC_MAIL_GRAPH_BASE_URL` plus `/.default` (`graph.graph_scope`).
 - Graph sends as the stored mailbox only (`from` is the mailbox plus the Notifications sender name,
   `SEND_DISPLAY_NAME` drops the name), keeps a copy in Sent Items and answers 202 as accepted, never
   delivered. It retries only a 429 (within a bounded total wait), a connection that never started

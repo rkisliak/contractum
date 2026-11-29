@@ -10,7 +10,7 @@ import httpx
 import pytest
 import respx
 import structlog
-from dc_mail.graph import GraphTokenProvider
+from dc_mail.graph import GraphTokenProvider, graph_scope
 from dc_mail.settings import MailSettings
 from dc_mail.transport import DeliveryFailed
 
@@ -52,6 +52,40 @@ async def test_one_client_credentials_post_with_the_graph_scope(http: httpx.Asyn
         "client_secret": [SECRET],
         "scope": ["https://graph.microsoft.com/.default"],
     }
+
+
+async def test_a_national_cloud_base_url_asks_for_that_clouds_scope(
+    http: httpx.AsyncClient,
+) -> None:
+    """The scope follows DC_MAIL_GRAPH_BASE_URL, so the token is issued for the Graph mail uses."""
+    token_url = f"https://login.microsoftonline.us/{TENANT}/oauth2/v2.0/token"
+    settings = MailSettings(
+        mail_graph_base_url="https://graph.microsoft.us/v1.0",
+        mail_graph_token_url_template=(
+            "https://login.microsoftonline.us/{tenant_id}/oauth2/v2.0/token"
+        ),
+    )
+    with respx.mock(assert_all_called=True) as router:
+        route = router.post(token_url).mock(return_value=_ok())
+        await GraphTokenProvider(settings, http).token(TENANT, CLIENT, SECRET)
+    form = parse_qs(route.calls.last.request.content.decode())
+    assert form["scope"] == ["https://graph.microsoft.us/.default"]
+
+
+@pytest.mark.parametrize(
+    ("base_url", "scope"),
+    [
+        ("https://graph.microsoft.com/v1.0", "https://graph.microsoft.com/.default"),
+        (
+            "https://microsoftgraph.chinacloudapi.cn/v1.0",
+            "https://microsoftgraph.chinacloudapi.cn/.default",
+        ),
+        ("https://dod-graph.microsoft.us/v1.0/", "https://dod-graph.microsoft.us/.default"),
+        ("http://fake-graph:8080/v1.0", "http://fake-graph:8080/.default"),
+    ],
+)
+def test_the_scope_is_the_origin_of_the_graph_base_url(base_url: str, scope: str) -> None:
+    assert graph_scope(base_url) == scope
 
 
 async def test_the_token_is_reused_until_five_minutes_before_it_expires(

@@ -17,7 +17,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from weakref import WeakValueDictionary
 
 import httpx
@@ -33,7 +33,17 @@ _log = structlog.get_logger("dc_mail")
 # name that differs from the mailbox owner's; turning this off sends the address only.
 SEND_DISPLAY_NAME = True
 
-GRAPH_SCOPE = "https://graph.microsoft.com/.default"
+
+def graph_scope(base_url: str) -> str:
+    """The client-credentials scope for the Graph at ``base_url``: its origin plus ``/.default``.
+
+    The token must be issued for the Graph the mail is sent to, so a national cloud's base URL
+    (for example ``https://graph.microsoft.us/v1.0``) asks for that cloud's scope.
+    """
+    parts = urlsplit(base_url)
+    return f"{parts.scheme}://{parts.netloc}/.default"
+
+
 # A token is refreshed this long before Microsoft says it expires.
 TOKEN_REFRESH_MARGIN_S = 300.0
 _MAX_TOKEN_LIFETIME_S = 86400.0
@@ -166,7 +176,7 @@ class GraphTokenProvider:
                     "grant_type": "client_credentials",
                     "client_id": client_id,
                     "client_secret": secret,
-                    "scope": GRAPH_SCOPE,
+                    "scope": graph_scope(self._settings.mail_graph_base_url),
                 },
                 timeout=self._settings.mail_graph_timeout_s,
             )

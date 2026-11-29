@@ -389,7 +389,7 @@ an admin can save. All are described in
 | `smtp.allowedHosts` | empty | The SMTP hosts an admin may enter. Empty allows any allowed host. |
 | `smtp.allowedPorts` | 25, 465, 587, 2525 | The SMTP ports an admin may enter. |
 | `mail.configMaxStaleS` | 900 | The most seconds mail keeps sending when identity cannot be reached. |
-| `mail.graph.baseUrl` and `mail.graph.tokenUrlTemplate` | Microsoft's public addresses | The Graph and sign-in addresses. Change them only for a national cloud. |
+| `mail.graph.baseUrl` and `mail.graph.tokenUrlTemplate` | Microsoft's public addresses | The Graph and sign-in addresses. Change them only for a national cloud, and change both. The token is asked for the Graph in `baseUrl`. |
 | `mail.secretKeys.check` | `true` | An install or upgrade stops when the mail key pair is missing. |
 
 The mail key pair lives in two Kubernetes Secrets: the public key in `dc-identity` and the private

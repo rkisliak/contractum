@@ -25,6 +25,8 @@ Contractum is one central place where data-engineering teams write, version and 
 - **Data engineers and pipelines** fetch the exact version they need: the Latest, an older one, or the
   upcoming Preview. They use the web UI, the HTTPS API, or the `contractum` Python SDK and CLI, which
   also tests your own data against a contract.
+- **Subscribers** hear about contract changes by webhook or email. Administrators set up outgoing
+  mail in the web app, through an SMTP server or Microsoft Graph.
 - **Every change, read and refusal** is audited.
 
 Sign-in works with Microsoft Entra ID or local accounts. Each person sees only the folders, contracts

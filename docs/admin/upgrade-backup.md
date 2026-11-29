@@ -56,7 +56,8 @@ commit Secret values to a repository.
    Read its notes: a major version (the first number) lists its breaking changes. The chart of a
    release uses that release's tested images by digest. If you set `global.imageTag` or run from your
    own registry, mirror or build the new images first (see [Images](deploy-kubernetes.md#images))
-   and set the new tag.
+   and set the new tag. From a release before 1.3.0, add the mail key pair first (see
+   [Add the mail key pair to an existing release](#add-the-mail-key-pair-to-an-existing-release)).
 4. Run, with the new version:
 
    ```bash
@@ -83,7 +84,10 @@ What happens during an upgrade:
 - Every new service pod waits in its `wait-for-migrations` init container until its database is
   at the new schema. No pod serves traffic on an old schema, and two replicas never migrate at
   the same time.
-- `api-docs` restarts on every upgrade, so the merged API document matches the new services.
+- `api-docs` restarts on every upgrade and merges the service documents again. If an old service
+  pod still answers at that moment, `api-docs` keeps that pod's document. When a new operation is
+  missing from `/api/v1/docs/`, restart `api-docs` once every pod is ready:
+  `kubectl -n contractum rollout restart deployment/api-docs`.
 - Every image of a release reports the same version. After the upgrade, **About** (in
   **Administration > Settings > Platform**) and the **Versions** dialog show it for every
   component; a component on another version is marked "Different version".
@@ -105,8 +109,10 @@ their pods do not become ready. Move such an evaluation release over with a dump
 
 ### Add the mail key pair to an existing release
 
-A release created before outgoing mail setup existed has no mail key pair. A `helm upgrade` then
-stops with a message that names the missing key. Add the pair once, before the upgrade:
+Release 1.3.0 adds the outgoing mail setup in the web app, and with it a mail key pair. A release
+installed before 1.3.0 has no mail key pair, so a `helm upgrade` to 1.3.0 or later stops with a
+message that names the missing key. Add the pair once, before the upgrade. Set `X.Y.Z` to the
+version you upgrade to:
 
 ```bash
 NAMESPACE=contractum KUBE_CONTEXT=my-cluster \

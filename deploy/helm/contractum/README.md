@@ -21,6 +21,10 @@ The install notes print how to open the gateway and read the one-time admin secr
 
 ## Mail values
 
+Release 1.3.0 adds every value below except `mailpit.enabled`. Before you upgrade a release
+installed with an older chart, run `scripts/add-mail-keys.sh` (see
+[Upgrade](../../../docs/admin/upgrade-backup.md#add-the-mail-key-pair-to-an-existing-release)).
+
 - `smtp.managedByHelm`, `smtp.allowedHosts`, `smtp.allowedPorts`: what an administrator may save
   in the Mail tab. Only Helm changes them.
 - `mail.configMaxStaleS`: how long the mail service sends with a setup it cannot refresh.

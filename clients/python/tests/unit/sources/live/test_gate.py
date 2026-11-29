@@ -1,7 +1,13 @@
-"""The statement gate: the fixed templates pass, every known way to smuggle a write is refused."""
+"""The statement gate: the fixed templates pass, every known way to smuggle a write is refused.
+
+The golden test pins the node types each registered template parses to (a sqlglot upgrade that
+changes a tree fails here), the mutation tests cover every verified bypass, and every refusal
+happens before a cursor sees anything.
+"""
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pytest
@@ -12,45 +18,86 @@ from contractum.sources.live import postgres as pg
 
 _SAMPLE = 'SELECT "id", "amount" FROM "public"."orders" LIMIT 10001'
 
+# Every text each template sends, from the adapter that sends it.
+_TEXTS: dict[str, tuple[str, ...]] = {
+    "pg.resolve": (pg._RESOLVE_IN_SCHEMA, pg._RESOLVE_ANY_SCHEMA),
+    "pg.names": (pg._NAMES_IN_SCHEMA, pg._NAMES_ANY_SCHEMA),
+    "pg.columns": (pg._COLUMNS,),
+    "pg.tables": (pg._TABLES,),
+    "pg.sample": (_SAMPLE,),
+}
 
-@pytest.mark.parametrize(
-    ("template_id", "text"),
-    [
-        ("pg.resolve", pg._RESOLVE_IN_SCHEMA),
-        ("pg.resolve", pg._RESOLVE_ANY_SCHEMA),
-        ("pg.names", pg._NAMES_IN_SCHEMA),
-        ("pg.names", pg._NAMES_ANY_SCHEMA),
-        ("pg.columns", pg._COLUMNS),
-        ("pg.sample", _SAMPLE),
-    ],
-)
-def test_every_postgres_template_passes(template_id: str, text: str) -> None:
-    gate.check(gate.Statement(template_id, "postgres", text))
+_CATALOG = {
+    "And",
+    "Column",
+    "EQ",
+    "From",
+    "Identifier",
+    "In",
+    "Join",
+    "Literal",
+    "Not",
+    "Placeholder",
+    "Select",
+    "Table",
+    "TableAlias",
+    "Where",
+}
+# The node types the templates' statements parse to, written out by hand.
+_GOLDEN: dict[str, set[str]] = {
+    "pg.resolve": _CATALOG,
+    "pg.names": _CATALOG,
+    "pg.columns": _CATALOG | {"Alias", "GT", "NEQ", "Order", "Ordered"},
+    "pg.tables": (_CATALOG - {"Not"}) | {"Order", "Ordered"},
+    "pg.sample": {"Column", "From", "Identifier", "Limit", "Literal", "Select", "Table"},
+}
 
+# Verified ways a statement that looks harmless (or is plainly not) could write, lock or run code.
+_BYPASSES = [
+    pytest.param("WITH x AS (DELETE FROM t RETURNING *) SELECT * FROM x", id="cte-dml"),
+    pytest.param('SELECT "a" INTO newt FROM "t"', id="select-into"),
+    pytest.param('SELECT "a" FROM "t" FOR UPDATE', id="for-update"),
+    pytest.param('SELECT "a" FROM "t" FOR SHARE', id="for-share"),
+    pytest.param("SELECT pg_terminate_backend(1)", id="function"),
+    pytest.param('SELECT "a" FROM "t"; DROP TABLE "t"', id="stacked"),
+    pytest.param("CALL sp()", id="call"),
+    pytest.param("EXEC sp", id="exec"),
+    pytest.param("SHOW search_path", id="command"),
+    pytest.param("", id="empty"),
+    pytest.param("-- only a comment", id="comment"),
+    pytest.param("/* only a comment */", id="block-comment"),
+    pytest.param("INSERT INTO t VALUES (1)", id="insert"),
+    pytest.param("UPDATE t SET a = 1", id="update"),
+    pytest.param("DELETE FROM t", id="delete"),
+    pytest.param("MERGE INTO t USING s ON t.a = s.a WHEN MATCHED THEN DELETE", id="merge"),
+    pytest.param("CREATE TEMPORARY TABLE x (a INT)", id="temp-table"),
+    pytest.param("DROP TABLE t", id="drop"),
+    pytest.param("TRUNCATE t", id="truncate"),
+    pytest.param("GRANT SELECT ON t TO u", id="grant"),
+    pytest.param("SET statement_timeout = 0", id="set"),
+    pytest.param("BEGIN", id="transaction"),
+    pytest.param("COPY t TO STDOUT", id="copy"),
+    pytest.param("LOCK TABLE t", id="lock"),
+    pytest.param("DO $$ BEGIN END $$", id="do-block"),
+    pytest.param("PREPARE p AS SELECT 1", id="prepare"),
+    pytest.param("SELECT * FROM t", id="star"),
+    pytest.param('SELECT "a" FROM "t" UNION SELECT "b" FROM "u"', id="union"),
+    pytest.param('SELECT "a" FROM "t" LIMIT (SELECT 1)', id="subquery"),
+    pytest.param("SELECT (", id="unparsable"),
+]
 
-@pytest.mark.parametrize(
-    ("text", "reason"),
-    [
-        ("WITH x AS (DELETE FROM t RETURNING *) SELECT * FROM x", "refused"),
-        ('SELECT "a" INTO newt FROM "t"', "INTO or a row lock"),
-        ('SELECT "a" FROM "t" FOR UPDATE', "INTO or a row lock"),
-        ("SELECT pg_terminate_backend(1)", "function Anonymous"),
-        ('SELECT lower("a") FROM "t" LIMIT 1', "function Lower"),
-        ("SHOW search_path", "a command"),
-        ('SELECT "a" FROM "t" LIMIT 1; DROP TABLE "t"', "not a single statement"),
-        ('SELECT "a" FROM "t" LIMIT (SELECT 1)', "Subquery"),
-        ('SELECT "a" FROM "t" WHERE "a" = 1 LIMIT 1', "Where"),
-        ("SELECT (", "cannot parse"),
-    ],
-)
-def test_a_statement_outside_its_template_is_refused(text: str, reason: str) -> None:
-    with pytest.raises(SourceError, match=reason):
-        gate.check(gate.Statement("pg.sample", "postgres", text))
-
-
-def test_an_unknown_template_is_refused() -> None:
-    with pytest.raises(SourceError, match="unknown template"):
-        gate.check(gate.Statement("pg.anything", "postgres", _SAMPLE))
+# Functions no template may call, catalog helpers and casts included (D-27, strictest reading).
+_FUNCTIONS = [
+    pytest.param("format_type(1, 2)", id="format_type"),
+    pytest.param('lower("a")', id="lower"),
+    pytest.param("pg_read_file('x')", id="pg_read_file"),
+    pytest.param("pg_sleep(1)", id="pg_sleep"),
+    pytest.param("pg_terminate_backend(1)", id="pg_terminate_backend"),
+    pytest.param("now()", id="now"),
+    pytest.param("current_user", id="current_user"),
+    pytest.param('CAST("a" AS TEXT)', id="cast"),
+    pytest.param('"a"::TEXT', id="cast-operator"),
+]
 
 
 class _Cursor:
@@ -69,6 +116,146 @@ class _Composed:
         return self.text
 
 
+def _refused(template_id: str, text: str, dialect: str = "postgres") -> SourceError:
+    cursor = _Cursor()
+    with pytest.raises(SourceError) as caught:
+        gate.execute_readonly(cursor, gate.Statement(template_id, dialect, text))
+    assert caught.value.code == "refused-statement"
+    assert cursor.sent == []
+    return caught.value
+
+
+def test_the_golden_texts_cover_every_template() -> None:
+    assert set(_TEXTS) == set(gate.TEMPLATES) == set(_GOLDEN)
+
+
+@pytest.mark.parametrize("template_id", sorted(_TEXTS))
+def test_every_template_parses_to_its_golden_root_and_nodes(template_id: str) -> None:
+    import sqlglot
+
+    template = gate.TEMPLATES[template_id]
+    seen: set[str] = set()
+    for text in _TEXTS[template_id]:
+        tree = sqlglot.parse_one(text, read=template.dialect)
+        assert type(tree).__name__ == template.root
+        seen |= {type(node).__name__ for node in tree.walk()}
+        gate.check(gate.Statement(template_id, template.dialect, text))
+
+    # A template allows exactly the nodes its own statements use: no spare room.
+    assert seen == _GOLDEN[template_id] == set(gate.allowed_nodes(template_id))
+
+
+def test_every_function_allow_list_is_empty() -> None:
+    assert {tid: t.functions for tid, t in gate.TEMPLATES.items() if t.functions} == {}
+    assert all(template.command is None for template in gate.TEMPLATES.values())
+
+
+@pytest.mark.parametrize("function", _FUNCTIONS)
+@pytest.mark.parametrize("template_id", sorted(_TEXTS))
+def test_a_function_in_any_template_is_refused(template_id: str, function: str) -> None:
+    for text in _TEXTS[template_id]:
+        planted = text.replace("SELECT ", f"SELECT {function}, ", 1)
+        assert planted != text
+
+        error = _refused(template_id, planted)
+
+        assert "function" in str(error)
+
+
+@pytest.mark.parametrize("text", _BYPASSES)
+@pytest.mark.parametrize("template_id", sorted(_TEXTS))
+def test_every_verified_bypass_is_refused_before_execute(template_id: str, text: str) -> None:
+    _refused(template_id, text)
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ('WITH x AS (DELETE FROM "t" RETURNING "a") SELECT "a" FROM "x" LIMIT 1', "With"),
+        ('SELECT "a" INTO newt FROM "t"', "INTO or a row lock"),
+        ('SELECT "a" FROM "t" FOR UPDATE', "INTO or a row lock"),
+        ("SELECT pg_terminate_backend(1)", "function Anonymous"),
+        ('SELECT lower("a") FROM "t" LIMIT 1', "function Lower"),
+        ("SHOW search_path", "a command"),
+        ("CALL sp()", "a command"),
+        ('SELECT "a" FROM "t" LIMIT 1; DROP TABLE "t"', "not a single statement"),
+        ("", "not a single statement"),
+        ("-- only a comment", "not a single statement"),
+        ("INSERT INTO t VALUES (1)", "root Insert"),
+        ('SELECT "a" FROM "t" LIMIT (SELECT 1)', "Subquery"),
+        ('SELECT "a" FROM "t" WHERE "a" = 1 LIMIT 1', "Where"),
+        ("SELECT (", "cannot parse"),
+    ],
+)
+def test_a_refusal_names_what_was_refused(text: str, reason: str) -> None:
+    error = _refused("pg.sample", text)
+
+    assert reason in str(error)
+
+
+def test_a_sample_with_an_extra_function_is_refused_and_the_exact_text_passes() -> None:
+    gate.check(gate.Statement("pg.sample", "postgres", _SAMPLE))
+
+    _refused("pg.sample", 'SELECT "id", "amount", now() FROM "public"."orders" LIMIT 10001')
+
+
+def test_a_refusal_never_quotes_the_statement_text() -> None:
+    error = _refused("pg.sample", 'SELECT "hostile_marker" FROM "t; DROP" FOR UPDATE')
+
+    assert "hostile_marker" not in str(error)
+    assert "DROP" not in str(error)
+
+
+def test_an_unknown_template_is_refused() -> None:
+    error = _refused("pg.anything", _SAMPLE)
+
+    assert "unknown template" in str(error)
+
+
+def test_a_statement_in_another_dialect_than_its_template_is_refused() -> None:
+    error = _refused("pg.sample", _SAMPLE, dialect="tsql")
+
+    assert "dialect" in str(error)
+
+
+def test_a_command_passes_only_in_its_registered_shape(monkeypatch: pytest.MonkeyPatch) -> None:
+    shape = re.compile(r"search_path")
+    monkeypatch.setitem(
+        gate.TEMPLATES, "x.show", gate.Template("postgres", "Command", frozenset(), command=shape)
+    )
+    monkeypatch.setitem(
+        gate.TEMPLATES, "x.select", gate.Template("postgres", "Select", frozenset(), command=shape)
+    )
+
+    gate.check(gate.Statement("x.show", "postgres", "SHOW search_path"))
+    for text in ("SHOW all", "CALL search_path()", "VACUUM search_path"):
+        _refused("x.show", text)
+    _refused("x.select", "SHOW search_path")
+
+
+def test_show_and_describe_pass_only_as_their_registered_root(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(
+        gate.TEMPLATES,
+        "x.tables",
+        gate.Template("snowflake", "Show", frozenset({"Show", "Table", "Identifier"})),
+    )
+    monkeypatch.setitem(
+        gate.TEMPLATES,
+        "x.describe",
+        gate.Template("snowflake", "Describe", frozenset({"Describe", "Table", "Identifier"})),
+    )
+    show = 'SHOW TABLES IN SCHEMA "db"."s"'
+    describe = 'DESCRIBE TABLE "db"."s"."t"'
+
+    gate.check(gate.Statement("x.tables", "snowflake", show))
+    gate.check(gate.Statement("x.describe", "snowflake", describe))
+    assert "root Describe" in str(_refused("x.tables", describe, "snowflake"))
+    assert "root Show" in str(_refused("x.describe", show, "snowflake"))
+    assert "root Select" in str(_refused("x.tables", 'SELECT "a" FROM "t"', "snowflake"))
+
+
 def test_execute_readonly_sends_the_checked_statement_with_its_parameters() -> None:
     cursor = _Cursor()
     statement = gate.Statement("pg.columns", "postgres", pg._COLUMNS, (42,))
@@ -79,13 +266,12 @@ def test_execute_readonly_sends_the_checked_statement_with_its_parameters() -> N
     assert cursor.sent == [(composed, (42,))]
 
 
-def test_execute_readonly_refuses_before_sending() -> None:
+def test_execute_readonly_sends_plain_text_without_parameters() -> None:
     cursor = _Cursor()
 
-    with pytest.raises(SourceError):
-        gate.execute_readonly(cursor, gate.Statement("pg.sample", "postgres", "DROP TABLE t"))
+    gate.execute_readonly(cursor, gate.Statement("pg.sample", "postgres", _SAMPLE))
 
-    assert cursor.sent == []
+    assert cursor.sent == [(_SAMPLE, None)]
 
 
 def test_execute_readonly_refuses_a_composed_query_that_renders_other_text() -> None:

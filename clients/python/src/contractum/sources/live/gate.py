@@ -1,13 +1,19 @@
 """The one place a live source sends a statement: ``execute_readonly``.
 
-Every statement comes from a fixed template. Before it is sent, ``check`` parses it with sqlglot
-in the source's dialect and requires exactly one statement whose whole syntax tree uses only the
-node types that template allows. ``SELECT ... INTO``, ``FOR UPDATE``/``FOR SHARE`` and every
-function call are refused (no template calls a function), as is any statement sqlglot can only
-read as an opaque command. A data-changing CTE, a stacked second statement or a subquery cannot
-pass, because their nodes are on no template's list. This is defence in depth: identifiers in the
-text come from the catalog and are quoted by the driver, and PostgreSQL also runs the session
-read-only.
+Every statement comes from a fixed template registered in ``TEMPLATES``. Before it is sent,
+``check`` parses it with sqlglot in the template's dialect and requires exactly one statement
+whose root is the template's root and whose whole syntax tree uses only the node types that
+template allows. ``SELECT ... INTO``, ``FOR UPDATE``/``FOR SHARE`` and every function call are
+refused (every template's function allow-list is empty, so no template may call a function, not
+even a catalog helper such as ``format_type`` or a cast), as is any statement sqlglot can only
+read as an opaque command unless a template registers that exact ``SHOW``/``DESCRIBE`` shape. A
+data-changing CTE, a stacked second statement or a subquery cannot pass, because their nodes are
+on no template's list. A refusal names only the template and the offending node type, never the
+statement text (which may hold a hostile name).
+
+This is defence in depth: identifiers in the text come from the catalog and are quoted by the
+driver, and PostgreSQL also runs the session read-only. No other module under
+``contractum.sources.live`` executes a statement (``tests/unit/test_execute_choke_point.py``).
 """
 
 from __future__ import annotations
@@ -21,6 +27,7 @@ from typing import Any
 from contractum.errors import ExtraNotInstalledError, SourceError
 
 # The optional extra that brings sqlglot along with each dialect's driver.
+# Each template allows exactly the nodes its statements use (a golden test pins this).
 _EXTRA_OF_DIALECT = {"postgres": "postgres"}
 
 _SELECT_CORE = frozenset({"Select", "From", "Table", "TableAlias", "Column", "Identifier"})
@@ -30,13 +37,17 @@ _JOIN = frozenset({"Join"})
 
 @dataclass(frozen=True)
 class Template:
-    """What a template's statement may contain.
+    """What a template's statement may be.
 
-    ``nodes`` are the sqlglot expression class names allowed anywhere in the tree,
-    ``functions`` the function class names allowed (empty for every template today) and
-    ``command`` the exact shape of an opaque ``SHOW``/``DESCRIBE`` command, if the template is one.
+    ``dialect`` is the sqlglot dialect the statement is parsed in, ``root`` the class name of the
+    one statement's root node (``Select``, ``Show``, ``Describe`` or ``Command``), ``nodes`` the
+    sqlglot expression class names allowed anywhere in the tree, ``functions`` the function class
+    names allowed (empty for every template, pinned by a test) and ``command`` the exact shape of
+    an opaque ``SHOW``/``DESCRIBE`` command, for a template whose root is ``Command``.
     """
 
+    dialect: str
+    root: str
     nodes: frozenset[str]
     functions: frozenset[str] = frozenset()
     command: re.Pattern[str] | None = None
@@ -52,43 +63,66 @@ class Statement:
     params: tuple[object, ...] = ()
 
 
+_CATALOG = _SELECT_CORE | _FILTER | _JOIN
+
 TEMPLATES: dict[str, Template] = {
     # The schema, name and oid of a relation by its exact name (and schema, when given).
-    "pg.resolve": Template(_SELECT_CORE | _FILTER | _JOIN),
-    # The relations of one schema (or of every user schema), for a case-insensitive match.
-    "pg.names": Template(_SELECT_CORE | _FILTER | _JOIN),
-    # The columns of one relation by oid: name, type parts and NOT NULL.
+    "pg.resolve": Template("postgres", "Select", _CATALOG),
+    # The relations of one schema (or of every user schema), for a case-insensitive match made
+    # by the client (no case-folding function in SQL).
+    "pg.names": Template("postgres", "Select", _CATALOG),
+    # The columns of one relation by oid: name, type parts and NOT NULL. The type text is built
+    # by the client from pg_type columns, not by format_type().
     "pg.columns": Template(
-        _SELECT_CORE | _FILTER | _JOIN | frozenset({"Alias", "GT", "NEQ", "Order", "Ordered"})
+        "postgres", "Select", _CATALOG | frozenset({"Alias", "GT", "NEQ", "Order", "Ordered"})
+    ),
+    # The relation names of one schema, in name order (connection checks).
+    "pg.tables": Template(
+        "postgres", "Select", (_CATALOG - {"Not"}) | frozenset({"Order", "Ordered"})
     ),
     # The first rows of the listed columns of one table.
-    "pg.sample": Template(_SELECT_CORE | frozenset({"Limit", "Literal"})),
+    "pg.sample": Template(
+        "postgres", "Select", (_SELECT_CORE - {"TableAlias"}) | frozenset({"Limit", "Literal"})
+    ),
 }
+
+
+def allowed_nodes(template_id: str) -> frozenset[str]:
+    """The sqlglot node class names ``template_id`` allows (its functions are not nodes here)."""
+    return TEMPLATES[template_id].nodes
 
 
 def check(statement: Statement) -> None:
     """Refuse ``statement`` unless its template allows every part of it.
 
-    A refusal is a ``SourceError`` with code ``refused-statement``.
+    A refusal is a ``SourceError`` with code ``refused-statement`` that names only the template
+    and what was refused.
     """
-    template = TEMPLATES.get(statement.template_id)
+    template_id = statement.template_id
+    template = TEMPLATES.get(template_id)
     if template is None:
         raise SourceError(
-            "refused-statement", f"refused statement: unknown template {statement.template_id!r}"
+            "refused-statement", f"refused statement: unknown template {template_id!r}"
+        )
+    if statement.dialect != template.dialect:
+        raise SourceError(
+            "refused-statement", f"refused statement {template_id}: dialect {statement.dialect!r}"
         )
     sqlglot = _sqlglot(statement.dialect)
     trees = _parse(sqlglot, statement)
     if len(trees) != 1:
         raise SourceError(
-            "refused-statement",
-            f"refused statement {statement.template_id}: not a single statement",
+            "refused-statement", f"refused statement {template_id}: not a single statement"
         )
     tree = trees[0]
-    if type(tree).__name__ == "Command":
-        _check_command(tree, template, statement.template_id)
+    root = type(tree).__name__
+    if root == "Command":
+        _check_command(tree, template, template_id)
         return
+    if root != template.root:
+        raise SourceError("refused-statement", f"refused statement {template_id}: root {root}")
     for node in tree.walk():
-        _check_node(node, template, statement.template_id)
+        _check_node(node, template, template_id)
 
 
 def execute_readonly(cursor: Any, statement: Statement, composed: Any = None) -> None:
@@ -138,7 +172,8 @@ def _check_command(tree: Any, template: Template, template_id: str) -> None:
     keyword = str(tree.this).upper()
     rest = tree.expression.name if tree.expression is not None else ""
     if (
-        template.command is None
+        template.root != "Command"
+        or template.command is None
         or keyword not in ("SHOW", "DESCRIBE")
         or not template.command.fullmatch(rest)
     ):
@@ -164,4 +199,4 @@ def _is_function(node: Any) -> bool:
     return isinstance(node, exp.Func) and not isinstance(node, exp.Connector)
 
 
-__all__ = ["TEMPLATES", "Statement", "Template", "check", "execute_readonly"]
+__all__ = ["TEMPLATES", "Statement", "Template", "allowed_nodes", "check", "execute_readonly"]

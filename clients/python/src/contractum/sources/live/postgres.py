@@ -95,6 +95,12 @@ _NAMES_ANY_SCHEMA: LiteralString = (
     "WHERE NOT n.nspname IN ('pg_catalog', 'information_schema', 'pg_toast') "
     "AND c.relkind IN ('r', 'v', 'm', 'p', 'f')"
 )
+_TABLES: LiteralString = (
+    "SELECT c.relname FROM pg_catalog.pg_class AS c "
+    "JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace "
+    "WHERE n.nspname = %s AND c.relkind IN ('r', 'v', 'm', 'p', 'f') "
+    "ORDER BY c.relname"
+)
 _COLUMNS: LiteralString = (
     "SELECT a.attname, t.typname, t.typcategory, t.typtype, a.atttypmod, "
     "e.typname AS element_name, t.typtypmod, a.attnotnull "

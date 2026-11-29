@@ -13,8 +13,8 @@ workspace and root ruff, so the server gates (lock, lint, coverage) never see th
   lazy click CLI (`cli/`), the HTTP transport, auth and token handling, the profile/config store,
   lock and cache, the fetch client, and the local test engine, source readers and report writers.
 - `src/contractum/_generated/`: vendored output of the API client generator.
-- Its own tests (`tests/unit`, `tests/integration`), its own CI (`.github/workflows/sdk.yml`) and
-  its own coverage figure.
+- Its own tests (`tests/unit`, `tests/integration`, `tests/live`), its own CI
+  (`.github/workflows/sdk.yml`) and its own coverage figure.
 
 ## What it must never import
 
@@ -24,6 +24,13 @@ workspace and root ruff, so the server gates (lock, lint, coverage) never see th
 - The engine and report modules stay free of `click`, `rich` and any network code; only the CLI
   layer touches click and rich, only the transport and auth layer touches the network.
 - `_generated/` is imported only by `_api.py`.
+- Database drivers (`psycopg`, `mssql_python`, `snowflake`, `databricks`, `pyspark`, `azure`) and
+  `sqlglot` are optional extras, imported lazily: `import contractum`, `contractum.cli` and
+  `contractum.sources` load none of them (`tests/unit/test_live_imports.py`). Each driver is
+  imported only by its own adapter module under `contractum.sources.live` (import-linter
+  "database drivers only in their adapter"; add the driver and its `ignore_imports` line with
+  each new adapter). `contractum.sources.live` stays free of click, rich, httpx and the CLI,
+  transport and auth layers; engine, odcs and report import neither it nor any driver.
 
 ## Rules
 
@@ -46,14 +53,24 @@ workspace and root ruff, so the server gates (lock, lint, coverage) never see th
 - Python 3.11 floor (D-37): stdlib `tomllib`, `datetime.UTC` and `typing.Self` are fine; nothing
   newer than 3.11 (no `type` statements, no PEP 695 generics). CI runs 3.11 to 3.14, plus Windows,
   macOS, lowest-direct dependencies on 3.11 and the newest allowed releases on 3.14.
-- Coverage floor is 98 percent, measured on unit plus integration runs combined (D-48). The
-  unit-only CI job is an extra next to it; never present a unit-only figure as the SDK figure.
-- Mark tests `unit` (no network, no server) or `integration` (needs the stack or a container).
+- Coverage floor is 98 percent, measured on the unit, integration and live runs combined (D-48):
+  `scripts/combined_coverage.sh` labels its figure `unit+integration+live` (or `unit+integration`,
+  `unit+live`, `unit only` when the stack or Docker is missing; `--require-integration` refuses
+  to measure without both). The unit-only CI job is an extra next to it; never present a
+  unit-only figure as the SDK figure.
+- Tests are marked by directory in `tests/conftest.py`: `tests/unit` is `unit` (no network, no
+  server), `tests/integration` is `integration` (needs the stack) and `tests/live` is `live`
+  (starts its own database containers; the fixtures are in `tests/live/conftest.py`).
+- Live tests skip without Docker unless `CONTRACTUM_REQUIRE_DOCKER=1`, which fails them instead.
+  Tests get a driver with `support.drivers.require_driver(module)`: a skip without the extra, a
+  failure when `CONTRACTUM_REQUIRE_ALL_EXTRAS=1` (the coverage script sets it after installing
+  every extra). A live fixture touches only the containers it starts.
 
 ## Key files and entry points
 
-- `pyproject.toml`: ranges, extras (`pandas`, `polars`, `delta`, `sql`, `all`), ruff,
-  mypy strict, pytest markers, coverage and import-linter config.
+- `pyproject.toml`: ranges, extras (`pandas`, `polars`, `delta`, `sql`, `all`, and the database
+  extras `postgres`, `databricks`, `snowflake`, `sqlserver` and `live`, which stay out of `all`),
+  ruff, mypy strict, pytest markers, coverage and import-linter config.
 - `src/contractum/cli/__init__.py`: `LazyGroup`, the `COMMANDS` map (add a command by creating the
   module it names) and the `main()` exit-code wrapper.
 - `src/contractum/errors.py`: the closed `ContractumError` hierarchy.
@@ -84,9 +101,9 @@ Run from `clients/python`:
 ```bash
 uv sync --all-extras                                   # install with the lock
 uv run pytest -m unit -q                               # unit tests
-uv run coverage erase && uv run coverage run -m pytest -q && uv run coverage combine \
-  && uv run coverage report --fail-under=98            # coverage (unit plus integration for D-48)
-uv run lint-imports --config pyproject.toml            # server-import fence
+bash scripts/combined_coverage.sh                      # coverage, labelled (unit+integration+live for D-48)
+CONTRACTUM_REQUIRE_DOCKER=1 uv run pytest -m live -q   # live database tests (needs Docker)
+uv run lint-imports --config pyproject.toml            # import fences (server code, layers, drivers)
 uv run mypy                                            # strict typing
 uv run ruff check . && uv run ruff format --check .    # lint and format
 ```

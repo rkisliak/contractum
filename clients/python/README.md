@@ -18,6 +18,10 @@ with `uv tool install` or `pip install`, or download it with
 not in a release, install from a checkout with `uv tool install ./clients/python` (it reports the
 placeholder version `0.0.0.dev0`).
 
+The base package installs no database driver. To test a live PostgreSQL table, install the
+`postgres` extra (`contractum[postgres]`, not part of `all`), as `docs/user/live-sources.md` in
+the repository describes.
+
 ## Quickstart
 
 ```bash

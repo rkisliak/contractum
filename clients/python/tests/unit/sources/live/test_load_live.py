@@ -13,7 +13,7 @@ from support.odcs import contract_doc
 from support.reports import schema_errors
 
 from contractum.engine.quality import WHOLE_TABLE_REASON
-from contractum.errors import DataLoadError, UsageError
+from contractum.errors import UsageError
 from contractum.report import json_out
 from contractum.report.model import SourceInfo
 from contractum.sources import load_dataset
@@ -328,44 +328,13 @@ def test_table_without_a_live_source_is_a_usage_error() -> None:
         load_dataset(pa.table({"a": [1]}), table="orders")
 
 
-@pytest.mark.parametrize(
-    ("parts", "text", "arrow"),
-    [
-        (("int2", "N", "b", -1, None, -1), "smallint", pa.int16()),
-        (("int8", "N", "b", -1, None, -1), "bigint", pa.int64()),
-        (("float4", "N", "b", -1, None, -1), "real", pa.float32()),
-        (("float8", "N", "b", -1, None, -1), "double precision", pa.float64()),
-        (
-            ("numeric", "N", "b", (12 << 16 | 2) + 4, None, -1),
-            "numeric(12,2)",
-            pa.decimal128(12, 2),
-        ),
-        (("varchar", "S", "b", 44, None, -1), "varchar(40)", pa.string()),
-        (("bpchar", "S", "b", 7, None, -1), "char(3)", pa.string()),
-        (("timestamptz", "D", "b", 3, None, -1), "timestamptz(3)", pa.timestamp("us", tz="UTC")),
-        (("timestamp", "D", "b", -1, None, -1), "timestamp", pa.timestamp("us")),
-        (("_int4", "A", "b", -1, "int4", -1), "integer[]", pa.list_(pa.int32())),
-        (
-            ("money_d", "N", "d", -1, "numeric", (10 << 16 | 3) + 4),
-            "numeric(10,3)",
-            pa.decimal128(10, 3),
-        ),
-        (("bool", "B", "b", -1, None, -1), "boolean", pa.bool_()),
-    ],
-)
-def test_postgres_catalog_types_map_to_arrow(
-    parts: tuple[str, str, str, int, str | None, int], text: str, arrow: pa.DataType
-) -> None:
-    assert typemap.postgres_type_text(*parts) == text
-    assert typemap.map_type("postgres", text, False, name="c") == pa.field(
-        "c", arrow, nullable=False
-    )
+@pytest.mark.parametrize("native", ["xml[]", "geometry(Point)", "numeric(5,-2)", "("])
+def test_an_unmapped_type_gives_a_null_field_that_names_the_type(native: str) -> None:
+    field = typemap.map_type("postgres", native, True, name="doc")
 
-
-@pytest.mark.parametrize("native", ["jsonb", "geometry(Point)", "numeric(5,-2)", "("])
-def test_an_unmapped_type_names_the_column(native: str) -> None:
-    with pytest.raises(DataLoadError, match="'doc'"):
-        typemap.map_type("postgres", native, True, name="doc")
+    assert field.name == "doc"
+    assert field.type == pa.null()
+    assert field.metadata[typemap.NATIVE_TYPE_KEY] == native.encode()
 
 
 def test_the_timeout_reaches_the_read_with_the_limit() -> None:

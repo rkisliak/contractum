@@ -1,0 +1,117 @@
+"""``contractum test`` with ``--source``: DATA or --source, never both, and no secret in the URL."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from support.auth import Outcome, run_main
+from support.odcs import contract_doc
+
+
+def _run(
+    argv: list[str], capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> Outcome:
+    return run_main(["test", *argv], capsys=capsys, monkeypatch=monkeypatch)
+
+
+@pytest.fixture
+def contract_file(tmp_path: Path) -> Path:
+    path = tmp_path / "orders.yaml"
+    path.write_text(yaml.safe_dump(contract_doc()), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def no_connect(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail the test if any live connector is opened."""
+    from contractum.sources.live import postgres
+
+    def refuse(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("a connection was opened")
+
+    monkeypatch.setattr(postgres.PostgresSource, "__init__", refuse)
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["data.parquet", "--source", "postgresql://u@db.example:5432/shop"],
+        [],
+    ],
+    ids=["both", "neither"],
+)
+@pytest.mark.usefixtures("no_connect")
+def test_data_and_source_are_mutually_exclusive_and_one_is_required(
+    argv: list[str],
+    contract_file: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    outcome = _run([*argv, "--contract-file", str(contract_file)], capsys, monkeypatch)
+
+    assert outcome.code == 2
+    assert "give either DATA or --source, not both" in outcome.output
+
+
+def test_table_without_source_is_a_usage_error(
+    contract_file: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = _run(
+        ["data.parquet", "--table", "orders", "--contract-file", str(contract_file)],
+        capsys,
+        monkeypatch,
+    )
+
+    assert outcome.code == 2
+    assert "--table needs --source" in outcome.output
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql://u:{secret}@db.example:5432/shop",
+        "postgresql://u@db.example:5432/shop?password={secret}",
+    ],
+    ids=["userinfo", "query"],
+)
+@pytest.mark.usefixtures("no_connect")
+def test_a_password_in_the_url_is_refused_before_any_connection(
+    url: str,
+    contract_file: Path,
+    canary_token: str,
+    assert_no_secret: Callable[..., None],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    outcome = _run(
+        ["--source", url.format(secret=canary_token), "--contract-file", str(contract_file)],
+        capsys,
+        monkeypatch,
+    )
+
+    assert outcome.code == 2
+    assert "CONTRACTUM_SOURCE_PASSWORD" in outcome.output
+    assert_no_secret(outcome.output, canary_token)
+
+
+def test_help_lists_the_live_options(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = run_main(["test", "--help"], capsys=capsys, monkeypatch=monkeypatch)
+
+    assert outcome.code == 0
+    assert "--source URL" in outcome.stdout
+    assert "--table NAME" in outcome.stdout
+
+
+def test_compare_has_no_source_option(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = run_main(["compare", "--help"], capsys=capsys, monkeypatch=monkeypatch)
+
+    assert outcome.code == 0
+    assert "--source" not in outcome.stdout

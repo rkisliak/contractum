@@ -1,0 +1,325 @@
+"""A live PostgreSQL table (the optional ``postgres`` extra, psycopg 3).
+
+The connection gets every parameter as a keyword argument, never as a connection string: the
+password comes from ``CONTRACTUM_SOURCE_PASSWORD``, ``passfile`` points at the null device so no
+``.pgpass`` is read, and the session is read-only (``default_transaction_read_only`` plus
+``conn.read_only``) with a statement timeout, UTC and a ``pg_catalog`` search path.
+
+A contract's table name never enters SQL text: it is looked up in ``pg_class`` as a bound
+parameter (exact name first, then one case-insensitive match made here), and only the names the
+catalog returns are quoted into the sample query with ``sql.Identifier``. Every statement goes
+through ``gate.execute_readonly``. Driver errors are re-raised with their type name only.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Sequence
+from types import TracebackType
+from typing import TYPE_CHECKING, Any, LiteralString, Self
+
+import pyarrow as pa
+
+from contractum.errors import DataLoadError, ExtraNotInstalledError, UsageError
+from contractum.sources.live import (
+    DEFAULT_ROWS,
+    ProbeResult,
+    ProbeStage,
+    ReadResult,
+    SourceDescriptor,
+    TableRef,
+    gate,
+    typemap,
+)
+from contractum.sources.live.spec import SourceSpec
+
+if TYPE_CHECKING:
+    import psycopg
+    from psycopg import sql
+
+DIALECT = "postgres"
+CONNECT_TIMEOUT = 30
+STATEMENT_TIMEOUT_MS = 60_000
+FETCH_BATCH = 10_000
+MAX_NAME_CHARS = 128
+
+_ENV_PREFIX = "CONTRACTUM_SOURCE_"
+_OPTIONS = (
+    f"-c default_transaction_read_only=on -c statement_timeout={STATEMENT_TIMEOUT_MS} "
+    "-c TimeZone=UTC -c search_path=pg_catalog"
+)
+
+_RESOLVE_IN_SCHEMA: LiteralString = (
+    "SELECT n.nspname, c.relname, c.oid FROM pg_catalog.pg_class AS c "
+    "JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace "
+    "WHERE c.relname = %s AND n.nspname = %s AND c.relkind IN ('r', 'v', 'm', 'p', 'f')"
+)
+_RESOLVE_ANY_SCHEMA: LiteralString = (
+    "SELECT n.nspname, c.relname, c.oid FROM pg_catalog.pg_class AS c "
+    "JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace "
+    "WHERE c.relname = %s "
+    "AND NOT n.nspname IN ('pg_catalog', 'information_schema', 'pg_toast') "
+    "AND c.relkind IN ('r', 'v', 'm', 'p', 'f')"
+)
+_NAMES_IN_SCHEMA: LiteralString = (
+    "SELECT n.nspname, c.relname, c.oid FROM pg_catalog.pg_class AS c "
+    "JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace "
+    "WHERE n.nspname = %s AND c.relkind IN ('r', 'v', 'm', 'p', 'f')"
+)
+_NAMES_ANY_SCHEMA: LiteralString = (
+    "SELECT n.nspname, c.relname, c.oid FROM pg_catalog.pg_class AS c "
+    "JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace "
+    "WHERE NOT n.nspname IN ('pg_catalog', 'information_schema', 'pg_toast') "
+    "AND c.relkind IN ('r', 'v', 'm', 'p', 'f')"
+)
+_COLUMNS: LiteralString = (
+    "SELECT a.attname, t.typname, t.typcategory, t.typtype, a.atttypmod, "
+    "e.typname AS element_name, t.typtypmod, a.attnotnull "
+    "FROM pg_catalog.pg_attribute AS a "
+    "JOIN pg_catalog.pg_type AS t ON t.oid = a.atttypid "
+    "JOIN pg_catalog.pg_namespace AS tn ON tn.oid = t.typnamespace "
+    "LEFT JOIN pg_catalog.pg_type AS e ON e.oid IN (t.typelem, t.typbasetype) AND e.oid <> 0 "
+    "WHERE a.attrelid = %s AND a.attnum > 0 AND NOT a.attisdropped "
+    "ORDER BY a.attnum"
+)
+
+_Row = tuple[Any, ...]
+
+
+class PostgresSource:
+    """A read-only connection to one PostgreSQL database."""
+
+    def __init__(self, spec: SourceSpec) -> None:
+        driver = _psycopg()
+        password = _password()
+        self.descriptor = SourceDescriptor(
+            kind="postgres",
+            host=spec.host,
+            port=spec.port,
+            database=spec.database,
+            schema=None,
+            auth="password" if password is not None else "none",
+            tls="libpq default",
+        )
+        self._spec = spec
+        self._oids: dict[tuple[str, ...], int] = {}
+        self._schemas: dict[tuple[str, ...], pa.Schema] = {}
+        try:
+            self._conn: psycopg.Connection[_Row] = driver.connect(
+                host=spec.host,
+                port=spec.port,
+                dbname=spec.database,
+                user=spec.username,
+                password=password,
+                passfile=os.devnull,
+                connect_timeout=CONNECT_TIMEOUT,
+                options=_OPTIONS,
+            )
+        except driver.Error as exc:
+            raise UsageError(
+                f"cannot connect to PostgreSQL: {type(exc).__name__}",
+                hint="check the host, port, database, user and CONTRACTUM_SOURCE_PASSWORD",
+            ) from None
+        self._conn.read_only = True
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def close(self) -> None:
+        self._conn.close()
+
+    def probe(self) -> ProbeResult:
+        """Connected and signed in (the connection is open); then read the relation list."""
+        connected = f"{self._spec.host}:{self._spec.port}"
+        stages = [
+            ProbeStage("connect", True, connected),
+            ProbeStage("sign-in", True, self._spec.username or "default user"),
+        ]
+        try:
+            self._query("pg.names", _NAMES_ANY_SCHEMA, ())
+        except UsageError as exc:
+            stages.append(ProbeStage("structure", False, str(exc)))
+        else:
+            stages.append(ProbeStage("structure", True, self._spec.database))
+        return ProbeResult(tuple(stages))
+
+    def resolve(self, candidates: Sequence[str]) -> TableRef:
+        """The relation the first candidate that names one names; exact spelling first."""
+        if not candidates:
+            raise UsageError(
+                "no table name to look up",
+                hint="pass --table NAME or set physicalName on the schema object",
+            )
+        for candidate in candidates:
+            schema, table = self._split(candidate)
+            rows = self._exact(schema, table) or self._folded(schema, table)
+            if len(rows) > 1:
+                found = ", ".join(sorted(f"{row[0]}.{row[1]}" for row in rows))
+                raise UsageError(
+                    f"the table name {candidate!r} matches several tables ({found})",
+                    hint="pass --table SCHEMA.TABLE",
+                )
+            if rows:
+                nspname, relname, oid = rows[0]
+                parts = (str(nspname), str(relname))
+                self._oids[parts] = int(oid)
+                return TableRef(parts, ".".join(parts))
+        shown = " or ".join(repr(candidate) for candidate in candidates)
+        raise UsageError(
+            f"no table or view named {shown} in database {self._spec.database!r}",
+            hint="pass --table SCHEMA.TABLE",
+        )
+
+    def schema(self, ref: TableRef) -> pa.Schema:
+        """The catalog's columns of ``ref``: names, types and nullability, in column order."""
+        cached = self._schemas.get(ref.parts)
+        if cached is not None:
+            return cached
+        rows = self._query("pg.columns", _COLUMNS, (self._oid(ref),))
+        fields = [
+            typemap.map_type(
+                DIALECT,
+                typemap.postgres_type_text(
+                    str(typname), str(category), str(typtype), int(typmod), element, int(domain)
+                ),
+                not bool(notnull),
+                name=str(name),
+            )
+            for name, typname, category, typtype, typmod, element, domain, notnull in rows
+        ]
+        schema = pa.schema(fields)
+        self._schemas[ref.parts] = schema
+        return schema
+
+    def read(self, ref: TableRef, columns: Sequence[str], limit: int | None) -> ReadResult:
+        """The first ``limit`` rows of ``columns`` (catalog names) of ``ref``.
+
+        One more row than asked is fetched, so a table no larger than the limit is read whole
+        and the result says it is not partial.
+        """
+        wanted = limit if limit is not None else DEFAULT_ROWS
+        schema = self.schema(ref)
+        fields = [schema.field(name) for name in columns]
+        if not fields:
+            return ReadResult(pa.table({}), 0, False, None)
+        psql = _sql()
+        query = psql.SQL("SELECT {columns} FROM {schema}.{table} LIMIT {limit}").format(
+            columns=psql.SQL(", ").join(psql.Identifier(field.name) for field in fields),
+            schema=psql.Identifier(ref.parts[0]),
+            table=psql.Identifier(ref.parts[1]),
+            limit=psql.Literal(wanted + 1),
+        )
+        rows = self._fetch("pg.sample", query, (), wanted + 1)
+        partial = len(rows) > wanted
+        rows = rows[:wanted]
+        arrays = [
+            _column(field, [row[index] for row in rows]) for index, field in enumerate(fields)
+        ]
+        table = pa.Table.from_arrays(arrays, schema=pa.schema(fields))
+        return ReadResult(table, table.num_rows, partial, "rows" if partial else None)
+
+    def _split(self, candidate: str) -> tuple[str | None, str]:
+        if any(ord(char) < 32 or ord(char) == 127 for char in candidate):
+            raise UsageError("a table name contains a control character")
+        parts = candidate.split(".")
+        if not all(parts) or len(parts) > 3 or any(len(part) > MAX_NAME_CHARS for part in parts):
+            raise UsageError(
+                f"the table name {candidate!r} is not [[DATABASE.]SCHEMA.]TABLE",
+                hint=f"each part has 1 to {MAX_NAME_CHARS} characters",
+            )
+        if len(parts) == 3:
+            if parts[0] != self._spec.database:
+                raise UsageError(
+                    f"the table name {candidate!r} names another database than --source"
+                )
+            parts = parts[1:]
+        return (parts[0], parts[1]) if len(parts) == 2 else (None, parts[0])
+
+    def _exact(self, schema: str | None, table: str) -> list[_Row]:
+        if schema is None:
+            return self._query("pg.resolve", _RESOLVE_ANY_SCHEMA, (table,))
+        return self._query("pg.resolve", _RESOLVE_IN_SCHEMA, (table, schema))
+
+    def _folded(self, schema: str | None, table: str) -> list[_Row]:
+        rows = (
+            self._query("pg.names", _NAMES_ANY_SCHEMA, ())
+            if schema is None
+            else self._query("pg.names", _NAMES_IN_SCHEMA, (schema,))
+        )
+        wanted = table.casefold()
+        return [row for row in rows if str(row[1]).casefold() == wanted]
+
+    def _oid(self, ref: TableRef) -> int:
+        oid = self._oids.get(ref.parts)
+        if oid is None:
+            raise UsageError(f"the table {ref.display} was not resolved by this source")
+        return oid
+
+    def _query(
+        self, template_id: str, text: LiteralString, params: tuple[object, ...]
+    ) -> list[_Row]:
+        return self._fetch(template_id, _sql().SQL(text), params, None)
+
+    def _fetch(
+        self,
+        template_id: str,
+        query: sql.Composable,
+        params: tuple[object, ...],
+        most: int | None,
+    ) -> list[_Row]:
+        driver = _psycopg()
+        try:
+            statement = gate.Statement(template_id, DIALECT, query.as_string(self._conn), params)
+            with self._conn.cursor() as cursor:
+                gate.execute_readonly(cursor, statement, query)
+                if most is None:
+                    return cursor.fetchall()
+                rows: list[_Row] = []
+                while len(rows) < most:
+                    batch = cursor.fetchmany(min(FETCH_BATCH, most - len(rows)))
+                    if not batch:
+                        break
+                    rows.extend(batch)
+                return rows
+        except driver.Error as exc:
+            raise UsageError(
+                f"PostgreSQL refused a catalog or sample read: {type(exc).__name__}"
+            ) from None
+
+
+def _column(field: pa.Field, values: list[Any]) -> pa.Array:
+    try:
+        return pa.array(values, type=field.type)
+    except (pa.ArrowException, TypeError, ValueError, OverflowError):
+        raise DataLoadError(
+            f"cannot read the values of column {field.name!r} as {field.type}"
+        ) from None
+
+
+def _password() -> str | None:
+    return os.environ.get(f"{_ENV_PREFIX}PASSWORD") or None
+
+
+def _psycopg() -> Any:
+    try:
+        import psycopg
+    except ImportError:
+        raise ExtraNotInstalledError("postgres", "reading a live PostgreSQL table") from None
+    return psycopg
+
+
+def _sql() -> Any:
+    from psycopg import sql
+
+    return sql
+
+
+__all__ = ["PostgresSource"]

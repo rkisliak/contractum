@@ -1,0 +1,174 @@
+"""``load_dataset`` with a live source: table choice, column spelling, schema-only and typemap."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from types import TracebackType
+from typing import Self
+
+import pyarrow as pa
+import pytest
+
+from contractum.errors import DataLoadError, UsageError
+from contractum.sources import load_dataset
+from contractum.sources.live import (
+    LiveSource,
+    ProbeResult,
+    ReadResult,
+    SourceDescriptor,
+    TableRef,
+    typemap,
+)
+
+_SCHEMA = pa.schema([pa.field("Id", pa.int32(), nullable=False), pa.field("name", pa.string())])
+
+
+class _FakeSource:
+    descriptor = SourceDescriptor("postgres", "db.example", 5432, "shop", None, "none", "test")
+
+    def __init__(self, rows: int = 3) -> None:
+        self.rows = rows
+        self.resolved: list[Sequence[str]] = []
+        self.reads: list[tuple[Sequence[str], int | None]] = []
+
+    def probe(self) -> ProbeResult:
+        return ProbeResult(())
+
+    def resolve(self, candidates: Sequence[str]) -> TableRef:
+        self.resolved.append(tuple(candidates))
+        return TableRef(("public", "orders"), "public.orders")
+
+    def schema(self, ref: TableRef) -> pa.Schema:
+        return _SCHEMA
+
+    def read(self, ref: TableRef, columns: Sequence[str], limit: int | None) -> ReadResult:
+        self.reads.append((tuple(columns), limit))
+        wanted = limit or 10
+        count = min(self.rows, wanted)
+        table = pa.table({name: pa.nulls(count, _SCHEMA.field(name).type) for name in columns})
+        return ReadResult(table, count, self.rows > wanted, None)
+
+    def close(self) -> None:
+        return None
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        return None
+
+
+def test_the_fake_is_a_live_source() -> None:
+    assert isinstance(_FakeSource(), LiveSource)
+
+
+def test_table_wins_over_the_object_names() -> None:
+    source = _FakeSource()
+
+    load_dataset(source, object_name=("orders", "Orders"), table="sales.orders")
+
+    assert source.resolved == [("sales.orders",)]
+
+
+def test_without_table_the_object_names_are_tried_in_order() -> None:
+    source = _FakeSource()
+
+    loaded = load_dataset(source, object_name=("orders", "", "Orders"))
+
+    assert source.resolved == [("orders", "Orders")]
+    assert loaded.location == "postgres://db.example:5432/shop/public.orders"
+    assert loaded.kind == "postgres"
+
+
+def test_schema_only_reads_no_rows() -> None:
+    source = _FakeSource()
+
+    loaded = load_dataset(source, object_name="orders", schema_only=True)
+
+    assert loaded.schema_only
+    assert loaded.schema == _SCHEMA
+    assert loaded.table.num_rows == 0
+    assert source.reads == []
+
+
+@pytest.mark.parametrize(
+    ("columns", "ignore_case", "read"),
+    [
+        (None, False, ("Id", "name")),
+        (["id", "name", "missing"], False, ("name",)),
+        (["id", "name", "NAME"], True, ("Id", "name")),
+    ],
+)
+def test_only_existing_columns_are_read_in_catalog_spelling(
+    columns: list[str] | None, ignore_case: bool, read: tuple[str, ...]
+) -> None:
+    source = _FakeSource()
+
+    load_dataset(source, object_name="orders", columns=columns, ignore_case=ignore_case, limit=5)
+
+    assert source.reads == [(read, 5)]
+
+
+@pytest.mark.parametrize(("rows", "total"), [(3, 3), (20, None)])
+def test_a_whole_read_records_the_row_count_and_a_partial_one_does_not(
+    rows: int, total: int | None
+) -> None:
+    loaded = load_dataset(_FakeSource(rows), object_name="orders")
+
+    assert loaded.rows_total == total
+    assert loaded.schema == _SCHEMA
+
+
+def test_format_with_a_live_source_is_a_usage_error() -> None:
+    with pytest.raises(UsageError, match="--format applies to files"):
+        load_dataset(_FakeSource(), format="csv")
+
+
+def test_table_without_a_live_source_is_a_usage_error() -> None:
+    with pytest.raises(UsageError, match="--table applies to a live source"):
+        load_dataset(pa.table({"a": [1]}), table="orders")
+
+
+@pytest.mark.parametrize(
+    ("parts", "text", "arrow"),
+    [
+        (("int2", "N", "b", -1, None, -1), "smallint", pa.int16()),
+        (("int8", "N", "b", -1, None, -1), "bigint", pa.int64()),
+        (("float4", "N", "b", -1, None, -1), "real", pa.float32()),
+        (("float8", "N", "b", -1, None, -1), "double precision", pa.float64()),
+        (
+            ("numeric", "N", "b", (12 << 16 | 2) + 4, None, -1),
+            "numeric(12,2)",
+            pa.decimal128(12, 2),
+        ),
+        (("varchar", "S", "b", 44, None, -1), "varchar(40)", pa.string()),
+        (("bpchar", "S", "b", 7, None, -1), "char(3)", pa.string()),
+        (("timestamptz", "D", "b", 3, None, -1), "timestamptz(3)", pa.timestamp("us", tz="UTC")),
+        (("timestamp", "D", "b", -1, None, -1), "timestamp", pa.timestamp("us")),
+        (("_int4", "A", "b", -1, "int4", -1), "integer[]", pa.list_(pa.int32())),
+        (
+            ("money_d", "N", "d", -1, "numeric", (10 << 16 | 3) + 4),
+            "numeric(10,3)",
+            pa.decimal128(10, 3),
+        ),
+        (("bool", "B", "b", -1, None, -1), "boolean", pa.bool_()),
+    ],
+)
+def test_postgres_catalog_types_map_to_arrow(
+    parts: tuple[str, str, str, int, str | None, int], text: str, arrow: pa.DataType
+) -> None:
+    assert typemap.postgres_type_text(*parts) == text
+    assert typemap.map_type("postgres", text, False, name="c") == pa.field(
+        "c", arrow, nullable=False
+    )
+
+
+@pytest.mark.parametrize("native", ["jsonb", "geometry(Point)", "numeric(5,-2)", "("])
+def test_an_unmapped_type_names_the_column(native: str) -> None:
+    with pytest.raises(DataLoadError, match="'doc'"):
+        typemap.map_type("postgres", native, True, name="doc")

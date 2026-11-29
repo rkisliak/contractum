@@ -68,6 +68,7 @@ class TestOptions(BaseModel):
     schema_only: bool = False
     format: str | None = None
     dialect: str | None = None
+    table: str | None = None
 
     @field_validator("sample")
     @classmethod
@@ -94,8 +95,8 @@ def run_test(
 
     ``contract`` is a document mapping, YAML or JSON text or bytes, a file path, or any object
     with ``document`` and ``info`` attributes (a fetched ``ContractVersion``). ``data`` is a
-    pandas, polars or pyarrow object, an Arrow stream, or a path to a Parquet, CSV, TSV, JSON,
-    NDJSON file or a Delta table.
+    pandas, polars or pyarrow object, an Arrow stream, a path to a Parquet, CSV, TSV, JSON,
+    NDJSON file or a Delta table, or an open live source (``contractum.sources.live.connect``).
     """
     opts = options or TestOptions()
     started = datetime.now(UTC)
@@ -111,6 +112,7 @@ def run_test(
         schema_only=opts.schema_only,
         dialect=opts.dialect,
         object_name=_object_names(obj),
+        table=opts.table,
     )
     run = _schema_run(obj, opts, loaded) if loaded.schema_only else _data_run(obj, opts, loaded)
     lifecycle = lifecycle_outcome(
@@ -212,8 +214,11 @@ def _run_options(opts: TestOptions) -> RunOptions:
 
 
 def _object_names(obj: SchemaObject) -> tuple[str, ...]:
-    """The names a SQL table may carry to be this schema object: its name and physicalName."""
-    return tuple(name for name in (obj.name, obj.physical_name) if name)
+    """The names a SQL table may carry to be this schema object: physicalName, then its name.
+
+    A live source tries them in this order; a DDL file matches any of them.
+    """
+    return tuple(name for name in (obj.physical_name, obj.name) if name)
 
 
 def _plan_options(opts: TestOptions, *, sampled: bool, schema_only: bool = False) -> PlanOptions:

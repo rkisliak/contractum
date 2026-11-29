@@ -1,4 +1,4 @@
-"""Option decorators shared by ``test`` and ``compare``, and the ``TestOptions`` they build.
+"""Option decorators of ``test`` and ``compare``, and the ``TestOptions`` they build.
 
 The decorators add click options with ranges enforced by click, so a bad value exits with code 2
 before any data is read. ``test_options_from`` turns the parsed keyword arguments into a
@@ -81,6 +81,36 @@ def dataset_options(f: F) -> F:
             metavar="NAME",
             default=None,
             help="SQL dialect of a DDL file.",
+        ),
+    ]
+    for option in reversed(options):
+        f = option(f)
+    return f
+
+
+def live_options(f: F) -> F:
+    """Add ``--source`` and ``--table`` (``test`` only: ``compare`` never reads a live table)."""
+    options = [
+        click.option(
+            "--source",
+            "source",
+            metavar="URL",
+            default=None,
+            help=(
+                "Test a live database table instead of DATA, for example "
+                "postgresql://USER@HOST:5432/DATABASE. The password comes from "
+                "CONTRACTUM_SOURCE_PASSWORD, never from the URL."
+            ),
+        ),
+        click.option(
+            "--table",
+            "table",
+            metavar="NAME",
+            default=None,
+            help=(
+                "Table or view to test with --source, as TABLE or SCHEMA.TABLE "
+                "(default: the schema object's physicalName, then its name)."
+            ),
         ),
     ]
     for option in reversed(options):

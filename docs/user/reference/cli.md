@@ -229,17 +229,17 @@ contractum show [OPTIONS] REF
 
 ### `contractum test`
 
-Test DATA (a file, a Delta table or a SQL DDL file) against a published contract.
+Test DATA (a file, a Delta table or a SQL DDL file) or a live table against a contract.
 
-Exit 0 when every check passed, 1 when the data does not match the contract, 2 on any error.
+Give DATA or --source, not both. Exit 0 when every check passed, 1 when the data does not match the contract, 2 on any error.
 
 ```text
-contractum test [OPTIONS] DATA
+contractum test [OPTIONS] [DATA]
 ```
 
 | Argument | Required |
 | --- | --- |
-| `DATA` | yes |
+| `DATA` | no |
 
 | Option | Takes | Default | Description |
 | --- | --- | --- | --- |
@@ -251,6 +251,8 @@ contractum test [OPTIONS] DATA
 | `--offline` | flag |  | Use only the lock, the pulled files and the cache; no network. |
 | `--fail-on-deprecated` | flag |  | Fail when the contract version is deprecated. |
 | `--sunset-within` | DAYS |  | Fail when the contract is scheduled to sunset within DAYS days. |
+| `--source` | URL |  | Test a live database table instead of DATA, for example postgresql://USER@HOST:5432/DATABASE. The password comes from CONTRACTUM_SOURCE_PASSWORD, never from the URL. |
+| `--table` | NAME |  | Table or view to test with --source, as TABLE or SCHEMA.TABLE (default: the schema object's physicalName, then its name). |
 | `--format` | `parquet`, `csv`, `tsv`, `json`, `ndjson`, `delta`, `ddl` |  | Dataset format when the file suffix does not say. |
 | `--object` | NAME |  | Schema object to test; needed when the contract has several. |
 | `--schema-only` | flag |  | Check column names and types only, without reading rows. |

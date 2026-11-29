@@ -1,8 +1,9 @@
-"""Load a dataset (an in-memory object or a file) as an Arrow table for the engine.
+"""Load a dataset (an in-memory object, a file or a live table) as an Arrow table for the engine.
 
-``load_dataset`` is the one entry point: it recognises a path (by ``format`` or by suffix, or a
-directory with a Delta log) and reads it, otherwise it converts the object. Nothing leaves the
-caller's process (D-20); only the columns the checks need are read from Parquet and Delta.
+``load_dataset`` is the one entry point: it reads a live source (``contractum.sources.live``)
+through its catalog, recognises a path (by ``format`` or by suffix, or a directory with a Delta
+log) and reads it, otherwise it converts the object. Nothing leaves the caller's process (D-20);
+only the columns the checks need are read from Parquet, Delta and live tables.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from contractum.sources.files import (
 )
 from contractum.sources.formats import FILE_FORMATS, format_of
 from contractum.sources.frames import frame_kind, frame_to_arrow, type_name
+from contractum.sources.live import LiveSource, SourceDescriptor, TableRef
 from contractum.sources.schema_only import schema_of
 
 __all__ = ["FILE_FORMATS", "LoadedDataset", "ddl_to_schema", "load_dataset", "schema_of"]
@@ -61,14 +63,25 @@ def load_dataset(
     schema_only: bool = False,
     dialect: str | None = None,
     object_name: str | Sequence[str] | None = None,
+    table: str | None = None,
 ) -> LoadedDataset:
-    """Load ``data``: a path (file or Delta directory) or a pandas, polars or Arrow object.
+    """Load ``data``: a live source, a path (file or Delta directory) or a pandas, polars or
+    Arrow object.
 
-    ``columns`` names the columns to read (Parquet and Delta read only those); ``limit`` stops
-    Parquet, CSV, NDJSON and Delta after that many rows. With ``schema_only`` (always for a SQL
-    DDL file) no row is read: the result carries the schema and an empty table. ``dialect`` and
-    ``object_name`` select how a DDL file is parsed and which of its tables is taken.
+    ``columns`` names the columns to read (Parquet, Delta and live tables read only those);
+    ``limit`` stops Parquet, CSV, NDJSON, Delta and live reads after that many rows. With
+    ``schema_only`` (always for a SQL DDL file) no row is read: the result carries the schema and
+    an empty table. ``dialect`` and ``object_name`` select how a DDL file is parsed and which of
+    its tables is taken. For a live source ``table`` names the table; without it the names in
+    ``object_name`` are tried in order.
     """
+    if isinstance(data, LiveSource):
+        if format is not None:
+            raise UsageError("--format applies to files, not to a live source")
+        candidates = (table,) if table is not None else _names(object_name)
+        return _live_dataset(data, candidates, columns, limit, ignore_case, schema_only)
+    if table is not None:
+        raise UsageError("--table applies to a live source (--source) only")
     if isinstance(data, (str, os.PathLike)):
         kind = format_of(data, format)
         if schema_only or kind == "ddl":
@@ -81,10 +94,70 @@ def load_dataset(
         return LoadedDataset(
             schema.empty_table(), schema, frame_kind(data), type_name(data), None, schema_only=True
         )
-    table, text = frame_to_arrow(data)
+    arrow, text = frame_to_arrow(data)
     return LoadedDataset(
-        table, table.schema, frame_kind(data), type_name(data), table.num_rows, text
+        arrow, arrow.schema, frame_kind(data), type_name(data), arrow.num_rows, text
     )
+
+
+def _names(object_name: str | Sequence[str] | None) -> tuple[str, ...]:
+    if object_name is None:
+        return ()
+    names = (object_name,) if isinstance(object_name, str) else tuple(object_name)
+    return tuple(name for name in names if name)
+
+
+def _live_dataset(
+    source: LiveSource,
+    candidates: Sequence[str],
+    columns: Iterable[str] | None,
+    limit: int | None,
+    ignore_case: bool,
+    schema_only: bool,
+) -> LoadedDataset:
+    """Resolve the table in the catalog, read its schema, and unless schema-only its first rows.
+
+    The schema is the catalog's (every column); the table holds the referenced columns only.
+    A read that got every row of the table records the row count; a partial one does not.
+    """
+    ref = source.resolve(candidates)
+    schema = source.schema(ref)
+    kind = source.descriptor.kind
+    location = _live_location(source.descriptor, ref)
+    if schema_only:
+        return LoadedDataset(schema.empty_table(), schema, kind, location, None, schema_only=True)
+    wanted = _catalog_columns(schema, columns, ignore_case)
+    read = source.read(ref, wanted, limit)
+    rows_total = None if read.partial else read.rows_read
+    return LoadedDataset(read.table, schema, kind, location, rows_total)
+
+
+def _catalog_columns(
+    schema: pa.Schema, columns: Iterable[str] | None, ignore_case: bool
+) -> list[str]:
+    """The catalog spelling of each wanted column that exists, in order, without repeats."""
+    if columns is None:
+        return list(schema.names)
+    folded: dict[str, list[str]] = {}
+    for name in schema.names:
+        folded.setdefault(name.casefold(), []).append(name)
+    found: list[str] = []
+    for wanted in columns:
+        if wanted in schema.names:
+            match: str | None = wanted
+        else:
+            spellings = folded.get(wanted.casefold(), []) if ignore_case else []
+            match = spellings[0] if len(spellings) == 1 else None
+        if match is not None and match not in found:
+            found.append(match)
+    return found
+
+
+def _live_location(descriptor: SourceDescriptor, ref: TableRef) -> str:
+    """A locator for the report: kind, host, port, database and table, never a credential."""
+    host = f"[{descriptor.host}]" if ":" in descriptor.host else descriptor.host
+    port = f":{descriptor.port}" if descriptor.port is not None else ""
+    return f"{descriptor.kind}://{host}{port}/{descriptor.database}/{ref.display}"
 
 
 def _schema_dataset(

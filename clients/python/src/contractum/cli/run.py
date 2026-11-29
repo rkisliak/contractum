@@ -16,7 +16,12 @@ import click
 from contractum._atomic import write_atomic
 from contractum.cli import output
 from contractum.cli.context import get_options, lifecycle_options
-from contractum.cli.options import check_options, dataset_options, test_options_from
+from contractum.cli.options import (
+    check_options,
+    dataset_options,
+    live_options,
+    test_options_from,
+)
 from contractum.cli.render import render_report
 from contractum.cli.source import contract_source_options, resolve_contract
 from contractum.errors import UsageError
@@ -108,9 +113,10 @@ def _summary_line(report: Report, code: int) -> str:
 
 
 @click.command("test")
-@click.argument("data")
+@click.argument("data", required=False)
 @contract_source_options
 @lifecycle_options
+@live_options
 @dataset_options
 @check_options
 @report_options
@@ -118,16 +124,22 @@ def _summary_line(report: Report, code: int) -> str:
 def test_cmd(
     ctx: click.Context,
     /,
-    data: str,
+    data: str | None,
+    source: str | None,
     json_target: str | None,
     junit_path: Path | None,
     markdown_path: Path | None,
     **params: Any,
 ) -> int:
-    """Test DATA (a file, a Delta table or a SQL DDL file) against a published contract.
+    """Test DATA (a file, a Delta table or a SQL DDL file) or a live table against a contract.
 
-    Exit 0 when every check passed, 1 when the data does not match the contract, 2 on any error.
+    Give DATA or --source, not both. Exit 0 when every check passed, 1 when the data does not
+    match the contract, 2 on any error.
     """
+    if (data is None) == (source is None):
+        raise click.UsageError("give either DATA or --source, not both")
+    if source is None and params.get("table") is not None:
+        raise click.UsageError("--table needs --source")
     for flag, target in (
         ("--json", json_target),
         ("--junit", junit_path),
@@ -136,7 +148,13 @@ def test_cmd(
         _check_target(target, flag)
     options = test_options_from(params)
     version = resolve_contract(ctx, **{key: params[key] for key in _SOURCE_KEYS})
-    report = version.test(data, options=options)
+    if source is not None:
+        from contractum.sources.live import connect
+
+        with connect(source) as live:
+            report = version.test(live, options=options)
+    else:
+        report = version.test(data, options=options)
     if json_target != STDOUT:
         render_report(report, get_options(ctx), max_failures=options.max_failures)
     _write_reports(report, json_target, junit_path, markdown_path)

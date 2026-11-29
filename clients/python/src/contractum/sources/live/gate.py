@@ -1,0 +1,153 @@
+"""The one place a live source sends a statement: ``execute_readonly``.
+
+Every statement comes from a fixed template. Before it is sent, ``check`` parses it with sqlglot
+in the source's dialect and requires exactly one statement whose whole syntax tree uses only the
+node types that template allows. ``SELECT ... INTO``, ``FOR UPDATE``/``FOR SHARE`` and every
+function call are refused (no template calls a function), as is any statement sqlglot can only
+read as an opaque command. A data-changing CTE, a stacked second statement or a subquery cannot
+pass, because their nodes are on no template's list. This is defence in depth: identifiers in the
+text come from the catalog and are quoted by the driver, and PostgreSQL also runs the session
+read-only.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from contractum.errors import ExtraNotInstalledError, UsageError
+
+# The optional extra that brings sqlglot along with each dialect's driver.
+_EXTRA_OF_DIALECT = {"postgres": "postgres"}
+
+_SELECT_CORE = frozenset({"Select", "From", "Table", "TableAlias", "Column", "Identifier"})
+_FILTER = frozenset({"Where", "And", "EQ", "In", "Not", "Literal", "Placeholder"})
+_JOIN = frozenset({"Join"})
+
+
+@dataclass(frozen=True)
+class Template:
+    """What a template's statement may contain.
+
+    ``nodes`` are the sqlglot expression class names allowed anywhere in the tree,
+    ``functions`` the function class names allowed (empty for every template today) and
+    ``command`` the exact shape of an opaque ``SHOW``/``DESCRIBE`` command, if the template is one.
+    """
+
+    nodes: frozenset[str]
+    functions: frozenset[str] = frozenset()
+    command: re.Pattern[str] | None = None
+
+
+@dataclass(frozen=True)
+class Statement:
+    """One statement to send: its template, dialect, the exact text and its bound parameters."""
+
+    template_id: str
+    dialect: str
+    text: str
+    params: tuple[object, ...] = ()
+
+
+TEMPLATES: dict[str, Template] = {
+    # The schema, name and oid of a relation by its exact name (and schema, when given).
+    "pg.resolve": Template(_SELECT_CORE | _FILTER | _JOIN),
+    # The relations of one schema (or of every user schema), for a case-insensitive match.
+    "pg.names": Template(_SELECT_CORE | _FILTER | _JOIN),
+    # The columns of one relation by oid: name, type parts and NOT NULL.
+    "pg.columns": Template(
+        _SELECT_CORE | _FILTER | _JOIN | frozenset({"Alias", "GT", "NEQ", "Order", "Ordered"})
+    ),
+    # The first rows of the listed columns of one table.
+    "pg.sample": Template(_SELECT_CORE | frozenset({"Limit", "Literal"})),
+}
+
+
+def check(statement: Statement) -> None:
+    """Refuse ``statement`` with a ``UsageError`` unless its template allows every part of it."""
+    template = TEMPLATES.get(statement.template_id)
+    if template is None:
+        raise UsageError(f"refused statement: unknown template {statement.template_id!r}")
+    sqlglot = _sqlglot(statement.dialect)
+    trees = _parse(sqlglot, statement)
+    if len(trees) != 1:
+        raise UsageError(f"refused statement {statement.template_id}: not a single statement")
+    tree = trees[0]
+    if type(tree).__name__ == "Command":
+        _check_command(tree, template, statement.template_id)
+        return
+    for node in tree.walk():
+        _check_node(node, template, statement.template_id)
+
+
+def execute_readonly(cursor: Any, statement: Statement, composed: Any = None) -> None:
+    """Check ``statement``, then execute it on ``cursor`` with its parameters.
+
+    ``composed`` is the driver's composed query object (psycopg ``sql.Composed``) when the driver
+    wants one; it must render to exactly ``statement.text``, so the checked text is the text sent.
+    This is the only function under ``contractum.sources.live`` that executes a statement.
+    """
+    check(statement)
+    query: Any = statement.text
+    if composed is not None:
+        if composed.as_string(cursor) != statement.text:
+            raise UsageError(f"refused statement {statement.template_id}: text changed")
+        query = composed
+    cursor.execute(query, statement.params or None)
+
+
+def _sqlglot(dialect: str) -> Any:
+    try:
+        import sqlglot
+    except ImportError:
+        extra = _EXTRA_OF_DIALECT.get(dialect, "sql")
+        raise ExtraNotInstalledError(extra, "checking a live source statement") from None
+    return sqlglot
+
+
+def _parse(sqlglot: Any, statement: Statement) -> Sequence[Any]:
+    # sqlglot logs a warning when it falls back to an opaque command; keep that off the output.
+    logger = logging.getLogger("sqlglot")
+    disabled = logger.disabled
+    logger.disabled = True
+    try:
+        parsed = sqlglot.parse(statement.text, read=statement.dialect)
+    except sqlglot.errors.SqlglotError:
+        raise UsageError(f"refused statement {statement.template_id}: cannot parse it") from None
+    finally:
+        logger.disabled = disabled
+    return [tree for tree in parsed if tree is not None]
+
+
+def _check_command(tree: Any, template: Template, template_id: str) -> None:
+    keyword = str(tree.this).upper()
+    rest = tree.expression.name if tree.expression is not None else ""
+    if (
+        template.command is None
+        or keyword not in ("SHOW", "DESCRIBE")
+        or not template.command.fullmatch(rest)
+    ):
+        raise UsageError(f"refused statement {template_id}: a command")
+
+
+def _check_node(node: Any, template: Template, template_id: str) -> None:
+    name = type(node).__name__
+    if node.args.get("into") is not None or node.args.get("locks"):
+        raise UsageError(f"refused statement {template_id}: INTO or a row lock")
+    if _is_function(node) and name not in template.functions:
+        raise UsageError(f"refused statement {template_id}: function {name}")
+    if name not in template.nodes and name not in template.functions:
+        raise UsageError(f"refused statement {template_id}: {name}")
+
+
+def _is_function(node: Any) -> bool:
+    """A function call; sqlglot also models AND, OR and XOR as functions, which they are not."""
+    from sqlglot import exp
+
+    return isinstance(node, exp.Func) and not isinstance(node, exp.Connector)
+
+
+__all__ = ["TEMPLATES", "Statement", "Template", "check", "execute_readonly"]

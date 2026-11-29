@@ -327,7 +327,7 @@ contractum compare data/orders.parquet --contract payments.orders --from 1.4.0 -
 contractum compare data/orders.parquet --contract payments.orders --json compare.json --markdown compare.md
 ```
 
-`compare` tests the same data against two versions (default: from `latest` to `preview`) and prints which checks changed, which of them newly fail in the target version, and the server's classified diff of the two versions for context. It takes the dataset and check options of `test`, plus `--json` and `--markdown`. Exit code 1 when the target version has a failed check, 2 on any error, otherwise 0. `compare` works on files and DataFrames only: it refuses `--source`, because it would read a live table once per version. Test a live table with `contractum test`.
+`compare` tests the same data against two versions (default: from `latest` to `preview`). It prints which checks changed and which of them newly fail in the target version. For context, it also prints the server's classified diff of the two versions. It takes the dataset and check options of `test`, plus `--json` and `--markdown`. Exit code 1 when the target version has a failed check, 2 on any error, otherwise 0. `compare` works on files and DataFrames only: it refuses `--source`, because it would read a live table once per version. Test a live table with `contractum test`.
 
 ## pytest plugin
 

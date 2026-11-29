@@ -126,12 +126,14 @@ class LiveSource(Protocol):
         """Check the connection, the sign-in and that the catalog can be read; read no rows."""
         ...
 
-    def resolve(self, candidates: Sequence[str]) -> TableRef:
-        """The one table the first matching candidate name names, as the catalog spells it."""
+    def resolve(self, candidates: Sequence[str], timeout: int | None = None) -> TableRef:
+        """The one table the first matching candidate name names, as the catalog spells it,
+        within ``timeout`` seconds (the default read timeout when None)."""
         ...
 
-    def schema(self, ref: TableRef) -> pa.Schema:
-        """The column names, types and nullability of ``ref``, read from the catalog."""
+    def schema(self, ref: TableRef, timeout: int | None = None) -> pa.Schema:
+        """The column names, types and nullability of ``ref``, read from the catalog within
+        ``timeout`` seconds (the default read timeout when None)."""
         ...
 
     def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:

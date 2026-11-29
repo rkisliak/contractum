@@ -325,10 +325,10 @@ def test_the_connection_opens_on_first_use_once() -> None:
     assert adapter.calls == []
     source.resolve(["orders"])
     source.open()
-    assert adapter.calls == ["connect"]
+    assert adapter.calls == ["connect", "limit 60"]
     source.close()
     source.close()
-    assert adapter.calls == ["connect", "close"]
+    assert adapter.calls == ["connect", "limit 60", "close"]
 
 
 def test_a_source_never_opened_closes_without_touching_the_driver() -> None:
@@ -494,6 +494,64 @@ def test_a_slow_structure_read_is_cut_by_the_probe_timeout(monkeypatch: pytest.M
 
     assert result.stages[2].ok is False
     assert "did not answer within 1 seconds" in result.stages[2].detail
+
+
+def test_a_slow_name_lookup_is_cut_by_the_client_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = _FakeAdapter()
+
+    def slow(schema: str | None, table: str) -> list[tuple[str, str, object]]:
+        if adapter.cancelled.wait(5):
+            raise _Cancelled("canceling statement due to user request")
+        return []
+
+    monkeypatch.setattr(adapter, "resolve_rows", slow)
+    started = time.monotonic()
+
+    with pytest.raises(SourceError, match="did not answer within 1 seconds") as raised:
+        _source(adapter).resolve(["orders"], timeout=1)
+
+    assert time.monotonic() - started < 4
+    assert raised.value.code == "timeout"
+    assert raised.value.hint == "raise --timeout"
+    assert adapter.calls == ["connect", "limit 1", "cancel"]
+
+
+def test_a_slow_column_read_is_cut_by_the_client_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = _FakeAdapter()
+    source = _source(adapter)
+    ref = source.resolve(["orders"], timeout=30)
+
+    def slow(ref: TableRef, handle: object) -> pa.Schema:
+        if adapter.cancelled.wait(5):
+            raise _Cancelled("canceling statement due to user request")
+        return _SCHEMA
+
+    monkeypatch.setattr(adapter, "columns", slow)
+
+    with pytest.raises(SourceError, match="did not answer within 1 seconds"):
+        source.schema(ref, timeout=1)
+
+    assert adapter.calls == ["connect", "limit 30", "limit 1", "cancel"]
+
+
+def test_catalog_lookups_take_the_default_timeout_and_stop_no_fast_answer() -> None:
+    adapter = _FakeAdapter()
+    source = _source(adapter)
+
+    schema = source.schema(source.resolve(["orders"]))
+
+    assert schema == _SCHEMA
+    assert adapter.calls == ["connect", "limit 60", "limit 60"]
+
+
+@pytest.mark.parametrize("timeout", [0, 601])
+def test_the_catalog_timeout_is_checked_before_connecting(timeout: int) -> None:
+    adapter = _FakeAdapter()
+
+    with pytest.raises(UsageError, match="--timeout"):
+        _source(adapter).resolve(["orders"], timeout=timeout)
+
+    assert adapter.calls == []
 
 
 def test_the_probe_timeout_is_checked() -> None:

@@ -375,7 +375,7 @@ def test_an_internal_error_with_debug_prints_a_redacted_traceback(
 ) -> None:
     from contractum.sources.live.postgres import PostgresSource
 
-    def broken(self: Any, candidates: Any) -> Any:
+    def broken(self: Any, candidates: Any, timeout: Any = None) -> Any:
         raise RuntimeError(f"internal failure near {CANARY}")
 
     monkeypatch.setenv("CONTRACTUM_DEBUG", "1")

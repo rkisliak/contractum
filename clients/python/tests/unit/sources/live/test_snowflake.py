@@ -827,12 +827,12 @@ def test_the_default_schema_is_public_without_one_in_the_source(key_file: Path) 
 
 
 def test_a_show_columns_error_after_a_cancel_is_not_retried_as_describe(
-    open_source: Callable[..., Opened],
+    open_source: Callable[..., Opened], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     failure = errors.ProgrammingError("SQL execution canceled", errno=-1)
     source, conn, _ = open_source(_ORDERS, fail={"sf.columns": failure})
     ref = source.resolve(["ORDERS"])
-    source._adapter._cancelled = True
+    _cancel_when_the_column_read_starts(source._adapter, monkeypatch)
 
     with pytest.raises(SourceError) as caught:
         source.schema(ref)
@@ -860,3 +860,14 @@ def test_an_aborted_download_that_ends_normally_is_still_a_cancel(
 
     assert conn.close_calls == []
     assert adapter.is_cancelled(sf._Cancelled("x"))
+
+
+def _cancel_when_the_column_read_starts(adapter: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The watchdog cancels just as the next catalog read starts (after its limit is set)."""
+    start = adapter.limit_statements
+
+    def started(seconds: int) -> None:
+        start(seconds)
+        adapter.cancel()
+
+    monkeypatch.setattr(adapter, "limit_statements", started)

@@ -326,7 +326,9 @@ its Spark operation inside a notebook or job.
 
 When the size or time limit stops the read, the client tests the rows it already read. The
 report shows the number of rows read and why the read stopped, and the command prints a warning.
-When the time is up before the first row arrives, the run stops with exit 2.
+When the time is up before the first row arrives, the run stops with exit 2. The same time limit
+applies to each catalog lookup that finds the table and its columns: a lookup that takes longer
+is cancelled, and the run stops with exit 2.
 
 The size limit stops a wide table long before 1,000,000 rows. A table of 50 columns reaches
 256 MiB after about 250,000 rows. A narrow table of 5 columns reads 1,000,000 rows in about 5

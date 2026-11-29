@@ -84,7 +84,8 @@ def load_dataset(
     ``columns`` names the columns to read (Parquet, Delta and live tables read only those);
     ``limit`` stops Parquet, CSV, NDJSON, Delta and live reads after that many rows (a live read
     takes 10,000 rows when None, at most 1,000,000, and stops at 256 MiB of data or after
-    ``timeout`` seconds, 60 when None, at most 600; ``timeout`` applies to live sources only). With
+    ``timeout`` seconds, 60 when None, at most 600; ``timeout`` applies to live sources only and
+    bounds each catalog lookup too). With
     ``schema_only`` (always for a SQL DDL file) no row is read: the result carries the schema and
     an empty table. ``dialect`` and ``object_name`` select how a DDL file is parsed and which of
     its tables is taken. For a live source ``table`` names the table; without it the names in
@@ -198,8 +199,8 @@ def _live_dataset(
     A read that got every row of the table records the row count; a partial one does not.
     """
     limits = checked_limits(limit, timeout)
-    ref = source.resolve(candidates)
-    schema = source.schema(ref)
+    ref = source.resolve(candidates, timeout=limits.timeout)
+    schema = source.schema(ref, timeout=limits.timeout)
     descriptor = source.descriptor
     location = _live_location(descriptor, ref)
     if schema_only:

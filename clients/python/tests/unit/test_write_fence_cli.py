@@ -71,10 +71,10 @@ class _OrdersSource:
         stages = ("connect", "sign-in", "structure")
         return ProbeResult(tuple(ProbeStage(name, True, "") for name in stages), ("orders",))
 
-    def resolve(self, candidates: Sequence[str]) -> TableRef:
+    def resolve(self, candidates: Sequence[str], timeout: int | None = None) -> TableRef:
         return TableRef(("public", "orders"), "public.orders")
 
-    def schema(self, ref: TableRef) -> pa.Schema:
+    def schema(self, ref: TableRef, timeout: int | None = None) -> pa.Schema:
         return self.table.schema
 
     def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:

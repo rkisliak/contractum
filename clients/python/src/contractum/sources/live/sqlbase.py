@@ -213,28 +213,30 @@ class SqlSource:
             ProbeStage("connect", True, place),
             ProbeStage("sign-in", True, adapter.user or "default user"),
         )
-        adapter.limit_statements(timeout)
-        deadline = Deadline(timeout)
-        self._deadline = deadline
         try:
-            with deadline.watchdog(adapter.cancel):
+            with self._catalog(timeout):
                 detail, tables = self._structure(table)
         except (SourceError, DataLoadError) as exc:
             return ProbeResult((*stages, ProbeStage("structure", False, str(exc), exc.hint)))
-        finally:
-            self._deadline = None
         return ProbeResult((*stages, ProbeStage("structure", True, detail)), tables)
 
-    def resolve(self, candidates: Sequence[str]) -> TableRef:
-        """The relation the first candidate that names one names; exact spelling first."""
+    def resolve(self, candidates: Sequence[str], timeout: int | None = None) -> TableRef:
+        """The relation the first candidate that names one names; exact spelling first.
+
+        The catalog statements are bounded by ``timeout`` seconds (the default read timeout when
+        None): when the time is up the running statement is cancelled and the lookup fails.
+        """
         if not candidates:
             raise UsageError(
                 "no table name to look up",
                 hint="pass --table NAME or set physicalName on the schema object",
             )
+        seconds = checked_limits(None, timeout).timeout
         for candidate in candidates:
             schema, table = self._split(candidate)
-            rows = self._exact(schema, table) or self._folded(schema, table)
+            self.open()
+            with self._catalog(seconds):
+                rows = self._exact(schema, table) or self._folded(schema, table)
             if len(rows) > 1:
                 found = ", ".join(sorted(f"{row[0]}.{row[1]}" for row in rows))
                 raise SourceError(
@@ -254,14 +256,18 @@ class SqlSource:
             hint=self._adapter.missing_table_hint,
         )
 
-    def schema(self, ref: TableRef) -> pa.Schema:
-        """The catalog's columns of ``ref``: names, types and nullability, in column order."""
+    def schema(self, ref: TableRef, timeout: int | None = None) -> pa.Schema:
+        """The catalog's columns of ``ref``: names, types and nullability, in column order.
+
+        The catalog statements are bounded by ``timeout`` seconds, as in ``resolve``.
+        """
         cached = self._schemas.get(ref.parts)
         if cached is not None:
             return cached
+        seconds = checked_limits(None, timeout).timeout
         handle = self._handle(ref)
         self.open()
-        with self._guard("refused-statement"):
+        with self._catalog(seconds), self._guard("refused-statement"):
             schema = self._adapter.columns(ref, handle)
         self._schemas[ref.parts] = schema
         return schema
@@ -339,8 +345,28 @@ class SqlSource:
             parts = parts[1:]
         return (parts[0], parts[1]) if len(parts) == 2 else (None, parts[0])
 
+    @contextmanager
+    def _catalog(self, seconds: int) -> Iterator[None]:
+        """Bound the catalog statements of the block by a client deadline of ``seconds``.
+
+        The watchdog cancels the running statement when the time is up, and ``_failure`` then
+        reports a timeout. Inside the probe's structure stage, whose own deadline already runs,
+        nothing more is started.
+        """
+        if self._deadline is not None:
+            yield
+            return
+        adapter = self._adapter
+        adapter.limit_statements(seconds)
+        deadline = Deadline(seconds)
+        self._deadline = deadline
+        try:
+            with deadline.watchdog(adapter.cancel):
+                yield
+        finally:
+            self._deadline = None
+
     def _exact(self, schema: str | None, table: str) -> list[CatalogRow]:
-        self.open()
         with self._guard("refused-statement"):
             return self._adapter.resolve_rows(schema, table)
 

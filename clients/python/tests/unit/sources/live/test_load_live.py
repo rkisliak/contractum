@@ -38,16 +38,19 @@ class _FakeSource:
     def __init__(self, rows: int = 3) -> None:
         self.rows = rows
         self.resolved: list[Sequence[str]] = []
+        self.timeouts: list[tuple[str, int | None]] = []
         self.reads: list[tuple[Sequence[str], SampleLimits]] = []
 
     def probe(self, table: str | None = None, timeout: int | None = None) -> ProbeResult:
         return ProbeResult(())
 
-    def resolve(self, candidates: Sequence[str]) -> TableRef:
+    def resolve(self, candidates: Sequence[str], timeout: int | None = None) -> TableRef:
         self.resolved.append(tuple(candidates))
+        self.timeouts.append(("resolve", timeout))
         return TableRef(("public", "orders"), "public.orders")
 
-    def schema(self, ref: TableRef) -> pa.Schema:
+    def schema(self, ref: TableRef, timeout: int | None = None) -> pa.Schema:
+        self.timeouts.append(("schema", timeout))
         return _SCHEMA
 
     def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:
@@ -167,7 +170,7 @@ class _ValueSource(_FakeSource):
         super().__init__(len(values))
         self.values = values
 
-    def schema(self, ref: TableRef) -> pa.Schema:
+    def schema(self, ref: TableRef, timeout: int | None = None) -> pa.Schema:
         return pa.schema([pa.field("id", pa.int64())])
 
     def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:
@@ -275,7 +278,7 @@ def test_a_schema_only_live_run_names_the_source_but_no_window() -> None:
 class _ReversedSource(_FakeSource):
     """A live table whose catalog lists ``b`` before ``a``, the reverse of the contract."""
 
-    def schema(self, ref: TableRef) -> pa.Schema:
+    def schema(self, ref: TableRef, timeout: int | None = None) -> pa.Schema:
         return pa.schema([pa.field("b", pa.int64()), pa.field("a", pa.int64())])
 
     def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:
@@ -388,3 +391,15 @@ def test_a_file_limit_keeps_no_ceiling(tmp_path: Any) -> None:
     loaded = load_dataset(str(path), limit=5_000_000)
 
     assert loaded.table.num_rows == 2
+
+
+@pytest.mark.parametrize(("timeout", "seconds"), [(None, 60), (7, 7)])
+@pytest.mark.parametrize("schema_only", [False, True])
+def test_the_timeout_bounds_the_catalog_lookups_too(
+    timeout: int | None, seconds: int, schema_only: bool
+) -> None:
+    source = _FakeSource()
+
+    load_dataset(source, table="orders", timeout=timeout, schema_only=schema_only)
+
+    assert source.timeouts == [("resolve", seconds), ("schema", seconds)]

@@ -339,12 +339,20 @@ def test_a_describe_answer_of_another_shape_falls_back(
 
 
 def test_a_describe_error_after_a_cancel_is_not_retried(
-    open_source: Callable[..., Opened],
+    open_source: Callable[..., Opened], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     failure = exc.ServerOperationError("[OPERATION_CANCELED] cancelled", {})
     source, conn, _ = open_source(_ORDERS, fail={"dbx.describe_json": failure})
     ref = source.resolve(["orders"])
-    source._adapter._cancelled = True
+    adapter = source._adapter
+    start = adapter.limit_statements
+
+    def started(seconds: int) -> None:
+        # The watchdog cancels just as the column read starts (after its limit is set).
+        start(seconds)
+        adapter.cancel()
+
+    monkeypatch.setattr(adapter, "limit_statements", started)
 
     with pytest.raises(SourceError) as raised:
         source.schema(ref)

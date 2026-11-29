@@ -124,8 +124,9 @@ def live_options(f: F) -> F:
             default=None,
             metavar="SECONDS",
             help=(
-                "Stop reading a live table after SECONDS and test the rows read so far "
-                "(default 60, at most 600; --source only)."
+                "Stop reading a live table after SECONDS and test the rows read so far; a "
+                "catalog lookup that takes longer stops the run (default 60, at most 600; "
+                "--source only)."
             ),
         ),
     ]

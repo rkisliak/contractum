@@ -65,13 +65,13 @@ class FakeLiveSource:
     def probe(self, table: str | None = None, timeout: int | None = None) -> ProbeResult:
         return ProbeResult(())
 
-    def resolve(self, candidates: Sequence[str]) -> TableRef:
+    def resolve(self, candidates: Sequence[str], timeout: int | None = None) -> TableRef:
         if self.closed:
             raise UsageError("this fake source is closed")
         self.resolved.append(tuple(candidates))
         return TableRef(("public", "orders"), "public.orders")
 
-    def schema(self, ref: TableRef) -> pa.Schema:
+    def schema(self, ref: TableRef, timeout: int | None = None) -> pa.Schema:
         return self.table.schema
 
     def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:

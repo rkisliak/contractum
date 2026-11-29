@@ -50,10 +50,10 @@ class _ProbeSource:
             raise self.error
         return self.result
 
-    def resolve(self, candidates: Sequence[str]) -> TableRef:
+    def resolve(self, candidates: Sequence[str], timeout: int | None = None) -> TableRef:
         raise AssertionError("source test resolved a table outside the probe")
 
-    def schema(self, ref: TableRef) -> pa.Schema:
+    def schema(self, ref: TableRef, timeout: int | None = None) -> pa.Schema:
         raise AssertionError("source test read a schema outside the probe")
 
     def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:

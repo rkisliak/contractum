@@ -248,7 +248,7 @@ and reads no table row. It exits 0 when every step passed and 2 when one failed.
 | `--strict-types` | require float or decimal columns for number, and fail (not warn) on values outside a format width |
 | `--sample N\|FRACTION` | test N random rows, or a fraction of them; `--seed` makes it repeatable (not for a live source) |
 | `--limit N` | test only the first N rows (a live table: 10,000 by default, at most 1,000,000) |
-| `--timeout SECONDS` | stop reading a live table after SECONDS and test the rows read so far (default 60, at most 600; `--source` only) |
+| `--timeout SECONDS` | stop reading a live table after SECONDS and test the rows read so far; a catalog lookup that takes longer stops the run (default 60, at most 600; `--source` only) |
 | `--max-failures N` | failing values shown per check (default 5) |
 | `--mask auto\|all\|none` | hide failing values: by classification (default), always, or never |
 | `--samples` / `--no-samples` | show or hide failing values |

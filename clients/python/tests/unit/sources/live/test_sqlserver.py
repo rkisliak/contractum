@@ -627,9 +627,9 @@ def test_every_statement_uses_a_fresh_cursor_and_is_rolled_back(
     conn = spy.wrapped
     assert len(conn.cursors) == 4 and all(cursor.closed for cursor in conn.cursors)
     assert conn.rollbacks == 4
-    # The read's query timeout is its --timeout plus the grace; catalog statements before it
-    # keep the 600 s backstop.
-    assert [cursor.timeout for cursor in conn.cursors] == [600, 600, 600, 62]
+    # Every statement, catalog lookups included, has the --timeout plus the grace as its query
+    # timeout (the default 60 s here), not only the 600 s backstop.
+    assert [cursor.timeout for cursor in conn.cursors] == [62, 62, 62, 62]
 
 
 def test_a_structure_check_bounds_its_catalog_statements(

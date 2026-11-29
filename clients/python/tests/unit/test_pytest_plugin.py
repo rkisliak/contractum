@@ -358,7 +358,9 @@ def test_a_refused_sign_in_fails_each_test_with_the_redacted_error_and_is_tried_
         """
     )
 
-    result = pytester.runpytest()
+    # -rN: no short test summary, whose lines are cut to the terminal width, so the message
+    # count below depends only on the two failure sections, not on how wide the terminal is.
+    result = pytester.runpytest("-rN")
 
     result.assert_outcomes(failed=2)
     result.stdout.fnmatch_lines(

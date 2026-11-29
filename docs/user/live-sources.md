@@ -60,6 +60,20 @@ structure: ok (table public.orders, 4 columns)
 - The source takes the same URL or profile name as `--source`, and the password comes from the
   same place.
 
+## Test from Python or pytest
+
+The library and the pytest plugin run the same checks and give the same report:
+
+```python
+from contractum import connect, run_test, TestOptions
+
+with connect("postgresql://analyst@db.example.com:5432/shop") as live:
+    report = run_test("contracts/orders.yaml", live, options=TestOptions(table="public.orders"))
+```
+
+In pytest, the `contractum_source` fixture opens each source once per session and closes it at
+the end. See [Library use](sdk-cli.md#library-use) and [pytest plugin](sdk-cli.md#pytest-plugin).
+
 ## Connect with a URL or a saved profile
 
 `--source` takes a database URL or the name of a saved source profile.

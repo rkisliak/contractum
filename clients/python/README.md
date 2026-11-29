@@ -36,11 +36,13 @@ Create the token in the web UI under the account menu (your initials) > Access t
 it does not and 2 on any other error.
 
 ```python
-from contractum import Client, assert_conforms
+from contractum import Client, assert_conforms, connect
 
 with Client.from_env() as client:
     contract = client.get("payments.orders")
     assert_conforms(load_orders(), contract)
+    with connect("postgresql://analyst@db.example.com:5432/shop") as live:  # extra postgres
+        assert_conforms(live, contract, table="public.orders")
 ```
 
 ## License
@@ -52,3 +54,4 @@ The Contractum server in the rest of the repository keeps its own licence.
 
 Full guide: `docs/user/sdk-cli.md` in the repository. It covers sign-in, configuration, every
 command, reports and exit codes, the pytest plugin, CI recipes, troubleshooting and limits.
+`docs/user/live-sources.md` covers testing a live database table.

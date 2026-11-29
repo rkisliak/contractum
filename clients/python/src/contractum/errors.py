@@ -142,10 +142,22 @@ class UnsupportedDatasetError(ContractumError):
 
 
 class ExtraNotInstalledError(ContractumError):
-    """A feature needs an optional extra that is not installed."""
+    """A feature needs an optional extra that is not installed.
+
+    The hint installs the extra from the release wheel: Contractum is not on a package index, so
+    a bare ``pip install 'contractum[...]'`` would fail, or install someone else's package of the
+    same name.
+    """
 
     def __init__(self, extra: str, feature: str) -> None:
-        super().__init__(f"{feature} needs the optional extra: pip install 'contractum[{extra}]'")
+        super().__init__(
+            f"{feature} needs the optional extra contractum[{extra}]",
+            hint=(
+                f'reinstall from the release wheel with the extra: uv tool install '
+                f'"contractum[{extra}] @ $WHEEL" (pip install for a library), with WHEEL the '
+                "release wheel URL; Contractum is not on PyPI"
+            ),
+        )
         self.extra = extra
         self.feature = feature
 

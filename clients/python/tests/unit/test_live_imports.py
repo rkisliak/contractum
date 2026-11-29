@@ -129,7 +129,9 @@ def test_a_missing_postgres_driver_names_the_extra(
     )
 
     assert outcome.code == 2
-    assert "pip install 'contractum[postgres]'" in outcome.stderr
+    assert "needs the optional extra contractum[postgres]" in outcome.stderr
+    assert 'uv tool install "contractum[postgres] @ $WHEEL"' in outcome.stderr
+    assert "pip install 'contractum" not in outcome.stderr
 
 
 def test_live_is_exactly_the_four_database_extras() -> None:

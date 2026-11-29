@@ -162,10 +162,16 @@ def test_the_missing_extra_message_is_quoted_as_the_cli_prints_it(
     argv = ["test", "--contract-file", str(CONTRACT), "--source", source, "--table", "orders"]
 
     assert _run(argv) == 2
-    printed = capsys.readouterr().err.strip()
+    error, hint = capsys.readouterr().err.strip().splitlines()
+    docs = section(_read(LIVE), "Install a database extra")
 
-    assert printed.endswith(f"pip install 'contractum[{extra}]'"), printed
-    assert printed in section(_read(LIVE), "Install a database extra"), printed
+    assert error.endswith(f"needs the optional extra contractum[{extra}]"), error
+    assert error in docs, error
+    # Contractum is not on PyPI: the hint installs from the release wheel, never by bare name.
+    assert f'uv tool install "contractum[{extra}] @ $WHEEL"' in hint, hint
+    assert "pip install 'contractum" not in hint and "not on PyPI" in hint, hint
+    # The hint differs only in the extra's name, so the page quotes the PostgreSQL one.
+    assert hint.replace(f"[{extra}]", "[postgres]") in docs, hint
 
 
 def preflight_commands() -> list[str]:

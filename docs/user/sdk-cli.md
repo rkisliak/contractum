@@ -43,7 +43,7 @@ Without it, `curl -fsSLO "$WHEEL"` and `curl -fsSLO https://github.com/rkisliak/
 
 Every release also carries GitHub artifact attestations: `gh attestation verify contractum-1.0.0-py3-none-any.whl -R rkisliak/contractum` proves the file was built by the repository's release workflow.
 
-Features that need a third-party package are extras. A missing extra is a clear error that names the one to install.
+Features that need a third-party package are extras. A missing extra is a clear error that names the one to install, with a hint that reinstalls from the release wheel. Contractum is not on PyPI, so never install an extra by its name alone.
 
 | Extra | Adds |
 |-------|------|
@@ -507,7 +507,7 @@ Reproducible CI: run `contractum pull payments.orders@1.4.0` once, commit `contr
 | exit 2, reference missing from the lock | The reference was never pulled; run `contractum pull REF` and commit the lock |
 | exit 2, the server certificate could not be verified | Pass `--ca-bundle`, or set `CONTRACTUM_CA_BUNDLE`, to your CA file |
 | exit 2, a stored token belongs to another server | Run `contractum login --token -` for this URL |
-| exit 2, an extra is not installed | Install the extra named in the message, for example `contractum[delta]` |
+| exit 2, an extra is not installed | Reinstall from the release wheel with the extra named in the message, for example `uv tool install "contractum[delta] @ $WHEEL"` |
 | exit 2 for no apparent reason | `CONTRACTUM_DEBUG=1 contractum ...` prints a traceback |
 | exit 1 | The data does not match the contract; read the failed checks in the table or the report |
 

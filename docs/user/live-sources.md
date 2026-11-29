@@ -26,14 +26,20 @@ Without the extra, `--source` stops with exit 2 and names the extra to install. 
 names its own:
 
 ```text
-error: reading a live PostgreSQL table needs the optional extra: pip install 'contractum[postgres]'
-error: reading a live SQL Server table needs the optional extra: pip install 'contractum[sqlserver]'
-error: reading a live Snowflake table needs the optional extra: pip install 'contractum[snowflake]'
-error: reading a live Databricks table needs the optional extra: pip install 'contractum[databricks]'
+error: reading a live PostgreSQL table needs the optional extra contractum[postgres]
+error: reading a live SQL Server table needs the optional extra contractum[sqlserver]
+error: reading a live Snowflake table needs the optional extra contractum[snowflake]
+error: reading a live Databricks table needs the optional extra contractum[databricks]
 ```
 
-Contractum is not on a package index, so install the extra from the release wheel, as in the
-previous `uv tool install` command.
+A hint follows that installs the extra from the release wheel, here for PostgreSQL:
+
+```text
+hint: reinstall from the release wheel with the extra: uv tool install "contractum[postgres] @ $WHEEL" (pip install for a library), with WHEEL the release wheel URL; Contractum is not on PyPI
+```
+
+Contractum is not on a package index, so never install an extra by its name alone: a package
+of that name on PyPI would not be Contractum.
 
 Each extra installs third-party drivers from PyPI under their own licenses. The SQL Server extra
 installs Microsoft's ODBC driver under Microsoft's license terms, and the PostgreSQL extra

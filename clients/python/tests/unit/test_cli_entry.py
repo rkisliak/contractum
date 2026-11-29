@@ -510,9 +510,10 @@ def test_error_messages_never_include_more_than_their_fields() -> None:
     ambiguous = AmbiguousReferenceError("two matches", ["a", "b"])
     assert ambiguous.candidates == ("a", "b")
     extra = ExtraNotInstalledError("pandas", "testing a DataFrame")
-    assert str(extra) == (
-        "testing a DataFrame needs the optional extra: pip install 'contractum[pandas]'"
-    )
+    assert str(extra) == "testing a DataFrame needs the optional extra contractum[pandas]"
+    assert extra.hint is not None
+    assert 'uv tool install "contractum[pandas] @ $WHEEL"' in extra.hint
+    assert "not on PyPI" in extra.hint
     assert (extra.extra, extra.feature) == ("pandas", "testing a DataFrame")
 
 

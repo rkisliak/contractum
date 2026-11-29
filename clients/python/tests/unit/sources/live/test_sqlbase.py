@@ -573,6 +573,17 @@ def test_the_catalog_timeout_is_checked_before_connecting(timeout: int) -> None:
     assert adapter.calls == []
 
 
+def test_a_live_source_without_any_table_name_is_refused_before_connecting() -> None:
+    from contractum.sources import load_dataset
+
+    adapter = _FakeAdapter()
+
+    with pytest.raises(UsageError, match="no table name to look up"):
+        load_dataset(SqlSource(adapter))
+
+    assert adapter.calls == []
+
+
 def test_the_probe_timeout_is_checked() -> None:
     with pytest.raises(UsageError, match="--timeout"):
         _source(_FakeAdapter()).probe(timeout=601)

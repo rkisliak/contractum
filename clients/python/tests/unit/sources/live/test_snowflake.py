@@ -658,6 +658,22 @@ def test_a_running_query_with_a_known_id_is_aborted_not_closed(
     assert not adapter.is_cancelled(RuntimeError("a later failure"))
 
 
+def test_finishing_another_cursor_keeps_the_running_one_cancellable(
+    open_source: Callable[..., Opened],
+) -> None:
+    source, conn, _ = open_source(_ORDERS)
+    adapter = source._adapter
+    older = adapter._start(conn)
+    running = adapter._start(conn)
+    running.sfqid = "01b2c3d4-still-running"
+
+    adapter._finish(older)
+    adapter.cancel()
+
+    assert older.closed
+    assert conn.aborted == ["01b2c3d4-still-running"]
+
+
 def test_an_abort_that_fails_closes_the_session(open_source: Callable[..., Opened]) -> None:
     source, conn, _ = open_source(_ORDERS)
     adapter = source._adapter

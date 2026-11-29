@@ -41,8 +41,11 @@ when every check passed, 1 when the data does not match, 2 on any error.
 The URL has the form `postgresql://USER@HOST:PORT/DATABASE`. `postgres://` works too, and the
 port defaults to 5432. Two query options are accepted:
 
-- `sslmode`: `disable`, `allow`, `prefer`, `require`, `verify-ca` or `verify-full`
+- `sslmode`: `verify-full`, `verify-ca` or `require`. A local host also takes `disable`, `allow`
+  and `prefer`.
 - `sslrootcert`: the path of the CA certificate file that signs the server certificate
+
+See [Connection security](#connection-security) for what the client does when you leave them out.
 
 ```bash
 contractum test --contract-file contracts/orders.yaml \
@@ -110,6 +113,36 @@ The password never appears in the output, the reports or the logs. The client ma
 in every message, including database errors and the `CONTRACTUM_DEBUG=1` traceback. It does not
 read `PGPASSWORD`, `~/.pgpass` or a PostgreSQL service file.
 
+## Connection security
+
+The client protects the connection to a remote server with verified TLS. When the URL or profile
+sets no TLS option, the client asks for `sslmode=verify-full` and checks the server certificate
+against your operating system's trusted certificates. The connection fails if the server has no
+TLS or its certificate does not match the host name.
+
+| You set | The client uses |
+|---------|-----------------|
+| nothing | `verify-full` with the system's trusted certificates |
+| `sslrootcert=/path/ca.pem` | `verify-full` with that CA file |
+| `sslmode=verify-full` | `verify-full`, with `sslrootcert` or the system's trusted certificates |
+| `sslmode=verify-ca` or `sslmode=require` | that mode, as given |
+| `sslmode=disable`, `allow` or `prefer` | no connection: exit 2, because these modes can send the password unprotected |
+
+A local host (`localhost`, `127.0.0.1` or `::1`) keeps the PostgreSQL defaults, so a database in a
+local container works without TLS. The report shows the TLS mode in its source block.
+
+The client ignores the PostgreSQL client files and variables that could change where it connects
+or how it signs in:
+
+- It reads no `~/.pgpass` file and never uses `PGPASSWORD`.
+- It reads no service file. It stops with exit 2 while `PGSERVICE` is set.
+- Host, port, database, password and session settings are always passed explicitly, so `PGHOST`,
+  `PGPORT` and `PGOPTIONS` change nothing.
+
+The system trusted certificates need libpq 16 or newer. The PostgreSQL extra installs psycopg
+with its own libpq, which is new enough. With an older system libpq, set `sslrootcert` to a CA
+file.
+
 ## Choose the table
 
 The client takes the table name from the first of these that is set:
@@ -156,7 +189,7 @@ enum, stops the run with exit 2 and names the column.
 A live read is bounded three ways, so a large or slow table cannot fill your memory or hang a
 pipeline:
 
-| Limit | Default | Maximum | Option |
+| Limit | Default | Largest value | Option |
 |-------|---------|---------|--------|
 | Rows read | 10,000 | 1,000,000 | `--limit N` |
 | Data read | 256 MiB | 256 MiB | none |
@@ -168,16 +201,16 @@ contractum test --contract-file contracts/orders.yaml \
   --source prod-pg --table public.orders --limit 200000 --timeout 300
 ```
 
-A value above a maximum, or below 1, is an error with exit 2. The client never lowers it for
-you. When the time is up, the client cancels the running query on the server.
+A value above the largest value, or below 1, is an error with exit 2. The client never lowers
+it for you. When the time is up, the client cancels the running query on the server.
 
 When the size or time limit stops the read, the client tests the rows it already read. The
-report shows how many rows that was and why the read stopped, and the command prints a warning.
+report shows the number of rows read and why the read stopped, and the command prints a warning.
 When the time is up before the first row arrives, the run stops with exit 2.
 
 The size limit stops a wide table long before 1,000,000 rows. A table of 50 columns reaches
-256 MiB after about 250,000 rows. A narrow table of 5 columns reads 1,000,000 rows in a few
-seconds. On a slow network or a busy server, a large `--limit` may need a larger `--timeout`.
+256 MiB after about 250,000 rows. A narrow table of 5 columns reads 1,000,000 rows in about 5
+seconds on a laptop. On a slow network or a busy server, a large `--limit` may need a larger `--timeout`.
 
 ## Read-only by design
 

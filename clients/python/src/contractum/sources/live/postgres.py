@@ -12,8 +12,11 @@ names a path that cannot exist, so no ``.pgpass`` is read; the explicit ``option
 search path. A set ``PGSERVICE`` is refused, because libpq would read settings from a service
 file (libpq reads no service file while no service is named, whatever ``PGSERVICEFILE`` says).
 
-Transport security (``tls_kwargs``): ``sslmode`` and ``sslrootcert`` come from the URL or
-profile when given; otherwise libpq's own defaults apply.
+Transport security (``tls_kwargs``): a host that is not a loopback address gets
+``sslmode=verify-full`` with the system trust store unless the URL or profile says otherwise; an
+``sslrootcert`` path means ``verify-full`` with that CA, ``require`` and ``verify-ca`` are used as
+given, and ``disable``, ``allow`` or ``prefer`` are refused. Loopback hosts keep libpq's own
+behaviour, so local containers work.
 
 A contract's table name never enters SQL text: it is looked up in ``pg_class`` as a bound
 parameter, and only the names the catalog returns are quoted into the sample query with
@@ -319,7 +322,20 @@ def is_loopback(host: str) -> bool:
 def _tls(spec: SourceSpec) -> tuple[dict[str, str], str]:
     mode, root = spec.tls.sslmode, spec.tls.sslrootcert
     given = {key: value for key, value in (("sslmode", mode), ("sslrootcert", root)) if value}
-    return given, mode or "libpq default"
+    if spec.host is None or is_loopback(spec.host):
+        return given, mode or "loopback default"
+    if mode in _WEAK_MODES:
+        raise UsageError(
+            f"sslmode={mode} does not protect the connection to a remote PostgreSQL host",
+            hint="leave sslmode out (verified TLS) or use verify-full, verify-ca or require",
+        )
+    if mode is None or mode == "verify-full":
+        if root is None or root == SYSTEM_ROOTS:
+            return {"sslmode": "verify-full", "sslrootcert": SYSTEM_ROOTS}, (
+                "verify-full (system roots)"
+            )
+        return {"sslmode": "verify-full", "sslrootcert": root}, "verify-full (custom CA)"
+    return given, mode
 
 
 def _catalog_rows(rows: list[_Row]) -> list[CatalogRow]:

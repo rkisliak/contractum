@@ -137,7 +137,7 @@ the end. See [Library use](sdk-cli.md#library-use) and [pytest plugin](sdk-cli.m
 `--source` takes a database URL or the name of a saved source profile.
 
 A PostgreSQL URL has the form `postgresql://USER@HOST:PORT/DATABASE`. `postgres://` works too,
-and the port defaults to 5432. Two query options are accepted:
+and the port defaults to 5432. The user name is required. Two query options are accepted:
 
 - `sslmode`: `verify-full`, `verify-ca` or `require`. A local host also takes `disable`, `allow`
   and `prefer`.
@@ -170,7 +170,7 @@ contractum test --contract-file contracts/orders.yaml --source prod-pg --table p
 A profile has its own password variable: `prod-pg` uses `CONTRACTUM_SOURCE_PROD_PG_PASSWORD`.
 
 A PostgreSQL profile takes the keys `kind`, `host`, `port`, `database`, `username`, `sslmode` and
-`sslrootcert`. The `contractum config` commands manage server profiles only and keep these tables
+`sslrootcert`, and needs `username`. The `contractum config` commands manage server profiles only and keep these tables
 as they are.
 
 The client refuses these with exit 2 before it connects, and never repeats the value:

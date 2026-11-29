@@ -211,3 +211,84 @@ def test_a_saved_profile_name_opens_its_source(
     assert [(spec.host, spec.database, spec.profile) for spec in seen] == [
         ("db.example", "shop", "prod-pg")
     ]
+
+
+def test_timeout_without_source_is_a_usage_error(
+    contract_file: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = _run(
+        ["data.parquet", "--timeout", "5", "--contract-file", str(contract_file)],
+        capsys,
+        monkeypatch,
+    )
+
+    assert outcome.code == 2
+    assert "--timeout needs --source" in outcome.output
+
+
+@pytest.mark.parametrize(
+    ("argv", "option"),
+    [
+        (["--limit", "1000001"], "--limit"),
+        (["--timeout", "0"], "--timeout"),
+        (["--timeout", "601"], "--timeout"),
+    ],
+)
+@pytest.mark.usefixtures("no_connect")
+def test_a_live_bound_out_of_range_exits_2_before_any_connection(
+    argv: list[str],
+    option: str,
+    contract_file: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = ["--source", "postgresql://u@db.example:5432/shop"]
+
+    outcome = _run([*source, *argv, "--contract-file", str(contract_file)], capsys, monkeypatch)
+
+    assert outcome.code == 2
+    assert f"{option} for a live source must be a whole number from 1 to" in outcome.output
+
+
+def test_help_names_the_live_defaults_and_ceilings(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = run_main(["test", "--help"], capsys=capsys, monkeypatch=monkeypatch)
+    text = " ".join(outcome.stdout.split())
+
+    assert "--timeout SECONDS" in text
+    assert "(default 60, at most 600; --source only)" in text
+    assert "10,000 rows by default, at most 1,000,000" in text
+
+
+@pytest.mark.parametrize(
+    ("reason", "words"),
+    [("bytes", "256 MiB limit"), ("timeout", "time limit")],
+)
+def test_a_read_cut_by_the_byte_cap_or_the_deadline_prints_one_warning(
+    reason: str, words: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from support.reports import live_report
+
+    from contractum.cli.run import _warn_if_cut_short
+
+    _warn_if_cut_short(live_report(stop_reason=reason, rows_tested=1234))
+
+    err = capsys.readouterr().err
+    assert err == (
+        f"warning: the read stopped at the {words} after 1234 rows; "
+        "the report covers only those rows\n"
+    )
+
+
+@pytest.mark.parametrize("reason", ["rows", None])
+def test_a_read_cut_by_the_row_limit_or_complete_prints_no_warning(
+    reason: str | None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from support.reports import live_report
+
+    from contractum.cli.run import _warn_if_cut_short
+
+    _warn_if_cut_short(live_report(stop_reason=reason))
+
+    assert capsys.readouterr().err == ""

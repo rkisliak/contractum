@@ -1,74 +1,70 @@
 """A live PostgreSQL table (the optional ``postgres`` extra, psycopg 3).
 
+``PostgresSource`` is a ``SqlSource`` over ``PostgresAdapter``; the shared flow (name resolution,
+row, byte and time bounds, the staged probe and the error boundary) is in ``sqlbase``.
+
 The connection gets every parameter as a keyword argument, never as a connection string: the
 password comes from ``credentials.resolve_secrets`` (the environment, then the OS keyring) and is
-always passed, empty when there is none, so libpq never falls back to ``PGPASSWORD``;
-``sslmode`` and ``sslrootcert`` come from the URL or profile when given; ``passfile`` names a
-path that cannot exist, so no ``.pgpass`` is read; and the session is read-only
-(``default_transaction_read_only`` plus ``conn.read_only``) with a statement timeout, UTC and a
-``pg_catalog`` search path. A set ``PGSERVICE`` is refused, because libpq would read settings
-from a service file (libpq reads no service file while no service is named, whatever
-``PGSERVICEFILE`` says).
+always passed, empty when there is none, so libpq never falls back to ``PGPASSWORD``; ``passfile``
+names a path that cannot exist, so no ``.pgpass`` is read; the explicit ``options`` replace any
+``PGOPTIONS``; and the session is read-only (``default_transaction_read_only`` plus
+``conn.read_only``) with a server-side statement timeout as a backstop, UTC and a ``pg_catalog``
+search path. A set ``PGSERVICE`` is refused, because libpq would read settings from a service
+file (libpq reads no service file while no service is named, whatever ``PGSERVICEFILE`` says).
+
+Transport security (``tls_kwargs``): ``sslmode`` and ``sslrootcert`` come from the URL or
+profile when given; otherwise libpq's own defaults apply.
 
 A contract's table name never enters SQL text: it is looked up in ``pg_class`` as a bound
-parameter (exact name first, then one case-insensitive match made here), and only the names the
-catalog returns are quoted into the sample query with ``sql.Identifier``. Every statement goes
-through ``gate.execute_readonly``.
-
-Every driver call runs inside ``_guard``: the driver loggers are quiet, and any failure becomes a
-``SourceError`` whose message the connection's ``Redactor`` has cleaned, raised with no link to
-the driver exception.
+parameter, and only the names the catalog returns are quoted into the sample query with
+``sql.Identifier``. Every statement goes through ``gate.execute_readonly``. The sample is read
+through a named (server-side) cursor in growing batches, so a slow table still delivers its first
+rows before the deadline.
 """
 
 from __future__ import annotations
 
+import contextlib
+import ipaddress
+import itertools
 import os
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
-from types import TracebackType
-from typing import TYPE_CHECKING, Any, LiteralString, Self
+from typing import TYPE_CHECKING, Any, LiteralString
 
 import pyarrow as pa
 
-from contractum.errors import (
-    ConfigError,
-    ContractumError,
-    DataLoadError,
-    ExtraNotInstalledError,
-    SourceError,
-    UsageError,
-)
-from contractum.sources.live import (
-    DEFAULT_ROWS,
-    ProbeResult,
-    ProbeStage,
-    ReadResult,
-    SourceDescriptor,
-    TableRef,
-    gate,
-    typemap,
-)
+from contractum.errors import ConfigError, DataLoadError, ExtraNotInstalledError, UsageError
+from contractum.sources.live import SourceDescriptor, TableRef, gate, typemap
 from contractum.sources.live.credentials import missing_secret_hint, resolve_secrets
-from contractum.sources.live.redact import Redactor, quiet_driver_loggers
-from contractum.sources.live.spec import SourceSpec, split_name
+from contractum.sources.live.limits import CONNECT_TIMEOUT, MAX_TIMEOUT
+from contractum.sources.live.redact import Redactor
+from contractum.sources.live.spec import SourceSpec
+from contractum.sources.live.sqlbase import CatalogRow, ConnectFailure, SqlSource
 
 if TYPE_CHECKING:
     import psycopg
-    from psycopg import sql
 
 DIALECT = "postgres"
-CONNECT_TIMEOUT = 30
-STATEMENT_TIMEOUT_MS = 60_000
+# The server stops any one statement after the largest --timeout; the client deadline of the
+# read is the real bound (a streamed read is many statements).
+STATEMENT_TIMEOUT = MAX_TIMEOUT
+# Rows per fetch of the sample: small at first, so a slow table delivers rows early, then larger.
+FIRST_BATCH = 100
 FETCH_BATCH = 10_000
+CANCEL_TIMEOUT = 10.0
+# libpq 16 is the first to accept sslrootcert=system.
+_SYSTEM_ROOTS_LIBPQ = 160_000
+SYSTEM_ROOTS = "system"
 
 # libpq reads no password file here: the path cannot exist (the null device is no directory), so
 # libpq also prints no "not a plain file" warning.
 NO_PASSFILE = os.path.join(os.devnull, "none")
 _SERVICE_VARIABLE = "PGSERVICE"
 # Words of a libpq message that mean the server refused the sign-in, not the connection.
-_SIGN_IN_WORDS = ("password", "authentication", "fe_sendauth", 'role "')
+_SIGN_IN_WORDS = ("password", "authentication", "fe_sendauth", 'role "', "pg_hba.conf")
+_WEAK_MODES = frozenset({"disable", "allow", "prefer"})
 _OPTIONS = (
-    f"-c default_transaction_read_only=on -c statement_timeout={STATEMENT_TIMEOUT_MS} "
+    f"-c default_transaction_read_only=on -c statement_timeout={STATEMENT_TIMEOUT * 1000} "
     "-c TimeZone=UTC -c search_path=pg_catalog"
 )
 
@@ -115,11 +111,15 @@ _COLUMNS: LiteralString = (
 _Row = tuple[Any, ...]
 
 
-class PostgresSource:
-    """A read-only connection to one PostgreSQL database."""
+class PostgresAdapter:
+    """The PostgreSQL side of a ``SqlSource``: connection, catalog statements and the sample."""
+
+    label = "PostgreSQL"
+    default_schema = "public"
+    statement_timeout = STATEMENT_TIMEOUT
 
     def __init__(self, spec: SourceSpec, *, connect: Callable[..., Any] | None = None) -> None:
-        """Open the connection ``spec`` describes.
+        """Check ``spec`` and load its secret; the connection opens in ``connect()``.
 
         ``connect`` replaces ``psycopg.connect`` (tests pass a recording connection); it gets the
         same keyword arguments.
@@ -132,248 +132,198 @@ class PostgresSource:
                 hint="unset PGSERVICE for this command; --source holds every connection setting",
             )
         driver = _psycopg()
-        self._redactor = Redactor()
-        password = resolve_secrets(spec, self._redactor).password
-        self._database = spec.database
+        tls, posture = _tls(spec)
+        if tls.get("sslrootcert") == SYSTEM_ROOTS and driver.pq.version() < _SYSTEM_ROOTS_LIBPQ:
+            raise UsageError(
+                "this libpq is older than version 16 and cannot use the system certificate store",
+                hint="set sslrootcert to a CA file in --source, or install psycopg[binary]",
+            )
+        self.redactor = Redactor()
+        self._password = resolve_secrets(spec, self.redactor).password
+        self.user = spec.username
         self.descriptor = SourceDescriptor(
             kind="postgres",
             host=spec.host,
             port=spec.port,
             database=spec.database,
             schema=None,
-            auth="password" if password is not None else "none",
-            tls=spec.tls.sslmode or "libpq default",
+            auth="password" if self._password is not None else "none",
+            tls=posture,
         )
         self._spec = spec
-        self._oids: dict[tuple[str, ...], int] = {}
-        self._schemas: dict[tuple[str, ...], pa.Schema] = {}
-        with self._guard("connect"):
-            opener = connect if connect is not None else driver.connect
-            self._conn: psycopg.Connection[_Row] = opener(
-                host=spec.host,
-                port=spec.port,
-                dbname=spec.database,
-                user=spec.username,
-                password=password or "",
-                passfile=NO_PASSFILE,
-                connect_timeout=CONNECT_TIMEOUT,
-                options=_OPTIONS,
-                **_tls_kwargs(spec),
-            )
-            self._conn.read_only = True
+        self._tls = tls
+        self._opener = connect if connect is not None else driver.connect
+        self._conn: psycopg.Connection[_Row] | None = None
+        self._cursor_numbers = itertools.count(1)
 
-    def __enter__(self) -> Self:
-        return self
+    def __repr__(self) -> str:
+        return f"PostgresAdapter({self.descriptor.host!r}, {self.descriptor.database!r})"
 
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self.close()
+    def connect(self) -> None:
+        self._conn = self._opener(**self.connect_kwargs())
+        self._conn.read_only = True
 
-    def close(self) -> None:
-        with self._guard("connect"):
-            self._conn.close()
+    def connect_kwargs(self) -> dict[str, Any]:
+        """The keyword arguments for ``psycopg.connect`` (they hold the password)."""
+        return {
+            "host": self._spec.host,
+            "port": self._spec.port,
+            "dbname": self._spec.database,
+            "user": self._spec.username,
+            "password": self._password or "",
+            "passfile": NO_PASSFILE,
+            "connect_timeout": CONNECT_TIMEOUT,
+            "options": _OPTIONS,
+            **self._tls,
+        }
 
-    def probe(self) -> ProbeResult:
-        """Connected and signed in (the connection is open); then read the relation list."""
-        connected = f"{self._spec.host}:{self._spec.port}"
-        stages = [
-            ProbeStage("connect", True, connected),
-            ProbeStage("sign-in", True, self._spec.username or "default user"),
-        ]
-        try:
-            self._query("pg.names", _NAMES_ANY_SCHEMA, ())
-        except SourceError as exc:
-            stages.append(ProbeStage("structure", False, str(exc)))
-        else:
-            stages.append(ProbeStage("structure", True, self._database))
-        return ProbeResult(tuple(stages))
+    def classify_connect_error(self, exc: Exception) -> ConnectFailure:
+        text = str(exc).lower()
+        return "sign-in" if any(word in text for word in _SIGN_IN_WORDS) else "connect"
 
-    def resolve(self, candidates: Sequence[str]) -> TableRef:
-        """The relation the first candidate that names one names; exact spelling first."""
-        if not candidates:
-            raise UsageError(
-                "no table name to look up",
-                hint="pass --table NAME or set physicalName on the schema object",
-            )
-        for candidate in candidates:
-            schema, table = self._split(candidate)
-            rows = self._exact(schema, table) or self._folded(schema, table)
-            if len(rows) > 1:
-                found = ", ".join(sorted(f"{row[0]}.{row[1]}" for row in rows))
-                raise SourceError(
-                    "ambiguous-name",
-                    f"the table name {candidate!r} matches several tables ({found})",
-                    hint="pass --table SCHEMA.TABLE",
+    def is_cancelled(self, exc: Exception) -> bool:
+        return type(exc).__name__ == "QueryCanceled"
+
+    def sign_in_hint(self) -> str:
+        return f"check the user name; {missing_secret_hint(self._spec)}"
+
+    def resolve_rows(self, schema: str | None, table: str) -> list[CatalogRow]:
+        if schema is None:
+            return _catalog_rows(self._query("pg.resolve", _RESOLVE_ANY_SCHEMA, (table,)))
+        return _catalog_rows(self._query("pg.resolve", _RESOLVE_IN_SCHEMA, (table, schema)))
+
+    def name_rows(self, schema: str | None) -> list[CatalogRow]:
+        if schema is None:
+            return _catalog_rows(self._query("pg.names", _NAMES_ANY_SCHEMA, ()))
+        return _catalog_rows(self._query("pg.names", _NAMES_IN_SCHEMA, (schema,)))
+
+    def table_rows(self, schema: str) -> list[str]:
+        return [str(row[0]) for row in self._query("pg.tables", _TABLES, (schema,))]
+
+    def columns(self, ref: TableRef, handle: object) -> pa.Schema:
+        rows = self._query("pg.columns", _COLUMNS, (handle,))
+        return pa.schema(
+            [
+                typemap.map_type(
+                    DIALECT,
+                    typemap.postgres_type_text(
+                        str(typname), str(category), str(typtype), int(typmod), element, int(domain)
+                    ),
+                    not bool(notnull),
+                    name=str(name),
                 )
-            if rows:
-                nspname, relname, oid = rows[0]
-                parts = (str(nspname), str(relname))
-                self._oids[parts] = int(oid)
-                return TableRef(parts, ".".join(parts))
-        shown = " or ".join(repr(candidate) for candidate in candidates)
-        raise SourceError(
-            "not-found",
-            f"no table or view named {shown} in database {self._database!r}",
-            hint="pass --table SCHEMA.TABLE",
+                for name, typname, category, typtype, typmod, element, domain, notnull in rows
+            ]
         )
 
-    def schema(self, ref: TableRef) -> pa.Schema:
-        """The catalog's columns of ``ref``: names, types and nullability, in column order."""
-        cached = self._schemas.get(ref.parts)
-        if cached is not None:
-            return cached
-        rows = self._query("pg.columns", _COLUMNS, (self._oid(ref),))
-        fields = [
-            typemap.map_type(
-                DIALECT,
-                typemap.postgres_type_text(
-                    str(typname), str(category), str(typtype), int(typmod), element, int(domain)
-                ),
-                not bool(notnull),
-                name=str(name),
-            )
-            for name, typname, category, typtype, typmod, element, domain, notnull in rows
-        ]
-        schema = pa.schema(fields)
-        self._schemas[ref.parts] = schema
-        return schema
-
-    def read(self, ref: TableRef, columns: Sequence[str], limit: int | None) -> ReadResult:
-        """The first ``limit`` rows of ``columns`` (catalog names) of ``ref``.
-
-        One more row than asked is fetched, so a table no larger than the limit is read whole
-        and the result says it is not partial. With no column asked for, the window is read
-        through the first catalog column only (never every column) and the result holds the rows
-        but no column.
-        """
-        wanted = limit if limit is not None else DEFAULT_ROWS
-        schema = self.schema(ref)
-        fields = [schema.field(name) for name in columns]
-        selected = fields or list(schema)[:1]
-        if not selected:
-            # A table with no column at all: no statement can count its rows, so the read is
-            # partial (its size is unknown) and no whole-table check can pass.
-            return ReadResult(pa.table({}), 0, True, None)
+    def sample(self, ref: TableRef, fields: Sequence[pa.Field], rows: int) -> Iterator[pa.Table]:
+        """The first ``rows`` rows of ``fields`` through a named cursor, in growing batches."""
+        conn = self._connection()
         psql = _sql()
         query = psql.SQL("SELECT {columns} FROM {schema}.{table} LIMIT {limit}").format(
-            columns=psql.SQL(", ").join(psql.Identifier(field.name) for field in selected),
+            columns=psql.SQL(", ").join(psql.Identifier(field.name) for field in fields),
             schema=psql.Identifier(ref.parts[0]),
             table=psql.Identifier(ref.parts[1]),
-            limit=psql.Literal(wanted + 1),
+            limit=psql.Literal(rows),
         )
-        rows = self._fetch("pg.sample", query, (), wanted + 1)
-        partial = len(rows) > wanted
-        rows = rows[:wanted]
-        arrays = [
-            _column(field, [row[index] for row in rows]) for index, field in enumerate(selected)
-        ]
-        table = pa.Table.from_arrays(arrays, schema=pa.schema(selected))
-        if not fields:
-            table = table.drop_columns(table.column_names)
-        return ReadResult(table, table.num_rows, partial, "rows" if partial else None)
+        schema = pa.schema(fields)
+        statement = gate.Statement("pg.sample", DIALECT, query.as_string(conn), ())
+        cursor = conn.cursor(name=f"contractum_sample_{next(self._cursor_numbers)}")
+        try:
+            gate.execute_readonly(cursor, statement, query)
+            size = FIRST_BATCH
+            while True:
+                chunk = cursor.fetchmany(size)
+                if not chunk:
+                    break
+                arrays = [
+                    _column(field, [row[index] for row in chunk])
+                    for index, field in enumerate(fields)
+                ]
+                yield pa.Table.from_arrays(arrays, schema=schema)
+                size = min(size * 2, FETCH_BATCH)
+        except GeneratorExit:
+            self._end_sample(cursor)
+            raise
+        except BaseException:
+            self._drop_sample(cursor)
+            raise
+        self._end_sample(cursor)
 
-    def _split(self, candidate: str) -> tuple[str | None, str]:
-        parts = split_name(candidate)
-        if len(parts) == 3:
-            if parts[0] != self._database:
-                raise UsageError(
-                    f"the table name {candidate!r} names another database than --source"
-                )
-            parts = parts[1:]
-        return (parts[0], parts[1]) if len(parts) == 2 else (None, parts[0])
+    def cancel(self) -> None:
+        if self._conn is not None:
+            self._conn.cancel_safe(timeout=CANCEL_TIMEOUT)
 
-    def _exact(self, schema: str | None, table: str) -> list[_Row]:
-        if schema is None:
-            return self._query("pg.resolve", _RESOLVE_ANY_SCHEMA, (table,))
-        return self._query("pg.resolve", _RESOLVE_IN_SCHEMA, (table, schema))
+    def close(self) -> None:
+        if self._conn is not None:
+            conn, self._conn = self._conn, None
+            conn.close()
 
-    def _folded(self, schema: str | None, table: str) -> list[_Row]:
-        rows = (
-            self._query("pg.names", _NAMES_ANY_SCHEMA, ())
-            if schema is None
-            else self._query("pg.names", _NAMES_IN_SCHEMA, (schema,))
-        )
-        wanted = table.casefold()
-        return [row for row in rows if str(row[1]).casefold() == wanted]
+    def _end_sample(self, cursor: Any) -> None:
+        """Close the sample cursor and end its read-only transaction."""
+        cursor.close()
+        self._connection().rollback()
 
-    def _oid(self, ref: TableRef) -> int:
-        oid = self._oids.get(ref.parts)
-        if oid is None:
-            raise UsageError(f"the table {ref.display} was not resolved by this source")
-        return oid
+    def _drop_sample(self, cursor: Any) -> None:
+        """Close the sample cursor after an error; a failing cleanup must not hide the error."""
+        conn = self._conn
+        with contextlib.suppress(Exception):
+            cursor.close()
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.rollback()
+
+    def _connection(self) -> psycopg.Connection[_Row]:
+        if self._conn is None:
+            raise UsageError("the PostgreSQL connection is not open")
+        return self._conn
 
     def _query(
         self, template_id: str, text: LiteralString, params: tuple[object, ...]
     ) -> list[_Row]:
-        return self._fetch(template_id, _sql().SQL(text), params, None)
+        conn = self._connection()
+        query = _sql().SQL(text)
+        statement = gate.Statement(template_id, DIALECT, query.as_string(conn), params)
+        with conn.cursor() as cursor:
+            gate.execute_readonly(cursor, statement, query)
+            return cursor.fetchall()
 
-    def _fetch(
-        self,
-        template_id: str,
-        query: sql.Composable,
-        params: tuple[object, ...],
-        most: int | None,
-    ) -> list[_Row]:
-        rows: list[_Row] = []
-        with self._guard("refused-statement"):
-            statement = gate.Statement(template_id, DIALECT, query.as_string(self._conn), params)
-            with self._conn.cursor() as cursor:
-                gate.execute_readonly(cursor, statement, query)
-                if most is None:
-                    return cursor.fetchall()
-                while len(rows) < most:
-                    batch = cursor.fetchmany(min(FETCH_BATCH, most - len(rows)))
-                    if not batch:
-                        break
-                    rows.extend(batch)
-        return rows
 
-    @contextmanager
-    def _guard(self, stage: str) -> Iterator[None]:
-        """The one error boundary around driver calls: quiet driver loggers, and any failure
-        that is not already a ``ContractumError`` becomes a redacted ``SourceError``.
+class PostgresSource(SqlSource):
+    """A read-only connection to one PostgreSQL database (opened on first use)."""
 
-        The ``SourceError`` keeps no link to the driver exception (no cause, no context), so no
-        traceback can print the driver's text.
-        """
-        failure: SourceError | None = None
-        try:
-            with quiet_driver_loggers(self._redactor):
-                yield
-        except ContractumError:
-            raise
-        except Exception as exc:
-            failure = self._failure(stage, exc)
-        if failure is not None:
-            try:
-                raise failure from None
-            finally:
-                failure.__context__ = None
+    def __init__(self, spec: SourceSpec, *, connect: Callable[..., Any] | None = None) -> None:
+        super().__init__(PostgresAdapter(spec, connect=connect))
 
-    def _failure(self, stage: str, exc: Exception) -> SourceError:
-        reason = self._redactor.clean_exception(exc)
-        if type(exc).__name__ == "QueryCanceled":
-            seconds = STATEMENT_TIMEOUT_MS // 1000
-            return SourceError(
-                "timeout", f"PostgreSQL stopped a statement after {seconds} seconds: {reason}"
-            )
-        if stage != "connect":
-            return SourceError(stage, f"PostgreSQL refused a catalog or sample read: {reason}")
-        if any(word in str(exc).lower() for word in _SIGN_IN_WORDS):
-            return SourceError(
-                "sign-in",
-                f"cannot sign in to PostgreSQL: {reason}",
-                hint=f"check the user name; {missing_secret_hint(self._spec)}",
-            )
-        return SourceError(
-            "connect",
-            f"cannot connect to PostgreSQL: {reason}",
-            hint="check the host, port, database and TLS settings of --source",
-        )
+
+def tls_kwargs(spec: SourceSpec) -> dict[str, str]:
+    """The libpq TLS keywords for ``spec`` (see the module docstring for the rules)."""
+    return _tls(spec)[0]
+
+
+def tls_posture(spec: SourceSpec) -> str:
+    """The transport security of ``spec`` in words, for the report's source block."""
+    return _tls(spec)[1]
+
+
+def is_loopback(host: str) -> bool:
+    """``localhost`` or a loopback address (``127.0.0.0/8``, ``::1``)."""
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+def _tls(spec: SourceSpec) -> tuple[dict[str, str], str]:
+    mode, root = spec.tls.sslmode, spec.tls.sslrootcert
+    given = {key: value for key, value in (("sslmode", mode), ("sslrootcert", root)) if value}
+    return given, mode or "libpq default"
+
+
+def _catalog_rows(rows: list[_Row]) -> list[CatalogRow]:
+    return [(str(schema), str(name), int(oid)) for schema, name, oid in rows]
 
 
 def _column(field: pa.Field, values: list[Any]) -> pa.Array:
@@ -383,12 +333,6 @@ def _column(field: pa.Field, values: list[Any]) -> pa.Array:
         raise DataLoadError(
             f"cannot read the values of column {field.name!r} as {field.type}"
         ) from None
-
-
-def _tls_kwargs(spec: SourceSpec) -> dict[str, str]:
-    """The TLS settings given in the URL or profile, as libpq keywords; none means libpq's own."""
-    given = {"sslmode": spec.tls.sslmode, "sslrootcert": spec.tls.sslrootcert}
-    return {key: value for key, value in given.items() if value is not None}
 
 
 def _psycopg() -> Any:
@@ -405,4 +349,4 @@ def _sql() -> Any:
     return sql
 
 
-__all__ = ["PostgresSource"]
+__all__ = ["PostgresAdapter", "PostgresSource", "is_loopback", "tls_kwargs", "tls_posture"]

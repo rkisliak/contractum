@@ -249,7 +249,7 @@ def test_a_refused_sign_in_is_a_source_error_naming_the_variable(
     calls = _connect_with(monkeypatch, psycopg, error)
 
     with pytest.raises(SourceError) as raised:
-        PostgresSource(URL)
+        PostgresSource(URL).open()
 
     assert raised.value.code == "sign-in"
     assert "cannot sign in to PostgreSQL" in str(raised.value)
@@ -274,7 +274,7 @@ def test_a_driver_error_echoing_the_password_is_redacted(
     )
 
     with pytest.raises(SourceError) as raised:
-        PostgresSource(URL)
+        PostgresSource(URL).open()
 
     assert calls[0]["password"] == CANARY
     text = "".join(traceback.format_exception(raised.value)) + repr(raised.value)
@@ -290,7 +290,7 @@ def test_a_refused_connection_is_a_connect_error(
     _connect_with(monkeypatch, psycopg, psycopg.OperationalError("Connection refused"))
 
     with pytest.raises(SourceError, match="cannot connect to PostgreSQL: OperationalError"):
-        PostgresSource(URL)
+        PostgresSource(URL).open()
 
 
 def test_pgservice_is_refused_before_connecting(
@@ -368,7 +368,7 @@ class _FailingConnection:
         self.adapters = driver.adapters
         self.error = error
 
-    def cursor(self) -> _FailingCursor:
+    def cursor(self, name: str | None = None) -> _FailingCursor:
         return _FailingCursor(self.error)
 
     def close(self) -> None:
@@ -387,7 +387,7 @@ def _source_failing_with(
 def test_a_cancelled_statement_is_a_timeout(monkeypatch: pytest.MonkeyPatch, psycopg: Any) -> None:
     source = _source_failing_with(monkeypatch, psycopg, psycopg.errors.QueryCanceled("cancel"))
 
-    with pytest.raises(SourceError, match="stopped a statement after 60 seconds") as raised:
+    with pytest.raises(SourceError, match="stopped a statement after 600 seconds") as raised:
         source.resolve(["public.orders"])
     assert raised.value.code == "timeout"
 

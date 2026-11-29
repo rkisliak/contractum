@@ -89,7 +89,9 @@ def dataset_options(f: F) -> F:
 
 
 def live_options(f: F) -> F:
-    """Add ``--source`` and ``--table`` (``test`` only: ``compare`` never reads a live table)."""
+    """Add ``--source``, ``--table`` and ``--timeout`` (``test`` only: ``compare`` never reads a
+    live table). The ranges of ``--limit`` and ``--timeout`` for a live source are checked by
+    ``checked_limits`` before connecting."""
     options = [
         click.option(
             "--source",
@@ -113,6 +115,17 @@ def live_options(f: F) -> F:
                 "Table or view to test with --source, as TABLE or SCHEMA.TABLE; quote a part "
                 'that holds a dot, as in "a.b".c '
                 "(default: the schema object's physicalName, then its name)."
+            ),
+        ),
+        click.option(
+            "--timeout",
+            "timeout",
+            type=int,
+            default=None,
+            metavar="SECONDS",
+            help=(
+                "Stop reading a live table after SECONDS and test the rows read so far "
+                "(default 60, at most 600; --source only)."
             ),
         ),
     ]
@@ -166,7 +179,10 @@ def check_options(f: F) -> F:
             type=click.IntRange(min=1),
             default=None,
             metavar="N",
-            help="Test only the first N rows.",
+            help=(
+                "Test only the first N rows (a live table reads 10,000 rows by default, "
+                "at most 1,000,000)."
+            ),
         ),
         click.option(
             "--max-failures",

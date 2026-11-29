@@ -177,14 +177,20 @@ class FakeCursor:
         rows, self.rows = self.rows[:size], self.rows[size:]
         return rows
 
+    def close(self) -> None:
+        return None
+
 
 class FakeConnection:
     connection = None
     adapters = psycopg.adapters
     read_only = False
 
-    def cursor(self) -> FakeCursor:
+    def cursor(self, name: str | None = None) -> FakeCursor:
         return FakeCursor()
+
+    def rollback(self) -> None:
+        return None
 
     def close(self) -> None:
         return None
@@ -264,8 +270,9 @@ def run_source(
 
 
 def _library_error(url: str, assert_no_secret: Callable[..., None]) -> SourceError:
-    with pytest.raises(SourceError) as raised:
-        connect(url)
+    """The error of the library path: the connection opens on the first catalog read."""
+    with pytest.raises(SourceError) as raised, connect(url) as live:
+        live.resolve(["public.orders"])
     assert_no_secret(_chain_text(raised.value), CANARY)
     return raised.value
 

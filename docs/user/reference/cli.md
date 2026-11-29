@@ -54,7 +54,7 @@ contractum compare [OPTIONS] DATA
 | `--strict-types` | flag |  | Require float or decimal columns for number, and fail (not warn) on values outside a format width. |
 | `--sample` | N\|FRACTION |  | Test N random rows, or a FRACTION of the rows (not for live sources). |
 | `--seed` | INTEGER, >= 0 | `0` | Seed of the random sample. |
-| `--limit` | N |  | Test only the first N rows. |
+| `--limit` | N |  | Test only the first N rows (a live table reads 10,000 rows by default, at most 1,000,000). |
 | `--max-failures` | INTEGER, >= 0 | `5` | Failing values shown per check. |
 | `--mask` | `auto`, `all`, `none` | `auto` | Hide failing values: auto by classification, all, or none. |
 | `--samples`, `--no-samples` | flag |  | Show failing values (--no-samples shows none). |
@@ -253,6 +253,7 @@ contractum test [OPTIONS] [DATA]
 | `--sunset-within` | DAYS |  | Fail when the contract is scheduled to sunset within DAYS days. |
 | `--source` | URL\|PROFILE |  | Test a live database table instead of DATA: a URL such as postgresql://USER@HOST:5432/DATABASE, or the name of a [sources.NAME] profile in the profiles file. The password comes from CONTRACTUM_SOURCE_PASSWORD (CONTRACTUM_SOURCE_NAME_PASSWORD for profile NAME) or the OS keyring service contractum-source, never from the URL or the profile. |
 | `--table` | NAME |  | Table or view to test with --source, as TABLE or SCHEMA.TABLE; quote a part that holds a dot, as in "a.b".c (default: the schema object's physicalName, then its name). |
+| `--timeout` | SECONDS |  | Stop reading a live table after SECONDS and test the rows read so far (default 60, at most 600; --source only). |
 | `--format` | `parquet`, `csv`, `tsv`, `json`, `ndjson`, `delta`, `ddl` |  | Dataset format when the file suffix does not say. |
 | `--object` | NAME |  | Schema object to test; needed when the contract has several. |
 | `--schema-only` | flag |  | Check column names and types only, without reading rows. |
@@ -262,7 +263,7 @@ contractum test [OPTIONS] [DATA]
 | `--strict-types` | flag |  | Require float or decimal columns for number, and fail (not warn) on values outside a format width. |
 | `--sample` | N\|FRACTION |  | Test N random rows, or a FRACTION of the rows (not for live sources). |
 | `--seed` | INTEGER, >= 0 | `0` | Seed of the random sample. |
-| `--limit` | N |  | Test only the first N rows. |
+| `--limit` | N |  | Test only the first N rows (a live table reads 10,000 rows by default, at most 1,000,000). |
 | `--max-failures` | INTEGER, >= 0 | `5` | Failing values shown per check. |
 | `--mask` | `auto`, `all`, `none` | `auto` | Hide failing values: auto by classification, all, or none. |
 | `--samples`, `--no-samples` | flag |  | Show failing values (--no-samples shows none). |

@@ -136,7 +136,7 @@ With `--schema-only`, the client reads the column names, types and NOT NULL mark
 catalog and compares them with the contract. It reads no row of the table.
 
 Without it, the client reads the first 10,000 rows of the columns the contract uses, or the first
-`--limit N` rows, and runs the checks on them. A contract that uses no column reads only the
+`--limit N` rows, and runs the checks on them. See [Limits and timeouts](#limits-and-timeouts). A contract that uses no column reads only the
 table's first column, to count the rows. The first rows are the rows PostgreSQL returns
 first, not a random sample, and `--sample` is refused. The client asks for one row more than the
 limit: a table that fits inside the limit is read whole, and the report shows its row count.
@@ -150,6 +150,34 @@ The client maps these column types: `smallint`, `integer`, `bigint`, `numeric`, 
 `double precision`, `char`, `varchar`, `text`, `boolean`, `date`, `time`, `timestamp`,
 `timestamptz`, `bytea` and arrays of them. A column of another type, such as `jsonb`, `uuid` or an
 enum, stops the run with exit 2 and names the column.
+
+## Limits and timeouts
+
+A live read is bounded three ways, so a large or slow table cannot fill your memory or hang a
+pipeline:
+
+| Limit | Default | Maximum | Option |
+|-------|---------|---------|--------|
+| Rows read | 10,000 | 1,000,000 | `--limit N` |
+| Data read | 256 MiB | 256 MiB | none |
+| Time to read the rows | 60 seconds | 600 seconds | `--timeout SECONDS` |
+| Time to connect and sign in | 30 seconds | 30 seconds | none |
+
+```bash
+contractum test --contract-file contracts/orders.yaml \
+  --source prod-pg --table public.orders --limit 200000 --timeout 300
+```
+
+A value above a maximum, or below 1, is an error with exit 2. The client never lowers it for
+you. When the time is up, the client cancels the running query on the server.
+
+When the size or time limit stops the read, the client tests the rows it already read. The
+report shows how many rows that was and why the read stopped, and the command prints a warning.
+When the time is up before the first row arrives, the run stops with exit 2.
+
+The size limit stops a wide table long before 1,000,000 rows. A table of 50 columns reaches
+256 MiB after about 250,000 rows. A narrow table of 5 columns reads 1,000,000 rows in a few
+seconds. On a slow network or a busy server, a large `--limit` may need a larger `--timeout`.
 
 ## Read-only by design
 
@@ -171,7 +199,8 @@ or the command line is run as SQL.
   string. The client stops with exit 2 while `PGSERVICE` is set, because libpq would then read
   a service file.
 - **Error messages.** They show what the database reported, with every password masked as `***`.
-- **Timeouts.** Connecting gives up after 30 seconds, and each statement after 60 seconds.
+- **Timeouts.** Connecting gives up after 30 seconds, and reading the rows after the
+  `--timeout` limit. See [Limits and timeouts](#limits-and-timeouts).
 
 ### Use a read-only login
 

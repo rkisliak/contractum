@@ -19,7 +19,7 @@ from support.live_spy import SpyConnection, statements_of
 
 from contractum.errors import SourceError, UsageError
 from contractum.sources import load_dataset
-from contractum.sources.live import gate
+from contractum.sources.live import SampleLimits, gate
 from contractum.sources.live.spec import parse_source
 from contractum.testing import TestOptions, run_test
 
@@ -87,8 +87,9 @@ class _FakeCursor:
     connection = None
     adapters = psycopg.adapters
 
-    def __init__(self, catalog: _Catalog) -> None:
+    def __init__(self, catalog: _Catalog, name: str | None = None) -> None:
         self._catalog = catalog
+        self.name = name
         self._rows: list[tuple[Any, ...]] = []
 
     def execute(self, query: Any, params: Any = None) -> None:
@@ -102,6 +103,9 @@ class _FakeCursor:
     def fetchmany(self, size: int) -> list[tuple[Any, ...]]:
         rows, self._rows = self._rows[:size], self._rows[size:]
         return rows
+
+    def close(self) -> None:
+        self._rows = []
 
     def __enter__(self) -> Self:
         return self
@@ -124,9 +128,18 @@ class _FakeConnection:
         self.catalog = catalog
         self.read_only = False
         self.closed = False
+        self.cursor_names: list[str | None] = []
+        self.rollbacks = 0
 
-    def cursor(self) -> _FakeCursor:
-        return _FakeCursor(self.catalog)
+    def cursor(self, name: str | None = None) -> _FakeCursor:
+        self.cursor_names.append(name)
+        return _FakeCursor(self.catalog, name)
+
+    def rollback(self) -> None:
+        self.rollbacks += 1
+
+    def cancel_safe(self, timeout: float = 30.0) -> None:
+        return None
 
     def close(self) -> None:
         self.closed = True
@@ -148,6 +161,8 @@ def open_source(monkeypatch: pytest.MonkeyPatch) -> Callable[..., tuple[Any, Spy
         source = pg.PostgresSource(
             parse_source("postgresql://reader@db.example:5432/shop"), connect=connect
         )
+        assert given == {}  # the connection opens on first use
+        source.open()
         assert given["dbname"] == "shop"
         assert spy.read_only is True
         return source, spy
@@ -217,7 +232,7 @@ def test_a_catalog_table_with_a_hostile_name_is_quoted_as_one_identifier(
     source, spy = open_source(_Relation("public", hostile, 7))
 
     ref = source.resolve([f'"{hostile.replace(chr(34), chr(34) * 2)}"'])
-    result = source.read(ref, ["id"], 5)
+    result = source.read(ref, ["id"], SampleLimits(5, 60))
 
     sample = statements_of(spy)[-1]
     assert sample == 'SELECT "id" FROM "public"."x""; DROP TABLE orders; --" LIMIT 6'
@@ -250,6 +265,9 @@ def test_a_sample_selects_exactly_the_referenced_resolved_columns(
     samples = [text for text in statements_of(spy) if text.startswith('SELECT "')]
     assert samples == ['SELECT "amount", "id" FROM "public"."orders" LIMIT 10001']
     assert loaded.table.column_names == ["amount", "id"]
+    # The sample runs on a named (server-side) cursor; its transaction ends after the read.
+    assert spy.wrapped.cursor_names == [None, None, "contractum_sample_1"]
+    assert spy.wrapped.rollbacks == 1
 
 
 def test_no_referenced_column_reads_the_window_through_the_first_column_only(
@@ -270,7 +288,7 @@ def test_a_table_without_any_column_sends_no_sample_and_is_partial(
 ) -> None:
     source, spy = open_source(_Relation("public", "empty", 9, columns=[], rows=[]))
 
-    result = source.read(source.resolve(["empty"]), [], None)
+    result = source.read(source.resolve(["empty"]), [], SampleLimits(10_000, 60))
 
     assert statements_of(spy) == [pg._RESOLVE_ANY_SCHEMA, pg._COLUMNS]
     assert (result.rows_read, result.partial, result.stop_reason) == (0, True, None)

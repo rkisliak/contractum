@@ -232,7 +232,8 @@ contractum test --source postgresql://analyst@db.example.com:5432/shop --contrac
 | `--ignore-case` | match column names without regard to case |
 | `--strict-types` | require float or decimal columns for number, and fail (not warn) on values outside a format width |
 | `--sample N\|FRACTION` | test N random rows, or a fraction of them; `--seed` makes it repeatable (not for a live source) |
-| `--limit N` | test only the first N rows |
+| `--limit N` | test only the first N rows (a live table: 10,000 by default, at most 1,000,000) |
+| `--timeout SECONDS` | stop reading a live table after SECONDS and test the rows read so far (default 60, at most 600; `--source` only) |
 | `--max-failures N` | failing values shown per check (default 5) |
 | `--mask auto\|all\|none` | hide failing values: by classification (default), always, or never |
 | `--samples` / `--no-samples` | show or hide failing values |
@@ -279,7 +280,7 @@ Files are written atomically. Only masked, bounded sample values ever reach a re
 
 **Which rows a report covers.** A live table, or a run that did not see every row, gets extra lines in every report. They say which rows were tested and the number of whole-table checks that were not evaluated:
 
-- The table and the Markdown summary add a line such as `first 10000 rows (not random, not reproducible); 2 whole-table checks not evaluated`. A live read has no ordering, so the next run can see other rows. A live table that fits inside the limit shows `all N rows of the table`. A local `--limit` that cuts rows shows `first N rows`, and a random sample shows `a random sample of N rows`. The count appears only above zero.
+- The table and the Markdown summary add a line such as `first 10000 rows (not random, not reproducible); 2 whole-table checks not evaluated`. A live read has no ordering, so the next run can see other rows. A live table that fits inside the limit shows `all N rows of the table`. A live read that hit the size or time limit shows `stopped at N rows: 256 MiB limit (requested M)` or `stopped at N rows: time limit (requested M)`, and the command also prints a warning on stderr. A local `--limit` that cuts rows shows `first N rows`, and a random sample shows `a random sample of N rows`. The count appears only above zero.
 - The Markdown summary also names the live source: kind, host, port, database, schema, table, sign-in method and TLS mode.
 - JUnit adds a `<properties>` element to the test suite with `contractum.sampling`, `contractum.rows_tested`, `contractum.requested_limit`, `contractum.stop_reason`, `contractum.partial`, `contractum.whole_table_not_evaluated` and `contractum.source`, each only when it has a value.
 - The JSON `dataset` block adds the keys below.
@@ -290,7 +291,7 @@ Files are written atomically. Only masked, bounded sample values ever reach a re
 | `whole_table_not_evaluated` | the number of whole-table checks (unique, primary key, `duplicateValues`, `rowCount`) the rows read could not judge |
 | `sampling` | how a live read picked its rows: `first-N (not random)` |
 | `requested_limit` | the row limit of a live read: 10,000, or the `--limit` value |
-| `stop_reason` | why a live read stopped before the end of the table: `rows` when it reached the limit |
+| `stop_reason` | why a live read stopped before the end of the table: `rows` when it reached the row limit, `bytes` at 256 MiB of data, `timeout` at the `--timeout` limit |
 | `source` | the live database: `kind`, `host`, `port`, `database`, `schema`, `object` (the table), `auth` and `tls`. It never holds a password, a token, a user name or a URL |
 
 Each key appears only when set. The JSON of a run that read every row of a file or DataFrame has none of them. The schema version stays 1, so readers should ignore keys they do not know.

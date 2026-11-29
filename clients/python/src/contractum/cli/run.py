@@ -103,6 +103,20 @@ def _write_reports(
         _write(markdown_path, report_to_markdown(report).encode("utf-8"), "--markdown")
 
 
+def _warn_if_cut_short(report: Report) -> None:
+    """One stderr line when the byte cap or the time limit stopped a live read early."""
+    dataset = report.dataset
+    if dataset.stop_reason not in ("bytes", "timeout"):
+        return
+    from contractum.report.text import STOP_TEXT
+
+    why = STOP_TEXT[dataset.stop_reason]
+    output.warn(
+        f"the read stopped at the {why} after {dataset.rows_tested} rows; "
+        "the report covers only those rows"
+    )
+
+
 def _summary_line(report: Report, code: int) -> str:
     summary = report.summary
     return (
@@ -140,6 +154,8 @@ def test_cmd(
         raise click.UsageError("give either DATA or --source, not both")
     if source is None and params.get("table") is not None:
         raise click.UsageError("--table needs --source")
+    if source is None and params.get("timeout") is not None:
+        raise click.UsageError("--timeout needs --source")
     if source is not None and params.get("sample") is not None:
         raise click.UsageError(
             "random sampling (--sample) is not available for live sources; "
@@ -152,6 +168,11 @@ def test_cmd(
     ):
         _check_target(target, flag)
     options = test_options_from(params)
+    if source is not None:
+        from contractum.sources.live import checked_limits
+
+        # Refuse a bad --limit or --timeout before fetching a contract or connecting.
+        checked_limits(options.limit, options.timeout)
     version = resolve_contract(ctx, **{key: params[key] for key in _SOURCE_KEYS})
     if source is not None:
         from contractum.sources.live import connect
@@ -160,6 +181,7 @@ def test_cmd(
             report = version.test(live, options=options)
     else:
         report = version.test(data, options=options)
+    _warn_if_cut_short(report)
     if json_target != STDOUT:
         render_report(report, get_options(ctx), max_failures=options.max_failures)
     _write_reports(report, json_target, junit_path, markdown_path)

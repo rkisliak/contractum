@@ -16,7 +16,7 @@ from support.live_spy import SpyConnection, statements_of
 
 from contractum.errors import SourceError
 from contractum.sources import load_dataset
-from contractum.sources.live import gate
+from contractum.sources.live import SampleLimits, gate
 from contractum.sources.live.spec import parse_source
 
 psycopg = require_driver("psycopg")
@@ -81,6 +81,7 @@ def open_source(
             return spies[0]
 
         source = PostgresSource(parse_source(url), connect=connect)
+        source.open()
         opened.append(source)
         return source, spies[0]
 
@@ -96,7 +97,7 @@ def test_names_that_need_quoting_resolve_and_read_back(
 
     ref = source.resolve([_CANDIDATE])
     schema = source.schema(ref)
-    result = source.read(ref, list(_COLUMNS), None)
+    result = source.read(ref, list(_COLUMNS), SampleLimits(10_000, 60))
 
     assert ref.parts == (_SCHEMA, _TABLE)
     assert schema.names == list(_COLUMNS)

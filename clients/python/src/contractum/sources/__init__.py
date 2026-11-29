@@ -27,7 +27,7 @@ from contractum.sources.files import (
 )
 from contractum.sources.formats import FILE_FORMATS, format_of
 from contractum.sources.frames import frame_kind, frame_to_arrow, type_name
-from contractum.sources.live import DEFAULT_ROWS, LiveSource, SourceDescriptor, TableRef
+from contractum.sources.live import LiveSource, SourceDescriptor, TableRef, checked_limits
 from contractum.sources.schema_only import schema_of
 
 __all__ = ["FILE_FORMATS", "LoadedDataset", "ddl_to_schema", "load_dataset", "schema_of"]
@@ -43,10 +43,10 @@ class LoadedDataset:
     to be coerced to the contract's types. ``schema_only`` marks a dataset that is only a
     schema: ``table`` is then empty and no data was read.
 
-    A live read also fills ``partial`` (the table holds more rows than were read),
-    ``stop_reason`` (why the read stopped early, such as ``rows``), ``requested_limit`` (the
-    row limit the read used), ``source`` (what a report may say about the database) and
-    ``source_object`` (the table the catalog resolved, as the catalog spells it).
+    A live read also fills ``partial`` (the table may hold more rows than were read),
+    ``stop_reason`` (why the read stopped early: ``rows``, ``bytes`` or ``timeout``),
+    ``requested_limit`` (the row limit the read used), ``source`` (what a report may say about
+    the database) and ``source_object`` (the table the catalog resolved, as the catalog spells it).
     """
 
     table: pa.Table
@@ -74,12 +74,15 @@ def load_dataset(
     dialect: str | None = None,
     object_name: str | Sequence[str] | None = None,
     table: str | None = None,
+    timeout: int | None = None,
 ) -> LoadedDataset:
     """Load ``data``: a live source, a path (file or Delta directory) or a pandas, polars or
     Arrow object.
 
     ``columns`` names the columns to read (Parquet, Delta and live tables read only those);
-    ``limit`` stops Parquet, CSV, NDJSON, Delta and live reads after that many rows. With
+    ``limit`` stops Parquet, CSV, NDJSON, Delta and live reads after that many rows (a live read
+    takes 10,000 rows when None, at most 1,000,000, and stops at 256 MiB of data or after
+    ``timeout`` seconds, 60 when None, at most 600; ``timeout`` applies to live sources only). With
     ``schema_only`` (always for a SQL DDL file) no row is read: the result carries the schema and
     an empty table. ``dialect`` and ``object_name`` select how a DDL file is parsed and which of
     its tables is taken. For a live source ``table`` names the table; without it the names in
@@ -91,9 +94,11 @@ def load_dataset(
         if table is not None and not table.strip():
             raise UsageError("--table is empty", hint="pass --table NAME or leave it out")
         candidates = (table,) if table is not None else _names(object_name)
-        return _live_dataset(data, candidates, columns, limit, ignore_case, schema_only)
+        return _live_dataset(data, candidates, columns, limit, timeout, ignore_case, schema_only)
     if table is not None:
         raise UsageError("--table applies to a live source (--source) only")
+    if timeout is not None:
+        raise UsageError("--timeout applies to a live source (--source) only")
     if isinstance(data, (str, os.PathLike)):
         kind = format_of(data, format)
         if schema_only or kind == "ddl":
@@ -124,6 +129,7 @@ def _live_dataset(
     candidates: Sequence[str],
     columns: Iterable[str] | None,
     limit: int | None,
+    timeout: int | None,
     ignore_case: bool,
     schema_only: bool,
 ) -> LoadedDataset:
@@ -132,6 +138,7 @@ def _live_dataset(
     The schema is the catalog's (every column); the table holds the referenced columns only.
     A read that got every row of the table records the row count; a partial one does not.
     """
+    limits = checked_limits(limit, timeout)
     ref = source.resolve(candidates)
     schema = source.schema(ref)
     descriptor = source.descriptor
@@ -148,7 +155,7 @@ def _live_dataset(
             source_object=ref.display,
         )
     wanted = _catalog_columns(schema, columns, ignore_case)
-    read = source.read(ref, wanted, limit)
+    read = source.read(ref, wanted, limits)
     return LoadedDataset(
         read.table,
         schema,
@@ -157,7 +164,7 @@ def _live_dataset(
         None if read.partial else read.rows_read,
         partial=read.partial,
         stop_reason=read.stop_reason,
-        requested_limit=DEFAULT_ROWS if limit is None else limit,
+        requested_limit=limits.rows,
         source=descriptor,
         source_object=ref.display,
     )

@@ -22,6 +22,7 @@ from contractum.sources.live import (
     LiveSource,
     ProbeResult,
     ReadResult,
+    SampleLimits,
     SourceDescriptor,
     TableRef,
     typemap,
@@ -37,9 +38,9 @@ class _FakeSource:
     def __init__(self, rows: int = 3) -> None:
         self.rows = rows
         self.resolved: list[Sequence[str]] = []
-        self.reads: list[tuple[Sequence[str], int | None]] = []
+        self.reads: list[tuple[Sequence[str], SampleLimits]] = []
 
-    def probe(self) -> ProbeResult:
+    def probe(self, table: str | None = None, timeout: int | None = None) -> ProbeResult:
         return ProbeResult(())
 
     def resolve(self, candidates: Sequence[str]) -> TableRef:
@@ -49,9 +50,9 @@ class _FakeSource:
     def schema(self, ref: TableRef) -> pa.Schema:
         return _SCHEMA
 
-    def read(self, ref: TableRef, columns: Sequence[str], limit: int | None) -> ReadResult:
-        self.reads.append((tuple(columns), limit))
-        wanted = limit or 10
+    def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:
+        self.reads.append((tuple(columns), limits))
+        wanted = limits.rows
         count = min(self.rows, wanted)
         table = pa.table({name: pa.nulls(count, _SCHEMA.field(name).type) for name in columns})
         partial = self.rows > wanted
@@ -120,12 +121,15 @@ def test_only_existing_columns_are_read_in_catalog_spelling(
 
     load_dataset(source, object_name="orders", columns=columns, ignore_case=ignore_case, limit=5)
 
-    assert source.reads == [(read, 5)]
+    assert source.reads == [(read, SampleLimits(5, 60))]
 
 
 @pytest.mark.parametrize(
     ("rows", "limit", "total", "partial", "stop", "requested"),
-    [(3, None, 3, False, None, DEFAULT_ROWS), (20, None, None, True, "rows", DEFAULT_ROWS)]
+    [
+        (3, None, 3, False, None, DEFAULT_ROWS),
+        (DEFAULT_ROWS + 5, None, None, True, "rows", DEFAULT_ROWS),
+    ]
     + [(3, 5, 3, False, None, 5), (20, 5, None, True, "rows", 5)],
 )
 def test_a_whole_read_records_the_row_count_and_a_partial_one_does_not(
@@ -166,8 +170,8 @@ class _ValueSource(_FakeSource):
     def schema(self, ref: TableRef) -> pa.Schema:
         return pa.schema([pa.field("id", pa.int64())])
 
-    def read(self, ref: TableRef, columns: Sequence[str], limit: int | None) -> ReadResult:
-        wanted = limit or DEFAULT_ROWS
+    def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:
+        wanted = limits.rows
         rows = self.values[:wanted]
         partial = len(self.values) > wanted
         table = pa.table({"id": pa.array(rows, pa.int64())})
@@ -274,7 +278,7 @@ class _ReversedSource(_FakeSource):
     def schema(self, ref: TableRef) -> pa.Schema:
         return pa.schema([pa.field("b", pa.int64()), pa.field("a", pa.int64())])
 
-    def read(self, ref: TableRef, columns: Sequence[str], limit: int | None) -> ReadResult:
+    def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:
         table = pa.table({name: pa.array([1, 2], pa.int64()) for name in columns})
         return ReadResult(table, 2, False, None)
 
@@ -362,3 +366,56 @@ def test_postgres_catalog_types_map_to_arrow(
 def test_an_unmapped_type_names_the_column(native: str) -> None:
     with pytest.raises(DataLoadError, match="'doc'"):
         typemap.map_type("postgres", native, True, name="doc")
+
+
+def test_the_timeout_reaches_the_read_with_the_limit() -> None:
+    source = _FakeSource()
+
+    load_dataset(source, object_name="orders", limit=7, timeout=5)
+
+    assert source.reads[0][1] == SampleLimits(7, 5)
+
+
+def test_the_live_defaults_reach_the_read() -> None:
+    source = _FakeSource()
+
+    load_dataset(source, object_name="orders")
+
+    assert source.reads[0][1] == SampleLimits(DEFAULT_ROWS, 60)
+
+
+@pytest.mark.parametrize(
+    ("limit", "timeout", "option"),
+    [(1_000_001, None, "--limit"), (None, 601, "--timeout"), (None, 0, "--timeout")],
+)
+def test_a_live_bound_out_of_range_is_refused_before_any_catalog_read(
+    limit: int | None, timeout: int | None, option: str
+) -> None:
+    source = _FakeSource()
+
+    with pytest.raises(UsageError, match=option):
+        load_dataset(source, object_name="orders", limit=limit, timeout=timeout)
+    with pytest.raises(UsageError, match=option):
+        run_test(_live_contract(), source, options=TestOptions(limit=limit, timeout=timeout))
+
+    assert source.resolved == []
+
+
+def test_a_timeout_for_a_file_or_a_frame_is_a_usage_error(tmp_path: Any) -> None:
+    table = pa.table({"Id": pa.array([1], pa.int32())})
+    path = tmp_path / "t.csv"
+    path.write_text("Id\n1\n", encoding="utf-8")
+
+    with pytest.raises(UsageError, match="--timeout applies to a live source"):
+        load_dataset(str(path), timeout=5)
+    with pytest.raises(UsageError, match="--timeout applies to a live source"):
+        run_test(_live_contract(), table, options=TestOptions(timeout=5))
+
+
+def test_a_file_limit_keeps_no_ceiling(tmp_path: Any) -> None:
+    path = tmp_path / "t.csv"
+    path.write_text("Id\n1\n2\n", encoding="utf-8")
+
+    loaded = load_dataset(str(path), limit=5_000_000)
+
+    assert loaded.table.num_rows == 2

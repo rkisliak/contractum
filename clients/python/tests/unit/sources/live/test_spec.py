@@ -11,7 +11,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from contractum.errors import UsageError
-from contractum.sources.live import connect
+from contractum.sources.live import SourceDescriptor, connect
 from contractum.sources.live.postgres import PostgresSource
 from contractum.sources.live.profiles import SourceProfile
 from contractum.sources.live.spec import (
@@ -372,7 +372,7 @@ def test_quoted_parts_round_trip(parts: list[str]) -> None:
 
 def _postgres(database: str) -> PostgresSource:
     source = PostgresSource.__new__(PostgresSource)
-    source._database = database
+    source.descriptor = SourceDescriptor("postgres", "db", 5432, database, None, "none", "test")
     return source
 
 

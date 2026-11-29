@@ -42,7 +42,7 @@ from contractum.report.model import (
 )
 from contractum.sources import LoadedDataset, load_dataset
 from contractum.sources.coerce import coerce_to_contract
-from contractum.sources.live import LiveSource
+from contractum.sources.live import LiveSource, checked_limits
 
 SCHEMA_ONLY_REASON = "schema-only run"
 _SCHEMA_ONLY_RULES = frozenset({"present", "type", "physical_type", "extra_columns"})
@@ -55,7 +55,12 @@ _SUFFIX_MEDIA = {
 
 
 class TestOptions(BaseModel):
-    """How a test run reads, samples and judges a dataset (frozen and validated)."""
+    """How a test run reads, samples and judges a dataset (frozen and validated).
+
+    For a live source ``limit`` defaults to 10,000 rows (at most 1,000,000) and ``timeout`` is
+    the read's wall-clock limit in seconds (60 by default, at most 600); for a file ``limit``
+    has no ceiling and ``timeout`` is refused.
+    """
 
     __test__: ClassVar[bool] = False
 
@@ -79,6 +84,7 @@ class TestOptions(BaseModel):
     format: str | None = None
     dialect: str | None = None
     table: str | None = None
+    timeout: int | None = None
 
     @field_validator("sample")
     @classmethod
@@ -109,11 +115,15 @@ def run_test(
     NDJSON file or a Delta table, or an open live source (``contractum.sources.live.connect``).
     """
     opts = options or TestOptions()
-    if opts.sample is not None and isinstance(data, LiveSource):
-        raise UsageError(
-            "random sampling (--sample) is not available for live sources",
-            hint="use --limit to test the first rows of the table",
-        )
+    if isinstance(data, LiveSource):
+        if opts.sample is not None:
+            raise UsageError(
+                "random sampling (--sample) is not available for live sources",
+                hint="use --limit to test the first rows of the table",
+            )
+        checked_limits(opts.limit, opts.timeout)
+    elif opts.timeout is not None:
+        raise UsageError("--timeout applies to a live source (--source) only")
     started = datetime.now(UTC)
     clock = time.monotonic()
     document, info = _contract_of(contract, contract_info)
@@ -128,6 +138,7 @@ def run_test(
         dialect=opts.dialect,
         object_name=_object_names(obj),
         table=opts.table,
+        timeout=opts.timeout,
     )
     run = _schema_run(obj, opts, loaded) if loaded.schema_only else _data_run(obj, opts, loaded)
     lifecycle = lifecycle_outcome(

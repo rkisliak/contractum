@@ -118,8 +118,9 @@ class LiveSource(Protocol):
         """The column names, types and nullability of ``ref``, read from the catalog."""
         ...
 
-    def read(self, ref: TableRef, columns: Sequence[str], limit: int | None) -> ReadResult:
-        """The first ``limit`` rows (``DEFAULT_ROWS`` when None) of ``columns`` of ``ref``."""
+    def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:
+        """The first ``limits.rows`` rows of ``columns`` of ``ref``, within ``limits.timeout``
+        seconds and at most ``MAX_BYTES`` of data."""
         ...
 
     def close(self) -> None:

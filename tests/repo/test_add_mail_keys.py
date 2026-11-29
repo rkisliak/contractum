@@ -403,6 +403,29 @@ def test_create_secrets_keeps_every_existing_secret_untouched(cluster: Cluster) 
     assert "add-mail-keys.sh" in result.stdout
 
 
+def test_create_secrets_never_adds_half_a_pair_to_an_older_release(cluster: Cluster) -> None:
+    # An older release: dc-identity exists without the new public key and dc-mail is absent. The
+    # generated private key must not go into dc-mail alone; the password still does.
+    _prepare_generated_files(cluster)
+    cluster.put("dc-identity", db_password=b"old")
+    result = cluster.run(CREATE_SECRETS, SMTP_PASSWORD="relay-password")  # noqa: S106
+    assert result.returncode == 0, result.stderr
+    assert list(cluster.secrets["dc-mail"]) == ["smtp_password"]
+    assert PUBLIC not in cluster.secrets["dc-identity"]
+    assert "add-mail-keys.sh" in result.stdout
+
+
+def test_create_secrets_creates_no_mail_secret_for_an_older_release_without_a_password(
+    cluster: Cluster,
+) -> None:
+    _prepare_generated_files(cluster)
+    cluster.put("dc-identity", db_password=b"old")
+    result = cluster.run(CREATE_SECRETS)
+    assert result.returncode == 0, result.stderr
+    assert "dc-mail" not in cluster.secrets
+    assert "add-mail-keys.sh" in result.stdout
+
+
 def test_create_secrets_points_to_add_mail_keys_when_no_key_pair_was_generated(
     cluster: Cluster,
 ) -> None:

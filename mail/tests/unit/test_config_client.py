@@ -152,13 +152,20 @@ async def test_a_304_without_a_held_answer_is_refused() -> None:
         await MailConfigClient("http://identity.test", http).get("tok")
 
 
-async def test_an_unusable_body_is_refused_and_replaces_nothing() -> None:
+async def test_an_unusable_body_is_refused_and_drops_the_held_answer() -> None:
     clock, identity = _Clock(), _Identity()
     client = _client(identity, clock)
     good = await client.get("tok")
     identity.body, identity.etag = b'{"revision": "x"}', '"r2"'
     with pytest.raises(ConfigRefused):
         await client.get("tok")
+    # A later outage cannot bring the dropped answer back.
+    identity.mode = 500
+    clock.now = 10
+    with pytest.raises(ConfigUnavailable) as caught:
+        await client.get("tok")
+    assert not isinstance(caught.value, ConfigRefused)
+    identity.mode = "ok"
     identity.body, identity.etag = b'{"revision": 1, "provider": null}', '"r1"'
     assert await client.get("tok") == good
 

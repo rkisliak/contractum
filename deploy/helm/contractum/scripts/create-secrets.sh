@@ -61,6 +61,10 @@ create_from_dir() {
 
 MAIL_KEYS_HINT="; to add the mail key pair to an existing release run scripts/add-mail-keys.sh"
 
+# The mail private key belongs with the public key in dc-identity: it goes into dc-mail only when
+# this run created dc-identity, so an older release never gets half of a new pair.
+IDENTITY_CREATED=0
+exists dc-identity || IDENTITY_CREATED=1
 create_from_dir dc-identity identity "$MAIL_KEYS_HINT"
 create_from_dir dc-contracts contracts
 create_from_dir dc-validation validation
@@ -81,12 +85,15 @@ else
   echo "created secret/dc-gateway-tls (self-signed development certificate for localhost)"
 fi
 
-# The mail Secret: the mail private key the generator made (mail/mail_secret_private_<kid>.pem) and,
-# when SMTP_PASSWORD is set, the relay password.
+# The mail Secret: the mail private key the generator made (mail/mail_secret_private_<kid>.pem),
+# only when dc-identity was created with its public half above, and, when SMTP_PASSWORD is set,
+# the relay password.
 MAIL_ARGS=()
-for key_file in "$WORK"/mail/mail_secret_private*.pem; do
-  [ -f "$key_file" ] && MAIL_ARGS+=(--from-file="$(basename "$key_file")=$key_file")
-done
+if [ "$IDENTITY_CREATED" = "1" ]; then
+  for key_file in "$WORK"/mail/mail_secret_private*.pem; do
+    [ -f "$key_file" ] && MAIL_ARGS+=(--from-file="$(basename "$key_file")=$key_file")
+  done
+fi
 [ -n "${SMTP_PASSWORD:-}" ] && MAIL_ARGS+=(--from-literal=smtp_password="$SMTP_PASSWORD")
 if exists dc-mail; then
   echo "kept    secret/dc-mail (already exists)${MAIL_KEYS_HINT}"

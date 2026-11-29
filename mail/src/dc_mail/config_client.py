@@ -86,7 +86,10 @@ class MailConfigClient:
             try:
                 body = MailTransportConfigOut.model_validate_json(response.content)
             except ValidationError:
+                # A refusal like any other: the held answer is dropped so a later outage cannot
+                # bring it back.
                 _log.warning("mail_config_unusable", reason="invalid-body")
+                self._last = self._last_ok_at = None
                 raise ConfigRefused from None
             fetched = FetchedConfig(body, response.headers.get("etag"))
             self._last = fetched

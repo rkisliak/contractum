@@ -127,6 +127,8 @@ IMAGE=ghcr.io/rkisliak/contractum/identity:X.Y.Z \
   match the other one. Restore the missing key from your backup first.
 - It prints key names only. The running pods read the new keys within about a minute, so no
   restart is needed.
+- `create-secrets.sh` does not add the pair to an existing release. It writes the mail private key
+  only when it also creates `dc-identity` with the public key.
 
 With Argo CD or `helm template`, the install check cannot read Secrets. Run the script before the
 sync.

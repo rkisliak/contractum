@@ -295,6 +295,14 @@ describe("the Mail tab", () => {
     expect(
       await screen.findByText("Mailpit evaluation is on.", {}, LOAD),
     ).toBeVisible();
+    expect(
+      screen.getByRole("link", {
+        name: /Switch from Mailpit to your mail server/,
+      }),
+    ).toHaveAttribute(
+      "href",
+      "https://rkisliak.github.io/contractum/admin/outgoing-mail/#switch-from-mailpit-to-your-mail-server",
+    );
     expect(screen.getByText("Mailpit (evaluation)")).toBeVisible();
     expect(screen.getByLabelText("Host")).toBeEnabled();
     expect(

@@ -4,6 +4,7 @@ import {
   expiryTitle,
   MAIL_OUTCOME_COPY,
   MAIL_PRESETS,
+  MAILPIT_SWITCH_URL,
   MAIL_RUNBOOK_URL,
   mailCopy,
   outcomeCopy,
@@ -97,6 +98,12 @@ describe("mailCopy helpers", () => {
   it("points the runbook link at the Graph restriction section of the admin page", () => {
     expect(MAIL_RUNBOOK_URL).toBe(
       "https://rkisliak.github.io/contractum/admin/outgoing-mail/#restrict-graph-mailsend-to-one-mailbox",
+    );
+  });
+
+  it("points the Mailpit link at the switch section of the admin page", () => {
+    expect(MAILPIT_SWITCH_URL).toBe(
+      "https://rkisliak.github.io/contractum/admin/outgoing-mail/#switch-from-mailpit-to-your-mail-server",
     );
   });
 });

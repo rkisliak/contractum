@@ -148,7 +148,9 @@ What the tab shows in the other cases:
 - **Helm manages mail.** The tab shows a **Managed in Helm (view only)** card and no form. Change
   the values in Helm and run `helm upgrade`.
 - **Mailpit evaluation is on.** A warning says mail goes to the built-in test inbox. The form
-  still saves, but the saved setup is not used until you turn the evaluation off in Helm.
+  still saves, but the saved setup is not used until you turn the evaluation off in Helm. The
+  warning links to
+  [Switch from Mailpit to your mail server](outgoing-mail.md#switch-from-mailpit-to-your-mail-server).
 - **A stored secret cannot be read.** A notice asks you to enter it again.
 - **You sign in with Microsoft.** You have no Contractum password, so the tab shows the setup and
   a **Change mail setup** card with **Edit mail setup**. Microsoft asks you to sign in again, then

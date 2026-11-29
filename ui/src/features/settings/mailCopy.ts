@@ -8,6 +8,10 @@ import type { MailTestOutcome } from "@/api/types";
 export const MAIL_RUNBOOK_URL =
   "https://rkisliak.github.io/contractum/admin/outgoing-mail/#restrict-graph-mailsend-to-one-mailbox";
 
+/** The admin docs page section that explains how to turn Mailpit evaluation off in Helm. */
+export const MAILPIT_SWITCH_URL =
+  "https://rkisliak.github.io/contractum/admin/outgoing-mail/#switch-from-mailpit-to-your-mail-server";
+
 export type OutcomeIntent = "success" | "warning";
 
 type OutcomeText = { label: string; text: string };
@@ -197,6 +201,7 @@ export const mailCopy = {
   mailpit: {
     title: "Mailpit evaluation is on.",
     text: "Mail goes to the built-in test inbox, not to real recipients. A setup saved here is kept but not used until Mailpit evaluation is turned off in Helm.",
+    link: "Switch from Mailpit to your mail server",
   },
   helmManaged: {
     title: "Helm manages mail.",

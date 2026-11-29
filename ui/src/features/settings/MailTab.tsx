@@ -39,6 +39,7 @@ import { problemOf } from "@/lib/unexpected";
 import { useMailStepUpStart, useResetMail, useSaveMail } from "./api";
 import {
   MAIL_PRESETS,
+  MAILPIT_SWITCH_URL,
   MAIL_RUNBOOK_URL,
   mailCopy,
   outcomeCopy,
@@ -528,7 +529,15 @@ function MailBody({
         </Alert>
       ) : null}
       {mail.mailpit_evaluation ? (
-        <Alert intent="warning" title={mailCopy.mailpit.title}>
+        <Alert
+          intent="warning"
+          title={mailCopy.mailpit.title}
+          action={
+            <TextLink href={MAILPIT_SWITCH_URL} external>
+              {mailCopy.mailpit.link}
+            </TextLink>
+          }
+        >
           {mailCopy.mailpit.text}
         </Alert>
       ) : null}

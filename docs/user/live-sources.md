@@ -124,8 +124,9 @@ has at most 128 characters. A name with more than three parts, an empty part, or
 invisible formatting character is refused before any statement is sent.
 
 The client looks the name up in the database catalog: the exact spelling first, then a single
-match that differs only in case. Without a schema it searches every schema except
-the system schemas. When more than one schema holds a table of that name, the run stops and lists
+table name that differs only in case. The schema name must match exactly. When two tables differ
+only in case and neither matches exactly, the run stops and names both. Without a schema it
+searches every schema except the system schemas. When more than one schema holds a table of that name, the run stops and lists
 the schemas: add the schema to the name. Tables, views, materialized views, partitioned tables and
 foreign tables can be tested.
 

@@ -1,0 +1,458 @@
+"""The flow every SQL adapter shares: ``SqlSource`` over one ``SqlAdapter``.
+
+An adapter knows one engine: how to connect, which catalog statements answer a name, how to read
+the columns of a table and how to stream its first rows as Arrow batches. ``SqlSource`` does the
+rest the same way for every engine: it opens the connection on first use, resolves a contract
+name (exact spelling first, then one case-insensitive match), caches the schema, bounds the
+sample by rows, bytes and wall-clock time (``bounded_read``), runs the staged connection check
+(``probe``), and is the one error boundary around driver calls (``_guard``).
+
+The guard quiets the driver loggers and turns any failure that is not already a
+``ContractumError`` into a ``SourceError`` whose message the adapter's ``Redactor`` has cleaned,
+raised with no link to the driver exception, so no traceback can print the driver's text.
+"""
+
+from __future__ import annotations
+
+import contextlib
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
+from types import TracebackType
+from typing import Literal, Protocol, Self, TypeAlias
+
+import pyarrow as pa
+
+from contractum.errors import ContractumError, DataLoadError, SourceError, UsageError
+from contractum.sources.live import ProbeResult, ProbeStage, ReadResult, SourceDescriptor, TableRef
+from contractum.sources.live.limits import MAX_BYTES, Deadline, SampleLimits, checked_limits
+from contractum.sources.live.redact import Redactor, quiet_driver_loggers
+from contractum.sources.live.spec import split_name
+
+CatalogRow: TypeAlias = tuple[str, str, object]
+"""One relation the catalog returned: its schema, its name and the adapter's handle for it."""
+Batch: TypeAlias = "pa.Table | pa.RecordBatch"
+ConnectFailure: TypeAlias = Literal["connect", "sign-in"]
+
+
+class SqlAdapter(Protocol):
+    """What one SQL engine must provide; every call may raise the driver's own exceptions.
+
+    ``label`` names the engine in messages (``PostgreSQL``), ``user`` is the sign-in name shown
+    by a connection check (None for the driver's default), ``default_schema`` the schema whose
+    tables a check without a table lists, and ``statement_timeout`` the server-side limit in
+    seconds that backs up the client deadline.
+    """
+
+    descriptor: SourceDescriptor
+    redactor: Redactor
+    label: str
+    user: str | None
+    default_schema: str
+    statement_timeout: int
+
+    def connect(self) -> None:
+        """Open the connection and sign in."""
+        ...
+
+    def classify_connect_error(self, exc: Exception) -> ConnectFailure:
+        """``sign-in`` when the server refused the sign-in, ``connect`` otherwise."""
+        ...
+
+    def is_cancelled(self, exc: Exception) -> bool:
+        """The statement was cancelled (by the client or by the server's statement timeout)."""
+        ...
+
+    def sign_in_hint(self) -> str:
+        """How to fix a refused sign-in (which variable or keyring entry holds the secret)."""
+        ...
+
+    def resolve_rows(self, schema: str | None, table: str) -> list[CatalogRow]:
+        """The relations named exactly ``table`` (in ``schema``, or in any user schema)."""
+        ...
+
+    def name_rows(self, schema: str | None) -> list[CatalogRow]:
+        """Every relation of ``schema`` (or of every user schema), for a case-insensitive match."""
+        ...
+
+    def table_rows(self, schema: str) -> list[str]:
+        """The relation names of ``schema``, in name order."""
+        ...
+
+    def columns(self, ref: TableRef, handle: object) -> pa.Schema:
+        """The catalog's columns of ``ref``: names, Arrow types and nullability, in order."""
+        ...
+
+    def sample(self, ref: TableRef, fields: Sequence[pa.Field], rows: int) -> Iterator[Batch]:
+        """The first ``rows`` rows of ``fields`` of ``ref``, as Arrow batches of those fields."""
+        ...
+
+    def cancel(self) -> None:
+        """Cancel the running statement; called from the watchdog thread."""
+        ...
+
+    def close(self) -> None:
+        """Close the connection (nothing to do when it never opened)."""
+        ...
+
+
+class SqlSource:
+    """A ``LiveSource`` over one SQL adapter; the connection opens on first use."""
+
+    def __init__(self, adapter: SqlAdapter) -> None:
+        self._adapter = adapter
+        self.descriptor = adapter.descriptor
+        self._opened = False
+        self._closed = False
+        self._deadline: Deadline | None = None
+        self._handles: dict[tuple[str, ...], object] = {}
+        self._schemas: dict[tuple[str, ...], pa.Schema] = {}
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def open(self) -> None:
+        """Connect and sign in now (every other method does it on first use)."""
+        if self._closed:
+            raise UsageError(f"this {self._adapter.label} source is closed")
+        if self._opened:
+            return
+        with self._guard("connect"):
+            self._adapter.connect()
+        self._opened = True
+
+    def close(self) -> None:
+        """Close the connection."""
+        self._closed = True
+        if not self._opened:
+            return
+        self._opened = False
+        with self._guard("close"):
+            self._adapter.close()
+
+    def probe(self, table: str | None = None, timeout: int | None = None) -> ProbeResult:
+        """Check the connection, the sign-in and the structure read, as separate stages.
+
+        With ``table`` the structure stage resolves it and reads its columns; without one it
+        lists the tables of the default schema. No table row is read. A stage that did not run
+        (sign-in after a failed connect, structure after a failed sign-in) is left out. The
+        structure stage is bounded by ``timeout`` seconds (the default read timeout when None).
+        """
+        limits = checked_limits(None, timeout)
+        adapter = self._adapter
+        place = self.descriptor.host
+        if self.descriptor.port is not None:
+            place = f"{place}:{self.descriptor.port}"
+        stages: tuple[ProbeStage, ...]
+        try:
+            self.open()
+        except SourceError as exc:
+            if exc.code == "sign-in":
+                stages = (
+                    ProbeStage("connect", True, place),
+                    ProbeStage("sign-in", False, str(exc)),
+                )
+            else:
+                stages = (ProbeStage("connect", False, str(exc)),)
+            return ProbeResult(stages)
+        stages = (
+            ProbeStage("connect", True, place),
+            ProbeStage("sign-in", True, adapter.user or "default user"),
+        )
+        deadline = Deadline(limits.timeout)
+        self._deadline = deadline
+        try:
+            with deadline.watchdog(adapter.cancel):
+                detail, tables = self._structure(table)
+        except (SourceError, DataLoadError) as exc:
+            return ProbeResult((*stages, ProbeStage("structure", False, str(exc))))
+        finally:
+            self._deadline = None
+        return ProbeResult((*stages, ProbeStage("structure", True, detail)), tables)
+
+    def resolve(self, candidates: Sequence[str]) -> TableRef:
+        """The relation the first candidate that names one names; exact spelling first."""
+        if not candidates:
+            raise UsageError(
+                "no table name to look up",
+                hint="pass --table NAME or set physicalName on the schema object",
+            )
+        for candidate in candidates:
+            schema, table = self._split(candidate)
+            rows = self._exact(schema, table) or self._folded(schema, table)
+            if len(rows) > 1:
+                found = ", ".join(sorted(f"{row[0]}.{row[1]}" for row in rows))
+                raise SourceError(
+                    "ambiguous-name",
+                    f"the table name {candidate!r} matches several tables ({found})",
+                    hint="pass --table SCHEMA.TABLE",
+                )
+            if rows:
+                found_schema, found_table, handle = rows[0]
+                parts = (str(found_schema), str(found_table))
+                self._handles[parts] = handle
+                return TableRef(parts, ".".join(parts))
+        shown = " or ".join(repr(candidate) for candidate in candidates)
+        raise SourceError(
+            "not-found",
+            f"no table or view named {shown} in database {self.descriptor.database!r}",
+            hint="pass --table SCHEMA.TABLE",
+        )
+
+    def schema(self, ref: TableRef) -> pa.Schema:
+        """The catalog's columns of ``ref``: names, types and nullability, in column order."""
+        cached = self._schemas.get(ref.parts)
+        if cached is not None:
+            return cached
+        handle = self._handle(ref)
+        self.open()
+        with self._guard("refused-statement"):
+            schema = self._adapter.columns(ref, handle)
+        self._schemas[ref.parts] = schema
+        return schema
+
+    def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:
+        """The first ``limits.rows`` rows of ``columns`` (catalog names) of ``ref``.
+
+        One more row than asked is fetched, so a table no larger than the limit is read whole
+        and the result says it is not partial. With no column asked for, the window is read
+        through the first catalog column only (never every column) and the result holds the rows
+        but no column. Ctrl-C cancels the statement, closes the connection and is raised again.
+        """
+        schema = self.schema(ref)
+        fields = [schema.field(name) for name in columns]
+        selected = fields or list(schema)[:1]
+        if not selected:
+            # A table with no column at all: no statement can count its rows, so the read is
+            # partial (its size is unknown) and no whole-table check can pass.
+            return ReadResult(pa.table({}), 0, True, None)
+        adapter = self._adapter
+        self.open()
+        try:
+            with self._guard("refused-statement"):
+                result = bounded_read(
+                    lambda: adapter.sample(ref, selected, limits.rows + 1),
+                    pa.schema(selected),
+                    limits,
+                    adapter.cancel,
+                    label=adapter.label,
+                )
+        except KeyboardInterrupt:
+            self._interrupt()
+            raise
+        if fields:
+            return result
+        table = result.table.drop_columns(result.table.column_names)
+        return ReadResult(table, result.rows_read, result.partial, result.stop_reason)
+
+    def _structure(self, table: str | None) -> tuple[str, tuple[str, ...]]:
+        if table is not None:
+            ref = self.resolve([table])
+            count = len(self.schema(ref))
+            return f"table {ref.display}, {count} columns", ()
+        schema = self._adapter.default_schema
+        with self._guard("refused-statement"):
+            names = tuple(self._adapter.table_rows(schema))
+        return f"{len(names)} tables or views in schema {schema}", names
+
+    def _interrupt(self) -> None:
+        """Stop the running statement and drop the connection after Ctrl-C.
+
+        Errors here are not raised: the interrupt is what the caller must see.
+        """
+        self._closed = True
+        self._opened = False
+        with quiet_driver_loggers(self._adapter.redactor):
+            with contextlib.suppress(Exception):
+                self._adapter.cancel()
+            with contextlib.suppress(Exception):
+                self._adapter.close()
+
+    def _split(self, candidate: str) -> tuple[str | None, str]:
+        parts = split_name(candidate)
+        if len(parts) == 3:
+            if parts[0] != self.descriptor.database:
+                raise UsageError(
+                    f"the table name {candidate!r} names another database than --source"
+                )
+            parts = parts[1:]
+        return (parts[0], parts[1]) if len(parts) == 2 else (None, parts[0])
+
+    def _exact(self, schema: str | None, table: str) -> list[CatalogRow]:
+        self.open()
+        with self._guard("refused-statement"):
+            return self._adapter.resolve_rows(schema, table)
+
+    def _folded(self, schema: str | None, table: str) -> list[CatalogRow]:
+        with self._guard("refused-statement"):
+            rows = self._adapter.name_rows(schema)
+        wanted = table.casefold()
+        return [row for row in rows if str(row[1]).casefold() == wanted]
+
+    def _handle(self, ref: TableRef) -> object:
+        if ref.parts not in self._handles:
+            raise UsageError(f"the table {ref.display} was not resolved by this source")
+        return self._handles[ref.parts]
+
+    @contextmanager
+    def _guard(self, stage: str) -> Iterator[None]:
+        """The one error boundary around driver calls: quiet driver loggers, and any failure
+        that is not already a ``ContractumError`` becomes a redacted ``SourceError``.
+
+        The ``SourceError`` keeps no link to the driver exception (no cause, no context), so no
+        traceback can print the driver's text.
+        """
+        failure: SourceError | None = None
+        try:
+            with quiet_driver_loggers(self._adapter.redactor):
+                yield
+        except ContractumError:
+            raise
+        except Exception as exc:
+            failure = self._failure(stage, exc)
+        if failure is not None:
+            try:
+                raise failure from None
+            finally:
+                failure.__context__ = None
+
+    def _failure(self, stage: str, exc: Exception) -> SourceError:
+        adapter = self._adapter
+        label = adapter.label
+        reason = adapter.redactor.clean_exception(exc)
+        if stage == "close":
+            return SourceError("connect", f"cannot close the {label} connection: {reason}")
+        if stage == "connect":
+            if adapter.classify_connect_error(exc) == "sign-in":
+                return SourceError(
+                    "sign-in", f"cannot sign in to {label}: {reason}", hint=adapter.sign_in_hint()
+                )
+            return SourceError(
+                "connect",
+                f"cannot connect to {label}: {reason}",
+                hint="check the host, port, database and TLS settings of --source",
+            )
+        if adapter.is_cancelled(exc):
+            deadline = self._deadline
+            if deadline is not None and deadline.fired:
+                return SourceError(
+                    "timeout",
+                    f"{label} did not answer within {deadline.seconds:g} seconds",
+                    hint="raise --timeout",
+                )
+            return SourceError(
+                "timeout",
+                f"{label} stopped a statement after {adapter.statement_timeout} seconds: {reason}",
+            )
+        return SourceError(stage, f"{label} refused a catalog or sample read: {reason}")
+
+
+def bounded_read(
+    batches: Callable[[], Iterable[Batch]],
+    schema: pa.Schema,
+    limits: SampleLimits,
+    cancel: Callable[[], None],
+    *,
+    max_bytes: int = MAX_BYTES,
+    label: str = "the source",
+) -> ReadResult:
+    """Read batches until ``limits.rows`` rows, ``max_bytes`` of Arrow data or the deadline.
+
+    ``batches`` starts the statement (inside the watchdog, so a slow start is bounded too) and
+    should yield at most one row more than ``limits.rows``: a read that gets that extra row is
+    partial with stop reason ``rows``. A batch that crosses the byte cap is cut to the rows that
+    fit (at least one row, so a first batch larger than the cap still gives a window) and the
+    read stops with ``bytes``. When the deadline passes, the watchdog calls ``cancel``; the rows
+    read so far are the result with stop reason ``timeout``, and a deadline before the first row
+    is a ``SourceError`` with code ``timeout``. A read that ends before any limit is complete.
+    """
+    deadline = Deadline(limits.timeout)
+    chunks: list[pa.Table] = []
+    rows = 0
+    size = 0
+    stop: str | None = None
+    iterator: Iterator[Batch] | None = None
+    with deadline.watchdog(cancel):
+        try:
+            iterator = iter(batches())
+            for batch in iterator:
+                piece, stop = _fit(_as_table(batch), limits.rows - rows, max_bytes - size, rows)
+                if piece.num_rows:
+                    chunks.append(piece)
+                    rows += piece.num_rows
+                    size += piece.nbytes
+                if stop is None and deadline.expired:
+                    stop = "timeout"
+                if stop is not None:
+                    break
+        except Exception:
+            if not deadline.fired:
+                _discard(iterator)
+                raise
+            stop = "timeout"
+        except BaseException:
+            _discard(iterator)
+            raise
+    if stop == "timeout" or deadline.fired:
+        _discard(iterator)
+    else:
+        _finish(iterator)
+    if stop == "timeout" and rows == 0:
+        raise SourceError(
+            "timeout",
+            f"{label} sent no row within {limits.timeout} seconds",
+            hint="raise --timeout",
+        )
+    table = pa.Table.from_batches([], schema=schema) if not chunks else _concat(chunks, schema)
+    return ReadResult(table, rows, stop is not None, stop)
+
+
+def _as_table(batch: Batch) -> pa.Table:
+    return pa.Table.from_batches([batch]) if isinstance(batch, pa.RecordBatch) else batch
+
+
+def _fit(
+    batch: pa.Table, rows_left: int, bytes_left: int, rows_so_far: int
+) -> tuple[pa.Table, str | None]:
+    """The part of ``batch`` that fits the row and byte budgets, and the stop reason if any."""
+    stop: str | None = None
+    take = batch.num_rows
+    if take > rows_left:
+        take, stop = rows_left, "rows"
+    piece = batch.slice(0, take)
+    if take and piece.nbytes > bytes_left:
+        per_row = piece.nbytes / take
+        fits = int(max(bytes_left, 0) // per_row) if per_row else take
+        take = max(min(fits, take), 1 if rows_so_far == 0 else 0)
+        piece, stop = batch.slice(0, take), "bytes"
+    return piece, stop
+
+
+def _concat(chunks: list[pa.Table], schema: pa.Schema) -> pa.Table:
+    """The chunks as one table; an adapter yields batches of exactly ``schema``."""
+    if any(chunk.schema != schema for chunk in chunks):
+        raise DataLoadError("the source sent rows that do not match the catalog columns")
+    return pa.concat_tables(chunks)
+
+
+def _finish(iterator: Iterator[Batch] | None) -> None:
+    """Close a batch generator that ended normally; its own errors are raised."""
+    close = getattr(iterator, "close", None)
+    if close is not None:
+        close()
+
+
+def _discard(iterator: Iterator[Batch] | None) -> None:
+    """Close a batch generator after an error or a cancel; the first problem is what counts."""
+    with contextlib.suppress(Exception):
+        _finish(iterator)
+
+
+__all__ = ["Batch", "CatalogRow", "SqlAdapter", "SqlSource", "bounded_read"]

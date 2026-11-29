@@ -98,6 +98,9 @@ KUBECTL_SHIM = textwrap.dedent(
             print(key)
     elif args[:3] == ["create", "secret", "generic"]:
         name = args[3]
+        if os.environ.get("FAKE_KUBECTL_FAIL_CREATE") == name:
+            sys.stderr.write("create refused\\n")
+            sys.exit(1)
         if name in secrets:
             sys.stderr.write("AlreadyExists\\n")
             sys.exit(1)
@@ -424,6 +427,44 @@ def test_create_secrets_creates_no_mail_secret_for_an_older_release_without_a_pa
     assert result.returncode == 0, result.stderr
     assert "dc-mail" not in cluster.secrets
     assert "add-mail-keys.sh" in result.stdout
+
+
+def test_create_secrets_adds_the_private_key_to_a_hand_made_mail_secret(cluster: Cluster) -> None:
+    # A new install where the operator made dc-mail first with only the relay password: the run
+    # creates dc-identity with the public key and adds the matching private key to dc-mail.
+    _prepare_generated_files(cluster)
+    cluster.put("dc-mail", smtp_password=b"operator-password")
+    result = cluster.run(CREATE_SECRETS)
+    assert result.returncode == 0, result.stderr
+    assert PUBLIC in cluster.secrets["dc-identity"]
+    mail = cluster.secrets["dc-mail"]
+    assert sorted(mail) == sorted([f"{PRIVATE_PREFIX}0123456789abcdef.pem", "smtp_password"])
+    assert base64.b64decode(mail["smtp_password"]) == b"operator-password"
+    assert base64.b64decode(mail[f"{PRIVATE_PREFIX}0123456789abcdef.pem"]) == b"private-half"
+    assert "private-half" not in result.stdout + result.stderr
+
+
+def test_create_secrets_stops_when_a_mail_private_key_has_no_identity_secret(
+    cluster: Cluster,
+) -> None:
+    _prepare_generated_files(cluster)
+    cluster.put("dc-mail", **{f"{PRIVATE_PREFIX}fedcba9876543210.pem": b"old-private"})
+    before = json.dumps(cluster.secrets, sort_keys=True)
+    result = cluster.run(CREATE_SECRETS)
+    assert result.returncode == 1
+    assert "Restore dc-identity from your backup" in result.stderr
+    assert json.dumps(cluster.secrets, sort_keys=True) == before
+
+
+def test_create_secrets_removes_the_added_key_when_the_identity_secret_fails(
+    cluster: Cluster,
+) -> None:
+    _prepare_generated_files(cluster)
+    cluster.put("dc-mail", smtp_password=b"operator-password")
+    result = cluster.run(CREATE_SECRETS, FAKE_KUBECTL_FAIL_CREATE="dc-identity")
+    assert result.returncode == 1
+    assert "dc-identity" not in cluster.secrets
+    assert list(cluster.secrets["dc-mail"]) == ["smtp_password"]
 
 
 def test_create_secrets_points_to_add_mail_keys_when_no_key_pair_was_generated(

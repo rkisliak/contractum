@@ -220,8 +220,8 @@ pods within about a minute, without a restart.
 
 `deploy/helm/contractum/scripts/create-secrets.sh` generates every value with the same generator
 the compose stack uses, and creates the Secrets, the mail key pair included. It needs Docker and
-the identity image. It never overwrites a Secret that already exists. It always uses the default
-Secret names above.
+the identity image. It never changes a key in a Secret that already exists. It always uses the
+default Secret names above.
 
 ```bash
 NAMESPACE=contractum KUBE_CONTEXT=my-cluster \
@@ -240,6 +240,10 @@ IMAGE=myregistry.azurecr.io/contractum/identity:1.0.0 \
 - A release that already has `dc-identity` and no mail key pair gets one from
   `deploy/helm/contractum/scripts/add-mail-keys.sh` (see
   [Add the mail key pair to an existing release](upgrade-backup.md#add-the-mail-key-pair-to-an-existing-release)).
+- If you created `dc-mail` yourself before the first run, for example with only `smtp_password`,
+  the script adds the mail private key to it and keeps its other keys. If that `dc-mail` already
+  holds a mail private key but `dc-identity` is missing, the script stops without changing
+  anything. Restore `dc-identity` from your backup first.
 
 ### Option B: a secret manager
 

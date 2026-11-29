@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from typing import Any
 
@@ -205,3 +206,39 @@ async def test_the_bearer_is_the_callers_own() -> None:
     identity = _Identity()
     await _client(identity, _Clock()).get("caller-token")
     assert identity.seen[0]["authorization"] == "Bearer caller-token"
+
+
+async def test_overlapping_fetches_never_replace_a_newer_answer_with_an_older_one() -> None:
+    # The first request is slow and answers revision 1; the second answers revision 2. Run one at
+    # a time, the second starts only after the first finished, so revision 2 is what stays cached.
+    clock = _Clock()
+    release = asyncio.Event()
+    calls: list[int] = []
+
+    async def identity(request: httpx.Request) -> httpx.Response:
+        calls.append(len(calls) + 1)
+        if len(calls) == 1:
+            await release.wait()
+            return httpx.Response(
+                200, content=b'{"revision": 1, "provider": null}', headers={"ETag": '"r1"'}
+            )
+        return httpx.Response(
+            200, content=b'{"revision": 2, "provider": null}', headers={"ETag": '"r2"'}
+        )
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(identity))
+    client = MailConfigClient("http://identity.test", http, clock=clock)
+    first = asyncio.create_task(client.get("tok"))
+    second = asyncio.create_task(client.get("tok"))
+    await asyncio.sleep(0.05)
+    assert calls == [1]  # the second fetch waits for the first
+    release.set()
+    assert (await first).revision == 1
+    assert (await second).revision == 2
+
+    async def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down", request=request)
+
+    client._http = httpx.AsyncClient(transport=httpx.MockTransport(down))
+    clock.now = 10
+    assert (await client.get("tok")).revision == 2

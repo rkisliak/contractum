@@ -12,6 +12,7 @@ nothing. A refusal (401, 403, 409, any other status) is never served from the ca
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -63,13 +64,22 @@ class MailConfigClient:
         self._timeout = timeout_s
         self._last: FetchedConfig | None = None
         self._last_ok_at: float | None = None
+        # One fetch at a time: an older answer that arrives late can never replace a newer one.
+        self._lock = asyncio.Lock()
 
     async def get(self, bearer: str, *, force: bool = False) -> MailTransportConfigOut:
         """The stored setup. ``force=True`` sends no ``If-None-Match``."""
         return (await self.fetch(bearer, force=force)).config
 
     async def fetch(self, bearer: str, *, force: bool = False) -> FetchedConfig:
-        """Like :meth:`get`, with the ETag of the answer (to tell whether a setup changed)."""
+        """Like :meth:`get`, with the ETag of the answer (to tell whether a setup changed).
+
+        Fetches run one at a time, so the request and every cache update of one fetch finish
+        before the next fetch reads the cache."""
+        async with self._lock:
+            return await self._fetch(bearer, force=force)
+
+    async def _fetch(self, bearer: str, *, force: bool) -> FetchedConfig:
         last = self._last
         headers = {"Authorization": f"Bearer {bearer}"}
         if last is not None and last.etag is not None and not force:

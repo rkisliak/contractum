@@ -30,7 +30,8 @@ The result is the same report as for a file, plus the source and which rows were
 [Reports and exit codes](sdk-cli.md#reports-and-exit-codes)). The exit codes are the same too: 0
 when every check passed, 1 when the data does not match, 2 on any error.
 
-- The password comes from the environment or the OS keyring, never from the URL.
+- The password comes from the environment or the OS keyring, never from the URL. See
+  [Where the password comes from](#where-the-password-comes-from).
 - Give either a `DATA` file or `--source`, not both.
 
 ## Connect with a URL or a saved profile
@@ -65,6 +66,8 @@ sslmode = "verify-full"
 contractum test --contract-file contracts/orders.yaml --source prod-pg --table public.orders
 ```
 
+A profile has its own password variable: `prod-pg` uses `CONTRACTUM_SOURCE_PROD_PG_PASSWORD`.
+
 A PostgreSQL profile takes the keys `kind`, `host`, `port`, `database`, `username`, `sslmode` and
 `sslrootcert`. The `contractum config` commands manage server profiles only and keep these tables
 as they are.
@@ -78,6 +81,34 @@ The client refuses these with exit 2 before it connects, and never repeats the v
 - any other query option or profile key that PostgreSQL does not take, so a typo cannot drop a
   setting silently
 - an empty `--source`, a port outside 1 to 65535, and control characters
+
+## Where the password comes from
+
+The client takes the password from the first of these that holds one, and reads no file:
+
+1. An environment variable: `CONTRACTUM_SOURCE_PASSWORD` for a URL, or
+   `CONTRACTUM_SOURCE_<NAME>_PASSWORD` for a saved profile. `NAME` is the profile name in upper
+   case, with `-` written as `_`.
+2. The OS keyring, service `contractum-source`. The user name is the profile name, or
+   `postgres://USER@HOST:PORT/DATABASE` for a URL, such as
+   `postgres://analyst@db.example.com:5432/shop`.
+
+A profile never uses `CONTRACTUM_SOURCE_PASSWORD`, so a password meant for one database is not
+sent to another. To keep the password of `prod-pg` in the OS keyring, store it once with the
+`keyring` tool, which asks for the password:
+
+```bash
+uvx keyring set contractum-source prod-pg
+```
+
+The client only reads the keyring and never stores anything in it. `CONTRACTUM_KEYRING=0` turns
+the keyring off. Without a usable keyring, the client uses the environment only and never falls
+back to a file. When the database refuses the sign-in, the hint names the variable to set, and
+the keyring entry when a keyring is usable.
+
+The password never appears in the output, the reports or the logs. The client masks it as `***`
+in every message, including database errors and the `CONTRACTUM_DEBUG=1` traceback. It does not
+read `PGPASSWORD`, `~/.pgpass` or a PostgreSQL service file.
 
 ## Choose the table
 
@@ -126,8 +157,8 @@ enum, stops the run with exit 2 and names the column.
 - **Names stay data.** Table and column names from the contract are looked up in the catalog as
   values. Only the names the catalog returns are quoted into the `SELECT`.
 - **Credentials.** The password is passed to the driver on its own, never inside a connection
-  string. The client does not read `~/.pgpass` or `PGPASSWORD`. It stops with exit 2 while
-  `PGSERVICE` is set, because libpq would then read a service file.
+  string. The client stops with exit 2 while `PGSERVICE` is set, because libpq would then read
+  a service file.
 - **Error messages.** They show what the database reported, with every password masked as `***`.
 - **Timeouts.** Connecting gives up after 30 seconds, and each statement after 60 seconds.
 

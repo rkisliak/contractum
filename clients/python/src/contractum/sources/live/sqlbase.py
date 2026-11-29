@@ -428,9 +428,9 @@ def _fit(
         take, stop = rows_left, "rows"
     piece = batch.slice(0, take)
     if take and piece.nbytes > bytes_left:
+        # bytes_left is never negative, so per_row is above zero here.
         per_row = piece.nbytes / take
-        fits = int(max(bytes_left, 0) // per_row) if per_row else take
-        take = max(min(fits, take), 1 if rows_so_far == 0 else 0)
+        take = max(min(int(bytes_left // per_row), take), 1 if rows_so_far == 0 else 0)
         piece, stop = batch.slice(0, take), "bytes"
     return piece, stop
 

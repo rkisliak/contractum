@@ -55,6 +55,8 @@ Features that need a third-party package are extras. A missing extra is a clear 
 | `postgres` | testing a live PostgreSQL table, see [Test a live table](live-sources.md) (not part of `all`) |
 | `sqlserver` | testing a live SQL Server, Azure SQL or Fabric table, see [Test a live table](live-sources.md) (not part of `all`) |
 | `snowflake` | testing a live Snowflake table, see [Test a live table](live-sources.md#snowflake) (not part of `all`) |
+| `databricks` | testing a live Databricks table, see [Test a live table](live-sources.md#databricks) (not part of `all`) |
+| `live` | the four database extras above |
 
 ```bash
 uv tool install "contractum[delta] @ $WHEEL"
@@ -221,7 +223,7 @@ contractum test data/orders.parquet --contract payments.orders --schema-only
 contractum test --source postgresql://analyst@db.example.com:5432/shop --contract payments.orders
 ```
 
-**What you can test.** You can test a file (`parquet`, `csv`, `tsv`, `json`, `ndjson`; the suffix decides, or `--format`) or a Delta table directory (`delta`, extra `delta`). A SQL `CREATE TABLE` file works too (`ddl`, extra `sql`, `--dialect` names the SQL dialect). From Python also pandas, polars and Arrow objects. A DDL file is never executed: the client reads only its column names, types and NOT NULL markers. Give the dataset as `DATA`, or test a live PostgreSQL, SQL Server or Snowflake table with `--source` instead. Live tables need the extra `postgres`, `sqlserver` or `snowflake` (see [Test a live table](live-sources.md)). Give one of the two, never both.
+**What you can test.** You can test a file (`parquet`, `csv`, `tsv`, `json`, `ndjson`; the suffix decides, or `--format`) or a Delta table directory (`delta`, extra `delta`). A SQL `CREATE TABLE` file works too (`ddl`, extra `sql`, `--dialect` names the SQL dialect). From Python also pandas, polars and Arrow objects. A DDL file is never executed: the client reads only its column names, types and NOT NULL markers. Give the dataset as `DATA`, or test a live PostgreSQL, SQL Server, Snowflake or Databricks table with `--source` instead. Live tables need the extra `postgres`, `sqlserver`, `snowflake` or `databricks` (see [Test a live table](live-sources.md)). Give one of the two, never both.
 
 **Check a connection.** Before the first live test, check that the database answers, accepts the
 sign-in and lets you read the table structure:
@@ -294,7 +296,7 @@ Files are written atomically. Only masked, bounded sample values ever reach a re
 **Which rows a report covers.** A live table, or a run that did not see every row, gets extra lines in every report. They say which rows were tested and the number of whole-table checks that were not evaluated:
 
 - The table and the Markdown summary add a line such as `first 10000 rows (not random, not reproducible); 2 whole-table checks not evaluated`. A live read has no ordering, so the next run can see other rows. A live table that fits inside the limit shows `all N rows of the table`. A live read that hit the size or time limit shows `stopped at N rows: 256 MiB limit (requested M)` or `stopped at N rows: time limit (requested M)`, and the command also prints a warning on stderr. A local `--limit` that cuts rows shows `first N rows`, and a random sample shows `a random sample of N rows`. The count appears only above zero.
-- The Markdown summary also names the live source: kind, host, port, database, schema, table, sign-in method and TLS mode.
+- The Markdown summary also names the live source: kind, host, port, database, schema, table, sign-in method, TLS mode and, for Databricks, the catalog read that answered the columns.
 - JUnit adds a `<properties>` element to the test suite with `contractum.sampling`, `contractum.rows_tested`, `contractum.requested_limit`, `contractum.stop_reason`, `contractum.partial`, `contractum.whole_table_not_evaluated` and `contractum.source`, each only when it has a value.
 - The JSON `dataset` block adds the keys below.
 
@@ -305,7 +307,7 @@ Files are written atomically. Only masked, bounded sample values ever reach a re
 | `sampling` | how a live read picked its rows: `first-N (not random)` |
 | `requested_limit` | the row limit of a live read: 10,000, or the `--limit` value |
 | `stop_reason` | why a live read stopped before the end of the table: `rows` when it reached the row limit, `bytes` at 256 MiB of data, `timeout` at the `--timeout` limit |
-| `source` | the live database: `kind`, `host`, `port`, `database`, `schema`, `object` (the table), `auth` and `tls`. It never holds a password, a token, a user name or a URL |
+| `source` | the live database: `kind`, `host`, `port`, `database`, `schema`, `object` (the table), `auth`, `tls` and, for Databricks, `columns_from` (the catalog read that answered the columns). It never holds a password, a token, a user name or a URL |
 
 Each key appears only when set. The JSON of a run that read every row of a file or DataFrame has none of them. The schema version stays 1, so readers should ignore keys they do not know.
 
@@ -347,7 +349,7 @@ def test_orders(contractum_contract):
     assert_conforms(load_orders(), contractum_contract("payments.orders"))
 ```
 
-To test a live table, ask the `contractum_source` fixture for the source (extra `postgres`, `sqlserver` or `snowflake`):
+To test a live table, ask the `contractum_source` fixture for the source (extra `postgres`, `sqlserver`, `snowflake` or `databricks`):
 
 ```python
 def test_orders_table(contractum_source, contractum_contract):
@@ -398,7 +400,7 @@ with Client.from_env() as client, connect("postgresql://analyst@db.example.com:5
 - `client.get(ref)` fetches a version (cached); `client.list_contracts()`, `client.versions(ref)` and `client.pull(refs)` mirror the CLI.
 - `ContractVersion.test(data, **overrides)` returns the same `Report` as the CLI; overrides are `TestOptions` fields such as `strict=True`, `limit=1000`, `schema_only=True`.
 - `run_test(contract, data, options=TestOptions(...))` tests against a contract document, file or text without a server.
-- `connect(source)` opens a live source from a URL or a saved source profile name (extra `postgres`, `sqlserver` or `snowflake`). Pass it as `data` to `run_test` or `ContractVersion.test` with `table` and, if needed, `limit` and `timeout`. The report is the one `contractum test --source` prints. Use it in a `with` block so the connection is closed.
+- `connect(source)` opens a live source from a URL or a saved source profile name (extra `postgres`, `sqlserver`, `snowflake` or `databricks`). Pass it as `data` to `run_test` or `ContractVersion.test` with `table` and, if needed, `limit` and `timeout`. The report is the one `contractum test --source` prints. Use it in a `with` block so the connection is closed.
 - `live.probe(table=None)` runs the connection check of `contractum source test` and reads no row. Each step in `probe().stages` has `name`, `ok`, `detail` and, for a failed step with a known fix, `hint`.
 - `ContractVersion.to_arrow_schema(object_name=None)` is the contract as a pyarrow `Schema`, for creating or checking tables.
 - Errors derive from `contractum.ContractumError` (`AuthError`, `NotFoundError`, `NetworkError`, `FrozenLockError`, and so on); each carries a `hint`.

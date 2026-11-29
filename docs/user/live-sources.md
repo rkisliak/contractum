@@ -1,8 +1,9 @@
 # Test a live table
 
 For data engineers who want to check a database table against a contract where the table lives,
-without exporting it to a file first. This page covers PostgreSQL, SQL Server, Azure SQL and
-Snowflake. For files, DataFrames, reports and exit codes, see [SDK and CLI](sdk-cli.md).
+without exporting it to a file first. This page covers PostgreSQL, SQL Server, Azure SQL,
+Snowflake and Databricks. For files, DataFrames, reports and exit codes, see
+[SDK and CLI](sdk-cli.md).
 
 ## Install a database extra
 
@@ -18,6 +19,8 @@ uv tool install "contractum[postgres] @ $WHEEL"
 | PostgreSQL | `contractum[postgres]` |
 | SQL Server, Azure SQL and Fabric | `contractum[sqlserver]`, see [SQL Server, Azure SQL and Fabric](#sql-server-azure-sql-and-fabric) |
 | Snowflake | `contractum[snowflake]`, see [Snowflake](#snowflake) |
+| Databricks | `contractum[databricks]`, see [Databricks](#databricks) |
+| all four | `contractum[live]` |
 
 Without the extra, `--source` stops with exit 2 and names the extra to install.
 
@@ -163,7 +166,8 @@ read `PGPASSWORD`, `~/.pgpass` or a PostgreSQL service file.
 
 This section covers PostgreSQL. For SQL Server, see
 [SQL Server connection security](#sql-server-connection-security). For Snowflake, see
-[Sign in to Snowflake](#sign-in-to-snowflake).
+[Sign in to Snowflake](#sign-in-to-snowflake). For Databricks, see
+[Sign in to Databricks](#sign-in-to-databricks).
 
 The client protects the connection to a remote server with verified TLS. When the URL or profile
 sets no TLS option, the client asks for `sslmode=verify-full` and checks the server certificate
@@ -214,7 +218,8 @@ the schemas: add the schema to the name. In PostgreSQL, tables, views, materiali
 partitioned tables and foreign tables can be tested. In SQL Server, tables and views can be
 tested, and names match as the database collation says, which by default ignores case. In
 Snowflake, tables can be tested but views cannot, and the schema name may also differ in case. See
-[Snowflake table names](#snowflake-table-names).
+[Snowflake table names](#snowflake-table-names). In Databricks, tables and views of Unity Catalog
+can be tested. See [Databricks table names](#databricks-table-names).
 
 ## Schema only or a sample
 
@@ -286,7 +291,8 @@ A value above the largest value, or below 1, is an error with exit 2. The client
 it for you. When the time is up, the client cancels the running query on the server. On SQL
 Server, a query that has not sent its first row cannot be cancelled: the server stops it 2
 seconds after the time limit. On Snowflake, the client aborts the query, or closes the session
-while the query is still starting.
+while the query is still starting. On Databricks, the client cancels the statement, or interrupts
+its Spark operation inside a notebook or job.
 
 When the size or time limit stops the read, the client tests the rows it already read. The
 report shows the number of rows read and why the read stopped, and the command prints a warning.
@@ -299,8 +305,8 @@ seconds on a laptop. On a slow network or a busy server, a large `--limit` may n
 ## Read-only by design
 
 The client only reads. It sends fixed catalog queries and one `SELECT` that lists the columns by
-name and is limited to the rows it reads (`LIMIT` in PostgreSQL and Snowflake, `TOP` in SQL
-Server). There is
+name and is limited to the rows it reads (`LIMIT` in PostgreSQL, Snowflake and Databricks, `TOP`
+in SQL Server). There is
 no option for your own SQL, and nothing from the contract or the command line is run as SQL.
 
 - **Every statement is checked.** The client parses each statement and compares it with the fixed
@@ -309,7 +315,7 @@ no option for your own SQL, and nothing from the contract or the command line is
 - **The session is read-only.** PostgreSQL runs every statement in a read-only transaction, so a
   write would fail on the server too. SQL Server has no read-only session, so there the login
   must be read-only. The client never commits on SQL Server, and rolls back after each query.
-  On Snowflake, use a read-only role.
+  On Snowflake, use a read-only role, and on Databricks a principal that can only read.
 - **Names stay data.** Table and column names from the contract are looked up in the catalog as
   values, never pasted into SQL. Only the names the catalog returns are quoted into the `SELECT`.
 - **A wrong name stops the run first.** A name that matches no table, or more than one, stops
@@ -319,7 +325,8 @@ no option for your own SQL, and nothing from the contract or the command line is
   The client stops with exit 2 while `PGSERVICE` is set, because libpq would then read a
   service file. SQL Server needs a SQL login's password in the connection string: the client
   quotes it, so no character in it can change another setting. Snowflake gets the key
-  passphrase or token as a setting of its own.
+  passphrase or token as a setting of its own, and Databricks the token or the service
+  principal's secret.
 - **Error messages.** They show what the database reported, with every password masked as `***`.
 - **Timeouts.** Connecting gives up after 30 seconds, and reading the rows after the
   `--timeout` limit. See [Limits and timeouts](#limits-and-timeouts).
@@ -341,7 +348,8 @@ run `ALTER DEFAULT PRIVILEGES IN SCHEMA sales GRANT SELECT ON TABLES TO contract
 owner of the new tables.
 
 For SQL Server, see [Use a read-only SQL Server login](#use-a-read-only-sql-server-login). For
-Snowflake, see [Use a read-only Snowflake role](#use-a-read-only-snowflake-role).
+Snowflake, see [Use a read-only Snowflake role](#use-a-read-only-snowflake-role). For Databricks,
+see [Use a read-only Databricks principal](#use-a-read-only-databricks-principal).
 
 ## SQL Server, Azure SQL and Fabric
 
@@ -597,3 +605,144 @@ The client reads the column types from `SHOW COLUMNS`:
 - `VARIANT`, `OBJECT`, `ARRAY`, `GEOGRAPHY`, `GEOMETRY` and `VECTOR` cannot be compared. The
   report marks such a column as "type not comparable", as described in
   [How column types are compared](#how-column-types-are-compared).
+
+## Databricks
+
+The `databricks` extra tests tables and views of Databricks Unity Catalog. Outside Databricks,
+it reads through the official `databricks-sql-connector` on a SQL warehouse or cluster. Inside a
+Databricks notebook or job, it uses the running Spark session. The extra works on Python 3.11 to
+3.14. Databricks support is tested against a faithful simulation of the official connector and
+of a Spark session, not against a live workspace.
+
+```bash
+uv tool install "contractum[databricks] @ $WHEEL"
+read -rs CONTRACTUM_SOURCE_TOKEN && export CONTRACTUM_SOURCE_TOKEN
+contractum test --contract-file contracts/orders.yaml \
+  --source "databricks://adb-1234567890123456.7.azuredatabricks.net/main/sales?http_path=/sql/1.0/warehouses/abc123def456" \
+  --table orders
+```
+
+### Databricks URL and profile
+
+The URL has the form `databricks://HOST/CATALOG/SCHEMA`. `HOST` is the workspace host name, such
+as `adb-1234567890123456.7.azuredatabricks.net`. The schema is optional, and the URL takes no port
+and no user name. It takes these query options:
+
+- `http_path`: the SQL warehouse or cluster that runs the statements, as shown in its connection
+  details, such as `/sql/1.0/warehouses/abc123def456`. Every URL with a host needs it.
+- `auth`: how to sign in: `pat` or `m2m`. Without it, the client uses `m2m` when `client_id` is
+  set, and `pat` otherwise.
+- `client_id`: the application ID of the service principal, for `auth=m2m` only
+
+A Databricks profile takes the keys `kind = "databricks"`, `host`, `catalog`, `schema`,
+`http_path`, `auth` and `client_id`:
+
+```toml
+[sources.prod-dbx]
+kind = "databricks"
+host = "adb-1234567890123456.7.azuredatabricks.net"
+catalog = "main"
+schema = "sales"
+http_path = "/sql/1.0/warehouses/abc123def456"
+auth = "m2m"
+client_id = "6a1c0d2e-0000-4000-8000-000000000000"
+```
+
+`databricks:///CATALOG/SCHEMA`, with no host, means the Spark session of the notebook or job the
+code runs in. See [Inside a Databricks notebook or job](#inside-a-databricks-notebook-or-job).
+
+### Sign in to Databricks
+
+The client signs in with a personal access token or an OAuth service principal. It never opens a
+browser: without the token or the secret, the run stops with exit 2 before it connects.
+
+| `auth` | Sign-in | Where the secret comes from |
+|--------|---------|-----------------------------|
+| `pat` | a personal access token | `CONTRACTUM_SOURCE_TOKEN`, `CONTRACTUM_SOURCE_<NAME>_TOKEN` or the OS keyring |
+| `m2m` | an OAuth service principal: `client_id` and its OAuth secret | `CONTRACTUM_SOURCE_CLIENT_SECRET`, `CONTRACTUM_SOURCE_<NAME>_CLIENT_SECRET` or the OS keyring |
+
+In the OS keyring, the user name of a URL source has the form
+`databricks://adb-1234567890123456.7.azuredatabricks.net/main`.
+
+The client passes every setting to the connector itself. No `~/.databrickscfg` file and no
+`DATABRICKS_*` variable, such as `DATABRICKS_TOKEN` or `DATABRICKS_HOST`, takes part in the
+sign-in. The connector's telemetry is turned off. The connection uses the connector's default transport security, which is
+HTTPS with a verified server certificate.
+
+### Databricks compute and billing
+
+- **One notice before connecting.** Every statement runs on the SQL warehouse or cluster of
+  `http_path`, catalog reads included. Before it connects, the client prints one line on stderr
+  that names it. A stopped warehouse starts, and Databricks may bill for it.
+- **Short retries.** The client gives up on a warehouse that does not answer after about 60
+  seconds, not after the connector's default of 15 minutes. If a stopped warehouse takes longer
+  to start, start it first or run the test again.
+- **No retries after a timeout.** When the time limit stops a statement, the client cancels it
+  and does not run it again. Every statement also stops on the server after 600 seconds.
+
+### Inside a Databricks notebook or job
+
+In a notebook or job, give the source without a host. The client then uses the running Spark
+session and needs no token or secret. It reads with the Unity Catalog rights of whoever runs the
+notebook or job.
+
+```python
+%pip install "contractum[databricks] @ https://github.com/rkisliak/contractum/releases/download/v1.0.0/contractum-1.0.0-py3-none-any.whl"
+
+from contractum import connect, run_test, TestOptions
+
+with connect("databricks:///main/sales") as live:
+    report = run_test("/Workspace/contracts/orders.yaml", live, options=TestOptions(table="orders"))
+print(report.summary_text)
+```
+
+- The client finds the session through `DATABRICKS_RUNTIME_VERSION`, which Databricks sets on its
+  clusters, or through an active Spark session. Outside Databricks, a source without a host stops
+  with exit 2.
+- Name the schema in the source or in the table name: `databricks:///main/sales`, or
+  `--table sales.orders`.
+- The client installs no Spark package. It uses the one of the runtime.
+- When the time limit is up, the client interrupts its own Spark operation. A session that
+  cannot interrupt one keeps reading until the rows arrive, which the row limit bounds.
+
+### Databricks table names
+
+The client lists the tables of the schema from `CATALOG.information_schema.tables` and matches the
+name itself: the exact spelling first, then one table that differs only in case. Inside a notebook
+or job, it lists them with the Spark catalog instead.
+
+- Without a schema in the name, the client looks in the schema of `--source`. When the source
+  names no schema, it looks in every schema of the catalog.
+- Only Unity Catalog has an information schema, so the `hive_metastore` catalog cannot be read
+  from outside Databricks.
+- Databricks lists only the tables that the principal may see. When a table is missing, check its
+  grants.
+
+### Databricks column types
+
+Outside Databricks, the client reads the columns with `DESCRIBE TABLE EXTENDED ... AS JSON`, which
+has each column's NOT NULL marker. It needs Databricks SQL or Databricks Runtime 16.2 or newer.
+When that statement fails, the client reads `CATALOG.information_schema.columns` instead. The
+report names the one that answered, as `columns_from` in the JSON source block. Inside a notebook
+or job, the columns come from the Spark table schema.
+
+- `decimal(p,0)` follows the same integer rule as PostgreSQL `numeric(p,0)`.
+- `TIMESTAMP` values are compared in UTC, `TIMESTAMP_NTZ` values as they are.
+- Arrays, maps and structs map to lists, maps and structs of their element types.
+- `VARIANT`, `INTERVAL` and `VOID` cannot be compared. The report marks such a column as "type not
+  comparable", as described in [How column types are compared](#how-column-types-are-compared).
+
+### Use a read-only Databricks principal
+
+A principal that can only read is your main safeguard. Grant it the catalog, the schema and read
+access to its tables, and let it use the warehouse:
+
+```sql
+GRANT USE CATALOG ON CATALOG main TO `contract-tests`;
+GRANT USE SCHEMA ON SCHEMA main.sales TO `contract-tests`;
+GRANT SELECT ON SCHEMA main.sales TO `contract-tests`;
+```
+
+`contract-tests` is the service principal or group that runs the tests. Give it the **Can use**
+permission on the SQL warehouse in the warehouse's permission settings. `SELECT` on the schema
+also covers tables you add later.

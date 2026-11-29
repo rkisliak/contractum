@@ -20,8 +20,9 @@ placeholder version `0.0.0.dev0`).
 
 The base package installs no database driver. To test a live table, install the extra of its
 database: `contractum[postgres]` for PostgreSQL, `contractum[sqlserver]` for SQL Server, Azure SQL
-and Fabric, or `contractum[snowflake]` for Snowflake. These extras are not part of `all`. `docs/user/live-sources.md` in the repository
-describes them.
+and Fabric, `contractum[snowflake]` for Snowflake, or `contractum[databricks]` for Databricks.
+`contractum[live]` installs all four. These extras are not part of `all`.
+`docs/user/live-sources.md` in the repository describes them.
 
 ## Quickstart
 

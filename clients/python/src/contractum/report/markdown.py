@@ -20,6 +20,8 @@ from contractum.report.text import (
 )
 
 MAX_CELL = 200
+# The source line holds a host, a three-part table name and the TLS mode: it gets more room.
+MAX_SOURCE = 600
 MAX_SAMPLES = 5
 SKIPPED_IDS_SHOWN = 5
 _ORDER = {"failed": 0, "error": 1, "warning": 2}
@@ -27,11 +29,11 @@ _BACKTICKS = re.compile("`+")
 _NOTE = "\n_Output shortened to fit the size limit._\n"
 
 
-def _cell(value: object) -> str:
+def _cell(value: object, limit: int = MAX_CELL) -> str:
     """Text for one table cell: one line, bounded, with markup and table characters escaped."""
     text = " ".join(str(value).split())
-    if len(text) > MAX_CELL:
-        text = text[: MAX_CELL - 1] + "..."
+    if len(text) > limit:
+        text = text[: limit - 1] + "..."
     return (
         text.replace("&", "&amp;")
         .replace("<", "&lt;")
@@ -67,7 +69,7 @@ def _header(report: Report) -> list[str]:
         f"- **Dataset:** {_cell(dataset.kind)}, {rows}",
     ]
     if dataset.source is not None:
-        lines.append(f"- **Source:** {_cell(source_text(dataset.source))}")
+        lines.append(f"- **Source:** {_cell(source_text(dataset.source), MAX_SOURCE)}")
     window = window_line(dataset)
     if window is not None:
         lines.append(f"- **Window:** {_cell(window)}")

@@ -165,3 +165,24 @@ def test_a_hostile_source_host_is_escaped() -> None:
 
     assert "host &lt;b&gt;x&lt;/b&gt;\\|\\`y\\`&amp;," in text
     assert "<b>" not in text
+
+
+def test_a_long_source_line_keeps_its_last_field_and_stays_bounded() -> None:
+    from contractum.report.markdown import MAX_SOURCE
+
+    long_host = "adb-1234567890123456.7.azuredatabricks.net"
+    source = live_source(
+        kind="databricks", host=long_host, columns_from="information_schema.columns"
+    )
+    shown = report_to_markdown(live_report(check("a", "passed"), source=source))
+
+    assert "columns from information_schema.columns" in shown
+    endless = live_source(host="h" * (MAX_SOURCE * 2))
+    line = next(
+        row
+        for row in report_to_markdown(
+            live_report(check("a", "passed"), source=endless)
+        ).splitlines()
+        if row.startswith("- **Source:**")
+    )
+    assert len(line) < MAX_SOURCE + 20 and line.endswith("...")

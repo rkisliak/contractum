@@ -483,8 +483,9 @@ def test_a_successful_run_holds_the_secret_nowhere(
     source = report["dataset"]["source"]
     assert (source["auth"], source["host"], source["database"]) == ("pat", HOST, "main")
     assert source["columns_from"] == dbx.COLUMNS_FROM_JSON
-    junit = (tmp_path / "reports" / "test.junit").read_text(encoding="utf-8")
-    assert "columns from DESCRIBE TABLE EXTENDED AS JSON" in junit
+    for kind in ("junit", "markdown"):
+        text = (tmp_path / "reports" / f"test.{kind}").read_text(encoding="utf-8")
+        assert "columns from DESCRIBE TABLE EXTENDED AS JSON" in text, kind
 
 
 def test_source_test_checks_the_connection_with_catalog_reads_only(

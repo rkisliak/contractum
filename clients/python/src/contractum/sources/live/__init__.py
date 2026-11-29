@@ -157,11 +157,13 @@ def connect(source: str) -> LiveSource:
     """Open the live source ``source``: a URL such as ``postgresql://USER@HOST:5432/DB``, or the
     name of a saved ``[sources.NAME]`` profile in the profiles file.
 
-    The password comes from the environment (``CONTRACTUM_SOURCE_PASSWORD`` for a URL,
-    ``CONTRACTUM_SOURCE_<NAME>_PASSWORD`` for a profile) or the OS keyring service
-    ``contractum-source``, never from the URL or the profile. The connection opens on first use
-    (``probe`` reports each step of opening it). Use the result as a context manager so the
-    connection is closed.
+    The secret (a password, key passphrase, token or client secret, as the sign-in needs) comes
+    from the environment (``CONTRACTUM_SOURCE_PASSWORD``, ``_TOKEN`` and so on for a URL,
+    ``CONTRACTUM_SOURCE_<NAME>_PASSWORD`` and so on for a profile) or the OS keyring service
+    ``contractum-source``, never from the URL or the profile. ``databricks:///CATALOG/SCHEMA``
+    needs none: it reads through the Spark session of the Databricks runtime the code runs in.
+    The connection opens on first use (``probe`` reports each step of opening it). Use the result
+    as a context manager so the connection is closed.
     """
     spec = parse_source(source)
     target = CONNECTORS.get(spec.kind)

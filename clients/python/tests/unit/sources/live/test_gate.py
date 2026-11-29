@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from contractum.errors import SourceError
+from contractum.sources.live import databricks as dbx
 from contractum.sources.live import gate
 from contractum.sources.live import postgres as pg
 from contractum.sources.live import snowflake as sf
@@ -23,6 +24,8 @@ _MSSQL_SAMPLE = "SELECT TOP 10001 [id], [amount] FROM [dbo].[orders]"
 _SF_COLUMNS = 'SHOW COLUMNS IN TABLE "SHOP"."PUBLIC"."ORDERS"'
 _SF_DESCRIBE = 'DESCRIBE TABLE "SHOP"."PUBLIC"."ORDERS"'
 _SF_SAMPLE = 'SELECT "ID", "AMOUNT" FROM "SHOP"."PUBLIC"."ORDERS" LIMIT 10001'
+_DBX_DESCRIBE = "DESCRIBE TABLE EXTENDED `main`.`sales`.`orders` AS JSON"
+_DBX_SAMPLE = "SELECT `id`, `amount` FROM `main`.`sales`.`orders` LIMIT 10001"
 
 # Every text each template sends, from the adapter that sends it.
 _TEXTS: dict[str, tuple[str, ...]] = {
@@ -40,6 +43,10 @@ _TEXTS: dict[str, tuple[str, ...]] = {
     "sf.columns": (_SF_COLUMNS,),
     "sf.describe": (_SF_DESCRIBE,),
     "sf.sample": (_SF_SAMPLE,),
+    "dbx.tables": (dbx.tables_text("main", True), dbx.tables_text("main", False)),
+    "dbx.describe_json": (_DBX_DESCRIBE,),
+    "dbx.columns": (dbx.columns_text("main"),),
+    "dbx.sample": (_DBX_SAMPLE,),
 }
 
 _CATALOG = {
@@ -86,6 +93,34 @@ _GOLDEN: dict[str, set[str]] = {
     "sf.columns": {"Identifier", "Show", "Table"},
     "sf.describe": {"Describe", "Identifier", "Table"},
     "sf.sample": {"Column", "From", "Identifier", "Limit", "Literal", "Select", "Table"},
+    "dbx.tables": {
+        "Column",
+        "EQ",
+        "From",
+        "Identifier",
+        "NEQ",
+        "Order",
+        "Ordered",
+        "Placeholder",
+        "Select",
+        "Table",
+        "Where",
+    },
+    "dbx.describe_json": {"Describe", "Identifier", "Table"},
+    "dbx.columns": {
+        "And",
+        "Column",
+        "EQ",
+        "From",
+        "Identifier",
+        "Order",
+        "Ordered",
+        "Placeholder",
+        "Select",
+        "Table",
+        "Where",
+    },
+    "dbx.sample": {"Column", "From", "Identifier", "Limit", "Literal", "Select", "Table"},
 }
 
 # Verified ways a statement that looks harmless (or is plainly not) could write, lock or run code.
@@ -151,6 +186,20 @@ _BYPASSES = [
     pytest.param("EXECUTE IMMEDIATE 'DROP TABLE x'", id="sf-execute-immediate"),
     pytest.param("SELECT SYSTEM$WAIT(10)", id="sf-system-function"),
     pytest.param('SELECT "A" FROM "T" AT(OFFSET => -60)', id="sf-time-travel"),
+    # Databricks shapes: SHOW (an opaque command), other DESCRIBE forms, files, time travel.
+    pytest.param("SHOW TABLES IN `main`.`sales`", id="dbx-show-tables"),
+    pytest.param("DESCRIBE HISTORY `main`.`sales`.`orders`", id="dbx-describe-history"),
+    pytest.param("DESCRIBE TABLE EXTENDED `main`.`sales`.`orders`", id="dbx-describe-text"),
+    pytest.param("DESCRIBE TABLE `main`.`sales`.`orders` AS JSON", id="dbx-describe-plain"),
+    pytest.param(
+        "DESCRIBE TABLE EXTENDED `m`.`s`.`t` PARTITION (`p` = 1) AS JSON", id="dbx-partition"
+    ),
+    pytest.param("DESCRIBE TABLE EXTENDED IDENTIFIER('x') AS JSON", id="dbx-identifier"),
+    pytest.param("SELECT `a` FROM read_files('s3://b/x') LIMIT 1", id="dbx-read-files"),
+    pytest.param("SELECT `a` FROM `m`.`s`.`t` VERSION AS OF 1 LIMIT 1", id="dbx-time-travel"),
+    pytest.param("SELECT `a` FROM `m`.`s`.`t` TABLESAMPLE (10 PERCENT) LIMIT 1", id="dbx-sample"),
+    pytest.param("SELECT `a` FROM `m`.`s`.`t` LIMIT 1 OFFSET 2", id="dbx-offset"),
+    pytest.param("SELECT `a` FROM `m`.`s`.`t` LIMIT 1; DROP TABLE `t`", id="dbx-stacked"),
 ]
 
 # Functions no template may call, catalog helpers and casts included (D-27, strictest reading).
@@ -187,7 +236,23 @@ _SF_FUNCTIONS = [
     pytest.param('CAST("a" AS TEXT)', id="cast"),
     pytest.param("IDENTIFIER('x')", id="identifier"),
 ]
-_FUNCTIONS = {"postgres": _PG_FUNCTIONS, "tsql": _TSQL_FUNCTIONS, "snowflake": _SF_FUNCTIONS}
+_DBX_FUNCTIONS = [
+    pytest.param("lower(`a`)", id="lower"),
+    pytest.param("current_user()", id="current_user"),
+    pytest.param("current_schema()", id="current_schema"),
+    pytest.param("read_files('s3://b/x')", id="read_files"),
+    pytest.param("reflect('java.lang.Runtime', 'getRuntime')", id="reflect"),
+    pytest.param("secret('scope', 'key')", id="secret"),
+    pytest.param("http_request('x')", id="http_request"),
+    pytest.param("CAST(`a` AS STRING)", id="cast"),
+    pytest.param("`a`::STRING", id="cast-operator"),
+]
+_FUNCTIONS = {
+    "postgres": _PG_FUNCTIONS,
+    "tsql": _TSQL_FUNCTIONS,
+    "snowflake": _SF_FUNCTIONS,
+    "databricks": _DBX_FUNCTIONS,
+}
 _FIRST_COLUMN = re.compile(r"^SELECT (TOP \d+ )?")
 _LAST_IDENTIFIER = re.compile(r'"[^"]*"$')
 
@@ -196,10 +261,13 @@ def _plant(text: str, function: str) -> str:
     """``text`` with ``function`` where its statement kind can hold one.
 
     A SELECT gets it as its first column; a SHOW with a named scope in place of the last name
-    part; a SHOW over the session's schema or database as the scope; a DESCRIBE as an option.
+    part; a SHOW over the session's schema or database as the scope; a DESCRIBE as an option,
+    and a Databricks ``DESCRIBE ... AS JSON`` as a partition value.
     """
     if text.startswith("SELECT "):
         return _FIRST_COLUMN.sub(lambda match: f"{match.group(0)}{function}, ", text, count=1)
+    if text.endswith(" AS JSON"):
+        return text.removesuffix(" AS JSON") + f" PARTITION (`p` = {function}) AS JSON"
     if text.startswith("DESCRIBE "):
         return f"{text} TYPE = {function}"
     if _LAST_IDENTIFIER.search(text):
@@ -267,7 +335,8 @@ def _cases(dialect: str) -> list[Any]:
 
 
 @pytest.mark.parametrize(
-    ("template_id", "function"), _cases("postgres") + _cases("tsql") + _cases("snowflake")
+    ("template_id", "function"),
+    _cases("postgres") + _cases("tsql") + _cases("snowflake") + _cases("databricks"),
 )
 def test_a_function_in_any_template_is_refused(template_id: str, function: str) -> None:
     dialect = gate.TEMPLATES[template_id].dialect
@@ -449,6 +518,77 @@ def test_the_snowflake_statements_are_what_the_adapter_builds() -> None:
     assert sf.columns_text("SHOP", ref) == _SF_COLUMNS
     assert sf.describe_text("SHOP", ref) == _SF_DESCRIBE
     assert sf.sample_text("SHOP", ref, fields, 10001) == _SF_SAMPLE
+
+
+@pytest.mark.parametrize(
+    ("template_id", "text", "reason"),
+    [
+        ("dbx.describe_json", "DESCRIBE HISTORY `m`.`s`.`t`", "Describe as_json"),
+        ("dbx.describe_json", "DESCRIBE TABLE EXTENDED `m`.`s`.`t`", "Describe as_json"),
+        ("dbx.describe_json", "DESCRIBE TABLE `m`.`s`.`t` AS JSON", "Describe style"),
+        ("dbx.describe_json", "DESCRIBE EXTENDED `m`.`s`.`t` AS JSON", "Describe kind"),
+        ("dbx.describe_json", "DESCRIBE TABLE EXTENDED IDENTIFIER('x') AS JSON", "Schema"),
+        ("dbx.describe_json", "DESCRIBE FUNCTION `f`", "Describe as_json"),
+        ("dbx.tables", "SHOW TABLES IN `main`.`sales`", "a command"),
+        ("dbx.sample", "SELECT `a` FROM `m`.`s`.`t` VERSION AS OF 1 LIMIT 1", "Version"),
+    ],
+)
+def test_a_databricks_statement_of_another_shape_is_refused(
+    template_id: str, text: str, reason: str
+) -> None:
+    error = _refused(template_id, text, "databricks")
+
+    assert reason in str(error)
+
+
+def test_every_databricks_function_plant_parses_to_a_function() -> None:
+    import sqlglot
+    from sqlglot import exp
+
+    for template_id, template in gate.TEMPLATES.items():
+        if template.dialect != "databricks":
+            continue
+        for text in _TEXTS[template_id]:
+            for function in _DBX_FUNCTIONS:
+                tree = sqlglot.parse_one(_plant(text, function.values[0]), read="databricks")
+                assert any(isinstance(node, exp.Func) for node in tree.walk()), function.id
+
+
+def test_the_databricks_statements_are_what_the_adapter_builds() -> None:
+    import pyarrow as pa
+
+    from contractum.sources.live import TableRef
+
+    ref = TableRef(("sales", "orders"), "sales.orders")
+    fields = [pa.field("id", pa.int64()), pa.field("amount", pa.float64())]
+
+    assert dbx.describe_text("main", ref) == _DBX_DESCRIBE
+    assert dbx.sample_text("main", ref, fields, 10001) == _DBX_SAMPLE
+    assert dbx.tables_text("main", True) == (
+        "SELECT table_schema, table_name FROM `main`.information_schema.tables "
+        "WHERE table_schema = :schema ORDER BY table_name"
+    )
+    assert dbx.columns_text("main") == (
+        "SELECT column_name, full_data_type, is_nullable FROM `main`.information_schema.columns "
+        "WHERE table_schema = :schema AND table_name = :table ORDER BY ordinal_position"
+    )
+
+
+def test_a_catalog_name_is_quoted_as_one_identifier() -> None:
+    text = dbx.tables_text("ma`in; DROP", True)
+
+    assert "`ma``in; DROP`.information_schema.tables" in text
+    gate.check(gate.Statement("dbx.tables", "databricks", text, {"schema": "s"}))
+
+
+def test_execute_readonly_sends_named_parameters_as_a_mapping() -> None:
+    cursor = _Cursor()
+    text = dbx.columns_text("main")
+    params = {"schema": "sales", "table": "orders"}
+
+    gate.execute_readonly(cursor, gate.Statement("dbx.columns", "databricks", text, params))
+
+    assert cursor.sent == [(text, params)]
 
 
 def test_execute_readonly_sends_the_checked_statement_with_its_parameters() -> None:

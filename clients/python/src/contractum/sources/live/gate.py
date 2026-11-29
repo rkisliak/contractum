@@ -1,31 +1,32 @@
 """The one place a live source sends a statement: ``execute_readonly``.
 
 Every statement comes from a fixed template registered in ``TEMPLATES``. Before it is sent,
-``check`` parses it with sqlglot in the template's dialect and requires exactly one statement
-whose root is the template's root and whose whole syntax tree uses only the node types that
-template allows. ``SELECT ... INTO``, ``FOR UPDATE``/``FOR SHARE`` and every function call are
-refused (every template's function allow-list is empty, so no template may call a function, not
-even a catalog helper such as ``format_type`` or a cast), as is any statement sqlglot can only
-read as an opaque command unless a template registers that exact ``SHOW``/``DESCRIBE`` shape. A
-parsed ``SHOW`` or ``DESCRIBE`` (Snowflake) must also match its template's shape: the object kind
-(``TABLES``, ``COLUMNS``), the scope and every option are pinned, so ``SHOW USERS`` or
-``SHOW TABLES HISTORY`` never pass a ``SHOW TABLES`` template. A function is reported before any
-other refused node. A data-changing CTE, a stacked second statement or a subquery cannot pass,
-because their nodes are on no template's list, and no statement may hold another one of its own
-root type (T-SQL ``TOP (SELECT ...)`` parses without a subquery node). A refusal names only the
-template and the offending node type, never the statement text (which may hold a hostile name).
+``check`` parses it with sqlglot in the template's dialect and requires exactly one statement whose
+root is the template's root and whose whole syntax tree uses only the node types that template
+allows. ``SELECT ... INTO``, ``FOR UPDATE``/``FOR SHARE`` and every function call are refused
+(every template's function allow-list is empty, so no template may call a function, not even a
+catalog helper such as ``format_type`` or a cast), as is any statement sqlglot can only read as an
+opaque command unless a template registers that exact ``SHOW``/``DESCRIBE`` shape. A parsed
+``SHOW`` or ``DESCRIBE`` (Snowflake, Databricks) must also match its template's shape: the object
+kind (``TABLES``, ``COLUMNS``), the scope and every option are pinned, so ``SHOW USERS``, ``SHOW
+TABLES HISTORY`` or ``DESCRIBE HISTORY`` never pass a template of another shape. A function is
+reported before any other refused node. A data-changing CTE, a stacked second statement or a
+subquery cannot pass, because their nodes are on no template's list, and no statement may hold
+another one of its own root type (T-SQL ``TOP (SELECT ...)`` parses without a subquery node). A
+refusal names only the template and the offending node type, never the statement text (which may
+hold a hostile name).
 
 This is defence in depth: identifiers in the text come from the catalog and are quoted by the
-driver, PostgreSQL also runs the session read-only, and SQL Server and Snowflake need a read-only
-login or role. No other module under ``contractum.sources.live`` executes a statement
-(``tests/unit/test_execute_choke_point.py``).
+driver, PostgreSQL also runs the session read-only, and SQL Server, Snowflake and Databricks need a
+read-only login, role or principal. No other module under ``contractum.sources.live`` executes a
+statement (``tests/unit/test_execute_choke_point.py``).
 """
 
 from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -33,7 +34,12 @@ from contractum.errors import ExtraNotInstalledError, SourceError
 
 # The optional extra that brings sqlglot along with each dialect's driver.
 # Each template allows exactly the nodes its statements use (a golden test pins this).
-_EXTRA_OF_DIALECT = {"postgres": "postgres", "tsql": "sqlserver", "snowflake": "snowflake"}
+_EXTRA_OF_DIALECT = {
+    "postgres": "postgres",
+    "tsql": "sqlserver",
+    "snowflake": "snowflake",
+    "databricks": "databricks",
+}
 
 _SELECT_CORE = frozenset({"Select", "From", "Table", "TableAlias", "Column", "Identifier"})
 _FILTER = frozenset({"Where", "And", "EQ", "In", "Not", "Literal", "Placeholder"})
@@ -65,12 +71,15 @@ class Template:
 
 @dataclass(frozen=True)
 class Statement:
-    """One statement to send: its template, dialect, the exact text and its bound parameters."""
+    """One statement to send: its template, dialect, the exact text and its bound parameters.
+
+    ``params`` are positional (a tuple) or named (a mapping, for Databricks ``:name`` markers).
+    """
 
     template_id: str
     dialect: str
     text: str
-    params: tuple[object, ...] = ()
+    params: tuple[object, ...] | Mapping[str, object] = ()
 
 
 _CATALOG = _SELECT_CORE | _FILTER | _JOIN
@@ -141,6 +150,38 @@ TEMPLATES: dict[str, Template] = {
     # The first rows of the listed columns of one table (runs on the warehouse).
     "sf.sample": Template(
         "snowflake", "Select", (_SELECT_CORE - {"TableAlias"}) | frozenset({"Limit", "Literal"})
+    ),
+    # Databricks: Unity Catalog's information schema with named parameters (``:schema``), and
+    # DESCRIBE TABLE EXTENDED ... AS JSON. SHOW TABLES parses only as an opaque command, so no
+    # template uses it. The tables of one schema, or of every schema but the information schema.
+    "dbx.tables": Template(
+        "databricks",
+        "Select",
+        (_SELECT_CORE - {"TableAlias"})
+        | frozenset({"Where", "EQ", "NEQ", "Placeholder", "Order", "Ordered"}),
+    ),
+    # The columns of one table with their nullability (Databricks SQL or Runtime 16.2 and later).
+    "dbx.describe_json": Template(
+        "databricks",
+        "Describe",
+        frozenset({"Describe", "Table", "Identifier"}),
+        shape=(
+            ("this", frozenset({"Table"})),
+            ("kind", frozenset({"TABLE"})),
+            ("style", frozenset({"EXTENDED"})),
+            ("as_json", frozenset({"TRUE"})),
+        ),
+    ),
+    # The fallback: the columns of one table from the information schema, in column order.
+    "dbx.columns": Template(
+        "databricks",
+        "Select",
+        (_SELECT_CORE - {"TableAlias"})
+        | frozenset({"Where", "And", "EQ", "Placeholder", "Order", "Ordered"}),
+    ),
+    # The first rows of the listed columns of one table (runs on the SQL warehouse or cluster).
+    "dbx.sample": Template(
+        "databricks", "Select", (_SELECT_CORE - {"TableAlias"}) | frozenset({"Limit", "Literal"})
     ),
 }
 

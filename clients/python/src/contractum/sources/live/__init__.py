@@ -34,18 +34,24 @@ from contractum.sources.live.limits import (
 )
 from contractum.sources.live.spec import parse_source
 
-# Kind -> "module:attribute" of the connector class, imported only when a source of that kind is
-# opened (the same lazy pattern as the CLI command registry).
+# Kind -> "module:attribute" of the connector (a class or a function that takes the spec), imported
+# only when a source of that kind is opened (the same lazy pattern as the CLI command registry).
 CONNECTORS: dict[str, str] = {
     "postgres": "contractum.sources.live.postgres:PostgresSource",
     "sqlserver": "contractum.sources.live.sqlserver:SqlServerSource",
     "snowflake": "contractum.sources.live.snowflake:SnowflakeSource",
+    "databricks": "contractum.sources.live.databricks:open_databricks",
 }
 
 
 @dataclass(frozen=True)
 class SourceDescriptor:
-    """What a report may say about a source: never a password, a token or a full URL."""
+    """What a report may say about a source: never a password, a token or a full URL.
+
+    ``host`` is empty for the Spark session of the Databricks runtime the code runs in.
+    ``columns_from`` names the catalog read that answered the columns when an engine has more
+    than one (Databricks: ``DESCRIBE TABLE EXTENDED AS JSON`` or ``information_schema.columns``).
+    """
 
     kind: str
     host: str
@@ -54,6 +60,7 @@ class SourceDescriptor:
     schema: str | None
     auth: str
     tls: str
+    columns_from: str | None = None
 
 
 @dataclass(frozen=True)
@@ -110,7 +117,10 @@ class ProbeResult:
 class LiveSource(Protocol):
     """A read-only connection to one database that the test engine can read a table from."""
 
-    descriptor: SourceDescriptor
+    @property
+    def descriptor(self) -> SourceDescriptor:
+        """What a report may say about the source (read after ``schema`` for the final one)."""
+        ...
 
     def probe(self, table: str | None = None, timeout: int | None = None) -> ProbeResult:
         """Check the connection, the sign-in and that the catalog can be read; read no rows."""

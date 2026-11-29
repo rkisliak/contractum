@@ -48,6 +48,8 @@ class SourceInfo(_Model):
 
     ``schema`` is the database schema the source was opened with and ``object`` the table the
     catalog resolved; ``auth`` names the sign-in method and ``tls`` the TLS mode in use.
+    ``columns_from`` names the catalog read that answered the columns when the engine has more
+    than one (Databricks); it is left out of the dump while unset.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
@@ -60,12 +62,18 @@ class SourceInfo(_Model):
     object: str | None = None
     auth: str | None = None
     tls: str | None = None
+    columns_from: str | None = None
 
     @model_serializer(mode="wrap")
     def _schema_key(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        """Dump ``schema_name`` as ``schema`` (its JSON name) with or without ``by_alias``."""
+        """Dump ``schema_name`` as ``schema`` (its JSON name) with or without ``by_alias``, and
+        leave ``columns_from`` out while it is unset."""
         data: dict[str, Any] = handler(self)
-        return {("schema" if key == "schema_name" else key): value for key, value in data.items()}
+        return {
+            ("schema" if key == "schema_name" else key): value
+            for key, value in data.items()
+            if not (key == "columns_from" and value is None)
+        }
 
 
 # DatasetInfo fields that describe a partial window or a live source. They are left out of the

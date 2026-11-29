@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from hypothesis import given
@@ -378,7 +379,8 @@ def test_quoted_parts_round_trip(parts: list[str]) -> None:
 
 def _postgres(database: str) -> PostgresSource:
     source = PostgresSource.__new__(PostgresSource)
-    source.descriptor = SourceDescriptor("postgres", "db", 5432, database, None, "none", "test")
+    descriptor = SourceDescriptor("postgres", "db", 5432, database, None, "none", "test")
+    source._adapter = SimpleNamespace(descriptor=descriptor)  # type: ignore[assignment]
     return source
 
 

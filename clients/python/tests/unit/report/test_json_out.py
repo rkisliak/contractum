@@ -185,3 +185,14 @@ def test_the_schema_names_every_window_field_as_optional() -> None:
     assert window <= set(dataset["properties"])
     assert window.isdisjoint(dataset.get("required", []))
     assert "schema" in defs["SourceInfo"]["properties"]
+
+
+def test_columns_from_is_dumped_only_when_set() -> None:
+    from support.reports import live_source
+
+    assert "columns_from" not in live_source().model_dump(mode="json")
+    named = live_source(columns_from="DESCRIBE TABLE EXTENDED AS JSON").model_dump(mode="json")
+    assert named["columns_from"] == "DESCRIBE TABLE EXTENDED AS JSON"
+    assert "columns_from" not in json_out.report_json_schema()["$defs"]["SourceInfo"].get(
+        "required", []
+    )

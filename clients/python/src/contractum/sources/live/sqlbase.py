@@ -135,12 +135,16 @@ class SqlSource:
     def __init__(self, adapter: SqlAdapter, notice: Callable[[str], None] | None = None) -> None:
         self._adapter = adapter
         self._notice = notice if notice is not None else stderr_notice
-        self.descriptor = adapter.descriptor
         self._opened = False
         self._closed = False
         self._deadline: Deadline | None = None
         self._handles: dict[tuple[str, ...], object] = {}
         self._schemas: dict[tuple[str, ...], pa.Schema] = {}
+
+    @property
+    def descriptor(self) -> SourceDescriptor:
+        """The adapter's descriptor; an adapter may complete it while it reads the columns."""
+        return self._adapter.descriptor
 
     def __enter__(self) -> Self:
         return self
@@ -190,7 +194,7 @@ class SqlSource:
 
     def _probe(self, table: str | None, timeout: int) -> ProbeResult:
         adapter = self._adapter
-        place = self.descriptor.host
+        place = self.descriptor.host or "active session"
         if self.descriptor.port is not None:
             place = f"{place}:{self.descriptor.port}"
         stages: tuple[ProbeStage, ...]

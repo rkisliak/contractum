@@ -213,13 +213,14 @@ def _source_info(loaded: LoadedDataset) -> SourceInfo | None:
         return None
     return SourceInfo(
         kind=descriptor.kind,
-        host=descriptor.host,
+        host=descriptor.host or None,
         port=descriptor.port,
         database=descriptor.database,
         schema_name=descriptor.schema,
         object=loaded.source_object,
         auth=descriptor.auth,
         tls=descriptor.tls,
+        columns_from=descriptor.columns_from,
     )
 
 

@@ -407,7 +407,7 @@
     },
     "SourceInfo": {
       "additionalProperties": false,
-      "description": "The live database a run tested: never a password, a token, a user name or a full URL.\n\n``schema`` is the database schema the source was opened with and ``object`` the table the\ncatalog resolved; ``auth`` names the sign-in method and ``tls`` the TLS mode in use.",
+      "description": "The live database a run tested: never a password, a token, a user name or a full URL.\n\n``schema`` is the database schema the source was opened with and ``object`` the table the\ncatalog resolved; ``auth`` names the sign-in method and ``tls`` the TLS mode in use.\n``columns_from`` names the catalog read that answered the columns when the engine has more\nthan one (Databricks); it is left out of the dump while unset.",
       "properties": {
         "auth": {
           "anyOf": [
@@ -420,6 +420,18 @@
           ],
           "default": null,
           "title": "Auth"
+        },
+        "columns_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Columns From"
         },
         "database": {
           "anyOf": [

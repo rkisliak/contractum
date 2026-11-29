@@ -142,3 +142,9 @@ def test_source_text_names_only_known_fields() -> None:
         tls=None,
     )
     assert source_text(bare) == "databricks"
+
+
+def test_source_text_names_the_catalog_read_that_answered_the_columns() -> None:
+    source = live_source(kind="databricks", port=None, columns_from="information_schema.columns")
+
+    assert source_text(source).endswith(", columns from information_schema.columns")

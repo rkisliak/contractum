@@ -120,7 +120,8 @@ def window_line(dataset: DatasetInfo) -> str | None:
 
 
 def source_text(source: SourceInfo) -> str:
-    """The live source in words: kind, then host, port, database, schema, table, sign-in, TLS."""
+    """The live source in words: kind, then host, port, database, schema, table, sign-in, TLS
+    and, when set, the catalog read that answered the columns."""
     fields = (
         ("host", source.host),
         ("port", source.port),
@@ -129,6 +130,7 @@ def source_text(source: SourceInfo) -> str:
         ("table", source.object),
         ("sign-in", source.auth),
         ("TLS", source.tls),
+        ("columns from", source.columns_from),
     )
     named = ", ".join(f"{label} {value}" for label, value in fields if value is not None)
     return f"{source.kind}: {named}" if named else source.kind

@@ -208,10 +208,11 @@ forbidden_modules = [
 name = "database drivers only in their adapter"
 type = "forbidden"
 source_modules = ["contractum"]
-forbidden_modules = ["psycopg", "mssql_python", "azure", "snowflake"]
+forbidden_modules = ["psycopg", "mssql_python", "azure", "snowflake", "databricks"]
 ignore_imports = [
   "contractum.sources.live.postgres -> psycopg",
   "contractum.sources.live.sqlserver -> mssql_python",
   "contractum.sources.live.sqlserver -> azure",
   "contractum.sources.live.snowflake -> snowflake",
+  "contractum.sources.live.databricks -> databricks",
 ]

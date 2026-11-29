@@ -97,6 +97,7 @@ _ADAPTERS = {
     "contractum.sources.live.postgres": "import psycopg\n",
     "contractum.sources.live.sqlserver": "import mssql_python\nimport azure.identity\n",
     "contractum.sources.live.snowflake": "import snowflake.connector\n",
+    "contractum.sources.live.databricks": "import databricks.sql\nimport databricks.sdk.core\n",
 }
 
 

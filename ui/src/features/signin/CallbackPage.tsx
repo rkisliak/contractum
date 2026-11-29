@@ -59,12 +59,17 @@ let stepUpCompletion: Promise<EntraStepUpCompletion | null> | null = null;
 // Whether this page finishes a Microsoft re-authentication for the Mail tab (the marker is read
 // once: the sessionStorage entry is removed as it is taken).
 let stepUpPage: boolean | null = null;
+// The re-authentication was finished on this page load. Its ID token is single-use: sending it
+// again (the callback mounted a second time, for example by Back) is refused and would clear the
+// grant the first answer gave.
+let stepUpFinished = false;
 
 /** Test seam: forget the shared completion. */
 export function resetCallbackForTests(): void {
   completion = null;
   stepUpCompletion = null;
   stepUpPage = null;
+  stepUpFinished = false;
 }
 
 function completeOnce(config: RuntimeConfig) {
@@ -117,6 +122,10 @@ export function CallbackPage({ search }: { search: CallbackSearch }) {
       return;
     }
     stepUpPage ??= takeMailStepUpPending();
+    if (stepUpPage && stepUpFinished) {
+      router.history.replace(MAIL_TAB_PATH);
+      return;
+    }
     if (stepUpPage) {
       // The re-authentication of an Entra admin for the Mail tab. The session is untouched: no
       // token adopted, no account activated. The ID token goes to identity and only the one-time
@@ -138,7 +147,9 @@ export function CallbackPage({ search }: { search: CallbackSearch }) {
               : "return-failed",
           );
         }
-        router.history.push(MAIL_TAB_PATH);
+        stepUpFinished = true;
+        // Replace, so Back never returns to this callback.
+        router.history.replace(MAIL_TAB_PATH);
       })();
       return;
     }
@@ -157,7 +168,7 @@ export function CallbackPage({ search }: { search: CallbackSearch }) {
         });
         session.adoptEntraToken(result.accessToken, result.expiresInS);
         if (data) queryClient.setQueryData(["me"], data);
-        router.history.push(safeRedirect(result.redirect));
+        router.history.replace(safeRedirect(result.redirect));
       } catch (error) {
         setProblem(isApiError(error) ? error.problem : fallbackProblem());
       }

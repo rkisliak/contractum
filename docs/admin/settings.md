@@ -157,7 +157,8 @@ What the tab shows in the other cases:
 - **You sign in with Microsoft.** You have no Contractum password, so the tab shows the setup and
   a **Change mail setup** card with **Edit mail setup**. Microsoft asks you to sign in again, then
   brings you back to the tab, which says **You confirmed it's you** and opens the form without a
-  password field. Typed secrets are not kept if you have to sign in again. A save uses that
+  password field. The browser's Back button then skips the sign-in page and keeps the
+  confirmation. Typed secrets are not kept if you have to sign in again. A save uses that
   confirmation up, so the next change asks again. If it ran out or was refused, the tab says
   **Sign in again to save** and closes the form. Send test email and Reset to default work without
   signing in again. If the tab says re-authentication is not available, a Global admin with a local

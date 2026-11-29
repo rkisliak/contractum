@@ -35,7 +35,10 @@ vi.mock("@/auth/msal", async (original) => ({
 
 const config = { ...testConfig, entraEnabled: true, entraClientId: "ui-alice" };
 
-function mount(path: string, { entraEnabled = true, strict = false } = {}) {
+function mount(
+  path: string,
+  { entraEnabled = true, strict = false, before = [] as string[] } = {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -46,7 +49,10 @@ function mount(path: string, { entraEnabled = true, strict = false } = {}) {
   const router = createAppRouter(context);
   router.update({
     context,
-    history: createMemoryHistory({ initialEntries: [path] }),
+    history: createMemoryHistory({
+      initialEntries: [...before, path],
+      initialIndex: before.length,
+    }),
   });
   const app = (
     <QueryClientProvider client={queryClient}>
@@ -369,6 +375,66 @@ describe("the Entra callback finishing a re-authentication for the Mail tab", ()
     await landed(router);
     expect(seen[0]?.auth).toBe("Bearer restored-token");
     expect(mailStepUpGrant()).toBe(GRANT);
+  });
+
+  function grantOnce(seen: string[] = []) {
+    // The ID token is single-use: identity refuses it the second time.
+    server.use(
+      http.post(STEP_UP, async ({ request }) => {
+        seen.push(JSON.stringify(await request.json()));
+        return seen.length === 1
+          ? HttpResponse.json({ grant: GRANT, expires_at: future() })
+          : HttpResponse.json(
+              { type: "urn:dc:problem:unauthenticated", status: 401 },
+              { status: 401 },
+            );
+      }),
+    );
+    return seen;
+  }
+
+  it("leaves no callback entry behind: Back skips it and the grant stays", async () => {
+    shellHandlers();
+    const seen = grantOnce();
+    tokenStore.set("session-token-1", 900);
+    markPending();
+    msal.completeEntraStepUp.mockResolvedValue({
+      idToken: ID_TOKEN,
+      homeAccountId: "acc-1",
+    });
+    const { router } = mount("/auth/callback", { before: ["/"] });
+    await landed(router);
+    act(() => {
+      router.history.back();
+    });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/");
+    });
+    expect(seen).toHaveLength(1);
+    expect(mailStepUpGrant()).toBe(GRANT);
+    expect(mailStepUpState()).toEqual({ held: true, failure: null });
+  });
+
+  it("never sends the ID token again when the callback mounts a second time", async () => {
+    shellHandlers();
+    const seen = grantOnce();
+    tokenStore.set("session-token-1", 900);
+    markPending();
+    msal.completeEntraStepUp.mockResolvedValue({
+      idToken: ID_TOKEN,
+      homeAccountId: "acc-1",
+    });
+    const { router } = mount("/auth/callback");
+    await landed(router);
+    act(() => {
+      router.history.push("/auth/callback");
+    });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/admin/settings");
+    });
+    expect(seen).toHaveLength(1);
+    expect(mailStepUpGrant()).toBe(GRANT);
+    expect(mailStepUpState()).toEqual({ held: true, failure: null });
   });
 
   it("finishes once under StrictMode's double effects", async () => {

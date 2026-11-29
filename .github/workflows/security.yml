@@ -283,12 +283,13 @@ jobs:
       - name: Install Python from .python-version
         run: uv python install
       # Two locks: the server workspace and the contractum package (clients/python has its own
-      # uv.lock outside the workspace). Each is audited separately, so pins never clash.
+      # uv.lock outside the workspace). Each is audited separately, so pins never clash. The package
+      # export takes every optional extra too: the database drivers live only in extras.
       - name: Export the locked requirements
         run: |
           set -euo pipefail
           uv export --frozen --all-packages --all-groups --no-hashes --no-emit-workspace -o requirements-audit.txt
-          (cd clients/python && uv export --frozen --all-groups --no-hashes --no-emit-project -o ../../requirements-audit-cli.txt)
+          (cd clients/python && uv export --frozen --all-extras --all-groups --no-hashes --no-emit-project -o ../../requirements-audit-cli.txt)
       - name: Audit the locked requirements
         run: |
           set -euo pipefail

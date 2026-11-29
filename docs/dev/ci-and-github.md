@@ -421,7 +421,7 @@ wrapper action wraps a scanner.
 | dependency review | New dependencies with advisories | `security.yml`, `dependency-review` (pull requests) | fails on high or above | job log |
 | CodeQL | Python and JavaScript/TypeScript, `security-extended` queries | `security.yml`, `codeql (<language>)` | code scanning rule | code scanning |
 | gitleaks | Secrets in the full git history | `security.yml`, `gitleaks` | fails on any finding | code scanning, category `gitleaks` (redacted) |
-| pip-audit | Known vulnerabilities in the locked Python dependencies: the server workspace `uv.lock` and the `contractum` package's `clients/python/uv.lock`, each audited separately | `security.yml`, `pip-audit` | fails on any vulnerability not in `.pip-audit-ignore` | job log |
+| pip-audit | Known vulnerabilities in the locked Python dependencies: the server workspace `uv.lock` and the `contractum` package's `clients/python/uv.lock` with all its optional extras, each audited separately | `security.yml`, `pip-audit` | fails on any vulnerability not in `.pip-audit-ignore` | job log |
 | pnpm audit | Known vulnerabilities in the UI production dependencies | `security.yml`, `pnpm-audit` | fails on high or critical | job log |
 | SonarQube Cloud | Code quality, security hotspots, coverage | `security.yml`, `sonarqube`, **only when `SONAR_ENABLED` is `true`** | the SonarQube quality gate (optional required check) | SonarQube Cloud |
 | Schemathesis | Every operation of the merged OpenAPI document, fuzzed as the Global admin: server errors and response conformance | `dast-nightly.yml`, `dast` | fails on any failing check | `schemathesis.log` in the artifact |
@@ -488,7 +488,7 @@ and a Kubernetes gateway cannot hold host port 8443 at the same time.
 | Tool | Command |
 |------|---------|
 | gitleaks (full history) | `gitleaks git --config .gitleaks.toml --redact --no-banner --log-opts="--all" --report-format sarif --report-path .security-reports/gitleaks.sarif .` |
-| pip-audit | `uv export --frozen --all-packages --all-groups --no-hashes --no-emit-workspace -o .security-reports/requirements-audit.txt`, then `uvx pip-audit==<PIP_AUDIT_VERSION> -r .security-reports/requirements-audit.txt --strict --no-deps --disable-pip --desc`. Repeat for the package: `cd clients/python && uv export --frozen --all-groups --no-hashes --no-emit-project -o ../../.security-reports/requirements-audit-cli.txt` and audit that file the same way |
+| pip-audit | `uv export --frozen --all-packages --all-groups --no-hashes --no-emit-workspace -o .security-reports/requirements-audit.txt`, then `uvx pip-audit==<PIP_AUDIT_VERSION> -r .security-reports/requirements-audit.txt --strict --no-deps --disable-pip --desc`. Repeat for the package: `cd clients/python && uv export --frozen --all-extras --all-groups --no-hashes --no-emit-project -o ../../.security-reports/requirements-audit-cli.txt` (every optional extra, so the database drivers are audited too) and audit that file the same way |
 | pnpm audit | `pnpm --dir ui audit --prod --audit-level high` |
 | Trivy filesystem | Scan a clean export so `.venv` and `node_modules` are skipped: `git archive HEAD \| tar -x -C <empty dir>`, then `trivy fs --scanners vuln,secret,misconfig --config-data <dir>/infra/trivy --ignorefile .trivyignore <dir>` and the gate command from `security.yml` |
 | Trivy image | `trivy image --scanners vuln,secret --ignore-unfixed contractum/<service>:dev`; for the CLI, build `docker build -t contractum-cli:scan clients/python` and scan `contractum-cli:scan` |

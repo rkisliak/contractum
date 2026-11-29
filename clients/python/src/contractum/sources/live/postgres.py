@@ -255,7 +255,9 @@ class PostgresSource:
         fields = [schema.field(name) for name in columns]
         selected = fields or list(schema)[:1]
         if not selected:
-            return ReadResult(pa.table({}), 0, False, None)
+            # A table with no column at all: no statement can count its rows, so the read is
+            # partial (its size is unknown) and no whole-table check can pass.
+            return ReadResult(pa.table({}), 0, True, None)
         psql = _sql()
         query = psql.SQL("SELECT {columns} FROM {schema}.{table} LIMIT {limit}").format(
             columns=psql.SQL(", ").join(psql.Identifier(field.name) for field in selected),

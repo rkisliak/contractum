@@ -265,6 +265,17 @@ def test_no_referenced_column_reads_the_window_through_the_first_column_only(
     assert loaded.partial
 
 
+def test_a_table_without_any_column_sends_no_sample_and_is_partial(
+    open_source: Callable[..., tuple[Any, SpyConnection]],
+) -> None:
+    source, spy = open_source(_Relation("public", "empty", 9, columns=[], rows=[]))
+
+    result = source.read(source.resolve(["empty"]), [], None)
+
+    assert statements_of(spy) == [pg._RESOLVE_ANY_SCHEMA, pg._COLUMNS]
+    assert (result.rows_read, result.partial, result.stop_reason) == (0, True, None)
+
+
 def test_a_contract_without_columns_runs_on_the_first_column_window(
     open_source: Callable[..., tuple[Any, SpyConnection]],
 ) -> None:

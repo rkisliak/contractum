@@ -227,6 +227,33 @@ contractum show [OPTIONS] REF
 | `--report` | flag |  | Print the stored publish report. |
 | `-o`, `--output` | FILE |  | Write the document to FILE. |
 
+### `contractum source`
+
+Check live database sources: connection, sign-in and access to the table structure.
+
+```text
+contractum source [OPTIONS] COMMAND [ARGS]...
+```
+
+#### `contractum source test`
+
+Check that SOURCE accepts a connection and a sign-in and that its structure can be read.
+
+SOURCE is a URL such as postgresql://USER@HOST:5432/DATABASE, or the name of a [sources.NAME] profile in the profiles file; the password comes from the environment or the OS keyring, as for test --source. No table row is read. Exit 0 when every step passed, 2 when one failed.
+
+```text
+contractum source test [OPTIONS] SOURCE
+```
+
+| Argument | Required |
+| --- | --- |
+| `SOURCE` | yes |
+
+| Option | Takes | Default | Description |
+| --- | --- | --- | --- |
+| `--table` | NAME |  | Read the columns of this table or view, as TABLE or SCHEMA.TABLE (default: list the tables of the source's schema). |
+| `--timeout` | SECONDS |  | Stop the structure read after SECONDS (default 60, at most 600). |
+
 ### `contractum test`
 
 Test DATA (a file, a Delta table or a SQL DDL file) or a live table against a contract.

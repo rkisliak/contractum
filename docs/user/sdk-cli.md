@@ -221,6 +221,17 @@ contractum test --source postgresql://analyst@db.example.com:5432/shop --contrac
 
 **What you can test.** A file (`parquet`, `csv`, `tsv`, `json`, `ndjson`; the suffix decides, or `--format`), a Delta table directory (`delta`, extra `delta`) or a SQL `CREATE TABLE` file (`ddl`, extra `sql`, `--dialect` names the SQL dialect). From Python also pandas, polars and Arrow objects. A DDL file is never executed: the client reads only its column names, types and NOT NULL markers. Give the dataset as `DATA`, or test a live PostgreSQL table with `--source` instead (extra `postgres`, see [Test a live table](live-sources.md)). Give one of the two, never both.
 
+**Check a connection.** Before the first live test, check that the database answers, accepts the
+sign-in and lets you read the table structure:
+
+```bash
+contractum source test postgresql://analyst@db.example.com:5432/shop --table public.orders
+```
+
+It prints one line per step (`connect`, `sign-in`, `structure`), each `ok`, `failed` or `not run`,
+and reads no table row. It exits 0 when every step passed and 2 when one failed. See
+[Check the connection](live-sources.md#check-the-connection).
+
 **Which contract.** `--contract REF` (fetches, or reads the lock with `--frozen`/`--offline`), or `--contract-file FILE` for a local ODCS file. `--version VERSION` overrides the version in `--contract`. A contract with several schema objects needs `--object NAME`.
 
 **Options.**
@@ -316,7 +327,7 @@ contractum compare data/orders.parquet --contract payments.orders --from 1.4.0 -
 contractum compare data/orders.parquet --contract payments.orders --json compare.json --markdown compare.md
 ```
 
-`compare` tests the same data against two versions (default: from `latest` to `preview`) and prints which checks changed, which of them newly fail in the target version, and the server's classified diff of the two versions for context. It takes the dataset and check options of `test`, plus `--json` and `--markdown`. Exit code 1 when the target version has a failed check, 2 on any error, otherwise 0.
+`compare` tests the same data against two versions (default: from `latest` to `preview`) and prints which checks changed, which of them newly fail in the target version, and the server's classified diff of the two versions for context. It takes the dataset and check options of `test`, plus `--json` and `--markdown`. Exit code 1 when the target version has a failed check, 2 on any error, otherwise 0. `compare` works on files and DataFrames only: it refuses `--source`, because it would read a live table once per version. Test a live table with `contractum test`.
 
 ## pytest plugin
 

@@ -34,6 +34,32 @@ when every check passed, 1 when the data does not match, 2 on any error.
   [Where the password comes from](#where-the-password-comes-from).
 - Give either a `DATA` file or `--source`, not both.
 
+## Check the connection
+
+Check a source before you test with it:
+
+```bash
+contractum source test postgresql://analyst@db.example.com:5432/shop
+contractum source test postgresql://analyst@db.example.com:5432/shop --table public.orders
+```
+
+The command runs three steps and prints one line for each:
+
+```text
+connect: ok (db.example.com:5432)
+sign-in: ok (analyst)
+structure: ok (table public.orders, 4 columns)
+```
+
+- `connect` opens the connection, `sign-in` signs in with the password, and `structure` reads the
+  catalog. With `--table` it reads the columns of that table; without it, it lists the tables of
+  the schema.
+- A step after a failed one shows `not run`. The command then exits 2 and prints a hint, such as
+  where the password comes from.
+- It reads no table row. `--timeout SECONDS` bounds the structure read (default 60, at most 600).
+- The source takes the same URL or profile name as `--source`, and the password comes from the
+  same place.
+
 ## Connect with a URL or a saved profile
 
 `--source` takes a database URL or the name of a saved source profile.

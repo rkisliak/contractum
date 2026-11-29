@@ -142,8 +142,19 @@ def _run(
     return result, options
 
 
+def _refuse_live(ctx: click.Context, param: click.Parameter, value: str | None) -> None:
+    """Refuse ``--source`` and ``--table``: a live table would be read once per version."""
+    if value is not None:
+        raise click.UsageError(
+            "live sources work with `contractum test` only; compare would read the table twice",
+            ctx,
+        )
+
+
 @click.command("compare")
 @click.argument("data")
+@click.option("--source", hidden=True, is_eager=True, expose_value=False, callback=_refuse_live)
+@click.option("--table", hidden=True, is_eager=True, expose_value=False, callback=_refuse_live)
 @click.option(
     "--contract",
     "contract",

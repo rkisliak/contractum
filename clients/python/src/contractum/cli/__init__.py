@@ -27,6 +27,7 @@ COMMANDS: dict[str, str] = {
     "pull": "contractum.cli.fetch:pull",
     "test": "contractum.cli.run:test_cmd",
     "compare": "contractum.cli.compare:compare",
+    "source": "contractum.cli.live:source",
 }
 
 EXIT_USAGE = 2

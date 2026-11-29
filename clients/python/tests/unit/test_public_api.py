@@ -1,4 +1,4 @@
-"""The public surface: every exported name imports, the CLI lists its ten commands, types ship."""
+"""The public surface: exported names import, the CLI lists its eleven commands, types ship."""
 
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ COMMAND_NAMES = [
     "logout",
     "pull",
     "show",
+    "source",
     "test",
     "versions",
     "whoami",
@@ -69,9 +70,9 @@ def test_compare_is_the_function_even_after_its_module_was_imported() -> None:
     assert done.stdout.strip() == "function"
 
 
-def test_the_cli_lists_exactly_the_ten_commands() -> None:
+def test_the_cli_lists_exactly_the_eleven_commands() -> None:
     assert sorted(COMMANDS) == COMMAND_NAMES
-    assert len(COMMAND_NAMES) == 10
+    assert len(COMMAND_NAMES) == 11
     assert cli.cli.list_commands(click.Context(cli.cli)) == COMMAND_NAMES
 
 

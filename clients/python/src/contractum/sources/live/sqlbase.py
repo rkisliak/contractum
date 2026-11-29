@@ -151,8 +151,16 @@ class SqlSource:
         lists the tables of the default schema. No table row is read. A stage that did not run
         (sign-in after a failed connect, structure after a failed sign-in) is left out. The
         structure stage is bounded by ``timeout`` seconds (the default read timeout when None).
+        Ctrl-C cancels the running statement, closes the connection and is raised again.
         """
         limits = checked_limits(None, timeout)
+        try:
+            return self._probe(table, limits.timeout)
+        except KeyboardInterrupt:
+            self._interrupt()
+            raise
+
+    def _probe(self, table: str | None, timeout: int) -> ProbeResult:
         adapter = self._adapter
         place = self.descriptor.host
         if self.descriptor.port is not None:
@@ -164,22 +172,22 @@ class SqlSource:
             if exc.code == "sign-in":
                 stages = (
                     ProbeStage("connect", True, place),
-                    ProbeStage("sign-in", False, str(exc)),
+                    ProbeStage("sign-in", False, str(exc), exc.hint),
                 )
             else:
-                stages = (ProbeStage("connect", False, str(exc)),)
+                stages = (ProbeStage("connect", False, str(exc), exc.hint),)
             return ProbeResult(stages)
         stages = (
             ProbeStage("connect", True, place),
             ProbeStage("sign-in", True, adapter.user or "default user"),
         )
-        deadline = Deadline(limits.timeout)
+        deadline = Deadline(timeout)
         self._deadline = deadline
         try:
             with deadline.watchdog(adapter.cancel):
                 detail, tables = self._structure(table)
         except (SourceError, DataLoadError) as exc:
-            return ProbeResult((*stages, ProbeStage("structure", False, str(exc))))
+            return ProbeResult((*stages, ProbeStage("structure", False, str(exc), exc.hint)))
         finally:
             self._deadline = None
         return ProbeResult((*stages, ProbeStage("structure", True, detail)), tables)

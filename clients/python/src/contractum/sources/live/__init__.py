@@ -78,11 +78,15 @@ class ReadResult:
 
 @dataclass(frozen=True)
 class ProbeStage:
-    """One step of a connection check: its name, whether it worked and a short detail."""
+    """One step of a connection check: its name, whether it worked and a short detail.
+
+    ``hint`` says how to fix a failed step, when there is a known fix.
+    """
 
     name: str
     ok: bool
     detail: str
+    hint: str | None = None
 
 
 @dataclass(frozen=True)

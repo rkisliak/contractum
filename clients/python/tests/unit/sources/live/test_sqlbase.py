@@ -44,7 +44,7 @@ class _FakeAdapter:
         wait: float = 0.0,
         interrupt_after: int | None = None,
         stall_after: int | None = None,
-        connect_error: Exception | None = None,
+        connect_error: BaseException | None = None,
         tables: Sequence[str] = ("orders",),
     ) -> None:
         self.descriptor = SourceDescriptor("fake", "db.example", 5432, "shop", None, "none", "x")
@@ -426,6 +426,46 @@ def test_a_refused_connection_stops_the_probe_after_the_connect_stage() -> None:
     result = _source(_FakeAdapter(connect_error=OSError("Connection refused"))).probe()
 
     assert [(stage.name, stage.ok) for stage in result.stages] == [("connect", False)]
+    assert result.stages[0].hint == "check the host, port, database and TLS settings of --source"
+
+
+def test_a_failed_stage_carries_the_hint_and_a_passed_one_none() -> None:
+    refused = _source(_FakeAdapter(connect_error=_SignInRefused("bad password"))).probe()
+    missing = _source(_FakeAdapter()).probe("nope")
+
+    assert [stage.hint for stage in refused.stages] == [None, "set FAKE_PASSWORD"]
+    assert [stage.hint for stage in missing.stages] == [None, None, "pass --table SCHEMA.TABLE"]
+
+
+def test_ctrl_c_during_the_probe_cancels_closes_and_is_raised_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter = _FakeAdapter()
+
+    def interrupted(schema: str) -> list[str]:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(adapter, "table_rows", interrupted)
+    source = _source(adapter)
+
+    with pytest.raises(KeyboardInterrupt):
+        source.probe()
+
+    assert adapter.calls[-2:] == ["cancel", "close"]
+    source.close()
+    assert adapter.calls.count("close") == 1
+    with pytest.raises(UsageError, match="source is closed"):
+        source.open()
+
+
+def test_ctrl_c_while_connecting_in_the_probe_closes_and_is_raised_again() -> None:
+    adapter = _FakeAdapter(connect_error=KeyboardInterrupt())
+    source = _source(adapter)
+
+    with pytest.raises(KeyboardInterrupt):
+        source.probe()
+
+    assert adapter.calls == ["connect", "cancel", "close"]
 
 
 def test_a_slow_structure_read_is_cut_by_the_probe_timeout(monkeypatch: pytest.MonkeyPatch) -> None:

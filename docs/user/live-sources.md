@@ -7,8 +7,9 @@ and Fabric), Snowflake and Databricks. For files, DataFrames, reports and exit c
 
 ## Install a database extra
 
-The base package installs no database driver. Install the extra of your database, with `WHEEL`
-set to the release URL as shown in [Install](sdk-cli.md#install):
+Live tables need release `v1.4.0` or later: older wheels have no database extras. The base
+package installs no database driver. Install the extra of your database, with `WHEEL` set to
+the release URL as shown in [Install](sdk-cli.md#install):
 
 ```bash
 uv tool install "contractum[postgres] @ $WHEEL"
@@ -730,7 +731,7 @@ In a notebook or job, give the source without a host. The client then uses the r
 session and needs no token or secret. It reads with the Unity Catalog rights of whoever runs the
 notebook or job.
 
-Install the wheel of the release you pin: replace `1.0.0` in the URL.
+Install the wheel of the release you pin: replace `1.0.0` in the URL with `1.4.0` or later.
 
 ```python
 %pip install "contractum[databricks] @ https://github.com/rkisliak/contractum/releases/download/v1.0.0/contractum-1.0.0-py3-none-any.whl"

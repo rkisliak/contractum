@@ -58,6 +58,8 @@ Features that need a third-party package are extras. A missing extra is a clear 
 | `databricks` | testing a live Databricks table, see [Test a live table](live-sources.md#databricks) (not part of `all`) |
 | `live` | the four database extras above |
 
+The database extras (`postgres` to `live`) are in release `v1.4.0` and later.
+
 ```bash
 uv tool install "contractum[delta] @ $WHEEL"
 ```

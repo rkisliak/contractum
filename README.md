@@ -58,6 +58,8 @@ and actions their roles allow.
 - [Getting started](docs/user/getting-started.md): sign in, find a contract, fetch a version.
 - [SDK and CLI](docs/user/sdk-cli.md): fetch contracts and test your data from the command line, Python,
   pytest or CI.
+- [Test a live table](docs/user/live-sources.md): check a PostgreSQL, SQL Server, Snowflake or
+  Databricks table against a contract where it lives.
 - [Subscriptions](docs/user/subscriptions.md): subscriber cards that tell your team before a contract
   it uses changes.
 - [API guide](docs/user/api-guide.md): sign-in, URLs, errors, paging and versions for direct API calls.

@@ -433,7 +433,6 @@ class SqlSource:
             )
         return SourceError(stage, f"{label} refused a catalog or sample read: {reason}")
 
-
     def _timeout(self, deadline: Deadline) -> SourceError:
         return SourceError(
             "timeout",

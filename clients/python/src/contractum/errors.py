@@ -153,7 +153,7 @@ class ExtraNotInstalledError(ContractumError):
         super().__init__(
             f"{feature} needs the optional extra contractum[{extra}]",
             hint=(
-                f'reinstall from the release wheel with the extra: uv tool install '
+                f"reinstall from the release wheel with the extra: uv tool install "
                 f'"contractum[{extra}] @ $WHEEL" (pip install for a library), with WHEEL the '
                 "release wheel URL; Contractum is not on PyPI"
             ),

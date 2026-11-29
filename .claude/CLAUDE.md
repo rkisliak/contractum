@@ -44,7 +44,7 @@ A central data-contract service for a large company with many data-engineering t
 
 | Technology | Version | Purpose | Why | Confidence |
 |------------|---------|---------|-----|------------|
-| Python | **3.14** (`>=3.14,<3.15`) | Runtime | Every native dependency in this stack ships cp314 manylinux wheels (checked: asyncpg, pydantic-core, cryptography, argon2-cffi-bindings, psycopg-binary, jsonschema-rs, cel-expr-python, common-expression-language). 3.15 is blocked only by `cel-expr-python` 0.1.4, which ships no cp315 wheel and no sdist (checked 2026-11-26); lift the `<3.15` cap when it does. SQLAlchemy 2.1, pydantic-settings and cel/jsonpath libs need >=3.11. | HIGH |
+| Python | **3.14** (`>=3.14,<3.15`) | Runtime | Every native dependency in this stack ships cp314 manylinux wheels (checked: asyncpg, pydantic-core, cryptography, argon2-cffi-bindings, psycopg-binary, jsonschema-rs, cel-expr-python, common-expression-language). 3.15 is blocked only by `cel-expr-python` 0.1.4, which ships no cp315 wheel and no sdist (checked 2026-11-29); lift the `<3.15` cap when it does. SQLAlchemy 2.1, pydantic-settings and cel/jsonpath libs need >=3.11. | HIGH |
 | uv | **0.13.10** | Package manager, workspaces, lockfile | One `uv.lock` for all services means one resolved FastAPI/Pydantic/SQLAlchemy and no version drift between services. `uv sync --package <svc> --frozen --no-editable --no-dev` gives small per-service images. | HIGH |
 | Docker base image | `python:3.14-slim-trixie` | Service images | **Use glibc/Debian, not Alpine.** `cel-expr-python` and `jsonschema-rs` ship manylinux wheels only (see Pitfalls). | HIGH |
 | Docker Compose | v2 (Docker 29.x) | Orchestration | Project constraint. Use `depends_on: condition: service_healthy` and a one-shot `migrate` job per service. | HIGH |
@@ -57,10 +57,10 @@ A central data-contract service for a large company with many data-engineering t
 |------------|---------|---------|-----|------------|
 | FastAPI | **0.165.0** (pin `==`) | HTTP API, OpenAPI | Project constraint. Pin exactly: 0.145-0.162 contained breaking changes to request-parameter semantics (see Pitfalls). FastAPI also now has native OpenTelemetry support (0.142, opt-in auto-configure since 0.143). | HIGH |
 | Starlette | 1.10.0 (transitive) | ASGI toolkit | Starlette is past 1.0. Do not pin separately; let the lock resolve it through FastAPI. | HIGH |
-| Pydantic | **2.14.3** | Validation, DTOs, JSON | v2 only. Never use the `pydantic.v1` shim. API DTOs, DB models and the ODCS document stay separate types. | HIGH |
+| Pydantic | **2.14.4** | Validation, DTOs, JSON | v2 only. Never use the `pydantic.v1` shim. API DTOs, DB models and the ODCS document stay separate types. | HIGH |
 | pydantic-settings | 2.16.3 | Env/secret config | One `Settings` class per service. Supports `/run/secrets` files for Docker secrets. | HIGH |
 | uvicorn | 0.55.0 | ASGI server | One process per container (scale with compose replicas), or `--workers N`. Gunicorn is unnecessary. | HIGH |
-| httpx | **0.28.1** (pin) | Inter-service, JWKS and Graph calls | Mature, with first-class mocking via `respx` and `pytest-httpx`. **Caveat:** httpx has had no release since Dec 2024. Pydantic now stewards a successor, `httpx2` (2.16.0, May 2026), and FastAPI's `standard` extra now lists both. Keep all HTTP use behind one `dc_core.http` factory so a swap is a one-file change. Revisit when `respx` supports `httpx2`. | MEDIUM |
+| httpx | **0.29.0** (pin) | Inter-service, JWKS and Graph calls | Mature, with first-class mocking via `respx`. **Caveat:** 0.29.0 (Nov 2026) is the first httpx release since 0.28.1 (Dec 2024). Pydantic now stewards a successor, `httpx2` (2.16.0, May 2026), and FastAPI's `standard` extra now lists both. Keep all HTTP use behind one `dc_core.http` factory so a swap is a one-file change. Revisit when `respx` supports `httpx2`. | MEDIUM |
 | structlog | 26.1.0 | Structured JSON logs | Bind `request_id`, `principal_id` and `service`. Pair with `asgi-correlation-id` 5.0.1. | HIGH |
 
 ### Database and Persistence
@@ -81,10 +81,10 @@ A central data-contract service for a large company with many data-engineering t
 |------------|---------|---------|-----|------------|
 | ODCS (Bitol) spec | **v3.2.0** (released 2026-09-08) | Contract standard | Latest release. v3.1.0 (2025-12-08) introduced breaking JSON Schema changes (`team` became an object, `relationships`). 3.2.0 adds variables, `vector`/`map`/`enum` types, field deprecation and new server types. | HIGH |
 | ODCS JSON Schema | `schema/odcs-json-schema-v3.2.0.json` | **Structural validation source of truth** | Official, JSON Schema **draft 2019-09**, uses `unevaluatedProperties`, required top-level fields `version, apiVersion, kind, id`. **Vendor the exact versioned file into `dc-odcs` (record the commit SHA). Never fetch `…-latest.json`, which is a moving target.** Also vendor v3.1.0 and v3.0.2 so contracts can be validated by their declared `apiVersion`. | HIGH |
-| jsonschema-rs | **0.61.0** | JSON Schema validator for ODCS | Supports 2019-09 and `unevaluatedProperties`. 5 ms vs 1,396 ms (pure-Python `jsonschema` 4.26) on a 20-table x 50-column contract (tested). It runs on every save and publish, so this matters. Error output carries `instance_path` and a message, which is enough to map to rule results. It is 0.x, so pin exactly. Keep `jsonschema` 4.26.0 as a **test-only cross-check oracle**. | HIGH (perf, tested), MEDIUM (0.x API stability) |
+| jsonschema-rs | **0.63.2** | JSON Schema validator for ODCS | Supports 2019-09 and `unevaluatedProperties`. 5 ms vs 1,396 ms (pure-Python `jsonschema` 4.26) on a 20-table x 50-column contract (tested). It runs on every save and publish, so this matters. Error output carries `instance_path` and a message, which is enough to map to rule results. It is 0.x, so pin exactly. Keep `jsonschema` 4.26.0 as a **test-only cross-check oracle**. | HIGH (perf, tested), MEDIUM (0.x API stability) |
 | open-data-contract-standard | **3.2.0** | Typed Pydantic view of ODCS | Light (depends only on `pydantic>=2.8`, `pyyaml`), version tracks the spec (maps 3.2.0 to >=3.2.0). Use it for typed read access, YAML export and template scaffolding. **It sets `extra=forbid` (tested). Never persist a model round-trip; persist the original validated JSON.** It only knows its own spec version. | HIGH (what it is), MEDIUM (as the persistence model; do not use it as one) |
-| PyYAML | 6.0.3 | YAML <-> dict | Always `yaml.safe_load`. Convert to JSON-native types (strings for dates) before JSONB storage and before validation. | HIGH |
-| semver (python-semver) | 3.1.2 | Semver bump enforcement | Compare the declared contract `version` against the previous published one. | MEDIUM-HIGH |
+| PyYAML | 6.0.4 | YAML <-> dict | Always `yaml.safe_load`. Convert to JSON-native types (strings for dates) before JSONB storage and before validation. | HIGH |
+| semver (python-semver) | 3.2.0 | Semver bump enforcement | Compare the declared contract `version` against the previous published one. | MEDIUM-HIGH |
 - No mature ODCS-native library exists. `pyodcs` 0.9.1 is a single-author project whose 9 releases landed in about 2 days (Jul 2026), and its breaking-change rules are undocumented (LOW). `datacontract-cli` has `changelog` and `breaking` commands, but it is a heavy application (see "What NOT to Use").
 - Implement a **normalise-then-classify** diff in `dc-odcs`: (1) convert `schema[]` and `properties[]` lists into dicts keyed by `name` (or `id`) so reordering is not a change and diffs are readable; (2) walk both versions; (3) classify each change with an explicit rule table.
 - Use the published `datacontract-cli` rule semantics as the **specification to copy** (documented at cli.datacontract.com, an ERROR/WARNING/INFO model):
@@ -96,7 +96,7 @@ A central data-contract service for a large company with many data-engineering t
 | Technology | Version | Purpose | Why | Confidence |
 |------------|---------|---------|-----|------------|
 | **cel-expr-python** | **0.1.4** (pin `==`) | CEL condition evaluation | Official CEL project (`github.com/cel-expr` org, Apache-2.0), a wrapper over cel-cpp. **Tested:** a `schema.all(...properties.all(...))` rule over 200 properties took **134 us**. The Rust binding took 1.7 ms, and pure-Python `cel-python` took 40 ms. **RE2 regex:** a catastrophic-backtracking pattern returned in 100 us (no ReDoS). **Cost control:** a nested 10^5-element `map` comprehension aborted with `Iteration budget exceeded`. Rust binding: the same expression ran 4.9 s unbounded. Compile-time type checking and serialisable compiled expressions allow rejecting bad rules at rule-publish time. **Maturity risk:** 0.1.x, repo created Dec 2025. The mitigation is the port below. | HIGH (behaviour tested), MEDIUM (maturity) |
-| python-jsonpath | **2.2.2** | Target selection (RFC 9535) | Standards-compliant JSONPath (RFC 9535), zero dependencies, and `finditer()` returns the match location as a normalised path and a **JSON Pointer** (`/schema/0/properties/0`), which gives precise error locations in validation reports. 3.2 ms for a 500-property filter query (tested). | HIGH |
+| python-jsonpath | **2.3.0** | Target selection (RFC 9535) | Standards-compliant JSONPath (RFC 9535), zero dependencies, and `finditer()` returns the match location as a normalised path and a **JSON Pointer** (`/schema/0/properties/0`), which gives precise error locations in validation reports. 3.2 ms for a 500-property filter query (tested). | HIGH |
 - Wrap in a `ExpressionEngine` port in `dc-rules` (`compile(expr, vars) -> Compiled`, `eval(compiled, bindings) -> bool | RuleError`) with a conformance test suite. Fallbacks `common-expression-language` 0.10.0 (Rust; has **no iteration budget**, so it needs process-level timeouts) and `cel-python` 0.5.0 (pure Python, 40 ms, portable) can slot in. The pure-Python one is also the portable option for the future Python SDK.
 - Bindings: `this` (the selected node), `contract` (root document), `previous` (previous published version, for compatibility rules), `ctx` (folder level, owner info).
 - A missing key raises `NOT_FOUND` rather than yielding false (tested: `c.a.y == 1`). Convention: author guards with `has()`; the engine must map an eval error to a distinct **rule-error** outcome (fail-closed for mandatory rules) rather than "pass".
@@ -140,7 +140,7 @@ A central data-contract service for a large company with many data-engineering t
 | Transactional outbox (hand-written, `dc-core`) | - | Atomic "write + audit event" | Insert the domain row **and** the `outbox` row in the same transaction. A relay task does `SELECT ... FOR UPDATE SKIP LOCKED`, publishes, and marks rows sent. This is the only way to guarantee "every write recorded" without distributed transactions. About 100 lines. | HIGH |
 | NATS Server (JetStream) | **2.15.3** (`nats:2.15`, `-js`) | Event bus between services | A single small container, no stateful cluster needed. Durable pull consumers, per-message `Nats-Msg-Id` de-duplication on publish, replay, and subject-based routing (`audit.contracts.*`) leave room for notifications, webhooks and SIEM export later. Redis is **not otherwise needed** (authz cache is in-process, rate limiting is at the gateway), so choosing it just for streams adds a dependency. | MEDIUM |
 | nats-py | **2.17.0** | Async NATS client | Official asyncio client. Use it directly, without a framework layer. | MEDIUM-HIGH |
-| jsonpatch | **1.47** | RFC 6902 diff for audit | Store `before` and `after` snapshots (JSONB) **and** a `changes` RFC 6902 patch computed by `jsonpatch.make_patch`. It is a standard, language-neutral, replayable format that the future SDK and UI can consume. **Normalise first** (key `schema[]`/`properties[]` by `name`) so array reorders are not noise. | HIGH |
+| jsonpatch | **1.48** | RFC 6902 diff for audit | Store `before` and `after` snapshots (JSONB) **and** a `changes` RFC 6902 patch computed by `jsonpatch.make_patch`. It is a standard, language-neutral, replayable format that the future SDK and UI can consume. **Normalise first** (key `schema[]`/`properties[]` by `name`) so array reorders are not noise. | HIGH |
 | deepdiff | 9.1.0 | Optional human-readable/typed diff | Only where type-aware diffs are wanted. Not the primary storage format. | MEDIUM |
 - **Writes** go through the outbox (atomic, at-least-once). The audit consumer inserts with a **unique `event_id`** so redelivery is harmless.
 - **Reads/access logs and permission decisions** are high volume and cannot sit in a business transaction. Publish them directly (fire-and-forget through a bounded in-process queue with batching), accepting that loss during a broker outage is tolerable (the requirement is audited access, not an immutable ledger, which PROJECT.md puts out of scope).
@@ -167,10 +167,10 @@ A central data-contract service for a large company with many data-engineering t
 | **navikt/mock-oauth2-server** | **7.0.2** (`ghcr.io/navikt/mock-oauth2-server`) | Entra stand-in for compose and e2e | Supports client-credentials, auth-code with PKCE, JWT-bearer/OBO, and per-issuer discovery at `/{issuerId}/.well-known/openid-configuration`. Claims (`roles`, `groups`, `_claim_names` for the overage case, `tid`, `ver`) are configured via `JSON_CONFIG`/`tokenCallbacks`. It does not emulate Entra's URL layout, so make the issuer registry configurable per issuer (this is already the design). | MEDIUM-HIGH |
 | In-process fake issuer | (own, about 60 lines) | Unit tests | Generate an RSA key, serve a JWKS through `respx`, mint tokens with PyJWT. Fast, no container, and covers expired, wrong-aud, wrong-iss and overage cases deterministically. | HIGH |
 | respx | 0.23.1 | httpx mocking | Graph and JWKS stubs. | HIGH |
-| Hypothesis | 6.170.17 | Property tests | RBAC inheritance equivalence, diff-classifier invariants, normalise/denormalise round-trips. | HIGH |
-| Schemathesis | 4.34.3 | OpenAPI-driven API fuzz and conformance | Directly supports "every endpoint documented in OpenAPI": it fails when responses diverge from the spec. Run against each service in CI. | HIGH |
+| Hypothesis | 6.170.23 | Property tests | RBAC inheritance equivalence, diff-classifier invariants, normalise/denormalise round-trips. | HIGH |
+| Schemathesis | 4.34.4 | OpenAPI-driven API fuzz and conformance | Directly supports "every endpoint documented in OpenAPI": it fails when responses diverge from the spec. Run against each service in CI. | HIGH |
 | polyfactory | 3.5.0 | Test data | Optional. | MEDIUM |
-| ruff | 0.17.5 | Lint + format | | HIGH |
+| ruff | 0.17.6 | Lint + format | | HIGH |
 | mypy | 2.4.1 | Type checking | Use `strict` with the Pydantic plugin. SQLAlchemy 2.1 row typing needs mypy >=1.7. `ty` 0.0.99 is still pre-1.0, so do not gate CI on it. | MEDIUM-HIGH |
 | Keycloak | 26.8.2 | *Optional* higher-fidelity IdP | Heavier (realm import, slow start). Use only if you need a realistic interactive login flow for the UI phase. | MEDIUM |
 
@@ -179,7 +179,7 @@ A central data-contract service for a large company with many data-engineering t
 | Library | Version | Purpose | When to Use |
 |---------|---------|---------|-------------|
 | uuid-utils | 1.3.0 | UUIDv7 in Python | Pre-generating IDs (outbox `event_id`) on Python 3.13. Python 3.14 has `uuid.uuid7()` in the stdlib; PG 18 has `uuidv7()` for DB defaults. |
-| cachetools | latest | In-process TTL caches | Authz decisions, JWKS, compiled CEL. |
+| cachetools | 8.0.3 (`>=8.0.2,<9`) | In-process TTL caches | Authz decisions, JWKS, compiled CEL. |
 | tenacity | 9.2.1 | Retries with backoff | Outbox relay, Graph and JWKS fetches. |
 | email-validator | 2.3.0 | Email validation in DTOs | Local user registration. |
 | python-multipart | 0.0.33 | Upload parsing | Only if contract file upload endpoints are added (validate-uploaded-contract). |
@@ -278,10 +278,10 @@ A central data-contract service for a large company with many data-engineering t
 | sqlmodel 0.0.48 | `sqlalchemy<2.2` | Not used; listed because it constrains SA if ever added. |
 | open-data-contract-standard 3.2.0 | pydantic >=2.8, pyyaml >=6 | Maps to ODCS 3.2.0 only. `extra=forbid`. |
 | datacontract-cli 1.2.9 (dev-only) | `pydantic<2.15`, `open-data-contract-standard<3.3` | Reason it stays out of the lock. |
-| jsonschema-rs 0.61.0 | Python >=3.10, abi3 wheels | 2019-09 validator selected via `validator_for(schema)` (uses `$schema`). |
+| jsonschema-rs 0.63.2 | Python >=3.10, abi3 wheels | 2019-09 validator selected via `validator_for(schema)` (uses `$schema`). |
 | cel-expr-python 0.1.4 | Python 3.10-3.14, manylinux_2_27+ / macOS / Windows wheels | No musl wheels. Extensions in `cel_expr_python.ext.*`. |
 | pydantic-settings 2.16.3 | Python >=3.11 | Sets the floor with SA 2.1 (Python >=3.11). |
-| respx 0.23.1 / pytest-httpx 0.36.2 | `httpx` 0.28.x | Do not move to `httpx2` until these support it. |
+| respx 0.23.1 | `httpx>=0.25` (0.29.0 in the lock) | pytest-httpx 0.36.2 requires `httpx==0.28.*`, so it cannot join the lock with httpx 0.29. Do not move to `httpx2` until respx supports it. |
 | PostgreSQL 18 | `ltree`, `uuidv7()` | `ltree` is in the official image contrib. 19 is RC only. |
 
 ## Open Items to Resolve Early (feed into phase research)

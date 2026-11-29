@@ -636,7 +636,8 @@ owner, tenant, q]`), a `Combobox` dropdown under the box (display name, then the
 - `src/test/renderApp.tsx`: mounts the real router signed in with msw defaults for `/me`, `/me/capabilities`, `GET
 /folders` and `GET /folders/{id}` (`renderApp(path, { me, folders, permissions, handlers })`, plus `makeMe`,
   `makeFolder`, `rootFolder`). Screen tests use it instead of building their own router.
-- `scripts/check-pin-age.mjs`: exact-pin and 14-day-age gate. `src/test/pins.test.ts`: offline pin assertions.
+- `scripts/check-pin-age.mjs`: exact-pin and release-age gate (the `minimumReleaseAge` wait).
+  `src/test/pins.test.ts`: offline pin assertions, including that the two dependency tables under Pins equal `package.json`.
 - Skill: `.claude/skills/ui-frontend/SKILL.md` (adding a screen).
 - Gap fixes (2026-11-16):
   - `src/lib/fetchAllPages.ts` (`PAGE_LIMIT` 100, `MAX_PAGES` 50) follows `next_cursor` for lookups that need every record (the identity lists have no server search). `PrincipalPicker`, `usePrincipalNames` and the template list on `/contracts/new` use it. Past 5,000 records they say the list could not be fully loaded.
@@ -648,8 +649,8 @@ owner, tenant, q]`), a `Combobox` dropdown under the box (display name, then the
 ## Pins
 
 Every dependency is an exact `x.y.z` (no `^` or `~`), and `pnpm-workspace.yaml` enforces `minimumReleaseAge: 20160`
-(14 days), `blockExoticSubdeps` and `strictDepBuilds`. Never install a package without the legitimacy check and the pin-age
-check (`node scripts/check-pin-age.mjs`).
+(14 days; 7200, 5 days, until 2026-11-30, as its comment says), `blockExoticSubdeps` and `strictDepBuilds`. Never install
+a package without the legitimacy check and the pin-age check (`node scripts/check-pin-age.mjs`).
 
 | Tool                 | Pin                                                                                   |
 | -------------------- | ------------------------------------------------------------------------------------- |
@@ -670,6 +671,7 @@ Runtime dependencies (`dependencies`):
 | ------------------------------- | -------- |
 | `@azure/msal-browser`           | 5.30.0   |
 | `@fontsource-variable/inter`    | 5.3.0    |
+| `@fontsource/saira`             | 5.3.0    |
 | `@monaco-editor/react`          | 4.7.0    |
 | `@radix-ui/react-alert-dialog`  | 1.2.1    |
 | `@radix-ui/react-dialog`        | 1.3.1    |
@@ -681,7 +683,7 @@ Runtime dependencies (`dependencies`):
 | `@tanstack/react-query`         | 5.108.4  |
 | `@tanstack/react-router`        | 1.170.46 |
 | `jsonc-parser`                  | 3.3.1    |
-| `lucide-react`                  | 1.78.0   |
+| `lucide-react`                  | 1.79.0   |
 | `monaco-editor`                 | 0.58.0   |
 | `openapi-fetch`                 | 0.17.0   |
 | `react`                         | 19.3.1   |
@@ -692,7 +694,7 @@ Tooling (`devDependencies`):
 
 | Package                       | Version |
 | ----------------------------- | ------- |
-| `@axe-core/playwright`        | 4.14.0  |
+| `@axe-core/playwright`        | 4.14.1  |
 | `@eslint/js`                  | 10.0.1  |
 | `@playwright/test`            | 1.65.1  |
 | `@tanstack/router-plugin`     | 1.169.0 |
@@ -704,6 +706,7 @@ Tooling (`devDependencies`):
 | `@types/react`                | 19.3.0  |
 | `@types/react-dom`            | 19.3.0  |
 | `@vitejs/plugin-react`        | 6.3.0   |
+| `@vitest/coverage-v8`         | 5.1.1   |
 | `eslint`                      | 10.15.0 |
 | `eslint-plugin-jsx-a11y`      | 6.10.2  |
 | `eslint-plugin-react-hooks`   | 7.1.1   |

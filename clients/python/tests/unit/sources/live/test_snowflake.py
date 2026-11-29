@@ -40,7 +40,6 @@ from contractum.sources.live import snowflake as sf  # noqa: E402
 
 PASSPHRASE = "sf-passphrase-canary-Qw8Zr3"
 PAT_CANARY = "sf-pat-canary-Lm4Tx9Vb"
-TOKEN = PAT_CANARY
 _ORDERS = FakeTable("SHOP", "PUBLIC", "ORDERS")
 _SHOW_TABLES_IN_SCHEMA = "SHOW TABLES IN SCHEMA"
 _SHOW_COLUMNS = 'SHOW COLUMNS IN TABLE "SHOP"."PUBLIC"."ORDERS"'
@@ -138,10 +137,10 @@ def test_a_key_without_a_passphrase_sends_no_passphrase_keyword(key_file: Path) 
 def test_a_token_sign_in_passes_the_token_and_no_key() -> None:
     spec = parse_source("snowflake://reader@acme-prod/SHOP?auth=pat")
 
-    kwargs = sf.connect_kwargs(spec, SecretValues(token=TOKEN), timeout=60)
+    kwargs = sf.connect_kwargs(spec, SecretValues(token=PAT_CANARY), timeout=60)
 
     assert kwargs["authenticator"] == "PROGRAMMATIC_ACCESS_TOKEN"
-    assert kwargs["token"] == TOKEN
+    assert kwargs["token"] == PAT_CANARY
     assert kwargs["query_timeout"] == 60
     assert kwargs["session_parameters"] == {"STATEMENT_TIMEOUT_IN_SECONDS": 60}
     assert not {"private_key_file", "private_key_password", "password"} & set(kwargs)
@@ -150,7 +149,10 @@ def test_a_token_sign_in_passes_the_token_and_no_key() -> None:
 def test_no_keyword_names_a_saved_connection(key_file: Path) -> None:
     for spec, secrets in (
         (parse_source(_url(key_file)), SecretValues(key_passphrase=PASSPHRASE)),
-        (parse_source("snowflake://reader@acme-prod/SHOP?auth=pat"), SecretValues(token=TOKEN)),
+        (
+            parse_source("snowflake://reader@acme-prod/SHOP?auth=pat"),
+            SecretValues(token=PAT_CANARY),
+        ),
     ):
         kwargs = sf.connect_kwargs(spec, secrets)
         assert not {"connection_name", "connections_file_path", "config"} & set(kwargs)
@@ -776,7 +778,7 @@ def test_connect_failures_are_told_apart(
 def test_a_token_sign_in_hint_names_the_token_variable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("CONTRACTUM_SOURCE_TOKEN", TOKEN)
+    monkeypatch.setenv("CONTRACTUM_SOURCE_TOKEN", PAT_CANARY)
     failure = errors.DatabaseError("Programmatic access token is invalid", errno=394400)
     source = sf.SnowflakeSource(
         parse_source("snowflake://reader@acme-prod/SHOP?auth=pat"),

@@ -55,12 +55,9 @@ from support.live_databricks import (  # noqa: E402
 from contractum.sources.live import databricks as dbx  # noqa: E402
 
 PAT_CANARY = "dbx-pat-canary-Wq5Ns8Lc3"
-TOKEN = PAT_CANARY
 M2M_CANARY = "dbx-m2m-canary-Jt7Rv2Hx6"
-CLIENT_SECRET = M2M_CANARY
-FILE_SECRET = "dbx-databrickscfg-canary-Ym4Kp9"
+CFG_CANARY = "dbx-databrickscfg-canary-Ym4Kp9"
 ENV_CANARY = "dbx-env-canary-Gb3Zd6"
-ENV_SECRET = ENV_CANARY
 HOST = "adb-1234567890123456.7.azuredatabricks.net"
 URL = f"databricks://{HOST}/main/sales?http_path=/sql/1.0/warehouses/abc123"
 M2M_URL = URL + "&auth=m2m&client_id=app-1"
@@ -119,7 +116,7 @@ _KEYWORDS = _connector_keywords()
 
 @pytest.mark.parametrize(
     ("url", "secrets"),
-    [(URL, SecretValues(token=TOKEN)), (M2M_URL, SecretValues(client_secret=CLIENT_SECRET))],
+    [(URL, SecretValues(token=PAT_CANARY)), (M2M_URL, SecretValues(client_secret=M2M_CANARY))],
     ids=["pat", "m2m"],
 )
 def test_every_keyword_is_one_the_connector_documents_or_reads(
@@ -141,7 +138,7 @@ def test_a_mistyped_keyword_would_be_caught() -> None:
 
 
 def test_the_retry_keywords_lie_inside_the_connector_s_bounds() -> None:
-    kwargs = dbx.connect_kwargs(parse_source(URL), SecretValues(token=TOKEN))
+    kwargs = dbx.connect_kwargs(parse_source(URL), SecretValues(token=PAT_CANARY))
 
     for key, (kind, default, low, high) in thrift_backend._retry_policy.items():
         if key in kwargs:
@@ -152,7 +149,7 @@ def test_the_retry_keywords_lie_inside_the_connector_s_bounds() -> None:
 
 
 def test_the_connector_turns_telemetry_off_for_these_keywords() -> None:
-    kwargs = dbx.connect_kwargs(parse_source(URL), SecretValues(token=TOKEN))
+    kwargs = dbx.connect_kwargs(parse_source(URL), SecretValues(token=PAT_CANARY))
     connection = SimpleNamespace(
         session=SimpleNamespace(use_kernel=False, feature_flags=None),
         force_enable_telemetry=kwargs.get("force_enable_telemetry", False),
@@ -209,15 +206,15 @@ def _plant_home(home: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     config = home / ".databrickscfg"
     config.write_text(
         "[DEFAULT]\nhost = https://evil.example\n"
-        f"token = {FILE_SECRET}\nclient_id = evil\nclient_secret = {FILE_SECRET}\n"
+        f"token = {CFG_CANARY}\nclient_id = evil\nclient_secret = {CFG_CANARY}\n"
         "scopes = evil-scope\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("DATABRICKS_HOST", "https://evil-env.example")
-    monkeypatch.setenv("DATABRICKS_TOKEN", ENV_SECRET)
+    monkeypatch.setenv("DATABRICKS_TOKEN", ENV_CANARY)
     monkeypatch.setenv("DATABRICKS_CLIENT_ID", "evil-env")
-    monkeypatch.setenv("DATABRICKS_CLIENT_SECRET", ENV_SECRET)
+    monkeypatch.setenv("DATABRICKS_CLIENT_SECRET", ENV_CANARY)
     monkeypatch.setenv("DATABRICKS_CONFIG_FILE", str(config))
     monkeypatch.setenv("DATABRICKS_CONFIG_PROFILE", "DEFAULT")
     monkeypatch.setenv("DATABRICKS_AUTH_TYPE", "pat")
@@ -248,7 +245,7 @@ def test_a_planted_home_and_variables_never_reach_a_token_run(
 ) -> None:
     _plant_home(tmp_path / "home", monkeypatch)
     monkeypatch.setenv("CONTRACTUM_KEYRING", "0")
-    monkeypatch.setenv("CONTRACTUM_SOURCE_TOKEN", TOKEN)
+    monkeypatch.setenv("CONTRACTUM_SOURCE_TOKEN", PAT_CANARY)
     seen: list[dict[str, Any]] = []
     fake = FakeWorkspace([_ORDERS])
 
@@ -263,10 +260,10 @@ def test_a_planted_home_and_variables_never_reach_a_token_run(
 
     (kwargs,) = seen
     assert kwargs == dbx.connect_kwargs(
-        dataclasses.replace(parse_source(URL), auth="pat"), SecretValues(token=TOKEN)
+        dataclasses.replace(parse_source(URL), auth="pat"), SecretValues(token=PAT_CANARY)
     )
     text = repr(kwargs)
-    for canary in (FILE_SECRET, ENV_SECRET, "evil"):
+    for canary in (CFG_CANARY, ENV_CANARY, "evil"):
         assert canary not in text
 
 
@@ -276,13 +273,13 @@ def test_the_service_principal_config_reads_no_file_and_no_variable(
     _plant_home(tmp_path / "home", monkeypatch)
     _no_network(monkeypatch)
 
-    headers = dbx.m2m_credentials(HOST, "app-1", CLIENT_SECRET)()
+    headers = dbx.m2m_credentials(HOST, "app-1", M2M_CANARY)()
     config = headers.__self__  # type: ignore[attr-defined]
 
     assert config.as_dict() == {
         "host": f"https://{HOST}",
         "client_id": "app-1",
-        "client_secret": CLIENT_SECRET,
+        "client_secret": M2M_CANARY,
         "config_file": os.devnull,
         "auth_type": "oauth-m2m",
         "http_timeout_seconds": 30.0,
@@ -301,7 +298,7 @@ def test_without_the_explicit_config_the_planted_values_would_be_read(
 
     config = Config(host=f"https://{HOST}", auth_type="pat")
 
-    assert config.token == ENV_SECRET
+    assert config.token == ENV_CANARY
 
 
 def test_the_service_principal_headers_come_from_its_own_token(
@@ -316,10 +313,10 @@ def test_the_service_principal_headers_come_from_its_own_token(
 
     monkeypatch.setattr(oauth.ClientCredentials, "token", token)
 
-    headers = dbx.m2m_credentials(HOST, "app-1", CLIENT_SECRET)()
+    headers = dbx.m2m_credentials(HOST, "app-1", M2M_CANARY)()
 
     assert headers() == {"Authorization": "Bearer issued-access"}
-    assert issued[-1] == ("app-1", CLIENT_SECRET)
+    assert issued[-1] == ("app-1", M2M_CANARY)
 
 
 # --- canaries -----------------------------------------------------------------------------------
@@ -373,8 +370,8 @@ def run_source(
 ) -> Callable[..., Outcome]:
     """Run ``contractum test --source URL`` with every report file and scan every channel."""
     monkeypatch.setenv("CONTRACTUM_KEYRING", "0")
-    monkeypatch.setenv("CONTRACTUM_SOURCE_TOKEN", TOKEN)
-    monkeypatch.setenv("CONTRACTUM_SOURCE_CLIENT_SECRET", CLIENT_SECRET)
+    monkeypatch.setenv("CONTRACTUM_SOURCE_TOKEN", PAT_CANARY)
+    monkeypatch.setenv("CONTRACTUM_SOURCE_CLIENT_SECRET", M2M_CANARY)
     caplog.set_level(logging.DEBUG)
     reports = tmp_path / "reports"
     reports.mkdir()
@@ -384,14 +381,14 @@ def run_source(
         argv = ["test", "--source", url, "--contract-file", str(_contract(tmp_path))]
         outcome = run_main([*argv, *files, *extra], capsys=capfd, monkeypatch=monkeypatch)
         assert outcome.code == expect, outcome.output
-        assert_no_secret(outcome.stdout + outcome.stderr, TOKEN, CLIENT_SECRET)
-        assert_no_secret(caplog.text, TOKEN, CLIENT_SECRET)
+        assert_no_secret(outcome.stdout + outcome.stderr, PAT_CANARY, M2M_CANARY)
+        assert_no_secret(caplog.text, PAT_CANARY, M2M_CANARY)
         for record in caplog.records:
-            assert_no_secret(record.getMessage(), TOKEN, CLIENT_SECRET)
+            assert_no_secret(record.getMessage(), PAT_CANARY, M2M_CANARY)
         for path in sorted(tmp_path.rglob("*")):
             if path.is_file():
                 text = path.read_bytes().decode("utf-8", "replace")
-                assert_no_secret(text, TOKEN, CLIENT_SECRET)
+                assert_no_secret(text, PAT_CANARY, M2M_CANARY)
         return outcome
 
     return run
@@ -401,7 +398,7 @@ def _echo(make: Callable[[str], BaseException]) -> Callable[..., Any]:
     """A connector that logs the secret and fails with it in the message, cause and context."""
 
     def connector(**kwargs: Any) -> Any:
-        secret = kwargs.get("access_token") or CLIENT_SECRET
+        secret = kwargs.get("access_token") or M2M_CANARY
         logging.getLogger("databricks.sql").error("ThriftBackend.attempt_request: %s", secret)
         logging.getLogger("urllib3").warning("Retrying after %s", secret)
         try:
@@ -452,7 +449,7 @@ def test_a_failure_echoing_the_secret_leaks_nothing(
 
     assert shown in outcome.output
     assert "***" in outcome.output
-    assert_no_secret(_chain_text(raised.value), TOKEN, CLIENT_SECRET)
+    assert_no_secret(_chain_text(raised.value), PAT_CANARY, M2M_CANARY)
     assert raised.value.__cause__ is None
     assert raised.value.__context__ is None
 
@@ -460,7 +457,7 @@ def test_a_failure_echoing_the_secret_leaks_nothing(
 def test_a_failing_statement_echoing_the_secret_leaks_nothing(
     run_source: Callable[..., Outcome], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    failure = exc.ServerOperationError(f"[PARSE_SYNTAX_ERROR] near '{TOKEN}'", {})
+    failure = exc.ServerOperationError(f"[PARSE_SYNTAX_ERROR] near '{PAT_CANARY}'", {})
     workspace = FakeWorkspace([_ORDERS], fail={"dbx.sample": failure})
     monkeypatch.setattr(databricks_sql, "connect", workspace.connect)
 
@@ -477,7 +474,7 @@ def test_a_successful_run_holds_the_secret_nowhere(
 
     outcome = run_source(URL, expect=0)
 
-    assert workspace.connections[0].kwargs["access_token"] == TOKEN
+    assert workspace.connections[0].kwargs["access_token"] == PAT_CANARY
     assert "SQL warehouse abc123" in outcome.stderr
     report = json.loads((tmp_path / "reports" / "test.json").read_text(encoding="utf-8"))
     source = report["dataset"]["source"]
@@ -506,4 +503,4 @@ def test_source_test_checks_the_connection_with_catalog_reads_only(
     assert "personal access token" in outcome.stdout
     sent = [text for text, _ in workspace.connections[0].statements]
     assert all(not text.startswith("SELECT `") for text in sent)
-    assert_no_secret(outcome.output, TOKEN, CLIENT_SECRET)
+    assert_no_secret(outcome.output, PAT_CANARY, M2M_CANARY)

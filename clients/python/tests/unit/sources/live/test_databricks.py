@@ -42,9 +42,7 @@ from support.live_databricks import (  # noqa: E402
 from contractum.sources.live import databricks as dbx  # noqa: E402
 
 PAT_CANARY = "dbx-pat-canary-Hk3Rw8Zq1"
-TOKEN = PAT_CANARY
 M2M_CANARY = "dbx-m2m-canary-Pv6Ty2Ln4"
-CLIENT_SECRET = M2M_CANARY
 HOST = "adb-1234567890123456.7.azuredatabricks.net"
 HTTP_PATH = "/sql/1.0/warehouses/abc123def456"
 URL = f"databricks://{HOST}/main/sales?http_path={HTTP_PATH}"
@@ -56,7 +54,7 @@ _DESCRIBE = "DESCRIBE TABLE EXTENDED `main`.`sales`.`orders` AS JSON"
 @pytest.fixture(autouse=True)
 def _token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CONTRACTUM_KEYRING", "0")
-    monkeypatch.setenv("CONTRACTUM_SOURCE_TOKEN", TOKEN)
+    monkeypatch.setenv("CONTRACTUM_SOURCE_TOKEN", PAT_CANARY)
     monkeypatch.delenv("CONTRACTUM_SOURCE_CLIENT_SECRET", raising=False)
 
 
@@ -88,12 +86,12 @@ def _sent(conn: FakeDatabricksConnection) -> list[str]:
 
 
 def test_a_token_sign_in_passes_explicit_keywords_only() -> None:
-    kwargs = dbx.connect_kwargs(parse_source(URL + "&auth=pat"), SecretValues(token=TOKEN))
+    kwargs = dbx.connect_kwargs(parse_source(URL + "&auth=pat"), SecretValues(token=PAT_CANARY))
 
     assert kwargs == {
         "server_hostname": HOST,
         "http_path": HTTP_PATH,
-        "access_token": TOKEN,
+        "access_token": PAT_CANARY,
         "session_configuration": {"STATEMENT_TIMEOUT": "600"},
         "enable_telemetry": False,
         "_socket_timeout": 60,
@@ -106,11 +104,11 @@ def test_a_token_sign_in_passes_explicit_keywords_only() -> None:
 def test_a_service_principal_passes_a_provider_and_no_token() -> None:
     spec = parse_source(URL + "&client_id=app-1")
 
-    kwargs = dbx.connect_kwargs(_with_auth(spec, "m2m"), SecretValues(client_secret=CLIENT_SECRET))
+    kwargs = dbx.connect_kwargs(_with_auth(spec, "m2m"), SecretValues(client_secret=M2M_CANARY))
 
     assert "access_token" not in kwargs
     assert callable(kwargs["credentials_provider"])
-    assert CLIENT_SECRET not in repr(kwargs)
+    assert M2M_CANARY not in repr(kwargs)
 
 
 def _with_auth(spec: Any, auth: str) -> Any:
@@ -120,7 +118,7 @@ def _with_auth(spec: Any, auth: str) -> Any:
 
 
 def test_a_client_id_alone_means_a_service_principal(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CONTRACTUM_SOURCE_CLIENT_SECRET", CLIENT_SECRET)
+    monkeypatch.setenv("CONTRACTUM_SOURCE_CLIENT_SECRET", M2M_CANARY)
     seen: list[dict[str, Any]] = []
     fake = FakeWorkspace([_ORDERS])
 
@@ -142,7 +140,7 @@ def test_a_client_id_alone_means_a_service_principal(monkeypatch: pytest.MonkeyP
     [
         (URL, None, "needs a personal access token"),
         (URL + "&auth=m2m&client_id=app-1", None, "needs the OAuth secret"),
-        (URL + "&auth=m2m", CLIENT_SECRET, "needs client_id"),
+        (URL + "&auth=m2m", M2M_CANARY, "needs client_id"),
         (URL + "&auth=pat&client_id=app-1", None, "takes no client_id"),
         (f"databricks://{HOST}/main/sales", None, "needs http_path"),
     ],
@@ -184,7 +182,7 @@ def test_the_descriptor_holds_no_secret(open_source: Callable[..., Opened]) -> N
 
     text = repr(source.descriptor) + repr(source._adapter)
 
-    assert TOKEN not in text
+    assert PAT_CANARY not in text
     assert source.descriptor.host == HOST
     assert source.descriptor.database == "main"
     assert source.descriptor.port is None
@@ -208,7 +206,7 @@ def test_without_the_extra_the_message_names_it(
 ) -> None:
     import sys
 
-    monkeypatch.setenv("CONTRACTUM_SOURCE_CLIENT_SECRET", CLIENT_SECRET)
+    monkeypatch.setenv("CONTRACTUM_SOURCE_CLIENT_SECRET", M2M_CANARY)
     monkeypatch.setitem(sys.modules, module, None)
 
     with pytest.raises(ExtraNotInstalledError, match="databricks"):
@@ -584,12 +582,12 @@ def test_a_raw_urllib3_error_holding_the_token_leaks_nothing(
     caplog: pytest.LogCaptureFixture, assert_no_secret: Callable[..., None]
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    failure = max_retry_error(f"connection refused, Authorization: Bearer {TOKEN}")
+    failure = max_retry_error(f"connection refused, Authorization: Bearer {PAT_CANARY}")
     fake = FakeWorkspace([_ORDERS], connect_error=failure)
 
     def connector(**kwargs: Any) -> Any:
-        logging.getLogger("urllib3.connectionpool").warning("Retrying after %s", TOKEN)
-        logging.getLogger("databricks.sql.backend.thrift_backend").error("HTTPError %s", TOKEN)
+        logging.getLogger("urllib3.connectionpool").warning("Retrying after %s", PAT_CANARY)
+        logging.getLogger("databricks.sql.backend.thrift_backend").error("HTTPError %s", PAT_CANARY)
         return fake.connect(**kwargs)
 
     source = dbx.DatabricksSource(parse_source(URL), connect=connector, notice=lambda _: None)
@@ -599,8 +597,8 @@ def test_a_raw_urllib3_error_holding_the_token_leaks_nothing(
     assert raised.value.code == "connect"
     assert "MaxRetryError" in str(raised.value)
     assert raised.value.__cause__ is None and raised.value.__context__ is None
-    assert_no_secret(_chain_text(raised.value), TOKEN)
-    assert_no_secret(caplog.text, TOKEN)
+    assert_no_secret(_chain_text(raised.value), PAT_CANARY)
+    assert_no_secret(caplog.text, PAT_CANARY)
 
 
 @pytest.mark.parametrize(
@@ -629,7 +627,7 @@ def test_connect_failures_are_told_apart(failure: BaseException, code: str) -> N
 def test_a_service_principal_sign_in_hint_names_the_secret_variable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("CONTRACTUM_SOURCE_CLIENT_SECRET", CLIENT_SECRET)
+    monkeypatch.setenv("CONTRACTUM_SOURCE_CLIENT_SECRET", M2M_CANARY)
     fake = FakeWorkspace([_ORDERS], connect_error=exc.RequestError("401 Unauthorized"))
     source = dbx.DatabricksSource(
         parse_source(URL + "&client_id=app-1"), connect=fake.connect, notice=lambda _: None
@@ -658,7 +656,7 @@ def test_a_server_statement_timeout_is_a_timeout(open_source: Callable[..., Open
 
 
 def test_another_statement_error_is_a_refused_read(open_source: Callable[..., Opened]) -> None:
-    failure = exc.ServerOperationError(f"[INSUFFICIENT_PERMISSIONS] near {TOKEN}", {})
+    failure = exc.ServerOperationError(f"[INSUFFICIENT_PERMISSIONS] near {PAT_CANARY}", {})
     source, _, _ = open_source(_ORDERS, fail={"dbx.sample": failure})
     ref = source.resolve(["orders"])
 
@@ -666,7 +664,7 @@ def test_another_statement_error_is_a_refused_read(open_source: Callable[..., Op
         source.read(ref, ["id"], SampleLimits(5, 10))
 
     assert raised.value.code == "refused-statement"
-    assert TOKEN not in str(raised.value)
+    assert PAT_CANARY not in str(raised.value)
 
 
 def test_a_catalog_answer_without_an_expected_column_is_a_data_load_error(
@@ -749,7 +747,7 @@ def test_the_service_principal_provider_builds_an_explicit_config(
     monkeypatch.setattr(sdk_config, "get_host_metadata", no_metadata)
     monkeypatch.setattr(sdk_config, "get_endpoints_from_url", lambda url: endpoints)
 
-    provider = dbx.m2m_credentials(HOST, "app-1", CLIENT_SECRET)
+    provider = dbx.m2m_credentials(HOST, "app-1", M2M_CANARY)
     headers = provider()
     config = headers.__self__  # type: ignore[attr-defined]
 

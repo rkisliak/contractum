@@ -44,7 +44,6 @@ from contractum.sources.live import snowflake as sf  # noqa: E402
 
 PASSPHRASE = "sf-key-passphrase-canary-Hq7Wd2Kx9"
 PAT_CANARY = "sf-pat-canary-Vn3Bc8Rt5Yp1"
-TOKEN = PAT_CANARY
 FILE_PASSWORD = "sf-connections-toml-canary-Zs6Jm4"
 ENV_PASSWORD = "sf-env-password-canary-Ug2Ny7"
 _FIELDS = frozenset(
@@ -91,16 +90,16 @@ def test_every_key_pair_keyword_is_a_connection_config_field(key_file: Path) -> 
 
 
 def test_every_token_keyword_is_a_connection_config_field() -> None:
-    kwargs = sf.connect_kwargs(parse_source(_PAT_URL), SecretValues(token=TOKEN))
+    kwargs = sf.connect_kwargs(parse_source(_PAT_URL), SecretValues(token=PAT_CANARY))
 
     assert _unknown(kwargs) == set()
     config = ConnectionConfig.from_connection_args(**kwargs)
     assert config._extra == {}
-    assert (config.authenticator, config.token) == ("PROGRAMMATIC_ACCESS_TOKEN", TOKEN)
+    assert (config.authenticator, config.token) == ("PROGRAMMATIC_ACCESS_TOKEN", PAT_CANARY)
 
 
 def test_a_mistyped_keyword_would_be_caught() -> None:
-    kwargs = {**sf.connect_kwargs(parse_source(_PAT_URL), SecretValues(token=TOKEN))}
+    kwargs = {**sf.connect_kwargs(parse_source(_PAT_URL), SecretValues(token=PAT_CANARY))}
     kwargs["bogus_param"] = 1
 
     assert _unknown(kwargs) == {"bogus_param"}
@@ -111,7 +110,7 @@ def test_a_mistyped_keyword_would_be_caught() -> None:
 def test_the_keywords_load_no_saved_connection(key_file: Path) -> None:
     for spec, secrets in (
         (parse_source(_keypair_url(key_file)), SecretValues(key_passphrase=PASSPHRASE)),
-        (parse_source(_PAT_URL), SecretValues(token=TOKEN)),
+        (parse_source(_PAT_URL), SecretValues(token=PAT_CANARY)),
     ):
         config = ConnectionConfig.from_connection_args(**sf.connect_kwargs(spec, secrets))
 
@@ -172,7 +171,7 @@ def test_planted_files_and_variables_never_reach_the_connector(
 ) -> None:
     _plant_home(tmp_path / "home", monkeypatch)
     if auth == "pat":
-        monkeypatch.setenv("CONTRACTUM_SOURCE_TOKEN", TOKEN)
+        monkeypatch.setenv("CONTRACTUM_SOURCE_TOKEN", PAT_CANARY)
         url = _PAT_URL
     else:
         monkeypatch.setenv("CONTRACTUM_SOURCE_KEY_PASSPHRASE", PASSPHRASE)
@@ -191,7 +190,9 @@ def test_planted_files_and_variables_never_reach_the_connector(
     (kwargs,) = seen
     assert kwargs == sf.connect_kwargs(
         parse_source(url),
-        SecretValues(token=TOKEN) if auth == "pat" else SecretValues(key_passphrase=PASSPHRASE),
+        SecretValues(token=PAT_CANARY)
+        if auth == "pat"
+        else SecretValues(key_passphrase=PASSPHRASE),
     )
     text = repr(kwargs)
     assert FILE_PASSWORD not in text
@@ -252,7 +253,7 @@ def run_source(
 ) -> Callable[..., Outcome]:
     """Run ``contractum test --source URL`` with every report file and scan every channel."""
     monkeypatch.setenv("CONTRACTUM_SOURCE_KEY_PASSPHRASE", PASSPHRASE)
-    monkeypatch.setenv("CONTRACTUM_SOURCE_TOKEN", TOKEN)
+    monkeypatch.setenv("CONTRACTUM_SOURCE_TOKEN", PAT_CANARY)
     caplog.set_level(logging.DEBUG)
     reports = tmp_path / "reports"
     reports.mkdir()
@@ -262,13 +263,15 @@ def run_source(
         argv = ["test", "--source", url, "--contract-file", str(_contract(tmp_path))]
         outcome = run_main([*argv, *files, *extra], capsys=capfd, monkeypatch=monkeypatch)
         assert outcome.code == expect, outcome.output
-        assert_no_secret(outcome.stdout + outcome.stderr, PASSPHRASE, TOKEN)
-        assert_no_secret(caplog.text, PASSPHRASE, TOKEN)
+        assert_no_secret(outcome.stdout + outcome.stderr, PASSPHRASE, PAT_CANARY)
+        assert_no_secret(caplog.text, PASSPHRASE, PAT_CANARY)
         for record in caplog.records:
-            assert_no_secret(record.getMessage(), PASSPHRASE, TOKEN)
+            assert_no_secret(record.getMessage(), PASSPHRASE, PAT_CANARY)
         for path in sorted(tmp_path.rglob("*")):
             if path.is_file():
-                assert_no_secret(path.read_bytes().decode("utf-8", "replace"), PASSPHRASE, TOKEN)
+                assert_no_secret(
+                    path.read_bytes().decode("utf-8", "replace"), PASSPHRASE, PAT_CANARY
+                )
         return outcome
 
     return run
@@ -334,7 +337,7 @@ def test_a_failure_echoing_the_secret_leaks_nothing(
 
     assert shown in outcome.output
     assert "***" in outcome.output
-    assert_no_secret(_chain_text(raised.value), PASSPHRASE, TOKEN)
+    assert_no_secret(_chain_text(raised.value), PASSPHRASE, PAT_CANARY)
     assert raised.value.__cause__ is None
     assert raised.value.__context__ is None
 
@@ -343,7 +346,9 @@ def test_a_failing_statement_echoing_the_secret_leaks_nothing(
     run_source: Callable[..., Outcome], monkeypatch: pytest.MonkeyPatch, key_file: Path
 ) -> None:
     failure = errors.ProgrammingError(
-        f"SQL compilation error near '{PASSPHRASE}' and '{TOKEN}'", errno=1003, sqlstate="42000"
+        f"SQL compilation error near '{PASSPHRASE}' and '{PAT_CANARY}'",
+        errno=1003,
+        sqlstate="42000",
     )
     account = FakeAccount([FakeTable("SHOP", "PUBLIC", "ORDERS")], fail={"sf.sample": failure})
     monkeypatch.setattr(

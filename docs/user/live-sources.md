@@ -1,8 +1,8 @@
 # Test a live table
 
 For data engineers who want to check a database table against a contract where the table lives,
-without exporting it to a file first. This page covers PostgreSQL, SQL Server and Azure SQL. For
-files, DataFrames, reports and exit codes, see [SDK and CLI](sdk-cli.md).
+without exporting it to a file first. This page covers PostgreSQL, SQL Server, Azure SQL and
+Snowflake. For files, DataFrames, reports and exit codes, see [SDK and CLI](sdk-cli.md).
 
 ## Install a database extra
 
@@ -17,6 +17,7 @@ uv tool install "contractum[postgres] @ $WHEEL"
 |----------|-------|
 | PostgreSQL | `contractum[postgres]` |
 | SQL Server, Azure SQL and Fabric | `contractum[sqlserver]`, see [SQL Server, Azure SQL and Fabric](#sql-server-azure-sql-and-fabric) |
+| Snowflake | `contractum[snowflake]`, see [Snowflake](#snowflake) |
 
 Without the extra, `--source` stops with exit 2 and names the extra to install.
 
@@ -56,9 +57,9 @@ sign-in: ok (analyst)
 structure: ok (table public.orders, 4 columns)
 ```
 
-- `connect` opens the connection, `sign-in` signs in with the password, and `structure` reads the
-  catalog. With `--table` it reads the columns of that table; without it, it lists the tables of
-  the schema.
+- `connect` opens the connection, `sign-in` signs in with the password, key or token, and
+  `structure` reads the catalog. With `--table` it reads the columns of that table; without it,
+  it lists the tables of the schema.
 - A step after a failed one shows `not run`. The command then exits 2 and prints a hint, such as
   where the password comes from.
 - It reads no table row. `--timeout SECONDS` bounds the structure read (default 60, at most 600).
@@ -161,7 +162,8 @@ read `PGPASSWORD`, `~/.pgpass` or a PostgreSQL service file.
 ## Connection security
 
 This section covers PostgreSQL. For SQL Server, see
-[SQL Server connection security](#sql-server-connection-security).
+[SQL Server connection security](#sql-server-connection-security). For Snowflake, see
+[Sign in to Snowflake](#sign-in-to-snowflake).
 
 The client protects the connection to a remote server with verified TLS. When the URL or profile
 sets no TLS option, the client asks for `sslmode=verify-full` and checks the server certificate
@@ -210,7 +212,9 @@ only in case and neither matches exactly, the run stops and names both. Without 
 searches every schema except the system schemas. When more than one schema holds a table of that name, the run stops and lists
 the schemas: add the schema to the name. In PostgreSQL, tables, views, materialized views,
 partitioned tables and foreign tables can be tested. In SQL Server, tables and views can be
-tested, and names match as the database collation says, which by default ignores case.
+tested, and names match as the database collation says, which by default ignores case. In
+Snowflake, tables can be tested but views cannot, and the schema name may also differ in case. See
+[Snowflake table names](#snowflake-table-names).
 
 ## Schema only or a sample
 
@@ -281,7 +285,8 @@ contractum test --contract-file contracts/orders.yaml \
 A value above the largest value, or below 1, is an error with exit 2. The client never lowers
 it for you. When the time is up, the client cancels the running query on the server. On SQL
 Server, a query that has not sent its first row cannot be cancelled: the server stops it 2
-seconds after the time limit.
+seconds after the time limit. On Snowflake, the client aborts the query, or closes the session
+while the query is still starting.
 
 When the size or time limit stops the read, the client tests the rows it already read. The
 report shows the number of rows read and why the read stopped, and the command prints a warning.
@@ -294,7 +299,8 @@ seconds on a laptop. On a slow network or a busy server, a large `--limit` may n
 ## Read-only by design
 
 The client only reads. It sends fixed catalog queries and one `SELECT` that lists the columns by
-name and is limited to the rows it reads (`LIMIT` in PostgreSQL, `TOP` in SQL Server). There is
+name and is limited to the rows it reads (`LIMIT` in PostgreSQL and Snowflake, `TOP` in SQL
+Server). There is
 no option for your own SQL, and nothing from the contract or the command line is run as SQL.
 
 - **Every statement is checked.** The client parses each statement and compares it with the fixed
@@ -303,6 +309,7 @@ no option for your own SQL, and nothing from the contract or the command line is
 - **The session is read-only.** PostgreSQL runs every statement in a read-only transaction, so a
   write would fail on the server too. SQL Server has no read-only session, so there the login
   must be read-only. The client never commits on SQL Server, and rolls back after each query.
+  On Snowflake, use a read-only role.
 - **Names stay data.** Table and column names from the contract are looked up in the catalog as
   values, never pasted into SQL. Only the names the catalog returns are quoted into the `SELECT`.
 - **A wrong name stops the run first.** A name that matches no table, or more than one, stops
@@ -311,7 +318,8 @@ no option for your own SQL, and nothing from the contract or the command line is
 - **Credentials.** PostgreSQL gets the password on its own, never inside a connection string.
   The client stops with exit 2 while `PGSERVICE` is set, because libpq would then read a
   service file. SQL Server needs a SQL login's password in the connection string: the client
-  quotes it, so no character in it can change another setting.
+  quotes it, so no character in it can change another setting. Snowflake gets the key
+  passphrase or token as a setting of its own.
 - **Error messages.** They show what the database reported, with every password masked as `***`.
 - **Timeouts.** Connecting gives up after 30 seconds, and reading the rows after the
   `--timeout` limit. See [Limits and timeouts](#limits-and-timeouts).
@@ -332,7 +340,8 @@ GRANT SELECT ON ALL TABLES IN SCHEMA sales TO contract_tests;
 run `ALTER DEFAULT PRIVILEGES IN SCHEMA sales GRANT SELECT ON TABLES TO contract_tests` as the
 owner of the new tables.
 
-For SQL Server, see [Use a read-only SQL Server login](#use-a-read-only-sql-server-login).
+For SQL Server, see [Use a read-only SQL Server login](#use-a-read-only-sql-server-login). For
+Snowflake, see [Use a read-only Snowflake role](#use-a-read-only-snowflake-role).
 
 ## SQL Server, Azure SQL and Fabric
 
@@ -444,5 +453,147 @@ The client reads the column types from `INFORMATION_SCHEMA.COLUMNS`:
   6 fraction digits: the seventh digit (100 nanoseconds) is dropped.
 - `decimal(p,0)` follows the same integer rule as PostgreSQL `numeric(p,0)`.
 - `xml`, `sql_variant`, `hierarchyid`, `geography` and `geometry` cannot be compared. The
+  report marks such a column as "type not comparable", as described in
+  [How column types are compared](#how-column-types-are-compared).
+
+## Snowflake
+
+The `snowflake` extra tests Snowflake tables. It installs the official
+`snowflake-connector-python` driver. Snowflake support is tested against a faithful simulation of
+the official connector, not against a live Snowflake account.
+
+```bash
+uv tool install "contractum[snowflake] @ $WHEEL"
+read -rs CONTRACTUM_SOURCE_KEY_PASSPHRASE && export CONTRACTUM_SOURCE_KEY_PASSPHRASE
+contractum test --contract-file contracts/orders.yaml --ignore-case \
+  --source "snowflake://ANALYST@myorg-myaccount/SHOP/SALES?warehouse=TESTING&auth=keypair&private_key_file=$HOME/.snowflake/rsa_key.p8" \
+  --table orders
+```
+
+Snowflake stores unquoted names in upper case. `--ignore-case` lets the lower-case column names
+of a contract match upper-case columns such as `ORDER_ID`.
+
+### Snowflake URL and profile
+
+The URL has the form `snowflake://USER@ACCOUNT/DATABASE/SCHEMA`. `ACCOUNT` is the account
+identifier, such as `myorg-myaccount`. The schema is optional, and the URL takes no port. It
+takes these query options:
+
+- `warehouse`: the warehouse that runs the sample. A sample needs it, `--schema-only` does not.
+  See [Warehouses and billing](#warehouses-and-billing).
+- `role`: the role to use. Without it, Snowflake uses the user's default role.
+- `auth`: how to sign in: `keypair` or `pat`. A `private_key_file` without `auth` means `keypair`.
+- `private_key_file`: the path of the private key file, for `auth=keypair` only
+
+A Snowflake profile takes the keys `kind = "snowflake"`, `account`, `database`, `schema`,
+`username`, `warehouse`, `role`, `auth` and `private_key_file`:
+
+```toml
+[sources.prod-sf]
+kind = "snowflake"
+account = "myorg-myaccount"
+database = "SHOP"
+schema = "SALES"
+username = "ANALYST"
+warehouse = "TESTING"
+auth = "keypair"
+private_key_file = "/home/analyst/.snowflake/rsa_key.p8"
+```
+
+### Sign in to Snowflake
+
+The client signs in with a key pair or a programmatic access token. It never uses a password or a
+browser.
+
+| `auth` | Sign-in | Where the secret comes from |
+|--------|---------|-----------------------------|
+| `keypair` | the private key file in `private_key_file` | the key passphrase, if the key has one: `CONTRACTUM_SOURCE_KEY_PASSPHRASE`, `CONTRACTUM_SOURCE_<NAME>_KEY_PASSPHRASE` or the OS keyring |
+| `pat` | a programmatic access token | the token: `CONTRACTUM_SOURCE_TOKEN`, `CONTRACTUM_SOURCE_<NAME>_TOKEN` or the OS keyring |
+
+To set up a key pair:
+
+1. Create an encrypted private key and its public key. `openssl` asks for the passphrase:
+
+   ```bash
+   openssl genrsa 2048 | openssl pkcs8 -topk8 -v2 aes256 -inform PEM -out rsa_key.p8
+   openssl rsa -in rsa_key.p8 -pubout -out rsa_key.pub
+   ```
+
+2. Assign the public key to the Snowflake user. Paste the key from `rsa_key.pub` without its
+   `BEGIN` and `END` lines:
+
+   ```sql
+   ALTER USER analyst SET RSA_PUBLIC_KEY = 'MIIBIjANBgkqh...';
+   ```
+
+3. Put the path of `rsa_key.p8` in `private_key_file`, and the passphrase in
+   `CONTRACTUM_SOURCE_KEY_PASSPHRASE`.
+
+The URL or profile holds the path of the key file, never the key: a value that holds a key is
+refused. For a token, create a programmatic access token for the user in Snowflake, then put it in
+`CONTRACTUM_SOURCE_TOKEN`. In the OS keyring, the user name of a URL source has the form
+`snowflake://ANALYST@myorg-myaccount/SHOP`.
+
+The client passes every setting to the driver itself and names no saved connection, so the
+driver loads no profile from `connections.toml`. The client never lets the driver store
+temporary credentials in the OS credential store. The connection uses the driver's default
+transport security, which is HTTPS with a verified server certificate.
+
+### Warehouses and billing
+
+- **Schema-only runs need no running warehouse.** The client reads the catalog with
+  `SHOW TABLES` and `SHOW COLUMNS`, which Snowflake documents as needing no running warehouse.
+  When `SHOW COLUMNS` fails, the client reads `DESCRIBE TABLE` instead. `contractum source test`
+  uses the same commands.
+- **A sample needs a named warehouse.** Without `warehouse`, a run that reads rows stops with
+  exit 2 before it reads any row.
+- **One notice before a sample.** Just before the `SELECT`, the client prints one line on stderr
+  that names the warehouse. A suspended warehouse starts for the query, and Snowflake may bill
+  for it.
+- **No retries.** When the time limit stops a query, the client does not run it again. Every
+  query also stops on the server after 600 seconds.
+
+### Snowflake table names
+
+The client lists the tables with `SHOW TABLES` and matches the name itself, so the contract's
+name never goes into SQL. It takes the exact spelling first, then one table that differs only in
+case: `orders` finds `ORDERS`. The schema name matches the same way.
+
+- Without a schema in the name, the client looks in the schema of `--source`. When the source
+  names no schema, it looks in every schema of the database.
+- `SHOW TABLES` lists tables, not views, so a view cannot be tested.
+- Snowflake lists only the tables that the role may see. When a table is missing, check the
+  role's grants.
+- Snowflake returns at most 10,000 rows for these commands. A list of exactly 10,000 tables or
+  columns may be cut short, so the run stops with exit 2. Name the schema in `--source` to list
+  fewer tables.
+
+### Use a read-only Snowflake role
+
+A role that can only read is your main safeguard. Grant it the warehouse, the database, the
+schema and read access to its tables, then give it to the user:
+
+```sql
+CREATE ROLE contract_tests;
+GRANT USAGE ON WAREHOUSE testing TO ROLE contract_tests;
+GRANT USAGE ON DATABASE shop TO ROLE contract_tests;
+GRANT USAGE ON SCHEMA shop.sales TO ROLE contract_tests;
+GRANT SELECT ON ALL TABLES IN SCHEMA shop.sales TO ROLE contract_tests;
+GRANT SELECT ON FUTURE TABLES IN SCHEMA shop.sales TO ROLE contract_tests;
+GRANT ROLE contract_tests TO USER analyst;
+```
+
+Then add `role=CONTRACT_TESTS` to the URL, or `role` to the profile.
+
+### Snowflake column types
+
+The client reads the column types from `SHOW COLUMNS`:
+
+- `NUMBER(p,0)` follows the same integer rule as PostgreSQL `numeric(p,0)`. `INT` and `BIGINT`
+  are `NUMBER(38,0)`, so a contract `integer` passes with a note.
+- `TIMESTAMP_LTZ` and `TIMESTAMP_TZ` values are compared in UTC, `TIMESTAMP_NTZ` values as
+  they are. Timestamps and times keep 6 fraction digits.
+- `FLOAT`, `DOUBLE` and `REAL` are 64-bit floats.
+- `VARIANT`, `OBJECT`, `ARRAY`, `GEOGRAPHY`, `GEOMETRY` and `VECTOR` cannot be compared. The
   report marks such a column as "type not comparable", as described in
   [How column types are compared](#how-column-types-are-compared).

@@ -92,11 +92,11 @@ def test_the_default_path_is_the_profiles_file(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("key", "variable"),
     [
-        ("password", "CONTRACTUM_SOURCE_PASSWORD"),
-        ("token", "CONTRACTUM_SOURCE_TOKEN"),
-        ("client_secret", "CONTRACTUM_SOURCE_CLIENT_SECRET"),
-        ("private_key_passphrase", "CONTRACTUM_SOURCE_KEY_PASSPHRASE"),
-        ("private_key", "CONTRACTUM_SOURCE_TOKEN"),
+        ("password", "CONTRACTUM_SOURCE_PROD_PG_PASSWORD"),
+        ("token", "CONTRACTUM_SOURCE_PROD_PG_TOKEN"),
+        ("client_secret", "CONTRACTUM_SOURCE_PROD_PG_CLIENT_SECRET"),
+        ("private_key_passphrase", "CONTRACTUM_SOURCE_PROD_PG_KEY_PASSPHRASE"),
+        ("private_key", "CONTRACTUM_SOURCE_PROD_PG_TOKEN"),
     ],
 )
 def test_a_secret_looking_key_is_refused_without_its_value(
@@ -112,6 +112,7 @@ def test_a_secret_looking_key_is_refused_without_its_value(
         load_source_profiles(file)
 
     assert variable in (raised.value.hint or "")
+    assert "OS keyring (service contractum-source, user prod-pg)" in (raised.value.hint or "")
     assert_no_secret(str(raised.value) + (raised.value.hint or ""), canary_token)
 
 

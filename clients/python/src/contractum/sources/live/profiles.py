@@ -10,10 +10,10 @@ The tables live next to the server profiles in the same TOML file::
     sslmode = "verify-full"
 
 A profile holds non-secret settings only. A key that looks like a secret (password, token,
-secret, passphrase, key) is refused with the environment variable to use instead, except the
-non-secret keys in ``SOURCE_PROFILE_KEYS`` (``private_key_file`` is a path, ``client_id`` and
-``tenant_id`` are identifiers). Whether a key applies to the profile's kind is checked when the
-profile is turned into a source (``spec.parse_source``).
+secret, passphrase, key) is refused with the environment variable and keyring entry to use
+instead, except the non-secret keys in ``SOURCE_PROFILE_KEYS`` (``private_key_file`` is a path,
+``client_id`` and ``tenant_id`` are identifiers). Whether a key applies to the profile's kind
+is checked when the profile is turned into a source (``spec.parse_source``).
 """
 
 from __future__ import annotations
@@ -100,10 +100,10 @@ def _profile(name: str, table: object) -> SourceProfile:
 
 def _checked_key(name: str, key: str) -> str:
     if looks_secret(key):
-        variable = secret_variable(key)
+        variable = secret_variable(key, name)
         raise ConfigError(
             f"source profile {name!r} has the key {key[:40]!r}, which looks like a secret",
-            hint=f"profiles never hold secrets; {secret_hint(str(variable))}",
+            hint=f"profiles never hold secrets; {secret_hint(str(variable), profile=name)}",
         )
     if key not in SOURCE_PROFILE_KEYS:
         raise ConfigError(

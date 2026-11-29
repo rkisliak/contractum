@@ -251,7 +251,7 @@ contractum test [OPTIONS] [DATA]
 | `--offline` | flag |  | Use only the lock, the pulled files and the cache; no network. |
 | `--fail-on-deprecated` | flag |  | Fail when the contract version is deprecated. |
 | `--sunset-within` | DAYS |  | Fail when the contract is scheduled to sunset within DAYS days. |
-| `--source` | URL\|PROFILE |  | Test a live database table instead of DATA: a URL such as postgresql://USER@HOST:5432/DATABASE, or the name of a [sources.NAME] profile in the profiles file. The password comes from CONTRACTUM_SOURCE_PASSWORD, never from the URL or the profile. |
+| `--source` | URL\|PROFILE |  | Test a live database table instead of DATA: a URL such as postgresql://USER@HOST:5432/DATABASE, or the name of a [sources.NAME] profile in the profiles file. The password comes from CONTRACTUM_SOURCE_PASSWORD (CONTRACTUM_SOURCE_NAME_PASSWORD for profile NAME) or the OS keyring service contractum-source, never from the URL or the profile. |
 | `--table` | NAME |  | Table or view to test with --source, as TABLE or SCHEMA.TABLE; quote a part that holds a dot, as in "a.b".c (default: the schema object's physicalName, then its name). |
 | `--format` | `parquet`, `csv`, `tsv`, `json`, `ndjson`, `delta`, `ddl` |  | Dataset format when the file suffix does not say. |
 | `--object` | NAME |  | Schema object to test; needed when the contract has several. |

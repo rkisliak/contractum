@@ -3,8 +3,8 @@
 The source text is split with ``urllib.parse`` and checked here; it is never handed to a driver
 as a string (a malformed URL string can be echoed back, password included, in a driver error).
 A password in the URL, or a query key or profile key that looks like a secret, is refused with
-the environment variable to use instead. Every query key must be one the kind knows, so a typo
-never silently turns a safety default off.
+the environment variable and the OS keyring entry to use instead. Every query key must be one
+the kind knows, so a typo never silently turns a safety default off.
 
 ``split_name`` is the one splitter for ``--table`` and a contract's ``physicalName``: at most
 three dot-separated parts (double quotes, backticks or brackets keep a dot inside a part), each
@@ -27,6 +27,8 @@ if TYPE_CHECKING:
     from contractum.sources.live.profiles import SourceProfile
 
 KINDS: tuple[str, ...] = ("postgres", "sqlserver", "snowflake", "databricks")
+KEYRING_SERVICE = "contractum-source"
+"""The OS keyring service that holds source secrets; the SDK only reads it."""
 MAX_NAME_PARTS = 3
 MAX_PART_CHARS = 128
 
@@ -143,18 +145,30 @@ class SourceSpec:
     profile: str | None = None
 
 
-def secret_variable(key: str) -> str | None:
+def source_variable(suffix: str, profile: str | None = None) -> str:
+    """The environment variable of one secret: ``CONTRACTUM_SOURCE_<SUFFIX>`` for a URL, and
+    ``CONTRACTUM_SOURCE_<NAME>_<SUFFIX>`` for a saved profile (upper case, ``-`` becomes ``_``).
+    """
+    if profile is None:
+        return _ENV_PREFIX + suffix
+    return f"{_ENV_PREFIX}{profile.upper().replace('-', '_')}_{suffix}"
+
+
+def secret_variable(key: str, profile: str | None = None) -> str | None:
     """The environment variable for a secret-looking ``key``, or None when it looks harmless."""
     lowered = key.lower()
     for word, suffix in _SECRET_WORDS:
         if word in lowered:
-            return _ENV_PREFIX + suffix
+            return source_variable(suffix, profile)
     return None
 
 
-def secret_hint(variable: str) -> str:
-    """How to give a secret instead of writing it into a URL or profile."""
-    return f"put it in the {variable} environment variable"
+def secret_hint(variable: str, *, profile: str | None = None) -> str:
+    """How to give a secret instead of writing it into a URL or profile: the environment
+    variable, or the OS keyring entry (service ``contractum-source``, user = the profile name).
+    """
+    entry = f"service {KEYRING_SERVICE}" + (f", user {profile}" if profile is not None else "")
+    return f"put it in the {variable} environment variable or in the OS keyring ({entry})"
 
 
 def looks_secret(key: str) -> bool:
@@ -459,6 +473,7 @@ def _flag(value: object, where: str) -> bool | None:
 
 
 __all__ = [
+    "KEYRING_SERVICE",
     "KINDS",
     "MAX_NAME_PARTS",
     "MAX_PART_CHARS",
@@ -470,5 +485,6 @@ __all__ = [
     "parse_source",
     "secret_hint",
     "secret_variable",
+    "source_variable",
     "split_name",
 ]

@@ -178,7 +178,7 @@ def test_a_secret_in_a_saved_profile_is_refused_before_any_connection(
     )
 
     assert outcome.code == 2
-    assert "CONTRACTUM_SOURCE_PASSWORD" in outcome.output
+    assert "CONTRACTUM_SOURCE_PROD_PG_PASSWORD" in outcome.output
     assert_no_secret(outcome.output, canary_token)
 
 

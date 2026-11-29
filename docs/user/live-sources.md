@@ -30,7 +30,7 @@ The result is the same report as for a file, plus the source and which rows were
 [Reports and exit codes](sdk-cli.md#reports-and-exit-codes)). The exit codes are the same too: 0
 when every check passed, 1 when the data does not match, 2 on any error.
 
-- The password comes only from `CONTRACTUM_SOURCE_PASSWORD`, never from the URL.
+- The password comes from the environment or the OS keyring, never from the URL.
 - Give either a `DATA` file or `--source`, not both.
 
 ## Connect with a URL or a saved profile
@@ -73,7 +73,8 @@ The client refuses these with exit 2 before it connects, and never repeats the v
 
 - a password in the URL, such as `postgresql://analyst:PASSWORD@...`
 - a query option or profile key whose name contains `password`, `passwd`, `pwd`, `secret`,
-  `token`, `key` or `passphrase`. The message names the environment variable to use instead.
+  `token`, `key` or `passphrase`. The message names the environment variable and the OS keyring
+  entry to use instead.
 - any other query option or profile key that PostgreSQL does not take, so a typo cannot drop a
   setting silently
 - an empty `--source`, a port outside 1 to 65535, and control characters
@@ -125,7 +126,9 @@ enum, stops the run with exit 2 and names the column.
 - **Names stay data.** Table and column names from the contract are looked up in the catalog as
   values. Only the names the catalog returns are quoted into the `SELECT`.
 - **Credentials.** The password is passed to the driver on its own, never inside a connection
-  string. The client does not read `~/.pgpass`, and error messages show only the kind of error.
+  string. The client does not read `~/.pgpass` or `PGPASSWORD`. It stops with exit 2 while
+  `PGSERVICE` is set, because libpq would then read a service file.
+- **Error messages.** They show what the database reported, with every password masked as `***`.
 - **Timeouts.** Connecting gives up after 30 seconds, and each statement after 60 seconds.
 
 Use a database login that can only read the tables you test.

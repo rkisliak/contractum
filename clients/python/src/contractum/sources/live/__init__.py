@@ -124,8 +124,10 @@ def connect(source: str) -> LiveSource:
     """Open the live source ``source``: a URL such as ``postgresql://USER@HOST:5432/DB``, or the
     name of a saved ``[sources.NAME]`` profile in the profiles file.
 
-    The password comes from the ``CONTRACTUM_SOURCE_PASSWORD`` environment variable, never from
-    the URL or the profile. Use the result as a context manager so the connection is closed.
+    The password comes from the environment (``CONTRACTUM_SOURCE_PASSWORD`` for a URL,
+    ``CONTRACTUM_SOURCE_<NAME>_PASSWORD`` for a profile) or the OS keyring service
+    ``contractum-source``, never from the URL or the profile. Use the result as a context manager
+    so the connection is closed.
     """
     spec = parse_source(source)
     target = CONNECTORS.get(spec.kind)

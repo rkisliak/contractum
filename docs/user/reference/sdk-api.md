@@ -28,6 +28,7 @@ The public Python API of the `contractum` package: everything you can import fro
         - RateLimitedError
         - Report
         - ServerError
+        - SourceError
         - TestOptions
         - UnsupportedDatasetError
         - UsageError

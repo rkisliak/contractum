@@ -194,8 +194,31 @@ def test_a_wrong_password_exits_2_without_echoing_it(
     outcome = run_live("--contract-file", str(_contract(tmp_path)), password=wrong)
 
     assert outcome.code == 2
-    assert "cannot connect to PostgreSQL" in outcome.output
+    assert "cannot sign in to PostgreSQL" in outcome.output
+    assert "hint: check the user name; set CONTRACTUM_SOURCE_PASSWORD" in outcome.output
     assert_no_secret(outcome.output, wrong)
+
+
+def test_pgpassword_in_the_environment_is_never_used(
+    postgres: dict[str, Any],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    assert_no_secret: Callable[..., None],
+) -> None:
+    monkeypatch.delenv("CONTRACTUM_SOURCE_PASSWORD", raising=False)
+    monkeypatch.setenv("PGPASSWORD", postgres["password"])
+    url = f"postgresql://postgres@{postgres['host']}:{postgres['port']}/postgres"
+
+    outcome = run_main(
+        ["test", "--source", url, "--schema-only", "--contract-file", str(_contract(tmp_path))],
+        capsys=capsys,
+        monkeypatch=monkeypatch,
+    )
+
+    assert outcome.code == 2, outcome.output
+    assert "cannot sign in to PostgreSQL" in outcome.output
+    assert_no_secret(outcome.output, postgres["password"])
 
 
 def test_a_password_in_the_url_is_refused_before_connecting(
@@ -234,6 +257,8 @@ def test_a_saved_source_profile_connects_with_its_tls_setting(
         'sslmode = "disable"\n',
         encoding="utf-8",
     )
+    # A profile signs in with its own variable; the URL below uses the plain one.
+    monkeypatch.setenv("CONTRACTUM_SOURCE_LOCAL_PASSWORD", postgres["password"])
     monkeypatch.setenv("CONTRACTUM_SOURCE_PASSWORD", postgres["password"])
     contract = str(_contract(tmp_path))
 

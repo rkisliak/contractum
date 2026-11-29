@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from contractum.errors import OfflineError as OfflineError
     from contractum.errors import RateLimitedError as RateLimitedError
     from contractum.errors import ServerError as ServerError
+    from contractum.errors import SourceError as SourceError
     from contractum.errors import UnsupportedDatasetError as UnsupportedDatasetError
     from contractum.errors import UsageError as UsageError
     from contractum.errors import WriteNotAllowed as WriteNotAllowed
@@ -55,6 +56,7 @@ _ERRORS = (
     "OfflineError",
     "RateLimitedError",
     "ServerError",
+    "SourceError",
     "UnsupportedDatasetError",
     "UsageError",
     "WriteNotAllowed",

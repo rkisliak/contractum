@@ -21,6 +21,7 @@ from contractum.sources.live.spec import (
     SourceSpec,
     TlsOptions,
     parse_source,
+    source_variable,
     split_name,
 )
 
@@ -206,7 +207,20 @@ def test_a_secret_in_the_url_is_refused_without_repeating_it(
         parse_source(template.format(secret=canary_token))
 
     assert variable in (raised.value.hint or "")
+    assert "OS keyring (service contractum-source)" in (raised.value.hint or "")
     assert_no_secret(str(raised.value) + (raised.value.hint or ""), canary_token)
+
+
+@pytest.mark.parametrize(
+    ("profile", "variable"),
+    [
+        (None, "CONTRACTUM_SOURCE_PASSWORD"),
+        ("prod-pg", "CONTRACTUM_SOURCE_PROD_PG_PASSWORD"),
+        ("Warehouse_2", "CONTRACTUM_SOURCE_WAREHOUSE_2_PASSWORD"),
+    ],
+)
+def test_a_profile_has_its_own_secret_variables(profile: str | None, variable: str) -> None:
+    assert source_variable("PASSWORD", profile) == variable
 
 
 def test_allow_listed_keys_with_a_secret_word_are_not_secrets() -> None:

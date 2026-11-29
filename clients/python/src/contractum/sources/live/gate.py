@@ -18,7 +18,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from contractum.errors import ExtraNotInstalledError, UsageError
+from contractum.errors import ExtraNotInstalledError, SourceError
 
 # The optional extra that brings sqlglot along with each dialect's driver.
 _EXTRA_OF_DIALECT = {"postgres": "postgres"}
@@ -67,14 +67,22 @@ TEMPLATES: dict[str, Template] = {
 
 
 def check(statement: Statement) -> None:
-    """Refuse ``statement`` with a ``UsageError`` unless its template allows every part of it."""
+    """Refuse ``statement`` unless its template allows every part of it.
+
+    A refusal is a ``SourceError`` with code ``refused-statement``.
+    """
     template = TEMPLATES.get(statement.template_id)
     if template is None:
-        raise UsageError(f"refused statement: unknown template {statement.template_id!r}")
+        raise SourceError(
+            "refused-statement", f"refused statement: unknown template {statement.template_id!r}"
+        )
     sqlglot = _sqlglot(statement.dialect)
     trees = _parse(sqlglot, statement)
     if len(trees) != 1:
-        raise UsageError(f"refused statement {statement.template_id}: not a single statement")
+        raise SourceError(
+            "refused-statement",
+            f"refused statement {statement.template_id}: not a single statement",
+        )
     tree = trees[0]
     if type(tree).__name__ == "Command":
         _check_command(tree, template, statement.template_id)
@@ -94,7 +102,9 @@ def execute_readonly(cursor: Any, statement: Statement, composed: Any = None) ->
     query: Any = statement.text
     if composed is not None:
         if composed.as_string(cursor) != statement.text:
-            raise UsageError(f"refused statement {statement.template_id}: text changed")
+            raise SourceError(
+                "refused-statement", f"refused statement {statement.template_id}: text changed"
+            )
         query = composed
     cursor.execute(query, statement.params or None)
 
@@ -116,7 +126,9 @@ def _parse(sqlglot: Any, statement: Statement) -> Sequence[Any]:
     try:
         parsed = sqlglot.parse(statement.text, read=statement.dialect)
     except sqlglot.errors.SqlglotError:
-        raise UsageError(f"refused statement {statement.template_id}: cannot parse it") from None
+        raise SourceError(
+            "refused-statement", f"refused statement {statement.template_id}: cannot parse it"
+        ) from None
     finally:
         logger.disabled = disabled
     return [tree for tree in parsed if tree is not None]
@@ -130,17 +142,19 @@ def _check_command(tree: Any, template: Template, template_id: str) -> None:
         or keyword not in ("SHOW", "DESCRIBE")
         or not template.command.fullmatch(rest)
     ):
-        raise UsageError(f"refused statement {template_id}: a command")
+        raise SourceError("refused-statement", f"refused statement {template_id}: a command")
 
 
 def _check_node(node: Any, template: Template, template_id: str) -> None:
     name = type(node).__name__
     if node.args.get("into") is not None or node.args.get("locks"):
-        raise UsageError(f"refused statement {template_id}: INTO or a row lock")
+        raise SourceError(
+            "refused-statement", f"refused statement {template_id}: INTO or a row lock"
+        )
     if _is_function(node) and name not in template.functions:
-        raise UsageError(f"refused statement {template_id}: function {name}")
+        raise SourceError("refused-statement", f"refused statement {template_id}: function {name}")
     if name not in template.nodes and name not in template.functions:
-        raise UsageError(f"refused statement {template_id}: {name}")
+        raise SourceError("refused-statement", f"refused statement {template_id}: {name}")
 
 
 def _is_function(node: Any) -> bool:

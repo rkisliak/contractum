@@ -1,27 +1,43 @@
 """A live PostgreSQL table (the optional ``postgres`` extra, psycopg 3).
 
 The connection gets every parameter as a keyword argument, never as a connection string: the
-password comes from ``CONTRACTUM_SOURCE_PASSWORD``, ``sslmode`` and ``sslrootcert`` from the URL
-or profile when given, ``passfile`` points at the null device so no ``.pgpass`` is read, and the
-session is read-only (``default_transaction_read_only`` plus
-``conn.read_only``) with a statement timeout, UTC and a ``pg_catalog`` search path.
+password comes from ``credentials.resolve_secrets`` (the environment, then the OS keyring) and is
+always passed, empty when there is none, so libpq never falls back to ``PGPASSWORD``;
+``sslmode`` and ``sslrootcert`` come from the URL or profile when given; ``passfile`` names a
+path that cannot exist, so no ``.pgpass`` is read; and the session is read-only
+(``default_transaction_read_only`` plus ``conn.read_only``) with a statement timeout, UTC and a
+``pg_catalog`` search path. A set ``PGSERVICE`` is refused, because libpq would read settings
+from a service file (libpq reads no service file while no service is named, whatever
+``PGSERVICEFILE`` says).
 
 A contract's table name never enters SQL text: it is looked up in ``pg_class`` as a bound
 parameter (exact name first, then one case-insensitive match made here), and only the names the
 catalog returns are quoted into the sample query with ``sql.Identifier``. Every statement goes
-through ``gate.execute_readonly``. Driver errors are re-raised with their type name only.
+through ``gate.execute_readonly``.
+
+Every driver call runs inside ``_guard``: the driver loggers are quiet, and any failure becomes a
+``SourceError`` whose message the connection's ``Redactor`` has cleaned, raised with no link to
+the driver exception.
 """
 
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, LiteralString, Self
 
 import pyarrow as pa
 
-from contractum.errors import DataLoadError, ExtraNotInstalledError, UsageError
+from contractum.errors import (
+    ConfigError,
+    ContractumError,
+    DataLoadError,
+    ExtraNotInstalledError,
+    SourceError,
+    UsageError,
+)
 from contractum.sources.live import (
     DEFAULT_ROWS,
     ProbeResult,
@@ -32,6 +48,8 @@ from contractum.sources.live import (
     gate,
     typemap,
 )
+from contractum.sources.live.credentials import missing_secret_hint, resolve_secrets
+from contractum.sources.live.redact import Redactor, quiet_driver_loggers
 from contractum.sources.live.spec import SourceSpec, split_name
 
 if TYPE_CHECKING:
@@ -43,7 +61,12 @@ CONNECT_TIMEOUT = 30
 STATEMENT_TIMEOUT_MS = 60_000
 FETCH_BATCH = 10_000
 
-_ENV_PREFIX = "CONTRACTUM_SOURCE_"
+# libpq reads no password file here: the path cannot exist (the null device is no directory), so
+# libpq also prints no "not a plain file" warning.
+NO_PASSFILE = os.path.join(os.devnull, "none")
+_SERVICE_VARIABLE = "PGSERVICE"
+# Words of a libpq message that mean the server refused the sign-in, not the connection.
+_SIGN_IN_WORDS = ("password", "authentication", "fe_sendauth", 'role "')
 _OPTIONS = (
     f"-c default_transaction_read_only=on -c statement_timeout={STATEMENT_TIMEOUT_MS} "
     "-c TimeZone=UTC -c search_path=pg_catalog"
@@ -92,8 +115,14 @@ class PostgresSource:
     def __init__(self, spec: SourceSpec) -> None:
         if spec.host is None or spec.database is None:
             raise UsageError("a PostgreSQL source needs a host and a database")
+        if os.environ.get(_SERVICE_VARIABLE):
+            raise ConfigError(
+                "PGSERVICE is set, and a live PostgreSQL source never reads a service file",
+                hint="unset PGSERVICE for this command; --source holds every connection setting",
+            )
         driver = _psycopg()
-        password = _password()
+        self._redactor = Redactor()
+        password = resolve_secrets(spec, self._redactor).password
         self._database = spec.database
         self.descriptor = SourceDescriptor(
             kind="postgres",
@@ -107,24 +136,19 @@ class PostgresSource:
         self._spec = spec
         self._oids: dict[tuple[str, ...], int] = {}
         self._schemas: dict[tuple[str, ...], pa.Schema] = {}
-        try:
+        with self._guard("connect"):
             self._conn: psycopg.Connection[_Row] = driver.connect(
                 host=spec.host,
                 port=spec.port,
                 dbname=spec.database,
                 user=spec.username,
-                password=password,
-                passfile=os.devnull,
+                password=password or "",
+                passfile=NO_PASSFILE,
                 connect_timeout=CONNECT_TIMEOUT,
                 options=_OPTIONS,
                 **_tls_kwargs(spec),
             )
-        except driver.Error as exc:
-            raise UsageError(
-                f"cannot connect to PostgreSQL: {type(exc).__name__}",
-                hint="check the host, port, database, user and CONTRACTUM_SOURCE_PASSWORD",
-            ) from None
-        self._conn.read_only = True
+            self._conn.read_only = True
 
     def __enter__(self) -> Self:
         return self
@@ -138,7 +162,8 @@ class PostgresSource:
         self.close()
 
     def close(self) -> None:
-        self._conn.close()
+        with self._guard("connect"):
+            self._conn.close()
 
     def probe(self) -> ProbeResult:
         """Connected and signed in (the connection is open); then read the relation list."""
@@ -149,7 +174,7 @@ class PostgresSource:
         ]
         try:
             self._query("pg.names", _NAMES_ANY_SCHEMA, ())
-        except UsageError as exc:
+        except SourceError as exc:
             stages.append(ProbeStage("structure", False, str(exc)))
         else:
             stages.append(ProbeStage("structure", True, self._database))
@@ -167,7 +192,8 @@ class PostgresSource:
             rows = self._exact(schema, table) or self._folded(schema, table)
             if len(rows) > 1:
                 found = ", ".join(sorted(f"{row[0]}.{row[1]}" for row in rows))
-                raise UsageError(
+                raise SourceError(
+                    "ambiguous-name",
                     f"the table name {candidate!r} matches several tables ({found})",
                     hint="pass --table SCHEMA.TABLE",
                 )
@@ -177,7 +203,8 @@ class PostgresSource:
                 self._oids[parts] = int(oid)
                 return TableRef(parts, ".".join(parts))
         shown = " or ".join(repr(candidate) for candidate in candidates)
-        raise UsageError(
+        raise SourceError(
+            "not-found",
             f"no table or view named {shown} in database {self._database!r}",
             hint="pass --table SCHEMA.TABLE",
         )
@@ -272,24 +299,62 @@ class PostgresSource:
         params: tuple[object, ...],
         most: int | None,
     ) -> list[_Row]:
-        driver = _psycopg()
-        try:
+        rows: list[_Row] = []
+        with self._guard("refused-statement"):
             statement = gate.Statement(template_id, DIALECT, query.as_string(self._conn), params)
             with self._conn.cursor() as cursor:
                 gate.execute_readonly(cursor, statement, query)
                 if most is None:
                     return cursor.fetchall()
-                rows: list[_Row] = []
                 while len(rows) < most:
                     batch = cursor.fetchmany(min(FETCH_BATCH, most - len(rows)))
                     if not batch:
                         break
                     rows.extend(batch)
-                return rows
-        except driver.Error as exc:
-            raise UsageError(
-                f"PostgreSQL refused a catalog or sample read: {type(exc).__name__}"
-            ) from None
+        return rows
+
+    @contextmanager
+    def _guard(self, stage: str) -> Iterator[None]:
+        """The one error boundary around driver calls: quiet driver loggers, and any failure
+        that is not already a ``ContractumError`` becomes a redacted ``SourceError``.
+
+        The ``SourceError`` keeps no link to the driver exception (no cause, no context), so no
+        traceback can print the driver's text.
+        """
+        failure: SourceError | None = None
+        try:
+            with quiet_driver_loggers(self._redactor):
+                yield
+        except ContractumError:
+            raise
+        except Exception as exc:
+            failure = self._failure(stage, exc)
+        if failure is not None:
+            try:
+                raise failure from None
+            finally:
+                failure.__context__ = None
+
+    def _failure(self, stage: str, exc: Exception) -> SourceError:
+        reason = self._redactor.clean_exception(exc)
+        if type(exc).__name__ == "QueryCanceled":
+            seconds = STATEMENT_TIMEOUT_MS // 1000
+            return SourceError(
+                "timeout", f"PostgreSQL stopped a statement after {seconds} seconds: {reason}"
+            )
+        if stage != "connect":
+            return SourceError(stage, f"PostgreSQL refused a catalog or sample read: {reason}")
+        if any(word in str(exc).lower() for word in _SIGN_IN_WORDS):
+            return SourceError(
+                "sign-in",
+                f"cannot sign in to PostgreSQL: {reason}",
+                hint=f"check the user name; {missing_secret_hint(self._spec)}",
+            )
+        return SourceError(
+            "connect",
+            f"cannot connect to PostgreSQL: {reason}",
+            hint="check the host, port, database and TLS settings of --source",
+        )
 
 
 def _column(field: pa.Field, values: list[Any]) -> pa.Array:
@@ -305,10 +370,6 @@ def _tls_kwargs(spec: SourceSpec) -> dict[str, str]:
     """The TLS settings given in the URL or profile, as libpq keywords; none means libpq's own."""
     given = {"sslmode": spec.tls.sslmode, "sslrootcert": spec.tls.sslrootcert}
     return {key: value for key, value in given.items() if value is not None}
-
-
-def _password() -> str | None:
-    return os.environ.get(f"{_ENV_PREFIX}PASSWORD") or None
 
 
 def _psycopg() -> Any:

@@ -99,8 +99,9 @@ def live_options(f: F) -> F:
             help=(
                 "Test a live database table instead of DATA: a URL such as "
                 "postgresql://USER@HOST:5432/DATABASE, or the name of a [sources.NAME] profile "
-                "in the profiles file. The password comes from CONTRACTUM_SOURCE_PASSWORD, "
-                "never from the URL or the profile."
+                "in the profiles file. The password comes from CONTRACTUM_SOURCE_PASSWORD "
+                "(CONTRACTUM_SOURCE_NAME_PASSWORD for profile NAME) or the OS keyring service "
+                "contractum-source, never from the URL or the profile."
             ),
         ),
         click.option(

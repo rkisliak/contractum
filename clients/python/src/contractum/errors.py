@@ -106,6 +106,33 @@ class DataLoadError(ContractumError):
     """The dataset could not be read."""
 
 
+class SourceError(ContractumError):
+    """A live database source failed; ``code`` names the step that failed.
+
+    The codes are ``connect``, ``sign-in``, ``not-found``, ``ambiguous-name``,
+    ``refused-statement``, ``timeout`` and ``driver-libraries``. The message never holds a
+    password, a token or a connection string: driver text is redacted before it gets here.
+    """
+
+    CODES = frozenset(
+        {
+            "connect",
+            "sign-in",
+            "not-found",
+            "ambiguous-name",
+            "refused-statement",
+            "timeout",
+            "driver-libraries",
+        }
+    )
+
+    def __init__(self, code: str, message: str = "", *, hint: str | None = None) -> None:
+        if code not in self.CODES:
+            raise ValueError(f"unknown source error code {code!r}")
+        super().__init__(message, hint=hint)
+        self.code = code
+
+
 class UnsupportedDatasetError(ContractumError):
     """The dataset type or format is not supported."""
 

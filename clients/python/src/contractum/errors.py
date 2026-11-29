@@ -110,7 +110,8 @@ class SourceError(ContractumError):
     """A live database source failed; ``code`` names the step that failed.
 
     The codes are ``connect``, ``sign-in``, ``not-found``, ``ambiguous-name``,
-    ``refused-statement``, ``read-access``, ``timeout`` and ``driver-libraries``. The message
+    ``refused-statement``, ``read-access``, ``truncated-catalog``, ``timeout`` and
+    ``driver-libraries``. The message
     never holds a password, a token or a connection string: driver text is redacted before it
     gets here.
     """
@@ -123,6 +124,7 @@ class SourceError(ContractumError):
             "ambiguous-name",
             "refused-statement",
             "read-access",
+            "truncated-catalog",
             "timeout",
             "driver-libraries",
         }

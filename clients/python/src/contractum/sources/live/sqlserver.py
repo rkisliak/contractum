@@ -47,15 +47,14 @@ from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
 import pyarrow as pa
-import pyarrow.compute as pc
 
-from contractum.errors import DataLoadError, ExtraNotInstalledError, SourceError, UsageError
+from contractum.errors import ExtraNotInstalledError, SourceError, UsageError
 from contractum.sources.live import SourceDescriptor, TableRef, gate, typemap
 from contractum.sources.live.credentials import SecretValues, missing_secret_hint, resolve_secrets
 from contractum.sources.live.limits import CONNECT_TIMEOUT, MAX_TIMEOUT
 from contractum.sources.live.redact import Redactor
 from contractum.sources.live.spec import SourceSpec
-from contractum.sources.live.sqlbase import CatalogRow, ConnectFailure, SqlSource
+from contractum.sources.live.sqlbase import CatalogRow, ConnectFailure, SqlSource, cast_to_schema
 
 DIALECT = "tsql"
 # Catalog statements outside a bounded check stop after the largest --timeout.
@@ -208,6 +207,9 @@ class SqlServerAdapter:
         conn.timeout = self.statement_timeout
         self._conn = conn
 
+    def notice_before_sample(self) -> str | None:
+        return None
+
     def limit_statements(self, seconds: int) -> None:
         self.statement_timeout = seconds + TIMEOUT_GRACE
         if self._conn is not None:
@@ -279,7 +281,7 @@ class SqlServerAdapter:
             reader = cursor.arrow_reader(batch_size=FETCH_BATCH)
             self._track(reader)
             for batch in reader:
-                yield _cast_batch(batch, schema)
+                yield cast_to_schema(batch, schema)
             if self._cancelled:
                 # Closing the reader ends the batches as if the result were complete.
                 raise _Cancelled("the read was cancelled")
@@ -480,37 +482,6 @@ def _libraries_missing(exc: Exception) -> bool:
 
 def _catalog_rows(rows: list[_Row]) -> list[CatalogRow]:
     return [(str(schema), str(name), int(object_id)) for schema, name, object_id in rows]
-
-
-def _cast_batch(batch: pa.RecordBatch | pa.Table, schema: pa.Schema) -> pa.Table:
-    """``batch`` as exactly ``schema``: each column cast to its catalog type.
-
-    The driver's own types differ in detail (``large_string``, ``time64[ns]``, a ``+00:00`` time
-    zone); casting here makes a sample and a schema-only run judge the same types. A column whose
-    type is not comparable (read only to count the rows) gives nulls.
-    """
-    if batch.num_columns != len(schema):
-        raise DataLoadError("the source sent rows that do not match the catalog columns")
-    arrays = [_cast(batch.column(index), field) for index, field in enumerate(schema)]
-    return pa.Table.from_arrays(arrays, schema=schema)
-
-
-def _cast(array: Any, field: pa.Field) -> Any:
-    target = field.type
-    if pa.types.is_null(target):
-        return pa.nulls(len(array))
-    if array.type == target:
-        return array
-    try:
-        if pa.types.is_timestamp(target) or pa.types.is_time(target):
-            # The catalog keeps microseconds; SQL Server's 100 ns digit is dropped, not refused.
-            options = pc.CastOptions(target_type=target, allow_time_truncate=True)
-            return pc.cast(array, options=options)
-        return pc.cast(array, target)
-    except (pa.ArrowException, TypeError, ValueError, OverflowError):
-        raise DataLoadError(
-            f"cannot read the values of column {field.name!r} as {target}"
-        ) from None
 
 
 def _mssql() -> Any:

@@ -299,9 +299,15 @@ def test_without_profiles_given_the_profiles_file_is_read(tmp_path: Path) -> Non
         parse_source("other")
 
 
-def test_a_kind_without_a_connector_is_refused_before_connecting() -> None:
-    with pytest.raises(UsageError, match="live snowflake table is not supported"):
-        connect("snowflake://acme/SALES")
+def test_a_kind_without_a_connector_is_refused_before_connecting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contractum.sources.live import CONNECTORS
+
+    monkeypatch.delitem(CONNECTORS, "databricks", raising=False)
+
+    with pytest.raises(UsageError, match="live databricks table is not supported"):
+        connect("databricks://adb-1.azuredatabricks.net/main")
 
 
 # --- table names ----------------------------------------------------------------------------

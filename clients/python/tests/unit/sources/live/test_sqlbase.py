@@ -47,6 +47,7 @@ class _FakeAdapter:
         stall_after: int | None = None,
         connect_error: BaseException | None = None,
         tables: Sequence[str] = ("orders",),
+        notice: str | None = None,
     ) -> None:
         self.descriptor = SourceDescriptor("fake", "db.example", 5432, "shop", None, "none", "x")
         self.redactor = Redactor()
@@ -57,6 +58,7 @@ class _FakeAdapter:
         self.stall_after = stall_after
         self.connect_error = connect_error
         self.tables = list(tables)
+        self.notice = notice
         self.calls: list[str] = []
         self.samples: list[int] = []
         self.cancelled = threading.Event()
@@ -65,6 +67,11 @@ class _FakeAdapter:
         self.calls.append("connect")
         if self.connect_error is not None:
             raise self.connect_error
+
+    def notice_before_sample(self) -> str | None:
+        if self.notice == "refuse":
+            raise UsageError("this fake reads no sample")
+        return self.notice
 
     def limit_statements(self, seconds: int) -> None:
         self.calls.append(f"limit {seconds}")
@@ -92,6 +99,7 @@ class _FakeAdapter:
         return _SCHEMA
 
     def sample(self, ref: TableRef, fields: Sequence[pa.Field], rows: int) -> Iterator[pa.Table]:
+        self.calls.append("sample")
         self.samples.append(rows)
         schema = pa.schema(fields)
         total = min(self.rows, rows)
@@ -527,3 +535,60 @@ def test_the_probe_names_a_host_without_a_port() -> None:
     result = _source(adapter).probe()
 
     assert result.stages[0].detail == "db.example"
+
+
+# --- the notice before a sample -----------------------------------------------------------------
+
+
+def test_the_adapter_notice_is_shown_once_just_before_the_sample_statement() -> None:
+    adapter = _FakeAdapter(notice="the sample may start a billed warehouse")
+    shown: list[str] = []
+
+    def notice(text: str) -> None:
+        shown.append(text)
+        adapter.calls.append("notice")
+
+    source = SqlSource(adapter, notice=notice)
+    ref = source.resolve(["orders"])
+    source.schema(ref)
+    assert shown == []
+
+    source.read(ref, ["id"], SampleLimits(5, 60))
+
+    assert shown == ["the sample may start a billed warehouse"]
+    assert adapter.calls[-3:] == ["limit 60", "notice", "sample"]
+
+
+def test_no_notice_without_a_sample_statement() -> None:
+    adapter = _FakeAdapter(notice="billed", tables=("orders",))
+    shown: list[str] = []
+    source = SqlSource(adapter, notice=shown.append)
+
+    source.probe("orders")
+    source.schema(source.resolve(["orders"]))
+
+    assert shown == []
+
+
+def test_an_adapter_that_reads_no_sample_refuses_before_any_statement() -> None:
+    adapter = _FakeAdapter(notice="refuse")
+    shown: list[str] = []
+    source = SqlSource(adapter, notice=shown.append)
+    ref = source.resolve(["orders"])
+
+    with pytest.raises(UsageError, match="reads no sample"):
+        source.read(ref, ["id"], SampleLimits(5, 60))
+
+    assert shown == []
+    assert "sample" not in adapter.calls
+
+
+def test_the_default_notice_is_one_line_on_stderr(capsys: pytest.CaptureFixture[str]) -> None:
+    adapter = _FakeAdapter(notice="first part\nsecond   part")
+    source = SqlSource(adapter)
+
+    source.read(source.resolve(["orders"]), ["id"], SampleLimits(5, 60))
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "first part second part\n"

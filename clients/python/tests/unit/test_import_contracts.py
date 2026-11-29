@@ -96,6 +96,7 @@ def _toml_value(value: object) -> str:
 _ADAPTERS = {
     "contractum.sources.live.postgres": "import psycopg\n",
     "contractum.sources.live.sqlserver": "import mssql_python\nimport azure.identity\n",
+    "contractum.sources.live.snowflake": "import snowflake.connector\n",
 }
 
 
@@ -143,6 +144,10 @@ def _tree_with_contract(root: Path, name: str, modules: dict[str, str]) -> None:
             },
         ),
         (DRIVER_FENCE, {**_ADAPTERS, "contractum.sources": "import azure.identity\n"}),
+        (
+            DRIVER_FENCE,
+            {**_ADAPTERS, "contractum.sources.live.sqlbase": "import snowflake.connector\n"},
+        ),
     ],
     ids=[
         "engine-imports-live",
@@ -151,6 +156,7 @@ def _tree_with_contract(root: Path, name: str, modules: dict[str, str]) -> None:
         "cli-imports-driver",
         "adapter-imports-another-driver",
         "sources-imports-azure",
+        "shared-code-imports-snowflake",
     ],
 )
 def test_a_planted_live_violation_fails(tmp_path: Path, name: str, modules: dict[str, str]) -> None:

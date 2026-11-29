@@ -313,6 +313,9 @@ class _TypedAdapter:
     def connect(self) -> None:
         return None
 
+    def notice_before_sample(self) -> str | None:
+        return None
+
     def limit_statements(self, seconds: int) -> None:
         return None
 

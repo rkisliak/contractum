@@ -28,6 +28,7 @@ from contractum.sources import load_dataset
 from contractum.sources.live import CONNECTORS, SampleLimits, TableRef, gate, typemap
 from contractum.sources.live.credentials import SecretValues
 from contractum.sources.live.spec import SourceSpec, TlsOptions, parse_source
+from contractum.sources.live.sqlbase import cast_to_schema
 
 require_driver("mssql_python")
 sqlglot = require_driver("sqlglot")
@@ -766,7 +767,7 @@ def test_driver_batches_are_cast_to_the_catalog_types() -> None:
         }
     )
 
-    table = ms._cast_batch(batch, pa.schema(fields))
+    table = cast_to_schema(batch, pa.schema(fields))
 
     assert table.schema == pa.schema(fields)
     assert table.to_pylist() == [
@@ -788,12 +789,12 @@ def test_a_value_that_does_not_fit_its_catalog_type_is_a_data_load_error() -> No
     batch = pa.record_batch({"n": pa.array(["not a number"], pa.large_string())})
 
     with pytest.raises(DataLoadError, match="column 'n'"):
-        ms._cast_batch(batch, pa.schema([field_]))
+        cast_to_schema(batch, pa.schema([field_]))
 
 
 def test_a_batch_with_other_columns_is_refused() -> None:
     with pytest.raises(DataLoadError, match="do not match"):
-        ms._cast_batch(
+        cast_to_schema(
             pa.record_batch({"a": [1], "b": [2]}), pa.schema([pa.field("a", pa.int64())])
         )
 

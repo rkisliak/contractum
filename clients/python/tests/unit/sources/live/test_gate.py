@@ -15,10 +15,14 @@ import pytest
 from contractum.errors import SourceError
 from contractum.sources.live import gate
 from contractum.sources.live import postgres as pg
+from contractum.sources.live import snowflake as sf
 from contractum.sources.live import sqlserver as ms
 
 _SAMPLE = 'SELECT "id", "amount" FROM "public"."orders" LIMIT 10001'
 _MSSQL_SAMPLE = "SELECT TOP 10001 [id], [amount] FROM [dbo].[orders]"
+_SF_COLUMNS = 'SHOW COLUMNS IN TABLE "SHOP"."PUBLIC"."ORDERS"'
+_SF_DESCRIBE = 'DESCRIBE TABLE "SHOP"."PUBLIC"."ORDERS"'
+_SF_SAMPLE = 'SELECT "ID", "AMOUNT" FROM "SHOP"."PUBLIC"."ORDERS" LIMIT 10001'
 
 # Every text each template sends, from the adapter that sends it.
 _TEXTS: dict[str, tuple[str, ...]] = {
@@ -32,6 +36,10 @@ _TEXTS: dict[str, tuple[str, ...]] = {
     "mssql.columns": (ms._COLUMNS,),
     "mssql.tables": (ms._TABLES,),
     "mssql.sample": (_MSSQL_SAMPLE,),
+    "sf.tables": (sf._TABLES_IN_SCHEMA, sf._TABLES_IN_DATABASE),
+    "sf.columns": (_SF_COLUMNS,),
+    "sf.describe": (_SF_DESCRIBE,),
+    "sf.sample": (_SF_SAMPLE,),
 }
 
 _CATALOG = {
@@ -74,6 +82,10 @@ _GOLDEN: dict[str, set[str]] = {
     },
     "mssql.tables": (_CATALOG - {"Not"}) | {"Order", "Ordered"},
     "mssql.sample": {"Column", "From", "Identifier", "Limit", "Literal", "Select", "Table"},
+    "sf.tables": {"Show"},
+    "sf.columns": {"Identifier", "Show", "Table"},
+    "sf.describe": {"Describe", "Identifier", "Table"},
+    "sf.sample": {"Column", "From", "Identifier", "Limit", "Literal", "Select", "Table"},
 }
 
 # Verified ways a statement that looks harmless (or is plainly not) could write, lock or run code.
@@ -122,6 +134,23 @@ _BYPASSES = [
     pytest.param("SELECT TOP (SELECT 1) [a] FROM [t]", id="tsql-top-subquery"),
     pytest.param("SELECT TOP 1 [a] FROM OPENQUERY(srv, 'DELETE x')", id="openquery"),
     pytest.param("UPDATE TOP (1) [t] SET [a] = 1", id="tsql-update"),
+    # Snowflake shapes: other SHOW and DESCRIBE forms, stored procedures, dynamic SQL.
+    pytest.param("SHOW USERS", id="sf-show-users"),
+    pytest.param("SHOW GRANTS", id="sf-show-grants"),
+    pytest.param('SHOW TABLES HISTORY IN SCHEMA "D"."S"', id="sf-show-history"),
+    pytest.param('SHOW TERSE TABLES IN SCHEMA "D"."S"', id="sf-show-terse"),
+    pytest.param('SHOW TABLES IN SCHEMA "D"."S" LIMIT 5', id="sf-show-limit"),
+    pytest.param('SHOW TABLES LIKE \'x\' IN SCHEMA "D"."S"', id="sf-show-like"),
+    pytest.param("SHOW TABLES IN ACCOUNT", id="sf-show-account"),
+    pytest.param('SHOW COLUMNS IN SCHEMA "D"."S"', id="sf-columns-of-schema"),
+    pytest.param('SHOW VIEWS IN SCHEMA "D"."S"', id="sf-show-views"),
+    pytest.param('DESCRIBE VIEW "D"."S"."V"', id="sf-describe-view"),
+    pytest.param('DESCRIBE TABLE "D"."S"."T" TYPE = STAGE', id="sf-describe-stage"),
+    pytest.param("DESCRIBE TABLE IDENTIFIER('x')", id="sf-dynamic-identifier"),
+    pytest.param('SHOW TABLES IN DATABASE; DROP TABLE "x"', id="sf-stacked"),
+    pytest.param("EXECUTE IMMEDIATE 'DROP TABLE x'", id="sf-execute-immediate"),
+    pytest.param("SELECT SYSTEM$WAIT(10)", id="sf-system-function"),
+    pytest.param('SELECT "A" FROM "T" AT(OFFSET => -60)', id="sf-time-travel"),
 ]
 
 # Functions no template may call, catalog helpers and casts included (D-27, strictest reading).
@@ -147,8 +176,35 @@ _TSQL_FUNCTIONS = [
     pytest.param("DB_NAME()", id="db_name"),
     pytest.param("SYSTEM_USER", id="system_user"),
 ]
-_FUNCTIONS = {"postgres": _PG_FUNCTIONS, "tsql": _TSQL_FUNCTIONS}
+_SF_FUNCTIONS = [
+    pytest.param('LOWER("a")', id="lower"),
+    pytest.param("CURRENT_SCHEMA()", id="current_schema"),
+    pytest.param("CURRENT_ROLE()", id="current_role"),
+    pytest.param("SYSTEM$WAIT(10)", id="system_wait"),
+    pytest.param("SYSTEM$CANCEL_ALL_QUERIES(1)", id="system_cancel_all_queries"),
+    pytest.param("PARSE_JSON('x')", id="parse_json"),
+    pytest.param('TO_VARCHAR("a")', id="to_varchar"),
+    pytest.param('CAST("a" AS TEXT)', id="cast"),
+    pytest.param("IDENTIFIER('x')", id="identifier"),
+]
+_FUNCTIONS = {"postgres": _PG_FUNCTIONS, "tsql": _TSQL_FUNCTIONS, "snowflake": _SF_FUNCTIONS}
 _FIRST_COLUMN = re.compile(r"^SELECT (TOP \d+ )?")
+_LAST_IDENTIFIER = re.compile(r'"[^"]*"$')
+
+
+def _plant(text: str, function: str) -> str:
+    """``text`` with ``function`` where its statement kind can hold one.
+
+    A SELECT gets it as its first column; a SHOW with a named scope in place of the last name
+    part; a SHOW over the session's schema or database as the scope; a DESCRIBE as an option.
+    """
+    if text.startswith("SELECT "):
+        return _FIRST_COLUMN.sub(lambda match: f"{match.group(0)}{function}, ", text, count=1)
+    if text.startswith("DESCRIBE "):
+        return f"{text} TYPE = {function}"
+    if _LAST_IDENTIFIER.search(text):
+        return _LAST_IDENTIFIER.sub(function, text)
+    return f"{text} {function}"
 
 
 class _Cursor:
@@ -210,11 +266,13 @@ def _cases(dialect: str) -> list[Any]:
     ]
 
 
-@pytest.mark.parametrize(("template_id", "function"), _cases("postgres") + _cases("tsql"))
+@pytest.mark.parametrize(
+    ("template_id", "function"), _cases("postgres") + _cases("tsql") + _cases("snowflake")
+)
 def test_a_function_in_any_template_is_refused(template_id: str, function: str) -> None:
     dialect = gate.TEMPLATES[template_id].dialect
     for text in _TEXTS[template_id]:
-        planted = _FIRST_COLUMN.sub(lambda match: f"{match.group(0)}{function}, ", text, count=1)
+        planted = _plant(text, function)
         assert planted != text
 
         error = _refused(template_id, planted, dialect)
@@ -313,15 +371,26 @@ def test_a_command_passes_only_in_its_registered_shape(monkeypatch: pytest.Monke
 def test_show_and_describe_pass_only_as_their_registered_root(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    scoped = (("scope_kind", frozenset({"SCHEMA"})), ("scope", frozenset({"Table"})))
     monkeypatch.setitem(
         gate.TEMPLATES,
         "x.tables",
-        gate.Template("snowflake", "Show", frozenset({"Show", "Table", "Identifier"})),
+        gate.Template(
+            "snowflake",
+            "Show",
+            frozenset({"Show", "Table", "Identifier"}),
+            shape=(("this", frozenset({"TABLES"})), *scoped),
+        ),
     )
     monkeypatch.setitem(
         gate.TEMPLATES,
         "x.describe",
-        gate.Template("snowflake", "Describe", frozenset({"Describe", "Table", "Identifier"})),
+        gate.Template(
+            "snowflake",
+            "Describe",
+            frozenset({"Describe", "Table", "Identifier"}),
+            shape=(("this", frozenset({"Table"})), ("kind", frozenset({"TABLE"}))),
+        ),
     )
     show = 'SHOW TABLES IN SCHEMA "db"."s"'
     describe = 'DESCRIBE TABLE "db"."s"."t"'
@@ -331,6 +400,55 @@ def test_show_and_describe_pass_only_as_their_registered_root(
     assert "root Describe" in str(_refused("x.tables", describe, "snowflake"))
     assert "root Show" in str(_refused("x.describe", show, "snowflake"))
     assert "root Select" in str(_refused("x.tables", 'SELECT "a" FROM "t"', "snowflake"))
+
+
+def test_a_show_or_describe_template_without_a_shape_passes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(
+        gate.TEMPLATES, "x.show", gate.Template("snowflake", "Show", frozenset({"Show"}))
+    )
+
+    error = _refused("x.show", "SHOW TABLES IN SCHEMA", "snowflake")
+
+    assert "Show this" in str(error)
+
+
+@pytest.mark.parametrize(
+    ("template_id", "text", "reason"),
+    [
+        ("sf.tables", "SHOW USERS", "Show this"),
+        ("sf.tables", "SHOW TERSE TABLES IN SCHEMA", "Show terse"),
+        ("sf.tables", "SHOW TABLES HISTORY IN SCHEMA", "Show history"),
+        ("sf.tables", "SHOW TABLES IN ACCOUNT", "Show scope_kind"),
+        ("sf.tables", "SHOW TABLES", "Show"),
+        ("sf.columns", 'SHOW COLUMNS IN SCHEMA "D"."S"', "Show scope_kind"),
+        ("sf.columns", 'SHOW COLUMNS IN VIEW "D"."S"."V"', "Show scope_kind"),
+        ("sf.columns", 'SHOW COLUMNS LIKE \'a\' IN TABLE "D"."S"."T"', "Literal"),
+        ("sf.describe", 'DESCRIBE VIEW "D"."S"."V"', "Describe kind"),
+        ("sf.describe", 'DESCRIBE "D"."S"."T"', "Describe"),
+        ("sf.describe", 'DESCRIBE TABLE "D"."S"."T" TYPE = STAGE', "Property"),
+    ],
+)
+def test_a_snowflake_catalog_command_of_another_shape_is_refused(
+    template_id: str, text: str, reason: str
+) -> None:
+    error = _refused(template_id, text, "snowflake")
+
+    assert reason in str(error)
+
+
+def test_the_snowflake_statements_are_what_the_adapter_builds() -> None:
+    import pyarrow as pa
+
+    from contractum.sources.live import TableRef
+
+    ref = TableRef(("PUBLIC", "ORDERS"), "PUBLIC.ORDERS")
+    fields = [pa.field("ID", pa.int64()), pa.field("AMOUNT", pa.float64())]
+
+    assert sf.columns_text("SHOP", ref) == _SF_COLUMNS
+    assert sf.describe_text("SHOP", ref) == _SF_DESCRIBE
+    assert sf.sample_text("SHOP", ref, fields, 10001) == _SF_SAMPLE
 
 
 def test_execute_readonly_sends_the_checked_statement_with_its_parameters() -> None:

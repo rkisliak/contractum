@@ -39,6 +39,7 @@ from contractum.sources.live.spec import parse_source
 CONNECTORS: dict[str, str] = {
     "postgres": "contractum.sources.live.postgres:PostgresSource",
     "sqlserver": "contractum.sources.live.sqlserver:SqlServerSource",
+    "snowflake": "contractum.sources.live.snowflake:SnowflakeSource",
 }
 
 

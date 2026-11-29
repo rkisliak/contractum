@@ -5,7 +5,9 @@ the columns of a table and how to stream its first rows as Arrow batches. ``SqlS
 rest the same way for every engine: it opens the connection on first use, resolves a contract
 name (exact spelling first, then one case-insensitive match), caches the schema, bounds the
 sample by rows, bytes and wall-clock time (``bounded_read``), runs the staged connection check
-(``probe``), and is the one error boundary around driver calls (``_guard``).
+(``probe``), and is the one error boundary around driver calls (``_guard``). Before a sample it
+shows the adapter's notice, if any, through the ``notice`` callback (one line on stderr by
+default): Snowflake names the warehouse the sample may start.
 
 The guard quiets the driver loggers and turns any failure that is not already a
 ``ContractumError`` into a ``SourceError`` whose message the adapter's ``Redactor`` has cleaned,
@@ -15,12 +17,14 @@ raised with no link to the driver exception, so no traceback can print the drive
 from __future__ import annotations
 
 import contextlib
+import sys
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from types import TracebackType
-from typing import Literal, Protocol, Self, TypeAlias
+from typing import Any, Literal, Protocol, Self, TypeAlias
 
 import pyarrow as pa
+import pyarrow.compute as pc
 
 from contractum.errors import ContractumError, DataLoadError, SourceError, UsageError
 from contractum.sources.live import (
@@ -61,6 +65,15 @@ class SqlAdapter(Protocol):
 
     def connect(self) -> None:
         """Open the connection and sign in."""
+        ...
+
+    def notice_before_sample(self) -> str | None:
+        """A line to show before a sample read starts, or None for no notice.
+
+        Snowflake names the warehouse the sample runs on (it may start and be billed). Raises
+        ``UsageError`` when this source cannot read a sample at all (Snowflake without a
+        warehouse).
+        """
         ...
 
     def limit_statements(self, seconds: int) -> None:
@@ -114,10 +127,14 @@ class SqlAdapter(Protocol):
 
 
 class SqlSource:
-    """A ``LiveSource`` over one SQL adapter; the connection opens on first use."""
+    """A ``LiveSource`` over one SQL adapter; the connection opens on first use.
 
-    def __init__(self, adapter: SqlAdapter) -> None:
+    ``notice`` shows the adapter's notice before a sample (default: one line on stderr).
+    """
+
+    def __init__(self, adapter: SqlAdapter, notice: Callable[[str], None] | None = None) -> None:
         self._adapter = adapter
+        self._notice = notice if notice is not None else stderr_notice
         self.descriptor = adapter.descriptor
         self._opened = False
         self._closed = False
@@ -254,7 +271,8 @@ class SqlSource:
         readable column asked for, the window is read through one catalog column only (the first
         readable one, never every column) and the result holds the rows but not that column.
         Unbounded decimals, read as text, are settled into exact decimals. Ctrl-C cancels the
-        statement, closes the connection and is raised again.
+        statement, closes the connection and is raised again. The adapter's notice, if any, is
+        shown once before the sample statement.
         """
         schema = self.schema(ref)
         fields = [schema.field(name) for name in columns]
@@ -264,8 +282,11 @@ class SqlSource:
             # partial (its size is unknown) and no whole-table check can pass.
             return ReadResult(pa.table({}), 0, True, None)
         adapter = self._adapter
+        notice = adapter.notice_before_sample()
         self.open()
         adapter.limit_statements(limits.timeout)
+        if notice is not None:
+            self._notice(notice)
         try:
             with self._guard("refused-statement"):
                 result = bounded_read(
@@ -381,6 +402,43 @@ class SqlSource:
                 f"{label} stopped a statement after {adapter.statement_timeout} seconds: {reason}",
             )
         return SourceError(stage, f"{label} refused a catalog or sample read: {reason}")
+
+
+def stderr_notice(text: str) -> None:
+    """Write ``text`` as one line to stderr (the default notice of a ``SqlSource``)."""
+    print(" ".join(text.split()), file=sys.stderr, flush=True)
+
+
+def cast_to_schema(batch: pa.RecordBatch | pa.Table, schema: pa.Schema) -> pa.Table:
+    """``batch`` as exactly ``schema``: each column cast to its catalog type.
+
+    A driver's own Arrow types differ in detail (``large_string``, nanosecond times, a ``+00:00``
+    time zone, ``decimal128(p, 0)`` for an integer); casting here makes a sample and a
+    schema-only run judge the same types. Sub-microsecond digits are dropped, not refused. A
+    column whose type is not comparable (read only to count the rows) gives nulls. A value that
+    does not fit its catalog type is a ``DataLoadError`` naming the column.
+    """
+    if batch.num_columns != len(schema):
+        raise DataLoadError("the source sent rows that do not match the catalog columns")
+    arrays = [_cast(batch.column(index), field) for index, field in enumerate(schema)]
+    return pa.Table.from_arrays(arrays, schema=schema)
+
+
+def _cast(array: Any, field: pa.Field) -> Any:
+    target = field.type
+    if pa.types.is_null(target):
+        return pa.nulls(len(array))
+    if array.type == target:
+        return array
+    try:
+        if pa.types.is_timestamp(target) or pa.types.is_time(target):
+            options = pc.CastOptions(target_type=target, allow_time_truncate=True)
+            return pc.cast(array, options=options)
+        return pc.cast(array, target)
+    except (pa.ArrowException, TypeError, ValueError, OverflowError):
+        raise DataLoadError(
+            f"cannot read the values of column {field.name!r} as {target}"
+        ) from None
 
 
 def _counter(schema: pa.Schema) -> list[pa.Field]:
@@ -503,4 +561,12 @@ def _discard(iterator: Iterator[Batch] | None) -> None:
         _finish(iterator)
 
 
-__all__ = ["Batch", "CatalogRow", "SqlAdapter", "SqlSource", "bounded_read"]
+__all__ = [
+    "Batch",
+    "CatalogRow",
+    "SqlAdapter",
+    "SqlSource",
+    "bounded_read",
+    "cast_to_schema",
+    "stderr_notice",
+]

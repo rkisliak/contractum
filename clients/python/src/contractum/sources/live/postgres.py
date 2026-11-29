@@ -187,6 +187,9 @@ class PostgresAdapter:
             **self._tls,
         }
 
+    def notice_before_sample(self) -> str | None:
+        return None
+
     def limit_statements(self, seconds: int) -> None:
         """Nothing to do: ``cancel_safe`` stops any running statement, and the session's
         statement timeout is the backstop."""

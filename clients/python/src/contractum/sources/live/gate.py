@@ -7,14 +7,17 @@ template allows. ``SELECT ... INTO``, ``FOR UPDATE``/``FOR SHARE`` and every fun
 refused (every template's function allow-list is empty, so no template may call a function, not
 even a catalog helper such as ``format_type`` or a cast), as is any statement sqlglot can only
 read as an opaque command unless a template registers that exact ``SHOW``/``DESCRIBE`` shape. A
-data-changing CTE, a stacked second statement or a subquery cannot pass, because their nodes are
-on no template's list, and no statement may hold another one of its own root type (T-SQL
-``TOP (SELECT ...)`` parses without a subquery node). A refusal names only the template and the
-offending node type, never the statement text (which may hold a hostile name).
+parsed ``SHOW`` or ``DESCRIBE`` (Snowflake) must also match its template's shape: the object kind
+(``TABLES``, ``COLUMNS``), the scope and every option are pinned, so ``SHOW USERS`` or
+``SHOW TABLES HISTORY`` never pass a ``SHOW TABLES`` template. A function is reported before any
+other refused node. A data-changing CTE, a stacked second statement or a subquery cannot pass,
+because their nodes are on no template's list, and no statement may hold another one of its own
+root type (T-SQL ``TOP (SELECT ...)`` parses without a subquery node). A refusal names only the
+template and the offending node type, never the statement text (which may hold a hostile name).
 
 This is defence in depth: identifiers in the text come from the catalog and are quoted by the
-driver, PostgreSQL also runs the session read-only, and SQL Server needs a read-only login. No
-other module under ``contractum.sources.live`` executes a statement
+driver, PostgreSQL also runs the session read-only, and SQL Server and Snowflake need a read-only
+login or role. No other module under ``contractum.sources.live`` executes a statement
 (``tests/unit/test_execute_choke_point.py``).
 """
 
@@ -30,7 +33,7 @@ from contractum.errors import ExtraNotInstalledError, SourceError
 
 # The optional extra that brings sqlglot along with each dialect's driver.
 # Each template allows exactly the nodes its statements use (a golden test pins this).
-_EXTRA_OF_DIALECT = {"postgres": "postgres", "tsql": "sqlserver"}
+_EXTRA_OF_DIALECT = {"postgres": "postgres", "tsql": "sqlserver", "snowflake": "snowflake"}
 
 _SELECT_CORE = frozenset({"Select", "From", "Table", "TableAlias", "Column", "Identifier"})
 _FILTER = frozenset({"Where", "And", "EQ", "In", "Not", "Literal", "Placeholder"})
@@ -44,8 +47,12 @@ class Template:
     ``dialect`` is the sqlglot dialect the statement is parsed in, ``root`` the class name of the
     one statement's root node (``Select``, ``Show``, ``Describe`` or ``Command``), ``nodes`` the
     sqlglot expression class names allowed anywhere in the tree, ``functions`` the function class
-    names allowed (empty for every template, pinned by a test) and ``command`` the exact shape of
-    an opaque ``SHOW``/``DESCRIBE`` command, for a template whose root is ``Command``.
+    names allowed (empty for every template, pinned by a test), ``command`` the exact shape of
+    an opaque ``SHOW``/``DESCRIBE`` command, for a template whose root is ``Command``, and
+    ``shape`` the root arguments of a parsed ``Show`` or ``Describe``: each listed argument must
+    be set to one of its values (a text value in upper case, a node by its class name), and an
+    argument not listed must be unset; a ``Show`` or ``Describe`` template without a shape
+    passes nothing.
     """
 
     dialect: str
@@ -53,6 +60,7 @@ class Template:
     nodes: frozenset[str]
     functions: frozenset[str] = frozenset()
     command: re.Pattern[str] | None = None
+    shape: tuple[tuple[str, frozenset[str]], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -104,6 +112,36 @@ TEMPLATES: dict[str, Template] = {
     "mssql.sample": Template(
         "tsql", "Select", (_SELECT_CORE - {"TableAlias"}) | frozenset({"Limit", "Literal"})
     ),
+    # Snowflake: SHOW and DESCRIBE take no bound parameter, so no contract name is ever in them.
+    # The tables of the session's schema or database, matched by the client.
+    "sf.tables": Template(
+        "snowflake",
+        "Show",
+        frozenset({"Show"}),
+        shape=(("this", frozenset({"TABLES"})), ("scope_kind", frozenset({"SCHEMA", "DATABASE"}))),
+    ),
+    # The columns of one table, named as the catalog spells it (no running warehouse needed).
+    "sf.columns": Template(
+        "snowflake",
+        "Show",
+        frozenset({"Show", "Table", "Identifier"}),
+        shape=(
+            ("this", frozenset({"COLUMNS"})),
+            ("scope_kind", frozenset({"TABLE"})),
+            ("scope", frozenset({"Table"})),
+        ),
+    ),
+    # The fallback when SHOW COLUMNS fails.
+    "sf.describe": Template(
+        "snowflake",
+        "Describe",
+        frozenset({"Describe", "Table", "Identifier"}),
+        shape=(("this", frozenset({"Table"})), ("kind", frozenset({"TABLE"}))),
+    ),
+    # The first rows of the listed columns of one table (runs on the warehouse).
+    "sf.sample": Template(
+        "snowflake", "Select", (_SELECT_CORE - {"TableAlias"}) | frozenset({"Limit", "Literal"})
+    ),
 }
 
 
@@ -141,13 +179,28 @@ def check(statement: Statement) -> None:
         return
     if root != template.root:
         raise SourceError("refused-statement", f"refused statement {template_id}: root {root}")
-    for node in tree.walk():
-        if node is not tree and type(node).__name__ == root:
+    nodes = list(tree.walk())
+    for node in nodes:
+        name = type(node).__name__
+        if _is_function(node) and name not in template.functions:
+            raise SourceError(
+                "refused-statement", f"refused statement {template_id}: function {name}"
+            )
+    for node in nodes:
+        name = type(node).__name__
+        if node is not tree and name == root:
             # A second statement nested inside the first, such as T-SQL ``TOP (SELECT ...)``.
             raise SourceError(
                 "refused-statement", f"refused statement {template_id}: a nested {root}"
             )
-        _check_node(node, template, template_id)
+        if node.args.get("into") is not None or node.args.get("locks"):
+            raise SourceError(
+                "refused-statement", f"refused statement {template_id}: INTO or a row lock"
+            )
+        if name not in template.nodes and name not in template.functions:
+            raise SourceError("refused-statement", f"refused statement {template_id}: {name}")
+    if root in ("Show", "Describe"):
+        _check_shape(tree, template, template_id)
 
 
 def execute_readonly(cursor: Any, statement: Statement, composed: Any = None) -> None:
@@ -212,16 +265,25 @@ def _check_command(tree: Any, template: Template, template_id: str) -> None:
         raise SourceError("refused-statement", f"refused statement {template_id}: a command")
 
 
-def _check_node(node: Any, template: Template, template_id: str) -> None:
-    name = type(node).__name__
-    if node.args.get("into") is not None or node.args.get("locks"):
-        raise SourceError(
-            "refused-statement", f"refused statement {template_id}: INTO or a row lock"
-        )
-    if _is_function(node) and name not in template.functions:
-        raise SourceError("refused-statement", f"refused statement {template_id}: function {name}")
-    if name not in template.nodes and name not in template.functions:
-        raise SourceError("refused-statement", f"refused statement {template_id}: {name}")
+def _check_shape(tree: Any, template: Template, template_id: str) -> None:
+    """Refuse a ``Show``/``Describe`` whose kind, scope or options its template does not list."""
+    from sqlglot import exp
+
+    shape = dict(template.shape)
+    given = {key for key, value in tree.args.items() if value not in (None, False, [])}
+    # The object kind (``this``) first, so ``SHOW USERS`` is refused for what it shows.
+    for key in sorted(given | set(shape), key=lambda name: (name != "this", name)):
+        value = tree.args.get(key)
+        if key not in given:
+            found = ""  # a listed argument that is not set matches no allowed value
+        elif isinstance(value, exp.Expression):
+            found = type(value).__name__
+        else:
+            found = str(value).upper()
+        if found not in shape.get(key, frozenset()):
+            raise SourceError(
+                "refused-statement", f"refused statement {template_id}: {template.root} {key}"
+            )
 
 
 def _is_function(node: Any) -> bool:

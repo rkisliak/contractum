@@ -1,17 +1,22 @@
 # Test a live table
 
 For data engineers who want to check a database table against a contract where the table lives,
-without exporting it to a file first. This page covers PostgreSQL. For files, DataFrames, reports
-and exit codes, see [SDK and CLI](sdk-cli.md).
+without exporting it to a file first. This page covers PostgreSQL, SQL Server and Azure SQL. For
+files, DataFrames, reports and exit codes, see [SDK and CLI](sdk-cli.md).
 
-## Install the PostgreSQL extra
+## Install a database extra
 
-The base package installs no database driver. Install the `postgres` extra, with `WHEEL` set to
-the release URL as shown in [Install](sdk-cli.md#install):
+The base package installs no database driver. Install the extra of your database, with `WHEEL`
+set to the release URL as shown in [Install](sdk-cli.md#install):
 
 ```bash
 uv tool install "contractum[postgres] @ $WHEEL"
 ```
+
+| Database | Extra |
+|----------|-------|
+| PostgreSQL | `contractum[postgres]` |
+| SQL Server, Azure SQL and Fabric | `contractum[sqlserver]`, see [SQL Server, Azure SQL and Fabric](#sql-server-azure-sql-and-fabric) |
 
 Without the extra, `--source` stops with exit 2 and names the extra to install.
 
@@ -78,8 +83,8 @@ the end. See [Library use](sdk-cli.md#library-use) and [pytest plugin](sdk-cli.m
 
 `--source` takes a database URL or the name of a saved source profile.
 
-The URL has the form `postgresql://USER@HOST:PORT/DATABASE`. `postgres://` works too, and the
-port defaults to 5432. Two query options are accepted:
+A PostgreSQL URL has the form `postgresql://USER@HOST:PORT/DATABASE`. `postgres://` works too,
+and the port defaults to 5432. Two query options are accepted:
 
 - `sslmode`: `verify-full`, `verify-ca` or `require`. A local host also takes `disable`, `allow`
   and `prefer`.
@@ -121,7 +126,7 @@ The client refuses these with exit 2 before it connects, and never repeats the v
 - a query option or profile key whose name contains `password`, `passwd`, `pwd`, `secret`,
   `token`, `key` or `passphrase`. The message names the environment variable and the OS keyring
   entry to use instead.
-- any other query option or profile key that PostgreSQL does not take, so a typo cannot drop a
+- any other query option or profile key that the database does not take, so a typo cannot drop a
   setting silently
 - an empty `--source`, a port outside 1 to 65535, and control characters
 
@@ -133,8 +138,8 @@ The client takes the password from the first of these that holds one, and reads 
    `CONTRACTUM_SOURCE_<NAME>_PASSWORD` for a saved profile. `NAME` is the profile name in upper
    case, with `-` written as `_`.
 2. The OS keyring, service `contractum-source`. The user name is the profile name, or
-   `postgres://USER@HOST:PORT/DATABASE` for a URL, such as
-   `postgres://analyst@db.example.com:5432/shop`.
+   `KIND://USER@HOST:PORT/DATABASE` for a URL, such as
+   `postgres://analyst@db.example.com:5432/shop` or `sqlserver://analyst@sql.example.com:1433/shop`.
 
 A profile never uses `CONTRACTUM_SOURCE_PASSWORD`, so a password meant for one database is not
 sent to another. To keep the password of `prod-pg` in the OS keyring, store it once with the
@@ -154,6 +159,9 @@ in every message, including database errors and the `CONTRACTUM_DEBUG=1` traceba
 read `PGPASSWORD`, `~/.pgpass` or a PostgreSQL service file.
 
 ## Connection security
+
+This section covers PostgreSQL. For SQL Server, see
+[SQL Server connection security](#sql-server-connection-security).
 
 The client protects the connection to a remote server with verified TLS. When the URL or profile
 sets no TLS option, the client asks for `sslmode=verify-full` and checks the server certificate
@@ -200,8 +208,9 @@ The client looks the name up in the database catalog: the exact spelling first, 
 table name that differs only in case. The schema name must match exactly. When two tables differ
 only in case and neither matches exactly, the run stops and names both. Without a schema it
 searches every schema except the system schemas. When more than one schema holds a table of that name, the run stops and lists
-the schemas: add the schema to the name. Tables, views, materialized views, partitioned tables and
-foreign tables can be tested.
+the schemas: add the schema to the name. In PostgreSQL, tables, views, materialized views,
+partitioned tables and foreign tables can be tested. In SQL Server, tables and views can be
+tested, and names match as the database collation says, which by default ignores case.
 
 ## Schema only or a sample
 
@@ -210,7 +219,7 @@ catalog and compares them with the contract. It reads no row of the table.
 
 Without it, the client reads the first 10,000 rows of the columns the contract uses, or the first
 `--limit N` rows, and runs the checks on them. See [Limits and timeouts](#limits-and-timeouts). A contract that uses no column reads only the
-table's first column, to count the rows. The first rows are the rows PostgreSQL returns
+table's first column, to count the rows. The first rows are the rows the database returns
 first, not a random sample, and `--sample` is refused. The client asks for one row more than the
 limit: a table that fits inside the limit is read whole, and the report shows its row count.
 
@@ -270,7 +279,9 @@ contractum test --contract-file contracts/orders.yaml \
 ```
 
 A value above the largest value, or below 1, is an error with exit 2. The client never lowers
-it for you. When the time is up, the client cancels the running query on the server.
+it for you. When the time is up, the client cancels the running query on the server. On SQL
+Server, a query that has not sent its first row cannot be cancelled: the server stops it 2
+seconds after the time limit.
 
 When the size or time limit stops the read, the client tests the rows it already read. The
 report shows the number of rows read and why the read stopped, and the command prints a warning.
@@ -283,22 +294,24 @@ seconds on a laptop. On a slow network or a busy server, a large `--limit` may n
 ## Read-only by design
 
 The client only reads. It sends fixed catalog queries and one `SELECT` that lists the columns by
-name and ends with a `LIMIT`. There is no option for your own SQL, and nothing from the contract
-or the command line is run as SQL.
+name and is limited to the rows it reads (`LIMIT` in PostgreSQL, `TOP` in SQL Server). There is
+no option for your own SQL, and nothing from the contract or the command line is run as SQL.
 
 - **Every statement is checked.** The client parses each statement and compares it with the fixed
   query it must match before sending it. A second statement, a write, a lock, `SELECT ... INTO` or
   any function call stops the run.
 - **The session is read-only.** PostgreSQL runs every statement in a read-only transaction, so a
-  write would fail on the server too.
+  write would fail on the server too. SQL Server has no read-only session, so there the login
+  must be read-only. The client never commits on SQL Server, and rolls back after each query.
 - **Names stay data.** Table and column names from the contract are looked up in the catalog as
   values, never pasted into SQL. Only the names the catalog returns are quoted into the `SELECT`.
 - **A wrong name stops the run first.** A name that matches no table, or more than one, stops
   the run before any query reads the table.
 - **Schema only reads no row.** With `--schema-only`, the client reads only the catalog.
-- **Credentials.** The password is passed to the driver on its own, never inside a connection
-  string. The client stops with exit 2 while `PGSERVICE` is set, because libpq would then read
-  a service file.
+- **Credentials.** PostgreSQL gets the password on its own, never inside a connection string.
+  The client stops with exit 2 while `PGSERVICE` is set, because libpq would then read a
+  service file. SQL Server needs a SQL login's password in the connection string: the client
+  quotes it, so no character in it can change another setting.
 - **Error messages.** They show what the database reported, with every password masked as `***`.
 - **Timeouts.** Connecting gives up after 30 seconds, and reading the rows after the
   `--timeout` limit. See [Limits and timeouts](#limits-and-timeouts).
@@ -318,3 +331,118 @@ GRANT SELECT ON ALL TABLES IN SCHEMA sales TO contract_tests;
 `GRANT SELECT ON ALL TABLES` covers the tables that exist now. Repeat it after you add tables, or
 run `ALTER DEFAULT PRIVILEGES IN SCHEMA sales GRANT SELECT ON TABLES TO contract_tests` as the
 owner of the new tables.
+
+For SQL Server, see [Use a read-only SQL Server login](#use-a-read-only-sql-server-login).
+
+## SQL Server, Azure SQL and Fabric
+
+The `sqlserver` extra tests tables and views in SQL Server and Azure SQL. It installs the
+`mssql-python` driver, which brings its own Microsoft ODBC driver, so you set up no ODBC driver.
+
+```bash
+uv tool install "contractum[sqlserver] @ $WHEEL"
+read -rs CONTRACTUM_SOURCE_PASSWORD && export CONTRACTUM_SOURCE_PASSWORD
+contractum test --contract-file contracts/orders.yaml \
+  --source sqlserver://analyst@sql.example.com:1433/shop --table dbo.orders
+```
+
+Without a schema in the table name, the client searches every schema. `contractum source test`
+lists the tables of the `dbo` schema.
+
+### System libraries for SQL Server
+
+The driver needs three system libraries on Linux. Without them, the run stops with exit 2 and
+prints the commands below. Install them once:
+
+- Debian, Ubuntu: `apt-get install libltdl7 libkrb5-3 libgssapi-krb5-2`
+- Fedora, RHEL: `dnf install libtool-ltdl krb5-libs`
+- Alpine: `apk add libtool krb5-libs`
+
+On macOS the driver needs macOS 15 or newer and OpenSSL 3. Run `brew install openssl@3`. If the
+driver still cannot load OpenSSL, set `DYLD_LIBRARY_PATH="$(brew --prefix openssl@3)/lib"` for
+the command.
+
+### SQL Server URL and profile
+
+The URL has the form `sqlserver://USER@HOST:PORT/DATABASE`, and the port defaults to 1433. It
+takes these query options:
+
+- `auth`: how to sign in: `sql` (the default), `entra-sp` or `entra-default`. See
+  [Sign in to SQL Server](#sign-in-to-sql-server).
+- `tenant_id` and `client_id`: the Microsoft Entra tenant and the application (client) ID, for
+  `auth=entra-sp` only
+- `trust_server_certificate`: `true` turns off the server certificate check. See
+  [SQL Server connection security](#sql-server-connection-security).
+
+A SQL Server profile takes the keys `kind = "sqlserver"`, `host`, `port`, `database`,
+`username`, `auth`, `tenant_id`, `client_id` and `trust_server_certificate`:
+
+```toml
+[sources.prod-sql]
+kind = "sqlserver"
+host = "sql.example.com"
+database = "shop"
+auth = "entra-sp"
+tenant_id = "<tenant-id>"
+client_id = "<client-id>"
+```
+
+### Sign in to SQL Server
+
+| `auth` | Sign-in | Where the secret comes from |
+|--------|---------|-----------------------------|
+| `sql` | a SQL login, with the user name in the URL or profile | the password: `CONTRACTUM_SOURCE_PASSWORD`, the profile variable or the OS keyring |
+| `entra-sp` | a Microsoft Entra service principal, with `tenant_id` and `client_id` | the client secret: `CONTRACTUM_SOURCE_CLIENT_SECRET`, `CONTRACTUM_SOURCE_<NAME>_CLIENT_SECRET` or the OS keyring |
+| `entra-default` | the default Azure credential: the Azure CLI sign-in (`az login`), a managed identity or the `AZURE_*` variables | the Azure tools themselves |
+
+An Entra sign-in takes no user name. The client secret never goes into a connection string: the
+client hands it to the Azure identity library, which asks Entra for a token. With
+`auth=entra-default`, the values of `AZURE_CLIENT_SECRET` and the other `AZURE_*` secret
+variables are masked in every message.
+
+Fabric warehouses take the same driver and Entra sign-in, so the client works with them where
+supported. It has not been checked against a Fabric endpoint.
+
+### SQL Server connection security
+
+The client always encrypts the connection and checks the server certificate
+(`Encrypt=yes`, `TrustServerCertificate=no`). The connection fails when the certificate is not
+signed by a CA that your operating system trusts, or does not match the host name.
+
+A test server with a self-signed certificate needs `trust_server_certificate=true`. The traffic
+stays encrypted, but the client no longer checks who the server is. The report's source block
+then says "encrypted, server certificate not verified (opt-in)". Use it only for a server you
+control.
+
+### Use a read-only SQL Server login
+
+SQL Server has no read-only session: `ApplicationIntent=ReadOnly`, which the client sends, only
+routes the connection to a readable copy where there is one. Use a login that can only read.
+The `db_datareader` role can read every table of a database:
+
+```sql
+CREATE LOGIN contract_tests WITH PASSWORD = '<password>';
+USE shop;
+CREATE USER contract_tests FOR LOGIN contract_tests;
+ALTER ROLE db_datareader ADD MEMBER contract_tests;
+```
+
+To limit it to one schema, grant `SELECT ON SCHEMA::sales` instead of the role.
+
+SQL Server shows a login only the tables it may read. `contractum source test --table` checks
+that the login can read the table's columns. When it cannot see the table, the step fails as if
+the table did not exist, and the hint asks you to grant `SELECT`.
+
+### SQL Server column types
+
+The client reads the column types from `INFORMATION_SCHEMA.COLUMNS`:
+
+- `uniqueidentifier` is read as text, such as `0B6C1F3E-6F8A-4C7B-9A51-2D4E8F9A7C10`.
+- `float` is a 64-bit float and `real` a 32-bit float. `money` and `smallmoney` are exact
+  decimals.
+- `datetimeoffset` values are compared in UTC. `datetime2`, `datetimeoffset` and `time` keep
+  6 fraction digits: the seventh digit (100 nanoseconds) is dropped.
+- `decimal(p,0)` follows the same integer rule as PostgreSQL `numeric(p,0)`.
+- `xml`, `sql_variant`, `hierarchyid`, `geography` and `geometry` cannot be compared. The
+  report marks such a column as "type not comparable", as described in
+  [How column types are compared](#how-column-types-are-compared).

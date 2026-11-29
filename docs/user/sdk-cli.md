@@ -53,6 +53,7 @@ Features that need a third-party package are extras. A missing extra is a clear 
 | `sql` | schema-only checks of SQL DDL files |
 | `all` | every extra above |
 | `postgres` | testing a live PostgreSQL table, see [Test a live table](live-sources.md) (not part of `all`) |
+| `sqlserver` | testing a live SQL Server, Azure SQL or Fabric table, see [Test a live table](live-sources.md) (not part of `all`) |
 
 ```bash
 uv tool install "contractum[delta] @ $WHEEL"
@@ -219,7 +220,7 @@ contractum test data/orders.parquet --contract payments.orders --schema-only
 contractum test --source postgresql://analyst@db.example.com:5432/shop --contract payments.orders
 ```
 
-**What you can test.** A file (`parquet`, `csv`, `tsv`, `json`, `ndjson`; the suffix decides, or `--format`), a Delta table directory (`delta`, extra `delta`) or a SQL `CREATE TABLE` file (`ddl`, extra `sql`, `--dialect` names the SQL dialect). From Python also pandas, polars and Arrow objects. A DDL file is never executed: the client reads only its column names, types and NOT NULL markers. Give the dataset as `DATA`, or test a live PostgreSQL table with `--source` instead (extra `postgres`, see [Test a live table](live-sources.md)). Give one of the two, never both.
+**What you can test.** A file (`parquet`, `csv`, `tsv`, `json`, `ndjson`; the suffix decides, or `--format`), a Delta table directory (`delta`, extra `delta`) or a SQL `CREATE TABLE` file (`ddl`, extra `sql`, `--dialect` names the SQL dialect). From Python also pandas, polars and Arrow objects. A DDL file is never executed: the client reads only its column names, types and NOT NULL markers. Give the dataset as `DATA`, or test a live PostgreSQL or SQL Server table with `--source` instead (extra `postgres` or `sqlserver`, see [Test a live table](live-sources.md)). Give one of the two, never both.
 
 **Check a connection.** Before the first live test, check that the database answers, accepts the
 sign-in and lets you read the table structure:
@@ -345,7 +346,7 @@ def test_orders(contractum_contract):
     assert_conforms(load_orders(), contractum_contract("payments.orders"))
 ```
 
-To test a live table, ask the `contractum_source` fixture for the source (extra `postgres`):
+To test a live table, ask the `contractum_source` fixture for the source (extra `postgres` or `sqlserver`):
 
 ```python
 def test_orders_table(contractum_source, contractum_contract):
@@ -396,7 +397,7 @@ with Client.from_env() as client, connect("postgresql://analyst@db.example.com:5
 - `client.get(ref)` fetches a version (cached); `client.list_contracts()`, `client.versions(ref)` and `client.pull(refs)` mirror the CLI.
 - `ContractVersion.test(data, **overrides)` returns the same `Report` as the CLI; overrides are `TestOptions` fields such as `strict=True`, `limit=1000`, `schema_only=True`.
 - `run_test(contract, data, options=TestOptions(...))` tests against a contract document, file or text without a server.
-- `connect(source)` opens a live source from a URL or a saved source profile name (extra `postgres`). Pass it as `data` to `run_test` or `ContractVersion.test` with `table` and, if needed, `limit` and `timeout`. The report is the one `contractum test --source` prints. Use it in a `with` block so the connection is closed.
+- `connect(source)` opens a live source from a URL or a saved source profile name (extra `postgres` or `sqlserver`). Pass it as `data` to `run_test` or `ContractVersion.test` with `table` and, if needed, `limit` and `timeout`. The report is the one `contractum test --source` prints. Use it in a `with` block so the connection is closed.
 - `live.probe(table=None)` runs the connection check of `contractum source test` and reads no row. Each step in `probe().stages` has `name`, `ok`, `detail` and, for a failed step with a known fix, `hint`.
 - `ContractVersion.to_arrow_schema(object_name=None)` is the contract as a pyarrow `Schema`, for creating or checking tables.
 - Errors derive from `contractum.ContractumError` (`AuthError`, `NotFoundError`, `NetworkError`, `FrozenLockError`, and so on); each carries a `hint`.
@@ -511,5 +512,5 @@ Reproducible CI: run `contractum pull payments.orders@1.4.0` once, commit `contr
 - Quality rules of type `sql` and `custom` are skipped, each with its reason in the report. The client never runs SQL from a contract, or user code. Use `--fail-on-skipped` to make a skip fail the run.
 - A `physicalType` that has no Arrow mapping, nesting deeper than ten levels and unsupported formats are skipped with a reason. A skipped check is never reported as passed.
 - Local governance rules (the Policy Manager rule sets) are not evaluated: a published version has already passed every mandatory rule of its folder, and `contractum show --report` displays the stored publish report.
-- The client tests data it can read locally (files, Delta tables, DDL, DataFrames) and live PostgreSQL tables (see [Test a live table](live-sources.md)). It does not connect to other databases or query engines, generate synthetic data, or report results back to Contractum.
+- The client tests data it can read locally (files, Delta tables, DDL, DataFrames) and live PostgreSQL, SQL Server and Azure SQL tables (see [Test a live table](live-sources.md)). It does not connect to other databases or query engines, generate synthetic data, or report results back to Contractum.
 - Contracts are ODCS; versions are read through the consumer API, so a draft is never testable.

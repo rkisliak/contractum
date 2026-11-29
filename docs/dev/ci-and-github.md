@@ -297,8 +297,10 @@ four) each install a third-party driver. Four jobs in `sdk.yml` keep them workin
   each extra on each Python from 3.11 to 3.14. A step checks with `uv pip list` that the other three drivers
   are absent, then the unit tests run. Tests for the absent drivers skip in this job only.
 - `sdk-live` runs the live database tests (`pytest -m live`) on Python 3.11 to 3.14. Each test
-  starts and removes its own database containers on the runner's Docker. The job does not
-  measure coverage: `sdk-integration` runs the live tests inside the combined coverage script.
+  starts and removes its own containers on the runner's Docker: PostgreSQL, SQL Server 2022, and
+  a clean `python:3.14-slim-trixie` that installs the built wheel to check the SQL Server
+  library hint. The job does not measure coverage: `sdk-integration` runs the live tests inside
+  the combined coverage script.
 - `sdk-latest` installs `.[all,live]`, so the newest allowed driver releases are tested too.
 
 Two environment variables turn a quiet skip into a failure:

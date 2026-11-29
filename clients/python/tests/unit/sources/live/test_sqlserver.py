@@ -804,3 +804,21 @@ def test_the_sample_text_quotes_every_identifier() -> None:
     text = ms.sample_text(ref, [pa.field("a]b", pa.int64())], 3)
 
     assert text == "SELECT TOP 3 [a]]b] FROM [sa]]les].[or ders]"
+
+
+def test_the_docs_repeat_every_command_of_the_preflight_hint() -> None:
+    from pathlib import Path
+
+    docs = Path(__file__).resolve().parents[6] / "docs" / "user" / "live-sources.md"
+    text = docs.read_text(encoding="utf-8")
+    commands = [
+        "apt-get install libltdl7 libkrb5-3 libgssapi-krb5-2",
+        "dnf install libtool-ltdl krb5-libs",
+        "apk add libtool krb5-libs",
+        "brew install openssl@3",
+        'DYLD_LIBRARY_PATH="$(brew --prefix openssl@3)/lib"',
+        "macOS 15 or newer and OpenSSL 3",
+    ]
+    for command in commands:
+        assert command in ms.PREFLIGHT_HINT, command
+        assert command in text, command

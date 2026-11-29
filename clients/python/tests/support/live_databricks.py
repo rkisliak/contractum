@@ -29,7 +29,6 @@ import sys
 import threading
 import time
 import types
-from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any, BinaryIO, Self
 
@@ -540,12 +539,6 @@ def block_spark(monkeypatch: Any) -> None:
     """Make ``import pyspark`` fail, as on a machine without it."""
     monkeypatch.setitem(sys.modules, "pyspark", None)
     monkeypatch.setitem(sys.modules, "pyspark.sql", None)
-
-
-def iter_batches(table: pa.Table, size: int) -> Iterator[pa.Table]:
-    """``table`` in pieces of at most ``size`` rows (test helper)."""
-    for offset in range(0, table.num_rows, size):
-        yield table.slice(offset, size)
 
 
 __all__ = [

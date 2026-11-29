@@ -22,7 +22,18 @@ uv tool install "contractum[postgres] @ $WHEEL"
 | Databricks | `contractum[databricks]`, see [Databricks](#databricks) |
 | all four | `contractum[live]` |
 
-Without the extra, `--source` stops with exit 2 and names the extra to install.
+Without the extra, `--source` stops with exit 2 and names the extra to install. Each database
+names its own:
+
+```text
+error: reading a live PostgreSQL table needs the optional extra: pip install 'contractum[postgres]'
+error: reading a live SQL Server table needs the optional extra: pip install 'contractum[sqlserver]'
+error: reading a live Snowflake table needs the optional extra: pip install 'contractum[snowflake]'
+error: reading a live Databricks table needs the optional extra: pip install 'contractum[databricks]'
+```
+
+Contractum is not on a package index, so install the extra from the release wheel, as in the
+previous `uv tool install` command.
 
 Each extra installs third-party drivers from PyPI under their own licenses. The SQL Server extra
 installs Microsoft's ODBC driver under Microsoft's license terms, and the PostgreSQL extra
@@ -361,6 +372,8 @@ see [Use a read-only Databricks principal](#use-a-read-only-databricks-principal
 
 The `sqlserver` extra tests tables and views in SQL Server and Azure SQL. It installs the
 `mssql-python` driver, which brings its own Microsoft ODBC driver, so you set up no ODBC driver.
+SQL Server support is tested against SQL Server 2022. The Microsoft Entra sign-in for Azure SQL is
+tested against a simulation of the Azure identity library, not against a live Azure tenant.
 
 ```bash
 uv tool install "contractum[sqlserver] @ $WHEEL"

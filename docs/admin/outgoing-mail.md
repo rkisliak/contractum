@@ -154,9 +154,11 @@ A save is refused, and nothing changes, unless it follows these rules:
   - The name must resolve, and every address it resolves to must be allowed. Loopback and
     link-local addresses are refused, and so are cloud metadata addresses. An IPv6 address that
     carries an IPv4 address (IPv4-mapped, 6to4, NAT64 or Teredo) is judged by the IPv4 address
-    inside it, so `::ffff:127.0.0.1` is refused like `127.0.0.1`. An IP address typed in place of
-    a name follows the same rules, and is refused when a host list is set. Private company
-    addresses are fine, because relays live there.
+    inside it, so `::ffff:127.0.0.1` is refused like `127.0.0.1`. In the local-use NAT64 block
+    `64:ff9b:1::/48`, where the IPv4 address sits depends on the prefix your network uses, so the
+    address is refused when any possible position holds a refused address. An IP address typed in
+    place of a name follows the same rules, and is refused when a host list is set. Private
+    company addresses are fine, because relays live there.
 
   The answer is 422 with "This host could not be used." or "This port is not allowed." and never
   says which rule refused it. The mail service checks again at every send, so a name that later

@@ -102,6 +102,13 @@ def _nat64_48(prefix: str, v4: str) -> str:
         _nat64_48("64:ff9b:1::", "127.0.0.1"),
         _nat64_48("64:ff9b:1::", "169.254.169.254"),
         _nat64_48("64:ff9b:1::", "224.0.0.1"),
+        # The same block with a longer translator prefix (RFC 8215 allows /56, /64 or /96 inside
+        # it): the /48 layout reads an allowed 10.0.5.0, the /96 layout the loopback.
+        "64:ff9b:1:a00:0:500:7f00:1",
+        "64:ff9b:1:a00:a9:fea9:fe00:0",  # /64 layout: 169.254.169.254
+        "64:ff9b:1:a7f:0:1::",  # /56 layout: 127.0.0.1
+        # The /48 form of an allowed address ends in zeros, which a /96 prefix reads as 0.0.0.0
+        _nat64_48("64:ff9b:1::", "8.8.8.8"),
         # Teredo (2001::/32): a denied client, a denied server, or both
         _teredo("65.54.227.120", "127.0.0.1"),
         _teredo("65.54.227.120", "169.254.169.254"),
@@ -121,8 +128,8 @@ def test_an_ipv6_form_that_embeds_a_denied_ipv4_address_is_denied(address: str) 
         "2002:a00:5::1",  # 6to4 of 10.0.0.5: private is allowed like 10.0.0.5 itself
         "64:ff9b::808:808",
         "64:ff9b::a00:5",
-        _nat64_48("64:ff9b:1::", "8.8.8.8"),
-        _nat64_48("64:ff9b:1::", "10.0.0.5"),
+        "64:ff9b:1:808:8:808:808:808",  # 8.8.8.8 in every local-use layout
+        "64:ff9b:1:a0a:a:a0a:a0a:a0a",  # 10.10.10.10 in every local-use layout
         _teredo("65.54.227.120", "8.8.8.8"),
         _teredo("65.54.227.120", "10.0.0.5"),
     ],

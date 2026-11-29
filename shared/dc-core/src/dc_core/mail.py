@@ -223,9 +223,11 @@ def denied_address(address: str) -> bool:
     Refused: loopback, link-local (169.254.169.254 included), unspecified, ``0.0.0.0/8``,
     multicast, reserved (``240.0.0.0/4``, broadcast included) and IPv6 site-local. An IPv6 address
     that carries an IPv4 address (IPv4-mapped, IPv4-compatible, 6to4, NAT64, Teredo; see
-    ``dc_core.netguard.embedded_ipv4``) is judged by that IPv4 address alone (a Teredo address by
-    its server and its client). Private (RFC 1918), unique-local and shared (``100.64.0.0/10``)
-    addresses are allowed because company relays use them. Anything that does not parse is refused.
+    ``dc_core.netguard.embedded_ipv4``) is judged by the IPv4 addresses inside it alone and refused
+    when any of them is (a Teredo address by its server and its client, a local-use NAT64 address
+    by every RFC 6052 layout its prefix may use). Private (RFC 1918), unique-local and shared
+    (``100.64.0.0/10``) addresses are allowed because company relays use them. Anything that does
+    not parse is refused.
     """
     ip = parse_address(address)
     if ip is None:

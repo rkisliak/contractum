@@ -14,6 +14,16 @@ import ipaddress
 _NAT64_WELL_KNOWN = ipaddress.ip_network("64:ff9b::/96")
 _NAT64_LOCAL_USE = ipaddress.ip_network("64:ff9b:1::/48")
 
+# Where RFC 6052 puts the IPv4 address for each translator prefix length that fits inside the
+# local-use /48 (byte slices of the packed address; byte 8, bits 64 to 71, is always skipped).
+# A /32 or /40 prefix cannot sit inside a /48, so those layouts never apply here.
+_NAT64_LOCAL_USE_LAYOUTS: tuple[tuple[slice, ...], ...] = (
+    (slice(6, 8), slice(9, 11)),  # /48: bits 48-63 and 72-87
+    (slice(7, 8), slice(9, 12)),  # /56: bits 56-63 and 72-95
+    (slice(9, 13),),  # /64: bits 72-103
+    (slice(12, 16),),  # /96: bits 96-127
+)
+
 
 def parse_address(address: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
     """The IP address in ``address`` (an IPv6 zone such as ``%eth0`` is dropped), or None."""
@@ -27,9 +37,13 @@ def embedded_ipv4(ip: ipaddress.IPv6Address) -> list[ipaddress.IPv4Address]:
     """The IPv4 addresses an IPv6 address carries inside it, so a translation form cannot hide one.
 
     IPv4-mapped (``::ffff:a.b.c.d``), IPv4-compatible (``::a.b.c.d``), 6to4 (``2002::/16``, the
-    address after the prefix), NAT64 (``64:ff9b::/96``, the last 32 bits; ``64:ff9b:1::/48``, the
-    RFC 6052 layout for a /48 prefix, bits 48 to 63 and 72 to 87) and Teredo (``2001::/32``, both
-    the server and the client address). A plain IPv6 address carries none.
+    address after the prefix), NAT64 (``64:ff9b::/96``, the last 32 bits) and Teredo (``2001::/32``,
+    both the server and the client address). A plain IPv6 address carries none.
+
+    The local-use NAT64 block ``64:ff9b:1::/48`` (RFC 8215) lets the operator pick a translator
+    prefix of /48, /56, /64 or /96 inside it, and the platform cannot know which one is in use. So
+    an address there yields the IPv4 address of every one of those RFC 6052 layouts, and a guard
+    that refuses any of them refuses the address.
     """
     packed = ip.packed
     if ip.ipv4_mapped is not None:
@@ -41,7 +55,12 @@ def embedded_ipv4(ip: ipaddress.IPv6Address) -> list[ipaddress.IPv4Address]:
     if ip in _NAT64_WELL_KNOWN:
         return [ipaddress.IPv4Address(packed[12:])]
     if ip in _NAT64_LOCAL_USE:
-        return [ipaddress.IPv4Address(packed[6:8] + packed[9:11])]
+        return list(
+            dict.fromkeys(
+                ipaddress.IPv4Address(b"".join(packed[part] for part in layout))
+                for layout in _NAT64_LOCAL_USE_LAYOUTS
+            )
+        )
     if ip.teredo is not None:
         return list(ip.teredo)
     return []

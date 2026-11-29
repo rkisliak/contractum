@@ -150,17 +150,40 @@ The client maps these column types: `smallint`, `integer`, `bigint`, `numeric`, 
 `timestamptz`, `bytea` and arrays of them. A column of another type, such as `jsonb`, `uuid` or an
 enum, stops the run with exit 2 and names the column.
 
-## What the client sends to the database
+## Read-only by design
 
-- **Read-only.** The session runs every statement in a read-only transaction. The client sends
-  only fixed catalog queries and one `SELECT` of named columns with a `LIMIT`. It never runs SQL
-  from the contract or the command line.
+The client only reads. It sends fixed catalog queries and one `SELECT` that lists the columns by
+name and ends with a `LIMIT`. There is no option for your own SQL, and nothing from the contract
+or the command line is run as SQL.
+
+- **Every statement is checked.** The client parses each statement and compares it with the fixed
+  query it must match before sending it. A second statement, a write, a lock, `SELECT ... INTO` or
+  any function call stops the run.
+- **The session is read-only.** PostgreSQL runs every statement in a read-only transaction, so a
+  write would fail on the server too.
 - **Names stay data.** Table and column names from the contract are looked up in the catalog as
-  values. Only the names the catalog returns are quoted into the `SELECT`.
+  values, never pasted into SQL. Only the names the catalog returns are quoted into the `SELECT`.
+- **A wrong name stops the run first.** A name that matches no table, or more than one, stops
+  the run before any query reads the table.
+- **Schema only reads no row.** With `--schema-only`, the client reads only the catalog.
 - **Credentials.** The password is passed to the driver on its own, never inside a connection
   string. The client stops with exit 2 while `PGSERVICE` is set, because libpq would then read
   a service file.
 - **Error messages.** They show what the database reported, with every password masked as `***`.
 - **Timeouts.** Connecting gives up after 30 seconds, and each statement after 60 seconds.
 
-Use a database login that can only read the tables you test.
+### Use a read-only login
+
+A login that can only read is your main safeguard. The checks in the client are a second layer.
+Create a login for testing and grant it read access to the schemas you test:
+
+```sql
+CREATE ROLE contract_tests LOGIN PASSWORD '<password>';
+GRANT CONNECT ON DATABASE shop TO contract_tests;
+GRANT USAGE ON SCHEMA sales TO contract_tests;
+GRANT SELECT ON ALL TABLES IN SCHEMA sales TO contract_tests;
+```
+
+`GRANT SELECT ON ALL TABLES` covers the tables that exist now. Repeat it after you add tables, or
+run `ALTER DEFAULT PRIVILEGES IN SCHEMA sales GRANT SELECT ON TABLES TO contract_tests` as the
+owner of the new tables.

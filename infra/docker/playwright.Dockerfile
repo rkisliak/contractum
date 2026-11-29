@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.29
 # Playwright UI e2e runner (build context = ./ui, dockerfile = this file). Runs on the compose edge
 # network via compose.test.yaml (profile "test") and drives Chromium against the gateway's
 # browser-visible origin https://localhost:8443 (D-UI-08-32, A-11).

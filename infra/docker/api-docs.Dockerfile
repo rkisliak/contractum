@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.29
 # The api-docs container (build context = repo root): the merged OpenAPI document of every
 # service and a vendored Swagger UI, served by a standard-library server (gateway/api-docs).
 # No Python dependency is installed and it runs as an unprivileged user.

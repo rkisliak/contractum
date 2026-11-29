@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -40,6 +41,10 @@ _EXTRA_OF_DIALECT = {
     "snowflake": "snowflake",
     "databricks": "databricks",
 }
+
+# Parsing switches the sqlglot logger off and back on; one parse at a time, so two sources in two
+# threads cannot leave it switched off for the rest of the process.
+_PARSE_LOCK = threading.Lock()
 
 _SELECT_CORE = frozenset({"Select", "From", "Table", "TableAlias", "Column", "Identifier"})
 _FILTER = frozenset({"Where", "And", "EQ", "In", "Not", "Literal", "Placeholder"})
@@ -278,16 +283,17 @@ def _sqlglot(dialect: str) -> Any:
 def _parse(sqlglot: Any, statement: Statement) -> Sequence[Any]:
     # sqlglot logs a warning when it falls back to an opaque command; keep that off the output.
     logger = logging.getLogger("sqlglot")
-    disabled = logger.disabled
-    logger.disabled = True
-    try:
-        parsed = sqlglot.parse(statement.text, read=statement.dialect)
-    except sqlglot.errors.SqlglotError:
-        raise SourceError(
-            "refused-statement", f"refused statement {statement.template_id}: cannot parse it"
-        ) from None
-    finally:
-        logger.disabled = disabled
+    with _PARSE_LOCK:
+        disabled = logger.disabled
+        logger.disabled = True
+        try:
+            parsed = sqlglot.parse(statement.text, read=statement.dialect)
+        except sqlglot.errors.SqlglotError:
+            raise SourceError(
+                "refused-statement", f"refused statement {statement.template_id}: cannot parse it"
+            ) from None
+        finally:
+            logger.disabled = disabled
     return [tree for tree in parsed if tree is not None]
 
 

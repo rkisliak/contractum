@@ -7,7 +7,9 @@ happens before a cursor sees anything.
 
 from __future__ import annotations
 
+import logging
 import re
+import threading
 from typing import Any
 
 import pytest
@@ -408,6 +410,45 @@ def test_a_refusal_never_quotes_the_statement_text() -> None:
 
     assert "hostile_marker" not in str(error)
     assert "DROP" not in str(error)
+
+
+def test_parallel_checks_leave_the_sqlglot_logger_switched_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sqlglot
+
+    real = sqlglot.parse
+    second_parsing, first_done = threading.Event(), threading.Event()
+
+    def parse(text: str, read: str | None = None) -> Any:
+        # Interleave two checks: the first waits until the second parses (it never may while
+        # the first holds the parse), the second until the first has finished.
+        if threading.current_thread().name == "second":
+            second_parsing.set()
+            first_done.wait(5)
+        else:
+            second_parsing.wait(1)
+        return real(text, read=read)
+
+    def first() -> None:
+        gate.check(gate.Statement("pg.sample", "postgres", _SAMPLE))
+        first_done.set()
+
+    monkeypatch.setattr(sqlglot, "parse", parse)
+    threads = [threading.Thread(target=first, name="first")]
+    threads.append(
+        threading.Thread(
+            target=gate.check,
+            args=(gate.Statement("pg.sample", "postgres", _SAMPLE),),
+            name="second",
+        )
+    )
+    threads[0].start()
+    threads[1].start()
+    for thread in threads:
+        thread.join(10)
+
+    assert logging.getLogger("sqlglot").disabled is False
 
 
 def test_an_unknown_template_is_refused() -> None:

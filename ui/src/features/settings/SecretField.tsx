@@ -54,7 +54,14 @@ export function SecretField({
   const id = useId();
   const copy = mailCopy.secret[slot];
   const [replacing, setReplacing] = useState(false);
-  const state = stateOf(serverState, destinationChanged, replacing);
+  // Typed text keeps the field open even when Replace was never pressed (it was typed while the
+  // destination differed and the destination then went back): the parent submits whatever is in
+  // `value`, so it must stay visible with Keep to discard it, never hide behind the Set row.
+  const state = stateOf(
+    serverState,
+    destinationChanged,
+    replacing || value !== "",
+  );
   const tooLong = encoder.encode(value).length > MAX_SECRET_BYTES;
   const problem = tooLong ? mailCopy.secret.tooLong : error;
   // The SMTP password is a password a browser may offer to save; the client secret is not.

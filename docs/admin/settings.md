@@ -124,7 +124,9 @@ Open **Administration > Settings > Mail**. Only a Global admin sees the tab.
    and [Restrict Graph Mail.Send to one mailbox](outgoing-mail.md#restrict-graph-mailsend-to-one-mailbox).
 5. **Type the password or client secret.** The tab shows it as **Set** afterwards and never again
    in clear. Press **Replace password** or **Replace client secret** to change it. If you change
-   the server, user name, tenant, client ID or mailbox, you have to enter it again.
+   the server, user name, tenant, client ID or mailbox, you have to enter it again. A value you
+   typed stays in its field, even after you change those details back, until you save or press
+   **Keep current password** or **Keep current client secret**.
 6. **Confirm it's you.** Enter your own password when you change where mail goes or enter a
    secret. A wrong password shows on that field and does not sign you out. Changing only the
    expiry date needs no password.

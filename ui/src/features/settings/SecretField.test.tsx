@@ -137,6 +137,34 @@ describe("SecretField", () => {
     expect(screen.getByText("Enter it again")).toBeInTheDocument();
   });
 
+  it("typed while the destination differed, the value stays visible when the destination goes back", async () => {
+    const user = userEvent.setup();
+    const seen: string[] = [];
+    const onValue = (value: string) => {
+      seen.push(value);
+    };
+    const { rerender } = render(
+      <Harness serverState="set" destinationChanged onValue={onValue} />,
+    );
+    await user.type(screen.getByLabelText("Password"), "hunter2");
+    rerender(
+      <Harness
+        serverState="set"
+        destinationChanged={false}
+        onValue={onValue}
+      />,
+    );
+    // The parent still holds "hunter2" and would submit it, so the row must not read Set.
+    expect(screen.queryByText("Set")).toBeNull();
+    expect(screen.getByLabelText("New password")).toHaveValue("hunter2");
+    await user.click(
+      screen.getByRole("button", { name: "Keep current password" }),
+    );
+    expect(seen.at(-1)).toBe("");
+    expect(screen.getByText("Set")).toBeInTheDocument();
+    expect(screen.queryByLabelText("New password")).toBeNull();
+  });
+
   it("unreadable: the same as having to enter it again", () => {
     render(<Harness serverState="unreadable" />);
     expect(screen.getByLabelText("Password")).toHaveValue("");

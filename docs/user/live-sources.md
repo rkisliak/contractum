@@ -179,10 +179,38 @@ primary-key and duplicate checks fail on a violation in the rows read and are sk
 Row-count checks are skipped. See "Samples and limited reads" in
 [SDK and CLI](sdk-cli.md#test-data).
 
-The client maps these column types: `smallint`, `integer`, `bigint`, `numeric`, `real`,
-`double precision`, `char`, `varchar`, `text`, `boolean`, `date`, `time`, `timestamp`,
-`timestamptz`, `bytea` and arrays of them. A column of another type, such as `jsonb`, `uuid` or an
-enum, stops the run with exit 2 and names the column.
+## How column types are compared
+
+The client takes each column's type from the database catalog, not from the rows, so a
+schema-only run and a sample judge the same types.
+
+Whole numbers stored as a decimal with no fraction digits count as integers. A
+`numeric(p,0)` of up to 18 digits is a 64-bit integer. A wider one still passes a contract
+`integer`, and the report adds a note such as "integer accepted as numeric(30,0)".
+
+A `numeric` column without precision and scale can hold fractions. It passes a contract `number`,
+but a contract `integer` fails with "numeric without scale accepts fractions". The client compares
+its values as exact decimals and never turns them into floats. To fix a failure, declare the
+precision and scale on the column, or use `number` in the contract.
+
+The client reads these PostgreSQL types as text, so a contract `string` matches them:
+
+| Type | Text the checks see |
+|------|---------------------|
+| `uuid` | `0b6c1f3e-6f8a-4c7b-9a51-2d4e8f9a7c10` |
+| `json`, `jsonb` | the JSON with sorted keys |
+| `inet` | `10.1.2.3/24` |
+| enum types | the label, such as `paid` |
+| `money` | the amount as PostgreSQL prints it, such as `$12.50` |
+| `interval` | the length, such as `1 day, 2:00:00` |
+
+Arrays map to lists of their element type, such as `integer[]` to a list of integers.
+
+Some types cannot be compared, such as `xml`, `point`, `time with time zone` or a `numeric` with
+more than 38 digits. The report marks such a column as "type not comparable" and names its type.
+Every check on that column is skipped, and the client does not read its values. The rest of the
+table is still tested, and a column the contract does not use never stops the run. A skipped
+check is never a pass: add `--fail-on-skipped` to make skipped checks fail the run.
 
 ## Limits and timeouts
 

@@ -27,12 +27,13 @@ from contractum.engine.checks import CheckOutcome, CheckSpec, Plan, Skipped
 from contractum.engine.lifecycle import lifecycle_outcome
 from contractum.engine.masking import MaskMode
 from contractum.engine.plan import PlanOptions, plan
-from contractum.engine.sampling import apply_sampling
+from contractum.engine.sampling import apply_sampling, with_source_total
 from contractum.errors import UsageError
 from contractum.odcs import SchemaObject, find_object, load_document
 from contractum.report.model import ContractInfo, DatasetInfo, Report, ToolInfo, build_report
 from contractum.sources import LoadedDataset, load_dataset
 from contractum.sources.coerce import coerce_to_contract
+from contractum.sources.live import LiveSource
 
 SCHEMA_ONLY_REASON = "schema-only run"
 _SCHEMA_ONLY_RULES = frozenset({"present", "type", "physical_type", "extra_columns"})
@@ -99,6 +100,11 @@ def run_test(
     NDJSON file or a Delta table, or an open live source (``contractum.sources.live.connect``).
     """
     opts = options or TestOptions()
+    if opts.sample is not None and isinstance(data, LiveSource):
+        raise UsageError(
+            "random sampling (--sample) is not available for live sources",
+            hint="use --limit to test the first rows of the table",
+        )
     started = datetime.now(UTC)
     clock = time.monotonic()
     document, info = _contract_of(contract, contract_info)
@@ -164,9 +170,10 @@ def _data_run(obj: SchemaObject, opts: TestOptions, loaded: LoadedDataset) -> _R
         ignore_case=opts.ignore_case,
         max_samples=opts.max_failures,
     )
-    if loaded.rows_total is not None:
-        sampling = dataclasses.replace(sampling, rows_total=loaded.rows_total)
-    the_plan = plan(obj, _plan_options(opts, sampled=sampling.sampled))
+    sampling = with_source_total(sampling, loaded.rows_total)
+    if loaded.partial:
+        sampling = dataclasses.replace(sampling, partial=True)
+    the_plan = plan(obj, _plan_options(opts, sampled=sampling.sampled, partial=sampling.partial))
     backend = ArrowBackend.from_sampling(table, sampling, parse_failures=failures)
     outcomes = backend.evaluate(the_plan.checks, _run_options(opts))
     return _Run(the_plan, outcomes, loaded.rows_total, table.num_rows, sampling.sampled)
@@ -221,12 +228,15 @@ def _object_names(obj: SchemaObject) -> tuple[str, ...]:
     return tuple(name for name in (obj.physical_name, obj.name) if name)
 
 
-def _plan_options(opts: TestOptions, *, sampled: bool, schema_only: bool = False) -> PlanOptions:
+def _plan_options(
+    opts: TestOptions, *, sampled: bool, partial: bool = False, schema_only: bool = False
+) -> PlanOptions:
     return PlanOptions(
         extra=opts.extra,
         strict_types=opts.strict_types,
         mask=opts.mask,
         sampled=sampled,
+        partial=partial,
         schema_only=schema_only,
     )
 

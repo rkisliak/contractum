@@ -9,7 +9,7 @@ original positions, which is what failure samples in the report cite.
 from __future__ import annotations
 
 from array import array
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_FLOOR, Decimal
 
 import pyarrow as pa
@@ -25,9 +25,11 @@ class SamplingInfo:
     """What was tested out of the source.
 
     ``rows_total`` is the source size, ``rows_tested`` the rows the checks see, ``sampled`` is true
-    only when a random subset was drawn, ``limited`` when ``limit`` cut rows off. ``row_index``
-    holds the source position of each tested row of a sample, else None (positions are the
-    table positions).
+    only when a random subset was drawn, ``limited`` when ``limit`` cut rows off. ``partial`` is
+    true when the checks do not see every row of the source: a sample, a limit that cut rows, or
+    a reader that stopped before the end (see ``with_source_total``). ``row_index`` holds the
+    source position of each tested row of a sample, else None (positions are the table
+    positions).
     """
 
     rows_total: int
@@ -35,6 +37,7 @@ class SamplingInfo:
     sampled: bool = False
     limited: bool = False
     row_index: array[int] | None = None
+    partial: bool = False
 
 
 def _checked_limit(limit: int | None) -> int | None:
@@ -96,9 +99,23 @@ def apply_sampling(
     rows = window.num_rows
     size = _sample_size(sample, rows)
     if size is None or size >= rows:
-        return window, SamplingInfo(total, rows, sampled=False, limited=limited)
+        return window, SamplingInfo(total, rows, sampled=False, limited=limited, partial=limited)
     chosen = _choose(rows, size, start)
     index = array("q", chosen.to_pylist())
     return window.take(chosen), SamplingInfo(
-        total, size, sampled=True, limited=limited, row_index=index
+        total, size, sampled=True, limited=limited, row_index=index, partial=True
     )
+
+
+def with_source_total(info: SamplingInfo, rows_total: int | None) -> SamplingInfo:
+    """``info`` for a table a reader may have cut short, given the source size it reported.
+
+    ``rows_total`` None means the reader stopped before the end and the size is unknown, so the
+    window is partial. A known size above the rows handed to ``apply_sampling`` means the reader
+    cut rows off (a Parquet or Delta limit), which is partial too; the size becomes
+    ``rows_total``.
+    """
+    if rows_total is None:
+        return replace(info, partial=True)
+    cut = rows_total > info.rows_total
+    return replace(info, rows_total=rows_total, partial=info.partial or cut)

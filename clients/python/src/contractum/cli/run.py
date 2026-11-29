@@ -140,6 +140,11 @@ def test_cmd(
         raise click.UsageError("give either DATA or --source, not both")
     if source is None and params.get("table") is not None:
         raise click.UsageError("--table needs --source")
+    if source is not None and params.get("sample") is not None:
+        raise click.UsageError(
+            "random sampling (--sample) is not available for live sources; "
+            "use --limit to test the first rows"
+        )
     for flag, target in (
         ("--json", json_target),
         ("--junit", junit_path),

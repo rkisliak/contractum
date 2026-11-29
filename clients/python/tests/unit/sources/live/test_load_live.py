@@ -4,14 +4,17 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from types import TracebackType
-from typing import Self
+from typing import Any, Self
 
 import pyarrow as pa
 import pytest
+from support.odcs import contract_doc
 
+from contractum.engine.quality import WHOLE_TABLE_REASON
 from contractum.errors import DataLoadError, UsageError
 from contractum.sources import load_dataset
 from contractum.sources.live import (
+    DEFAULT_ROWS,
     LiveSource,
     ProbeResult,
     ReadResult,
@@ -19,6 +22,7 @@ from contractum.sources.live import (
     TableRef,
     typemap,
 )
+from contractum.testing import TestOptions, run_test
 
 _SCHEMA = pa.schema([pa.field("Id", pa.int32(), nullable=False), pa.field("name", pa.string())])
 
@@ -46,7 +50,8 @@ class _FakeSource:
         wanted = limit or 10
         count = min(self.rows, wanted)
         table = pa.table({name: pa.nulls(count, _SCHEMA.field(name).type) for name in columns})
-        return ReadResult(table, count, self.rows > wanted, None)
+        partial = self.rows > wanted
+        return ReadResult(table, count, partial, "rows" if partial else None)
 
     def close(self) -> None:
         return None
@@ -114,14 +119,98 @@ def test_only_existing_columns_are_read_in_catalog_spelling(
     assert source.reads == [(read, 5)]
 
 
-@pytest.mark.parametrize(("rows", "total"), [(3, 3), (20, None)])
+@pytest.mark.parametrize(
+    ("rows", "limit", "total", "partial", "stop", "requested"),
+    [(3, None, 3, False, None, DEFAULT_ROWS), (20, None, None, True, "rows", DEFAULT_ROWS)]
+    + [(3, 5, 3, False, None, 5), (20, 5, None, True, "rows", 5)],
+)
 def test_a_whole_read_records_the_row_count_and_a_partial_one_does_not(
-    rows: int, total: int | None
+    rows: int, limit: int | None, total: int | None, partial: bool, stop: str | None, requested: int
 ) -> None:
-    loaded = load_dataset(_FakeSource(rows), object_name="orders")
+    source = _FakeSource(rows)
+
+    loaded = load_dataset(source, object_name="orders", limit=limit)
 
     assert loaded.rows_total == total
     assert loaded.schema == _SCHEMA
+    assert (loaded.partial, loaded.stop_reason, loaded.requested_limit) == (
+        partial,
+        stop,
+        requested,
+    )
+    assert loaded.source == source.descriptor
+
+
+def test_a_schema_only_live_dataset_names_its_source() -> None:
+    source = _FakeSource()
+
+    loaded = load_dataset(source, object_name="orders", schema_only=True)
+
+    assert (loaded.partial, loaded.stop_reason, loaded.requested_limit) == (False, None, None)
+    assert loaded.source == source.descriptor
+
+
+class _ValueSource(_FakeSource):
+    """A live table of one integer column ``id`` holding ``values``."""
+
+    def __init__(self, values: list[int]) -> None:
+        super().__init__(len(values))
+        self.values = values
+
+    def schema(self, ref: TableRef) -> pa.Schema:
+        return pa.schema([pa.field("id", pa.int64())])
+
+    def read(self, ref: TableRef, columns: Sequence[str], limit: int | None) -> ReadResult:
+        wanted = limit or DEFAULT_ROWS
+        rows = self.values[:wanted]
+        partial = len(self.values) > wanted
+        table = pa.table({"id": pa.array(rows, pa.int64())})
+        return ReadResult(table, len(rows), partial, "rows" if partial else None)
+
+
+def _live_contract() -> dict[str, Any]:
+    return contract_doc(
+        schema=[
+            {
+                "name": "orders",
+                "properties": [{"name": "id", "logicalType": "integer", "unique": True}],
+                "quality": [{"type": "library", "metric": "rowCount", "mustBeGreaterThan": 0}],
+            }
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("values", "unique", "row_count"),
+    [
+        ([1, 2, 3, 4, 5, 6], "skipped", "skipped"),
+        ([1, 2, 1, 4, 5, 6], "failed", "skipped"),
+        ([1, 2, 3, 4], "passed", "passed"),
+        ([1, 2, 3], "passed", "passed"),
+    ],
+    ids=["partial-clean", "partial-duplicate", "exactly-the-limit", "below-the-limit"],
+)
+def test_a_live_window_judges_whole_table_checks_by_whether_it_holds_the_table(
+    values: list[int], unique: str, row_count: str
+) -> None:
+    report = run_test(_live_contract(), _ValueSource(values), options=TestOptions(limit=4))
+
+    statuses = {check.rule: check for check in report.checks}
+    assert statuses["unique"].status == unique
+    assert statuses["quality"].status == row_count
+    assert report.dataset.rows_tested == min(len(values), 4)
+    if unique == "failed":
+        assert str(statuses["unique"].message).endswith("in the first 4 rows")
+    if unique == "skipped":
+        assert statuses["unique"].skipped_reason == WHOLE_TABLE_REASON
+        assert statuses["quality"].skipped_reason == WHOLE_TABLE_REASON
+
+
+def test_random_sampling_of_a_live_source_is_a_usage_error() -> None:
+    source = _ValueSource([1, 2, 3])
+
+    with pytest.raises(UsageError, match="random sampling .* is not available for live sources"):
+        run_test(_live_contract(), source, options=TestOptions(sample=0.5))
 
 
 def test_format_with_a_live_source_is_a_usage_error() -> None:

@@ -149,7 +149,7 @@ def check_options(f: F) -> F:
             "--sample",
             type=SampleSize(),
             default=None,
-            help="Test N random rows, or a FRACTION of the rows.",
+            help="Test N random rows, or a FRACTION of the rows (not for live sources).",
         ),
         click.option(
             "--seed",

@@ -17,6 +17,8 @@ from contractum.engine.checks import (
     TypeIs,
     Unique,
 )
+from contractum.engine.quality import WHOLE_TABLE_REASON
+from contractum.engine.sampling import SamplingInfo
 
 OPTS = RunOptions()
 
@@ -294,3 +296,26 @@ def test_value_checks_on_a_missing_column_are_skipped_and_samples_can_be_off() -
     assert missing.status == "skipped"
     assert missing.skipped_reason == "column is missing from the dataset"
     assert (quiet.status, quiet.failed_rows, quiet.samples) == ("failed", 2, ())
+
+
+def test_a_partial_backend_never_passes_a_unique_check_and_names_the_window() -> None:
+    dupes = Unique(check_id="t.a.unique", category="schema", rule="unique", column="a")
+    clean = Unique(check_id="t.b.unique", category="schema", rule="unique", column="b")
+    table = pa.table({"a": [1, 1, 2], "b": [1, 2, 3]})
+
+    failed, skipped = ArrowBackend(table, partial=True).evaluate([dupes, clean], OPTS)
+    full = ArrowBackend(table).evaluate([clean], OPTS)[0]
+
+    assert failed.status == "failed"
+    assert failed.message == "2 of 3 values repeat another row's value in the first 3 rows"
+    assert (skipped.status, skipped.skipped_reason) == ("skipped", WHOLE_TABLE_REASON)
+    assert full.status == "passed"
+
+
+def test_from_sampling_carries_the_partial_flag() -> None:
+    table = pa.table({"a": [1, 2]})
+
+    cut = ArrowBackend.from_sampling(table, SamplingInfo(10, 2, limited=True, partial=True))
+    whole = ArrowBackend.from_sampling(table, SamplingInfo(2, 2))
+
+    assert (cut.partial, whole.partial) == (True, False)

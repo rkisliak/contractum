@@ -6,8 +6,8 @@ carrying only the exception type name, because Arrow messages can contain data v
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Mapping, Sequence
-from functools import partial
 from typing import Any
 
 import pyarrow as pa
@@ -41,7 +41,12 @@ from contractum.engine.kernels import KernelResult
 from contractum.engine.masking import render_value
 from contractum.engine.nested import Missing, NestedColumn, NestedView
 from contractum.engine.normalise import normalise
-from contractum.engine.quality import evaluate_quality
+from contractum.engine.quality import (
+    WHOLE_TABLE_REASON,
+    evaluate_quality,
+    window_label,
+    window_verdict,
+)
 from contractum.engine.sampling import SamplingInfo
 from contractum.engine.types import logical_accepts, physical_type_accepts
 
@@ -57,21 +62,21 @@ def _error_message(exc: Exception) -> str:
 # Check type -> how to bind the spec's parameters to the kernel that judges one column.
 _COLUMN_KERNELS: dict[type, Callable[[Any], Callable[[Any], KernelResult]]] = {
     Unique: lambda spec: kernels.unique,
-    InSet: lambda spec: partial(kernels.in_set, values=spec.values),
-    Pattern: lambda spec: partial(kernels.pattern, regex=spec.pattern),
-    Length: lambda spec: partial(
+    InSet: lambda spec: functools.partial(kernels.in_set, values=spec.values),
+    Pattern: lambda spec: functools.partial(kernels.pattern, regex=spec.pattern),
+    Length: lambda spec: functools.partial(
         kernels.length, min_length=spec.min_length, max_length=spec.max_length
     ),
-    Range: lambda spec: partial(
+    Range: lambda spec: functools.partial(
         kernels.range_check,
         minimum=spec.minimum,
         maximum=spec.maximum,
         exclusive_minimum=spec.exclusive_minimum,
         exclusive_maximum=spec.exclusive_maximum,
     ),
-    MultipleOf: lambda spec: partial(kernels.multiple_of, factor=spec.factor),
-    FormatIs: lambda spec: partial(kernels.format_is, fmt=spec.format),
-    ArrayBounds: lambda spec: partial(
+    MultipleOf: lambda spec: functools.partial(kernels.multiple_of, factor=spec.factor),
+    FormatIs: lambda spec: functools.partial(kernels.format_is, fmt=spec.format),
+    ArrayBounds: lambda spec: functools.partial(
         kernels.array_bounds,
         min_items=spec.min_items,
         max_items=spec.max_items,
@@ -84,7 +89,10 @@ class ArrowBackend:
     """Evaluates checks on one pyarrow table.
 
     ``rows_total`` is the size of the source before a limit or sample, ``row_index`` maps table
-    positions to source row numbers when the table is a subset, and ``parse_failures`` carries,
+    positions to source row numbers when the table is a subset. ``sampled`` marks a random
+    sample and ``partial`` a window that stopped before the end of the table; on either, the
+    whole-table checks (unique, primary key, duplicateValues, rowCount) fail only on a violation
+    the rows read prove and are skipped otherwise, never passed. ``parse_failures`` carries,
     for each column that was read as text and coerced, the values that did not parse (one entry per
     coerced column, even with count 0).
     """
@@ -97,6 +105,7 @@ class ArrowBackend:
         *,
         rows_total: int | None = None,
         sampled: bool = False,
+        partial: bool = False,
         row_index: Sequence[int] | None = None,
         parse_failures: Mapping[str, ParseFailure] | None = None,
     ) -> None:
@@ -105,6 +114,7 @@ class ArrowBackend:
         self._view = NestedView(self._table)
         self.rows_total = table.num_rows if rows_total is None else rows_total
         self.sampled = sampled
+        self.partial = partial
         self._row_index = row_index
         self._parse_failures = dict(parse_failures or {})
         self._kernels: dict[type, Callable[[Any, RunOptions], CheckOutcome]] = {
@@ -118,7 +128,7 @@ class ArrowBackend:
             RowCount: self._quality,
         }
         for spec_type, bind in _COLUMN_KERNELS.items():
-            self._kernels[spec_type] = partial(self._on_column, bind)
+            self._kernels[spec_type] = functools.partial(self._on_column, bind)
 
     @classmethod
     def from_schema(cls, schema: pa.Schema) -> ArrowBackend:
@@ -138,6 +148,7 @@ class ArrowBackend:
             table,
             rows_total=info.rows_total,
             sampled=info.sampled,
+            partial=info.partial,
             row_index=info.row_index,
             parse_failures=parse_failures,
         )
@@ -145,6 +156,11 @@ class ArrowBackend:
     @property
     def rows_tested(self) -> int:
         return int(self._table.num_rows)
+
+    @property
+    def _window(self) -> str | None:
+        """How a failure message names a partial window, or None when every row is checked."""
+        return window_label(sampled=self.sampled, partial=self.partial, rows=self.rows_tested)
 
     def schema(self) -> DatasetSchema:
         return DatasetSchema(
@@ -315,8 +331,14 @@ class ArrowBackend:
         result: KernelResult,
         columns: Sequence[NestedColumn],
         opts: RunOptions,
+        *,
+        whole_table: bool = False,
     ) -> CheckOutcome:
-        """Turn a kernel result into an outcome with bounded, masked failure samples."""
+        """Turn a kernel result into an outcome with bounded, masked failure samples.
+
+        A ``whole_table`` check on a partial window fails only when the rows read prove the
+        violation (the message names the window) and is skipped otherwise, never passed.
+        """
         if result.skipped_reason is not None:
             return self._skipped(spec, result.skipped_reason)
         fields: dict[str, Any] = {
@@ -325,11 +347,17 @@ class ArrowBackend:
             "observed": result.observed,
             "threshold": result.threshold,
         }
+        message = result.message
+        window = self._window if whole_table else None
+        if window is not None:
+            message = window_verdict(result.failed_rows != 0, message, window)
+            if message is None:
+                return self._skipped(spec, WHOLE_TABLE_REASON)
         if result.failed_rows == 0:
             return self._outcome(spec, "passed", **fields)
         return self._failed(
             spec,
-            message=result.message,
+            message=message,
             samples=self._failure_samples(spec, result.failed_mask, columns, opts),
             **fields,
         )
@@ -367,7 +395,10 @@ class ArrowBackend:
         located = self._locate(spec, opts)
         if isinstance(located, Missing):
             return self._skipped(spec, located.reason)
-        return self._finish(spec, bind(spec)(located.values), [located], opts)
+        whole_table = isinstance(spec, Unique)
+        return self._finish(
+            spec, bind(spec)(located.values), [located], opts, whole_table=whole_table
+        )
 
     def _primary_key(self, spec: PrimaryKey, opts: RunOptions) -> CheckOutcome:
         names = [self._resolve_name(name, opts) for name in spec.columns]
@@ -376,7 +407,7 @@ class ArrowBackend:
             return self._skipped(spec, f"key column {gone[0]!r} is missing from the dataset")
         columns = [NestedColumn(self._table[name]) for name in names if name is not None]
         result = kernels.primary_key([column.values for column in columns])
-        return self._finish(spec, result, columns, opts)
+        return self._finish(spec, result, columns, opts, whole_table=True)
 
     def _quality(self, spec: QualityMetric | RowCount, opts: RunOptions) -> CheckOutcome:
         if isinstance(spec, RowCount):
@@ -401,7 +432,9 @@ class ArrowBackend:
     def _quality_outcome(
         self, spec: QualityMetric | RowCount, columns: list[NestedColumn], opts: RunOptions
     ) -> CheckOutcome:
-        result = evaluate_quality(spec, columns, rows=self.rows_tested, sampled=self.sampled)
+        result = evaluate_quality(
+            spec, columns, rows=self.rows_tested, sampled=self.sampled, partial=self.partial
+        )
         if result.skipped_reason is not None:
             return self._skipped(spec, result.skipped_reason)
         fields: dict[str, Any] = {

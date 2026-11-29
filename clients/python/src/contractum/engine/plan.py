@@ -63,12 +63,17 @@ _DATE_LOGICAL_TYPES = frozenset({"date", "timestamp", "time"})
 
 @dataclass(frozen=True)
 class PlanOptions:
-    """Choices that shape a plan (never data)."""
+    """Choices that shape a plan (never data).
+
+    ``sampled`` marks a random sample and ``partial`` a window that stopped before the end of the
+    table (a cutting limit or a live read that hit its limit); either skips ``rowCount``.
+    """
 
     extra: ExtraPolicy = "warn"
     strict_types: bool = False
     mask: MaskMode = "auto"
     sampled: bool = False
+    partial: bool = False
     schema_only: bool = False
     max_depth: int = MAX_DEPTH
 
@@ -380,6 +385,7 @@ def _plan_quality(b: _Builder, rule: QualityRule, *, on_property: bool) -> Check
         has_column=on_property,
         sampled=b.options.sampled,
         names=b.source_names,
+        partial=b.options.partial,
     )
     if isinstance(built, str):
         return Skipped(

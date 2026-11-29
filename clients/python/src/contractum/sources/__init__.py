@@ -27,7 +27,7 @@ from contractum.sources.files import (
 )
 from contractum.sources.formats import FILE_FORMATS, format_of
 from contractum.sources.frames import frame_kind, frame_to_arrow, type_name
-from contractum.sources.live import LiveSource, SourceDescriptor, TableRef
+from contractum.sources.live import DEFAULT_ROWS, LiveSource, SourceDescriptor, TableRef
 from contractum.sources.schema_only import schema_of
 
 __all__ = ["FILE_FORMATS", "LoadedDataset", "ddl_to_schema", "load_dataset", "schema_of"]
@@ -42,6 +42,10 @@ class LoadedDataset:
     ``rows_total`` the source size when known, and ``text_columns`` the columns that hold text
     to be coerced to the contract's types. ``schema_only`` marks a dataset that is only a
     schema: ``table`` is then empty and no data was read.
+
+    A live read also fills ``partial`` (the table holds more rows than were read),
+    ``stop_reason`` (why the read stopped early, such as ``rows``), ``requested_limit`` (the
+    row limit the read used) and ``source`` (what a report may say about the database).
     """
 
     table: pa.Table
@@ -51,6 +55,10 @@ class LoadedDataset:
     rows_total: int | None
     text_columns: frozenset[str] = frozenset()
     schema_only: bool = False
+    partial: bool = False
+    stop_reason: str | None = None
+    requested_limit: int | None = None
+    source: SourceDescriptor | None = None
 
 
 def load_dataset(
@@ -122,14 +130,31 @@ def _live_dataset(
     """
     ref = source.resolve(candidates)
     schema = source.schema(ref)
-    kind = source.descriptor.kind
-    location = _live_location(source.descriptor, ref)
+    descriptor = source.descriptor
+    location = _live_location(descriptor, ref)
     if schema_only:
-        return LoadedDataset(schema.empty_table(), schema, kind, location, None, schema_only=True)
+        return LoadedDataset(
+            schema.empty_table(),
+            schema,
+            descriptor.kind,
+            location,
+            None,
+            schema_only=True,
+            source=descriptor,
+        )
     wanted = _catalog_columns(schema, columns, ignore_case)
     read = source.read(ref, wanted, limit)
-    rows_total = None if read.partial else read.rows_read
-    return LoadedDataset(read.table, schema, kind, location, rows_total)
+    return LoadedDataset(
+        read.table,
+        schema,
+        descriptor.kind,
+        location,
+        None if read.partial else read.rows_read,
+        partial=read.partial,
+        stop_reason=read.stop_reason,
+        requested_limit=DEFAULT_ROWS if limit is None else limit,
+        source=descriptor,
+    )
 
 
 def _catalog_columns(

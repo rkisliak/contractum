@@ -52,7 +52,7 @@ contractum compare [OPTIONS] DATA
 | `--extra` | `allow`, `warn`, `fail` | `warn` | What to do with columns the contract does not list. |
 | `--ignore-case` | flag |  | Match column names without regard to case. |
 | `--strict-types` | flag |  | Require float or decimal columns for number, and fail (not warn) on values outside a format width. |
-| `--sample` | N\|FRACTION |  | Test N random rows, or a FRACTION of the rows. |
+| `--sample` | N\|FRACTION |  | Test N random rows, or a FRACTION of the rows (not for live sources). |
 | `--seed` | INTEGER, >= 0 | `0` | Seed of the random sample. |
 | `--limit` | N |  | Test only the first N rows. |
 | `--max-failures` | INTEGER, >= 0 | `5` | Failing values shown per check. |
@@ -260,7 +260,7 @@ contractum test [OPTIONS] [DATA]
 | `--extra` | `allow`, `warn`, `fail` | `warn` | What to do with columns the contract does not list. |
 | `--ignore-case` | flag |  | Match column names without regard to case. |
 | `--strict-types` | flag |  | Require float or decimal columns for number, and fail (not warn) on values outside a format width. |
-| `--sample` | N\|FRACTION |  | Test N random rows, or a FRACTION of the rows. |
+| `--sample` | N\|FRACTION |  | Test N random rows, or a FRACTION of the rows (not for live sources). |
 | `--seed` | INTEGER, >= 0 | `0` | Seed of the random sample. |
 | `--limit` | N |  | Test only the first N rows. |
 | `--max-failures` | INTEGER, >= 0 | `5` | Failing values shown per check. |

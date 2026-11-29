@@ -8,6 +8,11 @@ reason and never passed; SQL or code taken from a contract is never executed.
 
 ``build_quality_check`` runs at plan time (it returns a check or a skip reason) and
 ``evaluate_quality`` runs in the backend (it returns a ``QualityResult``).
+
+On a partial window (a random sample, or a read that stopped before the end of the table) the
+whole-table checks are never passed: ``duplicateValues`` fails only when the rows read already
+break an upper bound in rows, and is skipped with ``WHOLE_TABLE_REASON`` otherwise; ``rowCount``
+is always skipped. Value-level metrics keep being judged on the rows read.
 """
 
 from __future__ import annotations
@@ -27,7 +32,12 @@ from contractum.odcs import QualityRule
 
 _WARNING_SEVERITIES = frozenset({"warning", "warn", "info"})
 _UNITS = frozenset({"rows", "percent"})
-_PASSED_ON_SAMPLE = "passed on a sample only"
+_SAMPLE_ROW_COUNT = "row count of a sample is meaningless"
+
+# Why a whole-table check is skipped on a partial window when the rows read show no violation.
+WHOLE_TABLE_REASON = "whole-table check: not evaluable on a sample"
+# Operators whose bound a partial window can prove broken: more rows only add duplicates.
+UPPER_BOUND_OPERATORS = frozenset({"mustBe", "mustBeLessThan", "mustBeLessOrEqualTo"})
 
 _OPERATORS: dict[str, Callable[[float, Any], bool]] = {
     "mustBe": lambda value, threshold: bool(value == threshold),
@@ -63,6 +73,27 @@ def severity_of(rule: QualityRule) -> Severity:
 def compare(operator: str, observed: float, threshold: Any) -> bool:
     """Whether the observed value satisfies ``operator`` against the threshold."""
     return _OPERATORS[operator](observed, threshold)
+
+
+def window_label(*, sampled: bool, partial: bool, rows: int) -> str | None:
+    """How a failure message names a partial window, or None when the checks see every row."""
+    if sampled:
+        return "in the sample"
+    if partial:
+        return f"in the first {rows} rows"
+    return None
+
+
+def window_verdict(proven: bool, message: str | None, window: str) -> str | None:
+    """The failure message of a whole-table check on a partial window, or None to skip it.
+
+    A violation the rows read already show (``proven``) is a violation of the table, so the
+    check stays failed and its message names the window. No violation says nothing about the
+    rows that were not read, so the caller skips the check with ``WHOLE_TABLE_REASON``.
+    """
+    if not proven:
+        return None
+    return f"{message} {window}" if message else f"violation found {window}"
 
 
 # --- plan time --------------------------------------------------------------------------------
@@ -108,12 +139,14 @@ def _invalid_values_reason(arguments: Mapping[str, Any]) -> str | None:
 
 
 def _metric_reason(
-    rule: QualityRule, metric: str, *, has_column: bool, sampled: bool
+    rule: QualityRule, metric: str, *, has_column: bool, sampled: bool, partial: bool
 ) -> str | None:
     """Why this metric cannot be evaluated where the rule sits, or None."""
     if metric == "rowCount":
         if sampled:
-            return "row count of a sample is meaningless"
+            return _SAMPLE_ROW_COUNT
+        if partial:
+            return WHOLE_TABLE_REASON
         if rule.unit == "percent":
             return "rowCount is a count of rows: unit percent does not apply"
         return None
@@ -130,7 +163,9 @@ def _metric_reason(
     return None
 
 
-def _rule_reason(rule: QualityRule, *, has_column: bool, sampled: bool) -> str | None:
+def _rule_reason(
+    rule: QualityRule, *, has_column: bool, sampled: bool, partial: bool
+) -> str | None:
     reason = _type_reason(rule)
     if reason is not None:
         return reason
@@ -146,7 +181,7 @@ def _rule_reason(rule: QualityRule, *, has_column: bool, sampled: bool) -> str |
         return reason
     if rule.unit is not None and rule.unit not in _UNITS:
         return f"unit {rule.unit!r} is not supported (rows or percent)"
-    return _metric_reason(rule, metric, has_column=has_column, sampled=sampled)
+    return _metric_reason(rule, metric, has_column=has_column, sampled=sampled, partial=partial)
 
 
 def _key_names(rule: QualityRule, names: Mapping[str, str]) -> tuple[str, ...] | str:
@@ -166,13 +201,15 @@ def build_quality_check(
     has_column: bool,
     sampled: bool,
     names: Mapping[str, str],
+    partial: bool = False,
 ) -> QualityMetric | RowCount | str:
     """The check for a quality rule, or the reason it is skipped.
 
     ``base`` holds the fields every check carries; ``names`` maps property names (and physical
-    names) to dataset column names for an object-level ``duplicateValues`` key.
+    names) to dataset column names for an object-level ``duplicateValues`` key. ``sampled`` and
+    ``partial`` say the checks will see only part of the table (``rowCount`` is then skipped).
     """
-    reason = _rule_reason(rule, has_column=has_column, sampled=sampled)
+    reason = _rule_reason(rule, has_column=has_column, sampled=sampled, partial=partial)
     if reason is not None:
         return reason
     metric, operator = str(rule.metric), str(rule.operator)
@@ -312,7 +349,7 @@ def _verdict(
     threshold: Any,
     unit: str,
     counted: _Counted,
-    sampled: bool,
+    window: str | None = None,
 ) -> QualityResult:
     if unit == "percent":
         observed: float = round(counted.count * 100 / counted.total, 6) if counted.total else 0.0
@@ -320,12 +357,28 @@ def _verdict(
     else:
         observed, suffix = counted.count, ""
     if compare(operator, observed, threshold):
-        note = _PASSED_ON_SAMPLE if sampled and metric == "duplicateValues" else None
-        return QualityResult(True, observed, threshold, 0, counted.total, note)
-    message = f"{metric} is {observed}{suffix}, expected {_describe(operator, threshold)}"
+        return QualityResult(True, observed, threshold, 0, counted.total)
+    where = f" {window}" if window else ""
+    message = f"{metric} is {observed}{suffix}{where}, expected {_describe(operator, threshold)}"
     return QualityResult(
         False, observed, threshold, counted.count, counted.total, message, counted.mask
     )
+
+
+def _window_duplicates(
+    operator: str, threshold: Any, unit: str, counted: _Counted, window: str
+) -> QualityResult:
+    """``duplicateValues`` on a partial window: failed only when the rows read prove it.
+
+    The duplicate count of a window never exceeds the table's, so only an upper bound in rows
+    that the window already breaks is a proven failure; ``mustBe`` counts as broken only when the
+    window holds more duplicates than the bound. Everything else is skipped, never passed.
+    """
+    if unit == "percent" or operator not in UPPER_BOUND_OPERATORS:
+        return _skipped(WHOLE_TABLE_REASON)
+    result = _verdict("duplicateValues", operator, threshold, unit, counted, window)
+    proven = result.passed is False and (operator != "mustBe" or counted.count > threshold)
+    return result if proven else _skipped(WHOLE_TABLE_REASON)
 
 
 def evaluate_quality(
@@ -334,8 +387,14 @@ def evaluate_quality(
     *,
     rows: int,
     sampled: bool = False,
+    partial: bool = False,
 ) -> QualityResult:
-    """Evaluate one planned quality check on the columns it names (none for ``rowCount``)."""
+    """Evaluate one planned quality check on the columns it names (none for ``rowCount``).
+
+    ``rows`` is the number of rows the checks see. ``sampled`` (a random sample) and ``partial``
+    (a read that stopped before the end of the table) make it a window of the table: whole-table
+    metrics are then never passed.
+    """
     if spec.operator not in _OPERATORS:
         return _skipped("library rule has no threshold operator")
     operator = spec.operator
@@ -344,8 +403,10 @@ def evaluate_quality(
         return _skipped(reason)
     if isinstance(spec, RowCount):
         if sampled:
-            return _skipped("row count of a sample is meaningless")
-        result = _verdict("rowCount", operator, spec.threshold, "rows", _Counted(rows, rows), False)
+            return _skipped(_SAMPLE_ROW_COUNT)
+        if partial:
+            return _skipped(WHOLE_TABLE_REASON)
+        result = _verdict("rowCount", operator, spec.threshold, "rows", _Counted(rows, rows))
         return replace(result, failed_rows=None, total_rows=rows)
     metric = _METRIC_FUNCTIONS.get(spec.metric)
     if metric is None:
@@ -353,6 +414,8 @@ def evaluate_quality(
     counted_or_reason = metric(spec.arguments, columns)
     if isinstance(counted_or_reason, str):
         return _skipped(counted_or_reason)
-    return _verdict(
-        spec.metric, operator, spec.threshold, spec.unit or "rows", counted_or_reason, sampled
-    )
+    unit = spec.unit or "rows"
+    window = window_label(sampled=sampled, partial=partial, rows=rows)
+    if window is not None and spec.metric == "duplicateValues":
+        return _window_duplicates(operator, spec.threshold, unit, counted_or_reason, window)
+    return _verdict(spec.metric, operator, spec.threshold, unit, counted_or_reason)

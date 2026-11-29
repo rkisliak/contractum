@@ -115,3 +115,24 @@ def test_compare_has_no_source_option(
 
     assert outcome.code == 0
     assert "--source" not in outcome.stdout
+
+
+@pytest.mark.usefixtures("no_connect")
+def test_sample_with_a_live_source_is_a_usage_error_before_any_connection(
+    contract_file: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = _run(
+        [
+            "--source",
+            "postgresql://u@db.example:5432/shop",
+            "--sample",
+            "0.5",
+            "--contract-file",
+            str(contract_file),
+        ],
+        capsys,
+        monkeypatch,
+    )
+
+    assert outcome.code == 2
+    assert "random sampling (--sample) is not available for live sources" in outcome.output

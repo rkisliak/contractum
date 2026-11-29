@@ -349,9 +349,9 @@ class SqlSource:
     def _catalog(self, seconds: int) -> Iterator[None]:
         """Bound the catalog statements of the block by a client deadline of ``seconds``.
 
-        The watchdog cancels the running statement when the time is up, and ``_failure`` then
-        reports a timeout. Inside the probe's structure stage, whose own deadline already runs,
-        nothing more is started.
+        The watchdog cancels the running statement when the time is up, and the block fails with
+        a timeout, whether the statement then raised or still returned its answer. Inside the
+        probe's structure stage, whose own deadline already runs, nothing more is started.
         """
         if self._deadline is not None:
             yield
@@ -365,6 +365,10 @@ class SqlSource:
                 yield
         finally:
             self._deadline = None
+        if deadline.fired:
+            # The statement ended normally after the cancel (a Spark catalog call cannot be
+            # interrupted, or the answer raced the cancel): the lookup still took too long.
+            raise self._timeout(deadline)
 
     def _exact(self, schema: str | None, table: str) -> list[CatalogRow]:
         with self._guard("refused-statement"):
@@ -422,16 +426,20 @@ class SqlSource:
         if adapter.is_cancelled(exc):
             deadline = self._deadline
             if deadline is not None and deadline.fired:
-                return SourceError(
-                    "timeout",
-                    f"{label} did not answer within {deadline.seconds:g} seconds",
-                    hint="raise --timeout",
-                )
+                return self._timeout(deadline)
             return SourceError(
                 "timeout",
                 f"{label} stopped a statement after {adapter.statement_timeout} seconds: {reason}",
             )
         return SourceError(stage, f"{label} refused a catalog or sample read: {reason}")
+
+
+    def _timeout(self, deadline: Deadline) -> SourceError:
+        return SourceError(
+            "timeout",
+            f"{self._adapter.label} did not answer within {deadline.seconds:g} seconds",
+            hint="raise --timeout",
+        )
 
 
 def stderr_notice(text: str) -> None:

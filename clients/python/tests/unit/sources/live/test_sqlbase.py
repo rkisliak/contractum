@@ -534,6 +534,25 @@ def test_a_slow_column_read_is_cut_by_the_client_deadline(monkeypatch: pytest.Mo
     assert adapter.calls == ["connect", "limit 30", "limit 1", "cancel"]
 
 
+def test_a_lookup_that_answers_only_after_the_deadline_still_times_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter = _FakeAdapter()
+
+    def deaf(schema: str | None, table: str) -> list[tuple[str, str, object]]:
+        # Like a Spark catalog call: the cancel does not stop it, it answers late.
+        adapter.cancelled.wait(5)
+        return [("public", table, 1)]
+
+    monkeypatch.setattr(adapter, "resolve_rows", deaf)
+
+    with pytest.raises(SourceError, match="did not answer within 1 seconds") as raised:
+        _source(adapter).resolve(["orders"], timeout=1)
+
+    assert raised.value.code == "timeout"
+    assert adapter.calls == ["connect", "limit 1", "cancel"]
+
+
 def test_catalog_lookups_take_the_default_timeout_and_stop_no_fast_answer() -> None:
     adapter = _FakeAdapter()
     source = _source(adapter)

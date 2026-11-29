@@ -34,9 +34,9 @@ driver's Arrow batches are cast to those types before they are handed on.
 Time bounds: connecting is bounded by the login timeout. mssql-python has no way to cancel a
 statement that has not sent a row yet, and closing the connection from another thread waits for
 the statement, so each statement also gets a server-side query timeout (``Connection.timeout``,
-taken by every cursor opened after it is set): the read's ``--timeout`` plus a short grace, or the
-largest ``--timeout`` for catalog statements outside a bounded check. The client deadline cancels
-a read that is fetching rows by closing its Arrow reader (an ODBC ``SQLCancel``).
+taken by every cursor opened after it is set): the ``--timeout`` of the read or catalog lookup
+plus a short grace, and the largest ``--timeout`` until the first of them sets it. The client
+deadline cancels a read that is fetching rows by closing its Arrow reader (an ODBC ``SQLCancel``).
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ from contractum.sources.live.spec import SourceSpec
 from contractum.sources.live.sqlbase import CatalogRow, ConnectFailure, SqlSource, cast_to_schema
 
 DIALECT = "tsql"
-# Catalog statements outside a bounded check stop after the largest --timeout.
+# The query timeout of a new connection, until a read or catalog lookup sets its own.
 STATEMENT_TIMEOUT = MAX_TIMEOUT
 # A bounded statement's server-side timeout runs this many seconds past the client deadline, so
 # the deadline (which keeps the rows read so far) normally ends a read first.

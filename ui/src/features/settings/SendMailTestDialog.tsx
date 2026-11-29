@@ -3,7 +3,6 @@
 // admin). Every delivery result is an answer with an outcome code and is drawn as a fixed Alert
 // from `mailCopy`; the server's own text never reaches the screen. "Accepted" means the mail
 // server took the message, never that it arrived.
-import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Problem } from "@/api/problem";
 import type { MailTestOut } from "@/api/types";
@@ -14,7 +13,7 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { TextLink } from "@/components/TextLink";
 import { useMe } from "@/features/access/useMe";
 import { problemOf } from "@/lib/unexpected";
-import { settingsKeys, useSendMailTest } from "./api";
+import { useSendMailTest } from "./api";
 import { mailCopy, outcomeCopy } from "./mailCopy";
 import styles from "./settings.module.css";
 import { waitText } from "./waitText";
@@ -38,16 +37,12 @@ export function SendMailTestDialog({
 }: SendMailTestDialogProps) {
   const copy = mailCopy.testDialog;
   const send = useSendMailTest();
-  const queryClient = useQueryClient();
   const entra = useMe().data?.idp === "entra";
   const [result, setResult] = useState<MailTestOut | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
 
   function close() {
-    // A test that ran updates "Last test" on the Active setup card.
-    if (result !== null) {
-      void queryClient.invalidateQueries({ queryKey: settingsKeys.all });
-    }
+    // The hook refreshes "Last test" when a test answers, even after this dialog closed.
     setResult(null);
     setProblem(null);
     send.reset();

@@ -288,6 +288,7 @@ export function useResetMail() {
 /** One test message with the saved setup to the acting admin's own address (no body fields). */
 export function useSendMailTest() {
   const api = useApi();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (): Promise<MailTestOut> => {
       const { data } = await api.POST("/api/v1/identity/settings/mail/test", {
@@ -297,6 +298,11 @@ export function useSendMailTest() {
         throw new Error("POST /settings/mail/test had no body");
       return data;
     },
+    // A test that ran updates "Last test" on the Active setup card. Here, not in the mutate()
+    // callbacks: closing the dialog resets the mutation, which drops those callbacks, while a
+    // test still in flight goes on and records its result on the server.
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: settingsKeys.all }),
   });
 }
 

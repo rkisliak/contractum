@@ -365,6 +365,65 @@ describe("the test-email dialog", () => {
     expect(within(again).queryByText("Secure connection failed")).toBeNull();
   });
 
+  it("refreshes Last test when the dialog was closed while the test was still running", async () => {
+    const actor = userEvent.setup();
+    let reads = 0;
+    let answerTest: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answerTest = resolve;
+    });
+    renderApp("/admin/settings?tab=mail", {
+      me: admin,
+      folders,
+      handlers: [
+        http.post(TEST_URL, async () => {
+          await answered;
+          return HttpResponse.json({
+            outcome: "tls-failed",
+            sent_to: null,
+            tested_at: "2026-11-28T10:00:00Z",
+          });
+        }),
+        http.get(SETTINGS, () => {
+          reads += 1;
+          return HttpResponse.json({
+            ...settingsBody(),
+            sections: [
+              section(
+                mailState(
+                  reads > 1
+                    ? {
+                        last_test: {
+                          outcome: "tls-failed",
+                          at: "2026-11-28T10:00:00Z",
+                        },
+                      }
+                    : {},
+                ),
+              ),
+            ],
+          });
+        }),
+      ],
+    });
+    const dialog = await openDialog(actor);
+    await actor.click(
+      within(dialog).getByRole("button", { name: "Send test email" }),
+    );
+    await actor.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    const before = reads;
+    answerTest();
+    const card = screen.getByRole("heading", { name: "Active setup" })
+      .parentElement as HTMLElement;
+    expect(
+      await within(card).findByText("Secure connection failed"),
+    ).toBeVisible();
+    expect(reads).toBeGreaterThan(before);
+  });
+
   it("does not refresh the settings when nothing was sent", async () => {
     const actor = userEvent.setup();
     let reads = 0;

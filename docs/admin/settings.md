@@ -140,7 +140,7 @@ differs from the saved setup. The dialog shows one result and never claims the m
 **Accepted by server** means the mail server took it. Check your inbox. Every other result names
 what to check, as listed in
 [Test results](outgoing-mail.md#test-results). At most 5 tests per 10 minutes. The card then shows
-the result as **Last test**.
+the result as **Last test**, also when you close the dialog before the answer arrives.
 
 **Reset to default** appears once an admin setup is saved. It asks for a confirmation, needs no
 password, and removes the saved setup and its stored secret.

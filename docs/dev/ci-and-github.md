@@ -546,9 +546,9 @@ It sets `git config core.hooksPath .githooks` and downloads the Vale packages pi
 `.vale.ini`, checking each SHA-256. The pre-commit hook checks the staged docs, and the commit-msg
 hook checks docs impact. CI runs the same checks for a clone without hooks.
 
-**Vale** must be version 3.28.1. One way is the release binary as `vale` on your `PATH`: download
-it from the [Vale 3.28.1 release](https://github.com/vale-cli/vale/releases/tag/v3.28.1) and check
-it against `vale_3.28.1_checksums.txt`. The other is a running Docker: the gate then runs the
+**Vale** must be version 3.29.0. One way is the release binary as `vale` on your `PATH`: download
+it from the [Vale 3.29.0 release](https://github.com/vale-cli/vale/releases/tag/v3.29.0) and check
+it against `vale_3.29.0_checksums.txt`. The other is a running Docker: the gate then runs the
 official image, pinned by digest. Without either, a commit that stages a doc stops with the setup steps (exit 2).
 Commits that stage no doc do not need Vale.
 

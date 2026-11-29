@@ -114,6 +114,13 @@ def test_the_e2e_subpath_is_owned_by_10001_and_group_readable() -> None:
         assert gen._modes(consumer) == (0o500, 0o400), consumer
 
 
+def test_the_mail_and_mailpit_auth_subpaths_have_their_runtime_owners_and_stay_owner_only() -> None:
+    # mail runs as the service image's `app` user; the axllent/mailpit image sets no USER (root).
+    assert gen.OWNERS["mail"] == (10001, 10001)
+    assert gen.OWNERS["mailpit-auth"] == (0, 0)
+    assert gen._modes("mail") == gen._modes("mailpit-auth") == (0o500, 0o400)
+
+
 @pytest.mark.parametrize(("consumer", "file_mode"), [("e2e", 0o440), ("identity", 0o400)])
 def test_a_consumer_file_gets_its_mode(out: Path, consumer: str, file_mode: int) -> None:
     assert gen._write(consumer, "secret", b"value") is True

@@ -59,7 +59,7 @@ A central data-contract service for a large company with many data-engineering t
 | Starlette | 1.10.0 (transitive) | ASGI toolkit | Starlette is past 1.0. Do not pin separately; let the lock resolve it through FastAPI. | HIGH |
 | Pydantic | **2.14.3** | Validation, DTOs, JSON | v2 only. Never use the `pydantic.v1` shim. API DTOs, DB models and the ODCS document stay separate types. | HIGH |
 | pydantic-settings | 2.16.3 | Env/secret config | One `Settings` class per service. Supports `/run/secrets` files for Docker secrets. | HIGH |
-| uvicorn | 0.54.0 | ASGI server | One process per container (scale with compose replicas), or `--workers N`. Gunicorn is unnecessary. | HIGH |
+| uvicorn | 0.55.0 | ASGI server | One process per container (scale with compose replicas), or `--workers N`. Gunicorn is unnecessary. | HIGH |
 | httpx | **0.28.1** (pin) | Inter-service, JWKS and Graph calls | Mature, with first-class mocking via `respx` and `pytest-httpx`. **Caveat:** httpx has had no release since Dec 2024. Pydantic now stewards a successor, `httpx2` (2.16.0, May 2026), and FastAPI's `standard` extra now lists both. Keep all HTTP use behind one `dc_core.http` factory so a swap is a one-file change. Revisit when `respx` supports `httpx2`. | MEDIUM |
 | structlog | 26.1.0 | Structured JSON logs | Bind `request_id`, `principal_id` and `service`. Pair with `asgi-correlation-id` 5.0.1. | HIGH |
 
@@ -110,7 +110,7 @@ A central data-contract service for a large company with many data-engineering t
 | PyJWT (`pyjwt[crypto]`) | **2.15.1** | JWT validation and issuing | Small, audited and focused. Always pass an explicit `algorithms=[...]` allow-list and `options={"require": ["exp","iss","aud"]}`. | HIGH |
 | cryptography | 50.0.2 | Keys, JWKS | Required by PyJWT for RS256/ES256/EdDSA. | HIGH |
 | argon2-cffi | **25.1.0** | Local password hashing | Argon2id, the OWASP-preferred algorithm. `PasswordHasher.check_needs_rehash()` handles parameter upgrades. `passlib` is dead (last release 2020). `pwdlib` 0.3.1 is a fine thin wrapper but adds a layer; use it only if multiple hash formats must coexist. | HIGH |
-| msal | **1.39.0** | Server-to-server token for Microsoft Graph | `ConfidentialClientApplication.acquire_token_for_client()` for Graph, used only to resolve **group overage** and to look up groups. Sync library, so call via `asyncio.to_thread` and cache. | MEDIUM-HIGH |
+| ~~msal~~ (not used) | - | Server-to-server token for Microsoft Graph | Graph tokens are fetched with plain httpx through `dc_core.http` (client credentials), cached and refreshed in process; msal is not used and is not in `uv.lock`. | HIGH |
 | authlib | 1.9.5 | *Defer* | Needed only when the UI phase adds a server-side authorization-code flow. Not needed for a token-validating API. | HIGH (deferral) |
 - **Issuer registry** in `dc-auth`: each configured issuer has `issuer`, `jwks_uri`, `audiences`, and a claim-mapper that returns a normalised `Principal(id, type, groups, roles, ...)`. Entra, Local and (later) any OIDC IdP are entries, which makes the IdP layer pluggable without touching the services.
 - **JWKS handling:** write a small **async JWKS cache** (httpx, TTL, refresh on unknown `kid` with a rate limit) and feed keys to PyJWT via `jwt.PyJWK`. Do **not** use `PyJWKClient` directly in async code, because it does blocking urllib I/O on a cache miss.
@@ -178,7 +178,7 @@ A central data-contract service for a large company with many data-engineering t
 
 | Library | Version | Purpose | When to Use |
 |---------|---------|---------|-------------|
-| uuid-utils | 1.2.0 | UUIDv7 in Python | Pre-generating IDs (outbox `event_id`) on Python 3.13. Python 3.14 has `uuid.uuid7()` in the stdlib; PG 18 has `uuidv7()` for DB defaults. |
+| uuid-utils | 1.3.0 | UUIDv7 in Python | Pre-generating IDs (outbox `event_id`) on Python 3.13. Python 3.14 has `uuid.uuid7()` in the stdlib; PG 18 has `uuidv7()` for DB defaults. |
 | cachetools | latest | In-process TTL caches | Authz decisions, JWKS, compiled CEL. |
 | tenacity | 9.2.1 | Retries with backoff | Outbox relay, Graph and JWKS fetches. |
 | email-validator | 2.3.0 | Email validation in DTOs | Local user registration. |

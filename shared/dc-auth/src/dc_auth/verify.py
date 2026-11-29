@@ -46,6 +46,18 @@ class TokenVerifier:
         self._jwks = jwks
         self._opaque = opaque
 
+    def issuer_config(self, issuer: str) -> IssuerConfig | None:
+        """The configured entry of ``issuer`` (for callers that verify a second kind of token
+        against the same trusted issuer, such as an ID token)."""
+        return self._registry.get(issuer)
+
+    async def signing_key(self, cfg: IssuerConfig, kid: str) -> jwt.PyJWK:
+        """The issuer's signing key for ``kid`` through the shared async key cache.
+
+        Raises ``KeyNotFoundError`` or ``JwksUnavailableError`` (an outage, not a bad token).
+        """
+        return await self._jwks.get_key(cfg, kid)
+
     async def verify(self, token: str) -> Principal:
         try:
             return await self._verify(token)

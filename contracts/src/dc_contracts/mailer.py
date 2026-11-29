@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 from dc_core.mail import (
+    MAIL_FAILURE_CODES,
     MAIL_SEND_PATH,
     MAX_SUBJECT_CHARS,
     MAX_TEXT_CHARS,
@@ -35,7 +36,8 @@ from dc_core.platform_settings import (
     TemplateError,
     render_template,
 )
-from pydantic import ValidationError
+from dc_core.problems import PROBLEM_MEDIA_TYPE, problem_type
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from dc_contracts.webhooks import NoticeLike
 
@@ -273,6 +275,49 @@ class EmailOutcome:
     status: int | None = None
 
 
+_DELIVERY_FAILED = problem_type("mail-delivery-failed")
+_CONFIG_UNAVAILABLE = problem_type("mail-config-unavailable")
+# The mail service's problems are a few hundred bytes; anything larger is not read at all.
+_PROBLEM_READ_LIMIT = 4096
+
+
+class _MailProblem(BaseModel):
+    """The two members of a mail problem that are read; every other member is ignored."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    type: str
+    code: object = None
+
+
+def _failure_code(response: httpx.Response) -> str:
+    """The fixed code of a non-200 answer.
+
+    Only a 503 ``application/problem+json`` of one of the two Phase 17 problem types is read, and
+    its ``code`` only when it is in the closed ``MAIL_FAILURE_CODES``; anything else, including a
+    body that is not that problem, is ``mail-http-<status>``. No response text is ever returned.
+    """
+    fallback = f"mail-http-{response.status_code}"
+    if response.status_code != 503:
+        return fallback
+    media_type = response.headers.get("content-type", "").partition(";")[0].strip().lower()
+    if media_type != PROBLEM_MEDIA_TYPE or len(response.content) > _PROBLEM_READ_LIMIT:
+        return fallback
+    try:
+        problem = _MailProblem.model_validate_json(response.content)
+    except ValidationError:
+        return fallback
+    if problem.type == _CONFIG_UNAVAILABLE:
+        return "mail-config-unavailable"
+    if (
+        problem.type == _DELIVERY_FAILED
+        and isinstance(problem.code, str)
+        and problem.code in MAIL_FAILURE_CODES
+    ):
+        return f"mail-{problem.code}"
+    return fallback
+
+
 async def send_email(
     client: httpx.AsyncClient,
     settings: ContractsSettings,
@@ -316,9 +361,7 @@ async def send_email(
     except httpx.HTTPError:
         return EmailOutcome(False, 0, "mail-connect-error")
     if response.status_code != 200:
-        return EmailOutcome(
-            False, 0, f"mail-http-{response.status_code}", status=response.status_code
-        )
+        return EmailOutcome(False, 0, _failure_code(response), status=response.status_code)
     try:
         answer = MailSendOut.model_validate_json(response.content)
     except ValidationError:

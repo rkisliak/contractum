@@ -85,7 +85,9 @@ Stores ODCS data contracts inside folders of any kind (ROOT, Organization, Proje
   breaks: the publish event's `notify_pins` snapshot, diffs in the consumer, dedupe key
   `event:<id>:breaking`; handlers return a list of `NoticePlan`s, each with its own dedupe key.
 - Webhook channel configuration (`webhooks.py`, SUB-07): `PATCH /cards/{card_id}` sets `webhook_url`
-  (https, no userinfo, globally routable addresses only unless allow-listed) and `webhook_enabled`;
+  (https, no userinfo, globally routable addresses only unless allow-listed; an IPv6 form that carries
+  an IPv4 address is also judged by the IPv4 address through `dc_core.netguard.embedded_ipv4`, the
+  unfolding the mail guard shares) and `webhook_enabled`;
   enabling creates a `whsec_` secret, Fernet-encrypted in `card_webhook_secret` (migration 0013, key
   from the `webhook_secret_key` Docker secret) and returned once; `POST /cards/{card_id}/webhook-secret`
   rotates it with an overlap window. Both need an interactive sign-in (`card:manage-secret`, D-79).
@@ -142,8 +144,14 @@ Stores ODCS data contracts inside folders of any kind (ROOT, Organization, Proje
   `tests/unit/test_email_golden.py` pins the defaults byte for byte) and POSTs one `dc_core.mail.MailSendIn` to
   `DC_MAIL_URL` + `/internal/v1/mail/send` with the `mail_api_key` Docker secret (the notifier
   service account's key) for every email contact read at send time. Same lease, retry schedule and
-  terminal state as webhooks; the mail service never retries; contracts never speaks SMTP.
-  `last_error` codes: `mail-not-configured`, `mail-http-<status>`, `mail-timeout`,
+  terminal state as webhooks; every failure code is a failed attempt that is retried the same way;
+  the mail service never retries; contracts never speaks SMTP. The test email maps `mail-smtp-not-configured`
+  to `not-configured` and `mail-recipient-refused` to `refused`.
+  `last_error` codes: `mail-not-configured`, `mail-<code>` (the closed `code` of a 503
+  `mail-delivery-failed` answer, such as `mail-credentials-rejected`; only a value in
+  `dc_core.mail.MAIL_FAILURE_CODES` is accepted), `mail-config-unavailable` (a 503
+  `mail-config-unavailable` answer), `mail-http-<status>` (every other status, and a 503 whose body
+  is not one of those two problems or carries an unknown code), `mail-timeout`,
   `mail-connect-error`, `mail-bad-response`, `mail-invalid-message`,
   `mail-recipients-refused[:n]` (partial permanent refusal is `delivered`),
   `mail-recipients-deferred` (a 4xx refusal, retried), `no-recipients`,

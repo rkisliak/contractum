@@ -221,12 +221,30 @@ the following and configures a real tenant instead.
   identity accepts. The compose `ui` service sets `DC_UI_ENTRA_CLIENT_ID=ui-alice`,
   `DC_UI_ENTRA_AUTHORITY=https://localhost:8443/entra` and `DC_UI_ENTRA_PROTOCOL=oidc`. All of these
   are public identifiers.
+- **Re-authentication client.** The Mail tab asks an Entra admin to sign in again before a mail
+  change. The mock puts an `scp` claim into the ID token of `ui-alice`, as it does into the access
+  token. A real ID token never carries it, and identity refuses such an ID token. So the browser
+  re-authentication cannot finish against the mock. The client `stepup-alice` has Alice's claims
+  without `scp`. The e2e suite drives the mock's authorization code flow with it, using
+  `prompt=login`, `max_age=0` and the nonce from identity. The mock then shows its sign-in form,
+  echoes the nonce and adds `auth_time`. The mock reads its configuration file once at start, so
+  restart `mock-oidc` after changing it.
 - **Fake Graph.** Identity's real Graph client talks to the compose-only `fake-graph` service
   (backend network only, no published port). Its seed is `infra/fake-graph/directory.json`. Tests
   change it through `POST http://fake-graph:8080/_fake/principals/{oid}` and
   `POST /_fake/groups/{id}`, and restore the seed with `POST /_fake/reset`. Always reset afterwards,
   because every e2e test shares the state. Identity caches the directory for 60 seconds, so a
   disabled or reset principal is seen after up to a minute.
+- **Fake Graph mail.** The same service also stands in for sending mail through Graph. It accepts
+  a second app, the mail app, with its own client ID and a generated secret (the
+  `mail_graph_client_secret` file, given only to `fake-graph` and the e2e runner). Its token is
+  different from the directory app's token, and each app's token is refused by the other's routes.
+  `POST /v1.0/users/{mailbox}/sendMail` answers 202 and records the message.
+  `GET /_fake/mail/sent` lists what was recorded, with the `saveToSentItems` flag.
+  `POST /_fake/mail/mode` with `{"mode": "..."}` changes how the next sends answer: `ok`, `429` (once,
+  with `Retry-After: 1`), `403`, `401-once` and `500`. `POST /_fake/reset` clears the recorded
+  messages and the mode. The `mail` service reaches the fake through `DC_MAIL_GRAPH_BASE_URL` and
+  `DC_MAIL_GRAPH_TOKEN_URL_TEMPLATE`.
 
 After editing `infra/mock-oidc/config.json`, run `docker compose restart mock-oidc`. The file is
 read at start, and `docker compose up -d` does not restart the container for a changed bind mount.
@@ -241,6 +259,19 @@ reset them (`DELETE /api/v1/messages` on Mailpit, `POST /_sink/reset` on the sin
 
 Notices are asynchronous (outbox, NATS, the contracts consumer, then the delivery worker), so they
 arrive a moment after the lifecycle call.
+
+An admin can save their own mail setup in the platform settings. The stack supports that path
+with a mail key pair that `dev-init` creates once. The public key goes to `identity`, which seals
+the saved SMTP password with it. The private key goes to `mail`, which opens the password for each
+send. No other service gets either half. The `mail` container also trusts the dev CA, so it can
+verify the TLS certificate of the server a saved setup names.
+
+The test overlay (`compose.test.yaml`) adds a second catcher, `mailpit-auth`. It accepts mail on
+port 2525 only after STARTTLS and only for one login. Its certificate names `mailpit-auth` and is
+signed by the dev CA. A wrong password is a real SMTP 535. The mail journeys in the e2e container
+save a setup for this server, send through it and read the result at `http://mailpit-auth:8025`.
+The login password is in the e2e secrets as `mailpit_auth_password`. Like `mailpit`, the server
+has no published port and no gateway route.
 
 ## Logs, health and secrets
 

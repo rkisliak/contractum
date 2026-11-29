@@ -15,6 +15,7 @@ import {
   expectCleanPage,
   findDemo,
   IssueCollector,
+  resetMailSetup,
   signIn,
 } from "./journey-helpers";
 import { ensurePersonas, LEDGER_EDITOR, signInAs } from "./personas";
@@ -31,6 +32,8 @@ async function resetSettings(): Promise<void> {
   try {
     const listed = await api.get<{ sections: Section[] }>("identity/settings");
     for (const section of listed.sections) {
+      // The mail section has its own routes: it is saved with a password and cleared with DELETE.
+      if (section.section === "mail") continue;
       const res = await api.get<{ sections: Section[] }>("identity/settings");
       const current = res.sections.find((s) => s.section === section.section);
       if (current === undefined) continue;
@@ -40,6 +43,7 @@ async function resetSettings(): Promise<void> {
         current.etag,
       );
     }
+    await resetMailSetup(api);
   } finally {
     await api.dispose();
   }

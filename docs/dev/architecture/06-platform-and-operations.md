@@ -170,7 +170,7 @@ Only Traefik publishes a host port: **`8443 → 443`**.
 | `postgres` | Postgres 18; one database and one login role per service | backend | `pgdata`; `infra/postgres/init` (creates the roles, databases and the `ltree` extension); `dev-secrets/postgres` | `pg_isready` over TCP |
 | `nats` | NATS 2.15.3 with JetStream | backend | `natsdata` at `/data`; `dev-secrets/nats` (holds `nats.conf`) | `wget http://127.0.0.1:8222/healthz` |
 | `mock-oidc` | **Dev only.** Mock OIDC server; plays a generic IdP and an Entra tenant. Traefik routes `/entra/` to it, so the browser can sign in with it | backend, edge | `infra/mock-oidc` config | none |
-| `fake-graph` | **Dev only.** Microsoft Graph stand-in that identity's real Graph client calls | backend | `infra/fake-graph`; `dev-secrets/fake-graph` | `GET /healthz` |
+| `fake-graph` | **Dev only.** Microsoft Graph stand-in that identity's real Graph client and the mail service call | backend | `infra/fake-graph`; `dev-secrets/fake-graph` | `GET /healthz` |
 | `mailpit` | **Dev only.** Catches the mail the mail service sends | backend | none | `mailpit readyz` |
 | `webhook-sink` | **Dev only.** Receives subscriber webhooks, can be told to fail | backend | `infra/webhook-sink` | `GET /healthz` |
 | `identity-migrate`, `contracts-migrate`, `validation-migrate`, `audit-migrate` | One-shot: `python -m dc_<svc>.migrate upgrade head` | backend | `dev-secrets/<svc>` | disabled (must exit 0) |
@@ -218,7 +218,7 @@ to install, configure and upgrade it: [Deploy on Kubernetes](../../admin/deploy-
 | NATS | A single-pod StatefulSet `nats` (NATS 2.15 with JetStream, 5 GiB volume) when `nats.bundled` is true, or an external server through `nats.url` |
 | Mail catcher | A `mailpit` Deployment only when `mailpit.enabled` is true, for evaluation. It catches mail and never delivers it |
 | Network policies | With `networkPolicy.enabled` (default on): ingress is denied by default; anyone may reach the gateway on 443; the gateway reaches the edge and app pods; app and edge pods reach the app pods; only app pods reach Postgres and NATS. Egress stays open for DNS, a managed database, SMTP, Entra and Microsoft Graph |
-| Secrets | The chart never creates a Secret. Create them first with `deploy/helm/contractum/scripts/create-secrets.sh` or your secret manager: `dc-identity`, `dc-contracts`, `dc-validation`, `dc-audit`, `dc-gateway-tls`, the optional `dc-mail`, and `dc-postgres` and `dc-nats` for the bundled backing services. Each pod mounts only its own Secret at `/run/secrets`, as in compose |
+| Secrets | The chart never creates a Secret. Create them first with `deploy/helm/contractum/scripts/create-secrets.sh` or your secret manager: `dc-identity`, `dc-contracts`, `dc-validation`, `dc-audit`, `dc-gateway-tls`, `dc-mail` (the mail private key), and `dc-postgres` and `dc-nats` for the bundled backing services. Each pod mounts only its own Secret at `/run/secrets`, as in compose |
 
 What differs from the compose stack:
 
@@ -227,6 +227,20 @@ What differs from the compose stack:
 - The four compose migrate containers become one Job per Helm revision, and the services wait in
   their own init container.
 - No pod calls the Kubernetes API, so service account tokens are not mounted.
+
+### Outgoing mail
+
+This works the same in both topologies. Identity stores the mail setup an administrator saves and
+encrypts its secret with the mail public key. It cannot read the secret back. The mail service
+decrypts the secret with the private key at send time. It asks identity for the setup before every
+message, with the caller's own token and an `If-None-Match` header, so a save reaches every replica
+on the next send.
+
+Helm management and the Mailpit evaluation override the stored setup. The mail service then uses
+the `DC_SMTP_*` values and does not ask identity. Each source is used whole. A stored setup that
+fails is refused, never replaced by the Helm or default server. If identity cannot answer, the mail
+service keeps the last setup for at most 15 minutes. After every message it reports the outcome
+code to identity in the background, which identity shows as the last send.
 
 ---
 
@@ -250,10 +264,10 @@ No secret has a value or a default anywhere in the repository. On first start `d
 | `identity` | `db_password`, `nats_password`, `jwt_signing_key.pem` (RSA 3072) and the optional `jwt_previous_public_key.pem` (the JWKS rotation overlap), `bootstrap_admin_secret`, `graph_client_secret`, `notifier_credential` (public id and SHA-256 hash only) |
 | `contracts` | `db_password`, `nats_password`, `webhook_secret_key` (encrypts webhook secrets), `mail_api_key` |
 | `validation`, `audit` | `db_password`, `nats_password` |
-| `fake-graph` | `graph_client_secret` |
+| `fake-graph` | `graph_client_secret`, `mail_graph_client_secret` (the mail app's own secret) |
 | `nats` | `nats.conf`, rendered from `infra/nats/nats.conf.tmpl` with each service's NATS password |
 | `traefik` | `tls.crt`, `tls.key` (leaf certificate from the dev CA) |
-| `e2e` | `ca.crt`, `bootstrap_admin_secret` |
+| `e2e` | `ca.crt`, `bootstrap_admin_secret`, `mail_graph_client_secret`, `mailpit_auth_password` |
 
 The dev CA is valid for 10 years. The leaf certificate is valid for 825 days and is renewed
 automatically when fewer than 30 days remain. `nats.conf` is rewritten whenever the template

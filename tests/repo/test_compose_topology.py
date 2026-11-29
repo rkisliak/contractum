@@ -211,6 +211,31 @@ def test_fake_graph_mounts_only_its_own_read_only_secret_subpath(config: dict[st
     assert all(v.get("read_only") is True for v in fake["volumes"])
 
 
+def test_fake_graph_knows_the_mail_app_by_a_public_client_id_and_never_by_env_secret(
+    config: dict[str, Any],
+) -> None:
+    env = _services(config)["fake-graph"]["environment"]
+    client_id = env["FAKE_GRAPH_MAIL_CLIENT_ID"]
+    assert re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", client_id)
+    assert client_id != env["FAKE_GRAPH_CLIENT_ID"]
+    assert not any("SECRET" in key for key in env)
+
+
+def test_mail_sends_through_the_fake_graph_without_waiting_for_it(config: dict[str, Any]) -> None:
+    mail = _services(config)["mail"]
+    env = mail["environment"]
+    assert env["DC_MAIL_GRAPH_BASE_URL"] == "http://fake-graph:8080/v1.0"
+    assert (
+        env["DC_MAIL_GRAPH_TOKEN_URL_TEMPLATE"]
+        == "http://fake-graph:8080/{tenant_id}/oauth2/v2.0/token"
+    )
+    # Request time only: a stored Graph setup is optional, so the service starts without it.
+    assert "fake-graph" not in mail["depends_on"]
+    # The mail app's secret reaches only the fake and the e2e runner, never mail itself.
+    assert not any("GRAPH" in key and "SECRET" in key for key in env)
+    assert [v["volume"]["subpath"] for v in mail["volumes"]] == ["mail"]
+
+
 def test_identity_waits_for_the_fake_graph_and_points_its_real_client_at_it(
     config: dict[str, Any],
 ) -> None:
@@ -251,6 +276,9 @@ DEV_TENANT = "11111111-2222-4333-8444-555555555555"
 ENTRA_PERSONAS = ("alice", "bob", "carol", "pipeline", "alice-idtoken", "alice-wrong-aud")
 # SPA personas: selected by client_id (the browser flow cannot send a persona scope), same claims.
 SPA_PERSONAS = {"ui-alice": "alice", "ui-bob": "bob"}
+# The client of the e2e step-up journey: Alice's ID-token claims (the mock's ``ui-alice`` claims put
+# ``scp`` into the ID token, which identity refuses for the Mail tab's re-authentication).
+STEP_UP_CLIENT = "stepup-alice"
 
 
 def _entra_mappings() -> list[dict[str, Any]]:
@@ -263,7 +291,7 @@ def _entra_mappings() -> list[dict[str, Any]]:
 
 def test_every_entra_persona_mapping_sets_the_claims_the_mock_takes_from_it() -> None:
     mappings = _entra_mappings()
-    assert {m["match"] for m in mappings} == {*ENTRA_PERSONAS, *SPA_PERSONAS}
+    assert {m["match"] for m in mappings} == {*ENTRA_PERSONAS, *SPA_PERSONAS, STEP_UP_CLIENT}
     for mapping in mappings:
         claims = mapping["claims"]
         for name in ("sub", "aud", "ver", "tid", "oid"):
@@ -278,9 +306,23 @@ def test_the_mock_keeps_interactive_login_off_and_the_spa_personas_mirror_alice_
     assert document["interactiveLogin"] is False
     by_scope = {m["match"]: m for m in _entra_mappings() if m["requestParam"] == "scope"}
     by_client = {m["match"]: m for m in _entra_mappings() if m["requestParam"] == "client_id"}
-    assert set(by_client) == set(SPA_PERSONAS)
+    assert set(by_client) == {*SPA_PERSONAS, STEP_UP_CLIENT}
     for client_id, persona in SPA_PERSONAS.items():
         assert by_client[client_id]["claims"] == by_scope[persona]["claims"], client_id
+
+
+def test_the_step_up_client_is_alice_with_an_id_token_shape() -> None:
+    """What identity needs from the ID token of a re-authentication: Alice's tenant, object id and
+    the API audience, and no ``scp`` (a real ID token has none). The mock adds ``auth_time`` and the
+    request's nonce itself."""
+    by_client = {m["match"]: m for m in _entra_mappings() if m["requestParam"] == "client_id"}
+    by_scope = {m["match"]: m for m in _entra_mappings() if m["requestParam"] == "scope"}
+    claims = dict(by_client[STEP_UP_CLIENT]["claims"])
+    assert "scp" not in claims
+    reference = dict(by_scope["alice-idtoken"]["claims"])
+    for unique in ("uti",):  # one id per token family
+        assert claims.pop(unique) != reference.pop(unique)
+    assert claims == reference
 
 
 def test_the_default_mock_issuer_still_serves_the_generic_dev_token() -> None:
@@ -382,7 +424,7 @@ def test_mail_mailpit_and_webhook_sink_are_backend_only_unpublished_and_healthch
     assert svc["healthcheck"]["test"]
 
 
-def test_mail_is_built_from_the_service_dockerfile_with_its_package_and_mounts_no_secret(
+def test_mail_is_built_from_the_service_dockerfile_with_its_package_and_mounts_only_its_secrets(
     config: dict[str, Any],
 ) -> None:
     mail = _services(config)["mail"]
@@ -390,13 +432,20 @@ def test_mail_is_built_from_the_service_dockerfile_with_its_package_and_mounts_n
     assert mail["build"]["args"]["PACKAGE"] == "dc-mail"
     assert mail["image"] == "contractum/mail:dev"
     assert "dc_mail.main:create_mail_app" in mail["command"]
-    assert not [v for v in mail.get("volumes") or [] if v.get("target") == "/run/secrets"]
+    # Exactly one mount: its own subpath of the dev secrets (the mail private key and the dev CA),
+    # read-only, so it can read no other service's secret (the key pair's private half is its own).
+    assert [
+        (v.get("source"), v["target"], v.get("read_only"), v["volume"]["subpath"])
+        for v in mail["volumes"]
+    ] == [("dev-secrets", "/run/secrets", True, "mail")]
     assert mail["depends_on"]["identity"]["condition"] == "service_healthy"
     assert mail["depends_on"]["dev-init"]["condition"] == "service_completed_successfully"
     env = mail["environment"]
     assert env["DC_SMTP_HOST"] == "mailpit"
     assert str(env["DC_SMTP_PORT"]) == "1025"
     assert env["DC_SMTP_TLS"] == "none"
+    # The mail service trusts the dev CA, so it can verify the TLS server of a stored setup.
+    assert env["SSL_CERT_FILE"] == "/run/secrets/ca.crt"
     assert not any("PASSWORD" in key for key in env)
 
 
@@ -410,6 +459,55 @@ def test_mailpit_is_a_pinned_image_and_the_sink_reuses_the_identity_image(
     assert sink["image"] == services["identity"]["image"]
     assert not [v for v in sink["volumes"] if v.get("target") == "/run/secrets"]
     assert all(v.get("read_only") is True for v in sink["volumes"])
+
+
+# --- Phase 17: the second mail catcher of the test overlay (TLS and a login) -------------------
+
+
+def _overlay() -> dict[str, Any]:
+    overlay: dict[str, Any] = yaml.safe_load(
+        (ROOT / "compose.test.yaml").read_text(encoding="utf-8")
+    )
+    return overlay
+
+
+def test_mailpit_auth_exists_only_in_the_test_overlay_on_the_backend_network_unpublished() -> None:
+    base = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))
+    assert "mailpit-auth" not in base["services"]
+    service = _overlay()["services"]["mailpit-auth"]
+    assert service["profiles"] == ["test"]
+    assert service["networks"] == ["backend"]
+    assert not service.get("ports")
+    assert not service.get("expose")
+    assert service["healthcheck"]["test"] == ["CMD", "/mailpit", "readyz"]
+    assert service["image"] == base["services"]["mailpit"]["image"] == "axllent/mailpit:v1.34.0"
+
+
+def test_mailpit_auth_requires_starttls_and_an_exact_login_from_its_own_secrets() -> None:
+    service = _overlay()["services"]["mailpit-auth"]
+    command = service["command"]
+    assert "--smtp-require-starttls" in command
+    assert command[command.index("--smtp-auth-file") + 1] == "/run/secrets/smtp_auth"
+    assert command[command.index("--smtp-tls-cert") + 1] == "/run/secrets/tls.crt"
+    assert command[command.index("--smtp-tls-key") + 1] == "/run/secrets/tls.key"
+    # A wrong password must be a real 535: never accept any login, never allow it without TLS.
+    assert "--smtp-auth-accept-any" not in command
+    assert "--smtp-auth-allow-insecure" not in command
+    assert command[command.index("--smtp") + 1] == "[::]:2525"
+    (mount,) = service["volumes"]
+    assert (mount["source"], mount["target"], mount["read_only"]) == (
+        "dev-secrets",
+        "/run/secrets",
+        True,
+    )
+    assert mount["volume"]["subpath"] == "mailpit-auth"
+
+
+def test_both_runners_wait_for_mailpit_auth_and_the_e2e_runner_knows_its_url() -> None:
+    services = _overlay()["services"]
+    for runner in ("e2e", "ui-e2e"):
+        assert services[runner]["depends_on"]["mailpit-auth"]["condition"] == "service_healthy"
+    assert services["e2e"]["environment"]["DC_E2E_MAILPIT_AUTH_URL"] == "http://mailpit-auth:8025"
 
 
 def test_contracts_reaches_mail_and_the_sink_without_depending_on_them(
@@ -585,7 +683,7 @@ def test_the_ui_e2e_runner_mounts_only_the_e2e_secrets_read_only_and_the_dev_bin
 
 def test_the_ui_e2e_runner_waits_for_the_gateway_identity_and_the_ui() -> None:
     depends = _ui_e2e_service()["depends_on"]
-    assert set(depends) == {"traefik", "identity", "ui"}
+    assert set(depends) == {"traefik", "identity", "ui", "mailpit-auth"}
     for name, condition in depends.items():
         assert condition["condition"] == "service_healthy", name
 

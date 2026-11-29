@@ -8,12 +8,17 @@ service principals, paged, ``$count`` with ``ConsistencyLevel: eventual``), and 
 the admin directory search uses (``GET /users``, ``/groups`` and ``/servicePrincipals`` with
 ``$search``, ``$filter=appId eq`` and ``$top``; like real Graph, ``$search`` without
 ``ConsistencyLevel: eventual`` is a 400).
+A second, separate app registration is accepted for the mail service (its own client id and
+secret, never identity's directory app): its token is distinct, only it may call
+``POST /v1.0/users/{mailbox}/sendMail``, which records each message for read-back at
+``GET /_fake/mail/sent``. ``POST /_fake/mail/mode`` makes the next sends fail the way the real
+service can: ``429`` (once, with ``Retry-After: 1``), ``403``, ``401-once`` and ``500``.
 Two test-only mutators change the directory at run time. It runs on the identity image (FastAPI,
 uvicorn, stdlib) and imports nothing from the platform. It sits on the compose backend network
 only: no published port and no gateway route, so the mutators are never reachable from outside.
 
-No secret or token is ever logged. The client secret is read from ``/run/secrets`` at each token
-request; the access token is random per process.
+No secret or token is ever logged. Both client secrets are read from ``/run/secrets`` at each
+token request; the access tokens are random per process.
 """
 
 from __future__ import annotations
@@ -29,11 +34,17 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 DIRECTORY_FILE = Path(os.environ.get("FAKE_GRAPH_DIRECTORY", "/opt/fake-graph/directory.json"))
 CLIENT_ID = os.environ.get("FAKE_GRAPH_CLIENT_ID", "")
 SECRET_FILE = Path(os.environ.get("FAKE_GRAPH_SECRET_FILE", "/run/secrets/graph_client_secret"))
+# The mail service's own app registration (D-12): a public client id and its secret file. The
+# directory app and the mail app never accept each other's credentials or tokens.
+MAIL_CLIENT_ID = os.environ.get("FAKE_GRAPH_MAIL_CLIENT_ID", "")
+MAIL_SECRET_FILE = Path(
+    os.environ.get("FAKE_GRAPH_MAIL_SECRET_FILE", "/run/secrets/mail_graph_client_secret")
+)
 # Graph returns at most this many items per page whatever $top asks for, so a 251-group member is
 # served over several pages and the client's nextLink handling is exercised.
 PAGE_CAP = int(os.environ.get("FAKE_GRAPH_PAGE_CAP", "100"))
@@ -46,7 +57,10 @@ _ROLE_TYPE = "#microsoft.graph.directoryRole"
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 _ACCESS_TOKEN = secrets.token_urlsafe(32)
+_MAIL_TOKEN = secrets.token_urlsafe(32)
 _state: dict[str, Any] = {}
+_MAIL_MODES = frozenset({"ok", "429", "403", "401-once", "500"})
+_mail: dict[str, Any] = {"sent": [], "mode": "ok"}
 
 
 def _filler_groups(count: int) -> list[str]:
@@ -216,11 +230,36 @@ def _principal(kind: str, oid: str) -> dict[str, Any] | None:
     return entry  # type: ignore[no-any-return]
 
 
-def _expected_secret() -> str:
+def _read_secret(path: Path) -> str:
     try:
-        return SECRET_FILE.read_text(encoding="utf-8").strip()
+        return path.read_text(encoding="utf-8").strip()
     except OSError:
         return ""
+
+
+def _token_for(client_id: str, client_secret: str) -> str | None:
+    """The access token of the app these credentials belong to, or None.
+
+    Both apps are compared in full, so a failed first check never short-circuits the second.
+    """
+    directory_ok = (
+        bool(CLIENT_ID)
+        and hmac.compare_digest(client_id, CLIENT_ID)
+        and _matches(client_secret, SECRET_FILE)
+    )
+    mail_ok = (
+        bool(MAIL_CLIENT_ID)
+        and hmac.compare_digest(client_id, MAIL_CLIENT_ID)
+        and _matches(client_secret, MAIL_SECRET_FILE)
+    )
+    if directory_ok:
+        return _ACCESS_TOKEN
+    return _MAIL_TOKEN if mail_ok else None
+
+
+def _matches(given: str, path: Path) -> bool:
+    expected = _read_secret(path)
+    return bool(expected) and hmac.compare_digest(given, expected)
 
 
 @app.get("/healthz")
@@ -235,21 +274,17 @@ async def token(tenant: str, request: Request) -> JSONResponse:
     def field(name: str) -> str:
         return form.get(name, [""])[0]
 
-    expected = _expected_secret()
-    ok = (
-        tenant in _state["tenants"]
-        and field("grant_type") == "client_credentials"
-        and bool(CLIENT_ID)
-        and hmac.compare_digest(field("client_id"), CLIENT_ID)
-        and bool(expected)
-        and hmac.compare_digest(field("client_secret"), expected)
+    issued = (
+        _token_for(field("client_id"), field("client_secret"))
+        if tenant in _state["tenants"] and field("grant_type") == "client_credentials"
+        else None
     )
-    if not ok:
+    if issued is None:
         return JSONResponse(
             {"error": "invalid_client", "error_description": "client authentication failed"},
             status_code=401,
         )
-    return JSONResponse({"access_token": _ACCESS_TOKEN, "token_type": "Bearer", "expires_in": 3600})
+    return JSONResponse({"access_token": issued, "token_type": "Bearer", "expires_in": 3600})
 
 
 _LIST_KINDS = {"users", "groups", "servicePrincipals"}
@@ -525,9 +560,115 @@ def principal(kind: str, oid: str, request: Request) -> JSONResponse:
     )
 
 
+def _mail_bearer_ok(request: Request) -> bool:
+    scheme, _, bearer = request.headers.get("authorization", "").partition(" ")
+    return scheme.lower() == "bearer" and hmac.compare_digest(bearer, _MAIL_TOKEN)
+
+
+def _addresses(recipients: Any) -> list[str] | None:
+    """The addresses of a Graph ``toRecipients`` list, or None when its shape is wrong."""
+    if not isinstance(recipients, list) or not recipients:
+        return None
+    found: list[str] = []
+    for item in recipients:
+        address = item.get("emailAddress", {}).get("address") if isinstance(item, dict) else None
+        if not isinstance(address, str) or not address:
+            return None
+        found.append(address)
+    return found
+
+
+def _mail_record(mailbox: str, body: Any) -> dict[str, Any] | None:
+    """The recorded view of a valid ``sendMail`` body, or None when the shape is wrong."""
+    message = body.get("message") if isinstance(body, dict) else None
+    if not isinstance(message, dict):
+        return None
+    content = message.get("body")
+    to = _addresses(message.get("toRecipients"))
+    sender = message.get("from")
+    saved = body.get("saveToSentItems", True)
+    if (
+        to is None
+        or not isinstance(message.get("subject"), str)
+        or not isinstance(content, dict)
+        or content.get("contentType") not in ("Text", "HTML")
+        or not isinstance(content.get("content"), str)
+        or not isinstance(saved, bool)
+        or not (sender is None or isinstance(sender, dict))
+    ):
+        return None
+    address = (sender or {}).get("emailAddress") or {}
+    if not isinstance(address, dict):
+        return None
+    return {
+        "mailbox": mailbox,
+        "toRecipients": to,
+        "subject": message["subject"],
+        "body": content["content"],
+        "saveToSentItems": saved,
+        "from": {"address": address.get("address"), "name": address.get("name")},
+    }
+
+
+@app.post("/v1.0/users/{mailbox}/sendMail")
+async def send_mail(mailbox: str, request: Request) -> JSONResponse:
+    """Graph's ``sendMail`` for the mail app: 202 with no body, the message recorded."""
+    if not _mail_bearer_ok(request):
+        return _unauthorized()
+    mode = _mail["mode"]
+    if mode == "401-once":
+        _mail["mode"] = "ok"
+        return _unauthorized()
+    if mode == "429":
+        _mail["mode"] = "ok"
+        return JSONResponse(
+            {"error": {"code": "TooManyRequests", "message": "throttled"}},
+            status_code=429,
+            headers={"Retry-After": "1"},
+        )
+    if mode == "403":
+        return JSONResponse(
+            {"error": {"code": "ErrorAccessDenied", "message": "access denied"}}, status_code=403
+        )
+    if mode == "500":
+        return JSONResponse(
+            {"error": {"code": "ErrorInternalServerError", "message": "server error"}},
+            status_code=500,
+        )
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    record = _mail_record(mailbox, body)
+    if record is None:
+        return _bad_request("Request_BadRequest: the sendMail body is not valid.")
+    _mail["sent"].append(record)
+    return Response(status_code=202)
+
+
+@app.get("/_fake/mail/sent")
+def mail_sent() -> list[dict[str, Any]]:
+    """Every message accepted since the last reset, in arrival order."""
+    return list(_mail["sent"])
+
+
+@app.post("/_fake/mail/mode")
+async def mail_mode(request: Request) -> dict[str, str]:
+    """Set how the next sends answer: ok, 429 (once), 403, 401-once or 500."""
+    body = await request.json()
+    mode = body.get("mode") if isinstance(body, dict) else None
+    if mode not in _MAIL_MODES:
+        raise HTTPException(
+            status_code=400, detail="mode must be one of " + ", ".join(sorted(_MAIL_MODES))
+        )
+    _mail["mode"] = mode
+    return {"status": "ok", "mode": mode}
+
+
 @app.post("/_fake/reset")
 def reset() -> dict[str, str]:
     _load()
+    _mail.update(sent=[], mode="ok")
     return {"status": "reset"}
 
 

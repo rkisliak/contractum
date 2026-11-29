@@ -8,19 +8,21 @@ bearer) gets an answer; the usual policy dependency decides, like on every other
 The migration head is read from the service's own Alembic version table with a 2 s timeout and
 answers ``unavailable`` on any failure; a service with no database answers ``none``.
 ``setting_defaults`` carries the service's Helm/env defaults of the settings it owns (empty until
-a later plan registers a runtime section there). Nothing secret is ever part of the answer.
+a later plan registers a runtime section there). A service whose defaults depend on its running
+state (the mail service reports the key ids it has loaded) passes a callable that is evaluated on
+each request. Nothing secret is ever part of the answer.
 """
 
 from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, Literal
 
 from dc_core.app import service_version
 from dc_core.policy import PolicyRouter
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, FastAPI, Request
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -69,17 +71,22 @@ def about_router(
     *,
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     version_table: str | None = None,
-    setting_defaults: Mapping[str, Any] | None = None,
+    setting_defaults: Mapping[str, Any] | Callable[[FastAPI], Mapping[str, Any]] | None = None,
 ) -> APIRouter:
     """The ``/internal/v1/about`` router of ``service`` (include it in ``internal_routers``).
 
     ``session_factory`` says that the service has a database; the route then reads the app's own
     ``app.state.session_factory`` (set by ``dc_core.app.create_app``) at request time.
+    ``setting_defaults`` is a mapping, or a callable that takes the running app and returns the
+    mapping; the callable runs on every request and its result is never cached.
     """
     if version_table is not None and _TABLE.fullmatch(version_table) is None:
         raise ValueError("version_table must be a plain lowercase table name")
     router = PolicyRouter(prefix="/internal/v1")
-    defaults = dict(setting_defaults or {})
+    static_defaults: Mapping[str, Any] = (
+        {} if callable(setting_defaults) else dict(setting_defaults or {})
+    )
+    defaults_for = setting_defaults if callable(setting_defaults) else None
     # The endpoint reads the app's own session factory per request and never closes over it:
     # FastAPI keeps endpoint callables in module-level caches (fastapi.dependencies.models) after
     # their app is gone, and a captured factory would keep its engine, connection pool and
@@ -90,6 +97,7 @@ def about_router(
         info = service_version(service)
         factory = getattr(request.app.state, "session_factory", None) if has_database else None
         database, head = await read_migration_head(factory, version_table)
+        defaults = defaults_for(request.app) if defaults_for is not None else static_defaults
         return ServiceAboutOut(
             service=service,
             version=info.version,
@@ -97,7 +105,7 @@ def about_router(
             built_at=info.built_at,
             database=database,
             migration_head=head,
-            setting_defaults=defaults,
+            setting_defaults=dict(defaults),
         )
 
     router.add_api_route(

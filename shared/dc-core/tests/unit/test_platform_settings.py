@@ -16,6 +16,7 @@ from dc_core.platform_settings import (
     EVENT_TYPES,
     EXPORT_FORMAT,
     RUNTIME_SECTIONS,
+    SECTION_ORDER,
     SECTIONS,
     SUBJECT_PLACEHOLDERS,
     Banner,
@@ -48,9 +49,19 @@ URL = f"{BASE}/internal/v1/settings/runtime"
 
 
 def test_registries_hold_the_foundation_sections() -> None:
-    assert set(SECTIONS) == {"entra", "notifications", "governance", "security", "platform"}
+    assert set(SECTIONS) == {"entra", "notifications", "mail", "governance", "security", "platform"}
+    assert SECTION_ORDER == (
+        "entra",
+        "notifications",
+        "mail",
+        "governance",
+        "security",
+        "platform",
+    )
+    assert set(SECTION_ORDER) == set(SECTIONS)
     assert RUNTIME_SECTIONS == {"platform", "notifications", "governance"}
     assert "security" not in RUNTIME_SECTIONS
+    assert "mail" not in RUNTIME_SECTIONS
     assert RUNTIME_SECTIONS <= set(SECTIONS)
 
 
@@ -132,6 +143,19 @@ def test_export_round_trip() -> None:
     assert doc["format_version"] == 1
     assert doc["exported_at"] == "2026-11-20T10:00:00Z"
     assert parse_export(json.loads(json.dumps(doc))) == sections
+
+
+def test_the_mail_section_exports_and_imports_values_only() -> None:
+    mail = {
+        "provider": "graph",
+        "graph": {"tenant_id": GUID, "client_id": GUID, "mailbox": "a@example.com"},
+    }
+    stored = normalise_section("mail", {**mail, "smtp": None})
+    assert stored == mail
+    doc = build_export({"mail": stored}, now=datetime(2026, 11, 20, 10, 0, tzinfo=UTC))
+    assert "secret" not in json.dumps(doc["sections"]).replace("secret_expires_at", "")
+    assert parse_export(json.loads(json.dumps(doc))) == {"mail": mail}
+    assert normalise_section("mail", {}) == {}
 
 
 def test_a_section_missing_from_the_file_is_absent_from_the_result() -> None:

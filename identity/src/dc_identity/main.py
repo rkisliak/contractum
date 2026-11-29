@@ -21,6 +21,8 @@ from dc_identity.api.entra import router as entra_router
 from dc_identity.api.folders import router as folders_router
 from dc_identity.api.grants import router as grants_router
 from dc_identity.api.groups import router as groups_router
+from dc_identity.api.mail_settings import internal_router as mail_settings_internal_router
+from dc_identity.api.mail_settings import router as mail_settings_router
 from dc_identity.api.me import router as me_router
 from dc_identity.api.principals import router as principals_router
 from dc_identity.api.service_accounts import router as service_accounts_router
@@ -41,10 +43,12 @@ from dc_identity.folder_usage import FolderUsagePort, folder_usage_hook
 from dc_identity.gate import PrincipalGate
 from dc_identity.internal_api import router as internal_router
 from dc_identity.keys import RECOMMENDED_KEY_BITS, SigningKeys
+from dc_identity.mail_test import MailTestLimiter, SendStatusThrottle
 from dc_identity.migrate import VERSION_TABLE
 from dc_identity.models import OutboxEvent
 from dc_identity.passwords import PasswordService
 from dc_identity.platform_settings import SettingsStore
+from dc_identity.secret_store import SecretSealer
 from dc_identity.settings import IdentitySettings
 
 LOCAL_NAMESPACE = "local"
@@ -194,6 +198,7 @@ def create_identity_app(
             me_sessions_router,
             principals_router,
             service_accounts_router,
+            mail_settings_router,  # before settings_router: /settings/{section} must not shadow it
             settings_router,
             users_router,
             user_sessions_router,
@@ -202,6 +207,7 @@ def create_identity_app(
         internal_routers=[
             internal_router,
             settings_internal_router,
+            mail_settings_internal_router,
             about_router("identity", session_factory=session_factory, version_table=VERSION_TABLE),
         ],
         session_factory=session_factory,
@@ -227,6 +233,9 @@ def create_identity_app(
     app.state.passwords = PasswordService()
     app.state.auth_settings = auth_settings
     app.state.platform_settings = platform_settings
+    app.state.secret_sealer = SecretSealer(settings.mail_secret_public_key_file)
     app.state.secret_expiry = SecretExpiryCache()
     app.state.test_limiter = TestRateLimiter()
+    app.state.mail_test_limiter = MailTestLimiter()
+    app.state.mail_send_status_throttle = SendStatusThrottle()
     return app

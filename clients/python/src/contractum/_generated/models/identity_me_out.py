@@ -14,6 +14,7 @@ from ..models.identity_me_out_principal_type import check_identity_me_out_princi
 from ..models.identity_me_out_principal_type import IdentityMeOutPrincipalType
 from ..models.identity_me_out_via import check_identity_me_out_via
 from ..models.identity_me_out_via import IdentityMeOutVia
+from ..types import UNSET, Unset
 from typing import cast
 
 if TYPE_CHECKING:
@@ -44,6 +45,7 @@ class IdentityMeOut:
             read_only (bool):
             username (None | str):
             via (IdentityMeOutVia):
+            email (None | str | Unset):
      """
 
     assignments: list[IdentityMeAssignmentOut]
@@ -58,6 +60,7 @@ class IdentityMeOut:
     read_only: bool
     username: None | str
     via: IdentityMeOutVia
+    email: None | str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
 
@@ -105,6 +108,12 @@ class IdentityMeOut:
 
         via: str = self.via
 
+        email: None | str | Unset
+        if isinstance(self.email, Unset):
+            email = UNSET
+        else:
+            email = self.email
+
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
@@ -122,6 +131,8 @@ class IdentityMeOut:
             "username": username,
             "via": via,
         })
+        if email is not UNSET:
+            field_dict["email"] = email
 
         return field_dict
 
@@ -194,6 +205,16 @@ class IdentityMeOut:
 
 
 
+        def _parse_email(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        email = _parse_email(d.pop("email", UNSET))
+
+
         identity_me_out = cls(
             assignments=assignments,
             display_name=display_name,
@@ -207,6 +228,7 @@ class IdentityMeOut:
             read_only=read_only,
             username=username,
             via=via,
+            email=email,
         )
 
 

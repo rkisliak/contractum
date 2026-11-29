@@ -7,6 +7,8 @@ resolver seam ``webhooks._resolve`` is replaced, so nothing here touches real DN
 
 from __future__ import annotations
 
+import ipaddress
+
 import pytest
 from dc_contracts import webhooks
 from dc_contracts.settings import ContractsSettings
@@ -78,6 +80,78 @@ def test_a_non_global_address_is_forbidden(address: str) -> None:
 
 @pytest.mark.parametrize("address", [PUBLIC, "93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"])
 def test_a_global_address_is_not_forbidden(address: str) -> None:
+    assert webhooks.is_forbidden_address(address) is False
+
+
+def _teredo(server: str, client: str) -> str:
+    """A Teredo address (2001::/32) of ``server`` and ``client`` (the client is stored inverted)."""
+    packed = (
+        bytes([0x20, 0x01, 0, 0])
+        + ipaddress.IPv4Address(server).packed
+        + (0x8000).to_bytes(2, "big")
+        + (0x63BF ^ 0xFFFF).to_bytes(2, "big")
+        + (int(ipaddress.IPv4Address(client)) ^ 0xFFFFFFFF).to_bytes(4, "big")
+    )
+    return str(ipaddress.IPv6Address(packed))
+
+
+def _nat64_48(v4: str) -> str:
+    """An address under 64:ff9b:1::/48: the IPv4 address sits in bits 48-63 and 72-87 (RFC 6052)."""
+    octets = ipaddress.IPv4Address(v4).packed
+    base = ipaddress.IPv6Address("64:ff9b:1::").packed
+    return str(ipaddress.IPv6Address(base[:6] + octets[:2] + b"\x00" + octets[2:] + b"\x00" * 5))
+
+
+def _forms(v4: str) -> list[str]:
+    """Every IPv6 form that carries ``v4``: mapped, compatible, 6to4, both NAT64, Teredo."""
+    ip = ipaddress.IPv4Address(v4)
+    packed = ip.packed
+    return [
+        f"::ffff:{v4}",
+        f"::ffff:{packed[:2].hex()}:{packed[2:].hex()}",
+        str(ipaddress.IPv6Address(int(ip))),
+        str(ipaddress.IPv6Address(bytes([0x20, 0x02]) + packed + b"\x00" * 10)),
+        f"64:ff9b::{v4}",
+        str(ipaddress.IPv6Address(ipaddress.IPv6Address("64:ff9b::").packed[:12] + packed)),
+        _nat64_48(v4),
+        _teredo("65.54.227.120", v4),
+        _teredo(v4, "8.8.8.8"),
+    ]
+
+
+EMBEDDED_FORBIDDEN = [
+    form
+    for v4 in (
+        "127.0.0.1",
+        "10.0.0.5",
+        "172.16.0.1",
+        "192.168.1.1",
+        "169.254.169.254",
+        "100.64.0.1",
+    )
+    for form in _forms(v4)
+]
+
+
+@pytest.mark.parametrize("address", EMBEDDED_FORBIDDEN)
+def test_an_ipv6_form_that_embeds_a_forbidden_ipv4_address_is_forbidden(address: str) -> None:
+    assert webhooks.is_forbidden_address(address) is True
+
+
+@pytest.mark.parametrize("address", EMBEDDED_FORBIDDEN)
+async def test_a_host_resolving_to_an_embedded_forbidden_address_is_blocked(
+    monkeypatch: pytest.MonkeyPatch, address: str
+) -> None:
+    resolves_to(monkeypatch, PUBLIC, address)
+    with pytest.raises(InvalidWebhookUrl) as caught:
+        await guard("https://hooks.example.test/x", settings())
+    assert caught.value.code == "ssrf-blocked"
+
+
+@pytest.mark.parametrize(
+    "address", ["64:ff9b::808:808", "64:ff9b::8.8.8.8", "::ffff:808:808", "::ffff:8.8.8.8"]
+)
+def test_a_public_nat64_or_mapped_address_is_not_forbidden(address: str) -> None:
     assert webhooks.is_forbidden_address(address) is False
 
 

@@ -487,6 +487,262 @@ describe("profile, more states", () => {
   });
 });
 
+describe("profile email address", () => {
+  const ME_PATH = "*/api/v1/identity/me";
+  const EMAIL_PATH = "*/api/v1/identity/me/email";
+
+  function profileOut(email: string | null) {
+    return {
+      principal_id: "local:11111111-1111-4111-8111-111111111111",
+      display_name: "Ada Admin",
+      username: "ada",
+      email,
+      updated_at: "2026-11-28T10:00:00Z",
+    };
+  }
+
+  it("pre-fills the address from /me with the helper text, under the display name", async () => {
+    renderApp("/account/profile", {
+      me: makeMe({ email: "ada@example.test" }),
+    });
+    const field = await screen.findByLabelText(/Email address/, {}, SLOW);
+    expect(field).toHaveValue("ada@example.test");
+    expect(field).toHaveAttribute("id", "profile-email");
+    expect(field).toHaveAttribute("type", "email");
+    expect(field).toHaveAttribute("autocomplete", "email");
+    expect(
+      screen.getByText(
+        "Used as the address for test emails you send from Settings > Mail.",
+      ),
+    ).toBeVisible();
+    const name = screen.getByLabelText("Display name");
+    expect(
+      name.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("sends only the email, through PUT /me/email, when only the email changed", async () => {
+    const actor = userEvent.setup();
+    let put: unknown = null;
+    let patched = false;
+    let email: string | null = null;
+    renderApp("/account/profile", {
+      handlers: [
+        http.get(ME_PATH, () => HttpResponse.json(makeMe({ email }))),
+        http.patch(ME_PATH, () => {
+          patched = true;
+          return HttpResponse.json({});
+        }),
+        http.put(EMAIL_PATH, async ({ request }) => {
+          put = await request.json();
+          email = (put as { email: string }).email;
+          return HttpResponse.json(profileOut(email));
+        }),
+      ],
+    });
+    const field = await screen.findByLabelText(/Email address/, {}, SLOW);
+    await actor.type(field, "  ada@example.test  ");
+    await actor.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(put).toEqual({ email: "ada@example.test" });
+    });
+    expect(await screen.findByText("Email address saved.")).toBeVisible();
+    expect(patched).toBe(false);
+    expect(screen.queryByText("Display name saved.")).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Email address/)).toHaveValue(
+        "ada@example.test",
+      );
+    });
+  });
+
+  it("sends the name and the email when both changed, each through its own call", async () => {
+    const actor = userEvent.setup();
+    const calls: string[] = [];
+    renderApp("/account/profile", {
+      handlers: [
+        http.patch(ME_PATH, () => {
+          calls.push("PATCH /me");
+          return HttpResponse.json({});
+        }),
+        http.put(EMAIL_PATH, () => {
+          calls.push("PUT /me/email");
+          return HttpResponse.json(profileOut("ada@example.test"));
+        }),
+      ],
+    });
+    const name = await screen.findByLabelText("Display name", {}, SLOW);
+    await waitFor(() => {
+      expect(name).toHaveValue("Ada Admin");
+    });
+    await actor.type(name, " Jr");
+    await actor.type(
+      screen.getByLabelText(/Email address/),
+      "ada@example.test",
+    );
+    await actor.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Email address saved.")).toBeVisible();
+    expect(screen.getByText("Display name saved.")).toBeVisible();
+    expect(calls).toEqual(["PATCH /me", "PUT /me/email"]);
+  });
+
+  it("sends only the name when only the name changed", async () => {
+    const actor = userEvent.setup();
+    let put = false;
+    let body: unknown = null;
+    renderApp("/account/profile", {
+      me: makeMe({ email: "ada@example.test" }),
+      handlers: [
+        http.patch(ME_PATH, async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json({});
+        }),
+        http.put(EMAIL_PATH, () => {
+          put = true;
+          return HttpResponse.json(profileOut(null));
+        }),
+      ],
+    });
+    const name = await screen.findByLabelText("Display name", {}, SLOW);
+    await waitFor(() => {
+      expect(name).toHaveValue("Ada Admin");
+    });
+    await actor.type(name, " Jr");
+    await actor.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(body).toEqual({ display_name: "Ada Admin Jr" });
+    });
+    expect(await screen.findByText("Display name saved.")).toBeVisible();
+    expect(put).toBe(false);
+  });
+
+  it("clears the address by sending null", async () => {
+    const actor = userEvent.setup();
+    let put: unknown = "unset";
+    renderApp("/account/profile", {
+      me: makeMe({ email: "ada@example.test" }),
+      handlers: [
+        http.put(EMAIL_PATH, async ({ request }) => {
+          put = await request.json();
+          return HttpResponse.json(profileOut(null));
+        }),
+      ],
+    });
+    const field = await screen.findByLabelText(/Email address/, {}, SLOW);
+    await actor.clear(field);
+    await actor.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(put).toEqual({ email: null });
+    });
+    expect(await screen.findByText("Email address saved.")).toBeVisible();
+  });
+
+  it("puts a /body/email 422 on the field and sends no name when it did not change", async () => {
+    const actor = userEvent.setup();
+    let patched = false;
+    renderApp("/account/profile", {
+      handlers: [
+        http.patch(ME_PATH, () => {
+          patched = true;
+          return HttpResponse.json({});
+        }),
+        http.put(EMAIL_PATH, () =>
+          problem(422, "validation-error", "The request failed validation.", [
+            { pointer: "/body/email", detail: "Enter a plain email address." },
+          ]),
+        ),
+      ],
+    });
+    const field = await screen.findByLabelText(/Email address/, {}, SLOW);
+    await actor.type(field, "not an address");
+    await actor.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByText("Enter a plain email address."),
+    ).toBeVisible();
+    expect(field).toHaveAccessibleDescription(/Enter a plain email address/);
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByText("Email address saved.")).toBeNull();
+    expect(patched).toBe(false);
+  });
+
+  it("shows another refusal in the alert and keeps what was typed", async () => {
+    const actor = userEvent.setup();
+    renderApp("/account/profile", {
+      handlers: [
+        http.put(EMAIL_PATH, () =>
+          problem(
+            409,
+            "email-managed-externally",
+            "The email address of this account comes from its identity provider.",
+          ),
+        ),
+      ],
+    });
+    const field = await screen.findByLabelText(/Email address/, {}, SLOW);
+    await actor.type(field, "ada@example.test");
+    await actor.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByText(
+        "The email address of this account comes from its identity provider.",
+      ),
+    ).toBeVisible();
+    expect(field).toHaveValue("ada@example.test");
+  });
+
+  it("shows an Entra user no email field and sends no PUT", async () => {
+    let put = false;
+    renderApp("/account/profile", {
+      me: makeMe({ idp: "entra", display_name: "Eve Entra" }),
+      handlers: [
+        http.put(EMAIL_PATH, () => {
+          put = true;
+          return HttpResponse.json(profileOut(null));
+        }),
+      ],
+    });
+    await screen.findByLabelText("Display name", {}, SLOW);
+    expect(screen.queryByLabelText(/Email address/)).toBeNull();
+    expect(put).toBe(false);
+  });
+
+  it("shows a non-interactive credential no email field", async () => {
+    renderApp("/account/profile", { me: makeMe({ interactive: false }) });
+    await screen.findByLabelText("Display name", {}, SLOW);
+    expect(screen.queryByLabelText(/Email address/)).toBeNull();
+  });
+
+  it("focuses the field when the link ends in #profile-email", async () => {
+    renderApp("/account/profile#profile-email");
+    const field = await screen.findByLabelText(/Email address/, {}, SLOW);
+    await waitFor(() => {
+      expect(field).toHaveFocus();
+    });
+  });
+
+  it("keeps the focus on the field when the link is followed from another page", async () => {
+    // The router scrolls a hash target into view; jsdom has no scrollIntoView.
+    const proto = Element.prototype as { scrollIntoView?: () => void };
+    proto.scrollIntoView = () => undefined;
+    try {
+      const { router } = renderApp("/account/password");
+      await screen.findByRole("button", { name: "Change password" }, SLOW);
+      await router.navigate({ to: "/account/profile", hash: "profile-email" });
+      const field = await screen.findByLabelText(/Email address/, {}, SLOW);
+      // The shell moves focus to the page heading after a route change; an anchor target wins.
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(field).toHaveFocus();
+    } finally {
+      delete proto.scrollIntoView;
+    }
+  });
+
+  it("does not focus the field without the link", async () => {
+    renderApp("/account/profile");
+    const field = await screen.findByLabelText(/Email address/, {}, SLOW);
+    expect(field).not.toHaveFocus();
+  });
+});
+
 describe("checkDisplayName", () => {
   it("accepts a name of at most 200 characters and refuses a longer one", () => {
     expect(checkDisplayName("x".repeat(200))).toBeUndefined();

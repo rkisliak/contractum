@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from dc_auth.roles import PERMISSIONS
 from dc_core.policy import assert_all_routes_have_policy, find_policy
@@ -15,7 +17,7 @@ ALLOWED_PUBLIC = frozenset({("GET", "/healthz"), ("GET", "/readyz")})
 ALLOWED_NON_API = frozenset({"/healthz", "/readyz"})
 
 
-def _app():  # type: ignore[no-untyped-def]
+def _app() -> Any:
     return create_mail_app(MailSettings())
 
 

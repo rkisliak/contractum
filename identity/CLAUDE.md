@@ -41,7 +41,7 @@ Local IdP, folder hierarchy and the policy decision point (PDP) for the whole pl
   account, its API key and a ROOT grant of the `notifier` role from the `notifier_credential` file
   (public id and SHA-256 of the secret only; the plaintext never reaches identity). A restart
   renews the key in place when it has lapsed or is inside the warning window, and never revives a
-  revoked key. The `notifier` role holds only `mail:send` and `settings:seed-webhook-hosts` (the one-time webhook allow-list seed); contracts' delivery worker presents the
+  revoked key. The `notifier` role holds only `mail:send`, `mail:report-status` (the write-back of the last send result) and `settings:seed-webhook-hosts` (the one-time webhook allow-list seed); contracts' delivery worker presents the
   key to the mail service, which authorizes it through this module's PDP. Provisioning writes one
   `system.notifier_provisioned` event on a change, none on a no-op restart (`bootstrap.py`).
 - Database `identity` (role `identity`), version table `alembic_version_identity`.
@@ -74,7 +74,9 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
   uniform recorded 404. The UI never decides access; every write re-checks (D-UI-08-21). `PATCH
   /api/v1/identity/me` (`me:update`, interactive only, quick 261119-16f) is local self-service rename of the
   caller's display name (one audited `user.display_name_changed`; an Entra principal gets 409
-  `display-name-managed-externally`); `text.py` holds the shared `DisplayName` (1-200 characters under the
+  `display-name-managed-externally`); `PUT /api/v1/identity/me/email` (`me:update`, same gate, no password) sets or clears the caller's own email for the
+  test email of the mail settings (`users.change_email`: one `user.updated` event carrying `email_set`, never the address; Entra and service
+  accounts get 409 `email-managed-externally`); `GET /me` returns the caller's own `email`. `text.py` holds the shared `DisplayName` (1-200 characters under the
   `dc_core.names` rule; also used by user creation and folders).
 - `src/dc_identity/api/principals.py`: `POST /api/v1/identity/principals/names` turns at most 100
   principal ids (`local:`, `sa:`, `entra:`) into display names for any non-restricted principal
@@ -146,7 +148,7 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
   the session. `throttle.py` takes the policy (window at least 2 x the longest lock); `credentials.py` `check_expiry(max_days=)`;
   `password_policy.py` `check_password(rules=)` applies to new passwords only (never at login). `/settings/public` gains
   `default_odcs_api_version`, `require_lifecycle_reason`, `credential_max_ttl_days`, `password_rules`; the section defaults of
-  governance and platform come from validation's, contracts' and audit's about (`_service_defaults`, four services).
+  governance and platform come from validation's, contracts' and audit's about (`service_defaults`, four services).
 - Webhook allow-list seed (quick 261120-s0p, item 6): the `notifications` section's `webhook_allowed_hosts` is mandatory (an empty list allows
   no host; `dc_core.platform_settings.webhook_host_allowed`). `platform_settings.seed_webhook_hosts` backs the internal
   `POST /internal/v1/settings/webhook-hosts/seed` (permission `settings:seed-webhook-hosts`, ROOT, held by the `notifier` role and the Global
@@ -170,6 +172,47 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
   `DC_MAX_SESSIONS_PER_USER`, default 5, 1 to 100): `sessions.enforce_session_limit` locks the user row at password sign-in and ends the oldest
   live sessions beyond the limit with one `user.sessions_evicted` event; sign-in is never refused and the restricted bootstrap login never evicts.
   The compose test stack sets 100 because API seeding and parallel Playwright workers sign the same users in many times.
+- Outgoing mail setup (`mail_settings.py`, `secret_store.py`, `api/mail_settings.py`, migration `0015_mail_secrets`):
+  `PUT` and `DELETE /api/v1/identity/settings/mail` (`settings:write`, `If-Match` `"mail-r<rev>"`, listed before `settings_router`) and the
+  internal `GET /internal/v1/settings/mail` (`mail:send`; the active provider's destination and sealed secret, `If-None-Match` answers 304,
+  always a fresh database read). Only these routes write the `mail` section and its secrets. Identity seals but never decrypts: a
+  secret is sealed with the mail service's public key (`dc_core.secret_box`, RSA-OAEP bound to slot, key id and destination) and stored only
+  as an envelope in `platform_secret`, never in `platform_setting` and never in an event. `secret_store.SecretSealer` loads the public key
+  from `DC_MAIL_SECRET_PUBLIC_KEY_FILE` on first use; a missing file, a weak key or a file that contains private key material is 503
+  `secret-store-unavailable` for a save with a secret and never stops identity starting. `save_mail` checks in a fixed order under the settings
+  lock: `If-Match`; the mail service's facts from About (`service_defaults` then `mail_facts`, passed in by the route: none is 503
+  `service-unavailable` and nothing is written, mode `helm` is 409 `settings-managed-by-helm`, Mailpit still saves); the values; the secret
+  rules (a destination change, meaning provider, host, port, TLS mode, user name, tenant, client id or mailbox, or an active provider with no
+  stored secret, must carry that provider's secret, else 422 `mail-secret-required` at `/secrets/<slot>`; a secret for the other provider is 422);
+  the sealing key (503 `secret-store-unavailable` when its id is not in the facts' `key_ids`); and last the step-up. A destination change or an
+  entered secret is confirmed in `_confirm_change`: a local admin's own password through the login throttle, an Entra admin's `step_up_grant`
+  (403 `step-up-required`, `step-up-invalid` or `step-up-unavailable`, never 401). Before the sealing key, `mail_destination.py` checks a changed
+  SMTP host or port with `dc_core.mail`'s guards and mail's allow-lists (fixed 422 messages, one lookup bound `LOOKUP_TIMEOUT_S`).
+  `stepup.py` and migration `0016_mail_step_up` (table `mail_step_up`, SHA-256 digests only) hold the Microsoft re-authentication:
+  `POST .../settings/mail/step-up/start` hands an Entra admin a 5 minute single-use nonce, `POST .../settings/mail/step-up` verifies the ID token
+  (RS256, the Entra issuer's keys through `TokenVerifier.signing_key`, iss, aud, tid, own oid, nonce, mandatory fresh `auth_time`, no `scp`) and
+  hands out a 10 minute single-use grant that `consume_grant` spends with one atomic `UPDATE` in the save's own transaction. Settings
+  `DC_MAIL_STEP_UP_AUDIENCES` (the Helm chart renders it from `ui.entra.clientId`) and `DC_MAIL_STEP_UP_MAX_AUTH_AGE_S`. The new setup is saved, the other method's secret row is deleted (its non-secret fields stay), and one
+  `settings.updated` event records the non-secret values, per secret `{set, generation}` and `after.mail_secret_changes` (`set`, `replaced`
+  or `cleared` per changed slot; none for a no-op, and `{}` for an expiry-only edit). `DELETE` (`reset_mail`) needs no password and no facts, works
+  under Helm management and records the cleared slots; an empty section is a no-op with no event. Both routes answer the mail section as
+  `IdentitySettingsSectionOut` (built by `api.settings.section_out`) with the new `ETag`; the response never repeats a secret.
+  Table `mail_status` holds one row of result codes and times (the model is exempt from the audit tripwire; the last test is written with
+  its own event). `mail_test.py` owns `POST /api/v1/identity/settings/mail/test` (`settings:write`, empty body with `extra="forbid"`): `resolve_recipient`
+  takes the address from the acting principal only (a local user's `users.email`; an Entra user's `username_hint` only when `MailSendIn`
+  accepts it; else 409 `mail-test-no-address` or `mail-test-address-unusable`), `MailTestLimiter` (5 per 10 min per principal, 30 per hour per
+  process, 429 `too-many-attempts`), `ask_mail_service` (the caller's own bearer, fixed subject and body, `DC_MAIL_TEST_TIMEOUT_S`) reduces the answer to
+  a closed outcome (a `MAIL_FAILURE_CODES` value, `mail-unreachable`, never server text), and `run_mail_test` stores the last test and writes one
+  `settings.mail_test` event with the outcome only; `sent_to` is returned only for `accepted`. The internal `POST /internal/v1/settings/mail/status`
+  (`mail:report-status`, 204, body `MailStatusIn`) records the mail service's last send through `record_send_status` behind `SendStatusThrottle`
+  (one write per outcome change or per minute); it is not audited.
+  The `mail` section is registered in `SECTIONS` and `SECTION_ORDER` (after `notifications`) but never in `RUNTIME_SECTIONS`; `update_section`
+  refuses it (409 `settings-dedicated-route`) and an import refuses a mail section that changes the provider or a bound field (422
+  `settings-import-invalid`, pointer under `/sections/mail`; only `graph.secret_expires_at` may change, and no import touches `platform_secret`).
+  `mail_state.py` builds the write-only state `GET /settings` adds to the mail section (`IdentityMailStateOut`): source (Helm, admin, default),
+  active method, Mailpit evaluation, active server, each secret as `set`, `not-set` or `unreadable` (a stored envelope whose key id the mail
+  service does not list), the last test and send, and the Graph secret expiry level (`expiry_level`, days from identity's UTC date). The mail
+  service's side comes from `setting_defaults["mail"]` of its About (`mail_facts`); no answer or a malformed one is the same as unreachable.
 - `src/dc_identity/migrate.py` and `migrations/`: `python -m dc_identity.migrate upgrade head`.
 
 ## Tests
@@ -178,6 +221,7 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
 - Integration (needs Docker, real Postgres 18): `uv run pytest -m integration identity`
 - Route policy walker: `identity/tests/unit/test_route_policies.py`.
 - Platform settings: `identity/tests/integration/test_platform_settings.py` and `identity/tests/unit/test_graph_settings_probes.py` (respx).
+- Mail setup: `identity/tests/integration/test_mail_settings.py` (the `mail_keypair` and `mail_about` fixtures in `conftest.py` stand in for the mail service: a generated key pair and a respx About answering the facts a test sets), `identity/tests/integration/test_mail_test.py` (the test email and the status write-back, mail as a respx stand-in) with `identity/tests/unit/test_mail_test_helpers.py`, `identity/tests/integration/test_mail_stepup.py` (the Microsoft re-authentication, ID tokens minted by `FakeIssuer`), `identity/tests/integration/test_mail_save_guard.py` (the save-time host and port check; the `mail_dns` fixture of the conftest keeps every name lookup off the network), `identity/tests/integration/test_mail_canary.py` (a planted SMTP password and Graph secret must reach no identity body, header, ETag, outbox row, log line or table column, in text, hex or base64) and `identity/tests/unit/test_mail_secret_store.py`.
 - Folder delete: `identity/tests/integration/test_folder_delete.py` (fake usage port),
   `identity/tests/unit/test_folder_usage_client.py` (respx), and the whole chain in
   `contracts/tests/integration/test_folder_usage.py`.

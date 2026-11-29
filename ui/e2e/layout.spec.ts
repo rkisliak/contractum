@@ -25,7 +25,14 @@ import {
   type Width,
 } from "./layout-crawl";
 import { OVERLAYS, ROUTES } from "./layout-coverage";
-import { adminApi, findDemo, signIn, type Demo } from "./journey-helpers";
+import {
+  adminApi,
+  findDemo,
+  resetMailSetup,
+  saveSmtpSetup,
+  signIn,
+  type Demo,
+} from "./journey-helpers";
 import {
   ensurePersonas,
   LEDGER_EDITOR,
@@ -52,15 +59,36 @@ test.use({
   reducedMotion: "reduce",
 });
 
+// The Mail tab is audited with a stored setup that has a 200-character user name: it draws the
+// "Reset to default" button (and so its confirmation dialog) and measures long stored values. The
+// setup is cleared again when the audit ends.
+const LONG_MAIL_USERNAME = "m".repeat(200);
+
 test.beforeAll(async () => {
   const api = await adminApi();
   try {
     demo = await findDemo(api);
     await ensurePersonas(api);
+    await saveSmtpSetup(api, LONG_MAIL_USERNAME);
   } finally {
     await api.dispose();
   }
 });
+
+test.afterAll(async () => {
+  const api = await adminApi();
+  try {
+    await resetMailSetup(api);
+  } finally {
+    await api.dispose();
+  }
+});
+
+/** A DNS name of 253 characters: four labels of 63 characters (the longest a name can have). */
+function longHost(): string {
+  const label = (c: string) => c.repeat(63);
+  return [label("a"), label("b"), label("c"), "d".repeat(61)].join(".");
+}
 
 function allUrls(): { route: string; url: string }[] {
   const out: { route: string; url: string }[] = [];
@@ -192,6 +220,36 @@ async function explicitStates(page: Page, width: Width): Promise<void> {
   await expect(versions.getByText("Loading…")).toHaveCount(0);
   opened.add("Versions");
   await audit(page, width, "versions dialog", false);
+  await dismiss(page);
+
+  // The Mail tab with long values, then its reset confirmation. The crawl never presses "Reset to
+  // default" (it writes), and the button is drawn only once a mail setup is stored (the audit
+  // stores one in beforeAll), so this opens the dialog by hand and leaves it unanswered (Escape),
+  // which changes nothing.
+  await page.goto("/admin/settings?tab=mail");
+  await settle(page);
+  // A 253-character host typed into the form (not saved: a host must resolve to be stored) is
+  // measured with the stored 200-character user name, and the secret control asks for the
+  // password again because the destination changed.
+  await page.getByLabel("Host", { exact: true }).fill(longHost());
+  // Typing scrolled the field into view; measure from the top (the phone's sticky top bar would
+  // sit over the scrolled controls, which R10 reports as an overlap).
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    document.getElementById("main-content")?.scrollTo(0, 0);
+  });
+  await audit(page, width, "/admin/settings?tab=mail long host typed");
+  await page.goto("/admin/settings?tab=mail");
+  await settle(page);
+  const resetMail = page.getByRole("button", { name: "Reset to default" });
+  await expect(resetMail).toBeVisible();
+  await resetMail.click();
+  const confirmReset = page.getByRole("alertdialog", {
+    name: "Reset mail to default?",
+  });
+  await expect(confirmReset).toBeVisible();
+  opened.add(await nameOfOverlay(confirmReset));
+  await audit(page, width, "mail reset confirm", false);
   await dismiss(page);
 
   // The audit event drawer.

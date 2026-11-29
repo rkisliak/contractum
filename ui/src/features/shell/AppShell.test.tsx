@@ -3,9 +3,11 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { MailState, SettingsOut } from "@/api/types";
 import { tokenStore } from "@/auth/tokenStore";
 import { http, HttpResponse } from "@/test/msw";
 import { makeFolder, makeMe, renderApp, rootFolder } from "@/test/renderApp";
+import { aboutBody, settingsBody } from "@/test/settings-fixtures";
 
 afterEach(() => {
   tokenStore.clear();
@@ -452,5 +454,225 @@ describe("the Versions dialog", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Versions" })).toBeNull();
     });
+  });
+});
+
+// The Entra client-secret expiry notice in Administration (mail through Microsoft Graph).
+describe("the mail secret expiry notice in the admin area", () => {
+  const SETTINGS = "*/api/v1/identity/settings";
+  const reader = makeMe({ global_permissions: ["settings:read", "user:read"] });
+  const NOTICE = /Entra client secret/;
+
+  afterEach(() => {
+    window.sessionStorage.clear();
+  });
+
+  function mailState(over: Partial<MailState> = {}): MailState {
+    return {
+      active_method: "graph",
+      active_server: {
+        kind: "graph",
+        host: null,
+        port: null,
+        tls: null,
+        mailbox: "noreply@example.test",
+      },
+      helm_smtp: null,
+      last_send: null,
+      last_test: null,
+      mail_service_reachable: true,
+      mailpit_evaluation: false,
+      managed_by_helm: false,
+      secret_expiry: null,
+      secrets: { smtp_password: "not-set", graph_client_secret: "set" },
+      source: "admin",
+      ...over,
+    };
+  }
+
+  function expiring(
+    days_left: number,
+    level: "none" | "warning" | "danger" | "expired",
+    expires_on = "2026-12-14",
+  ): Partial<MailState> {
+    return { secret_expiry: { days_left, expires_on, level } };
+  }
+
+  function body(mail: MailState): SettingsOut {
+    return {
+      ...settingsBody(),
+      sections: [
+        ...settingsBody().sections,
+        {
+          section: "mail",
+          values: {},
+          defaults: {},
+          defaults_source: "built-in",
+          revision: 1,
+          etag: '"mail-r1"',
+          updated_at: null,
+          updated_by: null,
+          mail,
+        },
+      ],
+    };
+  }
+
+  function open(
+    path: string,
+    mail: MailState,
+    me = reader,
+    calls: { settings: number } = { settings: 0 },
+  ) {
+    return renderApp(path, {
+      me,
+      handlers: [
+        http.get(`${SETTINGS}/about`, () => HttpResponse.json(aboutBody)),
+        http.get(SETTINGS, () => {
+          calls.settings += 1;
+          return HttpResponse.json(body(mail));
+        }),
+      ],
+    });
+  }
+
+  it("shows the 12-day warning, links to the Mail tab and remembers a dismissal for the date", async () => {
+    const actor = userEvent.setup();
+    const { router } = open("/admin/users", mailState(expiring(12, "warning")));
+    expect(
+      await screen.findByText("Entra client secret expires in 12 days", {
+        exact: false,
+      }),
+    ).toBeVisible();
+    expect(screen.getByText(/Replace it before then/)).toBeVisible();
+    await actor.click(
+      screen.getByRole("link", { name: "Replace client secret" }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/admin/settings");
+    });
+    expect(router.state.location.search).toEqual({ tab: "mail" });
+  });
+
+  it("dismisses the warning for the session under a key that holds the date", async () => {
+    const actor = userEvent.setup();
+    open("/admin/users", mailState(expiring(12, "warning")));
+    await screen.findByText(NOTICE);
+    await actor.click(screen.getByRole("button", { name: "Dismiss alert" }));
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(
+      window.sessionStorage.getItem("dc-mail-expiry-dismissed:2026-12-14"),
+    ).toBe("1");
+  });
+
+  it("stays hidden for a date that was already dismissed", async () => {
+    window.sessionStorage.setItem("dc-mail-expiry-dismissed:2026-12-14", "1");
+    const calls = { settings: 0 };
+    open("/admin/users", mailState(expiring(12, "warning")), reader, calls);
+    await screen.findByRole("heading", { level: 1 }, { timeout: 10_000 });
+    await waitFor(() => {
+      expect(calls.settings).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it("shows a warning again when the secret was replaced and expires on a new date", async () => {
+    window.sessionStorage.setItem("dc-mail-expiry-dismissed:2026-12-14", "1");
+    open("/admin/users", mailState(expiring(20, "warning", "2027-01-30")));
+    expect(
+      await screen.findByText(NOTICE, {}, { timeout: 10_000 }),
+    ).toBeVisible();
+  });
+
+  it.each([
+    [3, "danger", "Entra client secret expires in 3 days"],
+    [1, "danger", "Entra client secret expires in 1 day"],
+    [0, "expired", "Entra client secret has expired"],
+    [-4, "expired", "Entra client secret has expired"],
+  ] as const)(
+    "%i days left (%s) is a danger notice that cannot be dismissed",
+    async (days, level, title) => {
+      open("/admin/users", mailState(expiring(days, level)));
+      const alert = await screen.findByRole("alert", {}, { timeout: 10_000 });
+      expect(alert).toHaveTextContent(title);
+      expect(
+        screen.getByRole("link", { name: "Replace client secret" }),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: "Dismiss alert" }),
+      ).toBeNull();
+    },
+  );
+
+  it("shows the notice on a nested admin route too", async () => {
+    open("/admin/groups", mailState(expiring(12, "warning")));
+    expect(
+      await screen.findByText(NOTICE, {}, { timeout: 10_000 }),
+    ).toBeVisible();
+  });
+
+  it("makes no settings request and shows nothing outside Administration", async () => {
+    const calls = { settings: 0 };
+    open("/folders", mailState(expiring(3, "danger")), reader, calls);
+    await screen.findByRole("heading", { level: 1 }, { timeout: 10_000 });
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(calls.settings).toBe(0);
+  });
+
+  it("makes no settings request for a principal without settings:read", async () => {
+    const calls = { settings: 0 };
+    open(
+      "/admin/users",
+      mailState(expiring(3, "danger")),
+      makeMe({ global_permissions: ["user:read"] }),
+      calls,
+    );
+    await screen.findByRole("heading", { level: 1 }, { timeout: 10_000 });
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(calls.settings).toBe(0);
+  });
+
+  it.each([
+    ["level none", mailState(expiring(90, "none"))],
+    ["no recorded date", mailState({ secret_expiry: null })],
+    [
+      "Helm managed",
+      mailState({
+        ...expiring(3, "danger"),
+        managed_by_helm: true,
+        source: "helm",
+      }),
+    ],
+    [
+      "Mailpit evaluation",
+      mailState({ ...expiring(3, "danger"), mailpit_evaluation: true }),
+    ],
+    [
+      "the default setup",
+      mailState({ ...expiring(3, "danger"), source: "default" }),
+    ],
+  ])("shows nothing for %s", async (_name, mail) => {
+    const calls = { settings: 0 };
+    open("/admin/users", mail, reader, calls);
+    await screen.findByRole("heading", { level: 1 }, { timeout: 10_000 });
+    await waitFor(() => {
+      expect(calls.settings).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it("does not repeat the notice above the Mail tab, which shows it itself", async () => {
+    open("/admin/settings?tab=mail", mailState(expiring(12, "warning")));
+    await screen.findByRole("tab", { name: "Mail" }, { timeout: 10_000 });
+    await waitFor(() => {
+      expect(screen.getAllByText(NOTICE)).toHaveLength(1);
+    });
+  });
+
+  it("shows it above the other Settings tabs", async () => {
+    open("/admin/settings?tab=platform", mailState(expiring(12, "warning")));
+    expect(
+      await screen.findByText(NOTICE, {}, { timeout: 10_000 }),
+    ).toBeVisible();
   });
 });

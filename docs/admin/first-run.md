@@ -126,8 +126,9 @@ contract's **Subscribers** tab. It cannot create, edit, publish or delete contra
 a contract, cannot read the audit log and cannot grant roles.
 
 The role list also has `notifier`. It is a service role, not for people: identity grants it at
-Root to its own notifier service account, so that notices can be sent by email and the existing webhook hosts can be copied once into the allowed-hosts list. Do not grant it to
-anyone else.
+Root to its own notifier service account, so that notices can be sent by email, the mail service can
+report the result of its last send (`mail:report-status`) and the existing webhook hosts can be
+copied once into the allowed-hosts list. Do not grant it to anyone else.
 
 - In the web app, open the folder and its **Access** tab.
 - Through the API, call `POST /api/v1/identity/folders/{folder_id}/grants` with `principal_type`

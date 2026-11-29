@@ -12,6 +12,7 @@ import { TextField } from "@/components/form";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { problemOf } from "@/lib/unexpected";
 import { useSendTestEmail } from "./api";
+import { waitText } from "./waitText";
 import styles from "./settings.module.css";
 
 const OUTCOME_COPY: Record<
@@ -39,15 +40,6 @@ const OUTCOME_COPY: Record<
     text: "The mail service address or key is missing on this deployment.",
   },
 };
-
-function waitText(problem: Problem): string {
-  const wait =
-    problem.kind === "problem" ? problem.extensions?.retry_after_s : undefined;
-  if (typeof wait !== "number" || wait < 1) return "later";
-  return wait >= 120
-    ? `in about ${String(Math.ceil(wait / 60))} minutes`
-    : `in ${String(Math.ceil(wait))} seconds`;
-}
 
 export function SendTestEmailDialog({
   open,

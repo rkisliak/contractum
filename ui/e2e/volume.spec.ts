@@ -11,8 +11,11 @@ import { mkdirSync } from "node:fs";
 import { request, type Locator, type Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
+  adminApi,
   adminPassword,
   IssueCollector,
+  resetMailSetup,
+  saveSmtpSetup,
   signIn,
   softAxe,
 } from "./journey-helpers";
@@ -58,6 +61,23 @@ test.beforeAll(async () => {
     volume = await findVolume(api);
   } finally {
     await ctx.dispose();
+  }
+  // The Mail tab is audited with a stored setup (a 200-character user name): it draws "Reset to
+  // default" and so the confirmation dialog the overlay list expects. Cleared in afterAll.
+  const mail = await adminApi();
+  try {
+    await saveSmtpSetup(mail, "v".repeat(200));
+  } finally {
+    await mail.dispose();
+  }
+});
+
+test.afterAll(async () => {
+  const mail = await adminApi();
+  try {
+    await resetMailSetup(mail);
+  } finally {
+    await mail.dispose();
   }
 });
 
@@ -546,6 +566,19 @@ async function explicitStates(
     await expect(versions.getByText("Loading…")).toHaveCount(0);
     ctx.opened.add("Versions");
     await a("versions dialog");
+    await dismiss(page);
+  });
+
+  // The Mail tab's reset confirmation (the crawl never presses "Reset to default"); left unanswered.
+  await attempt("the Mail tab's reset confirmation", async () => {
+    await goto("/admin/settings?tab=mail");
+    await openButton(page, "Reset to default");
+    const confirm = page.getByRole("alertdialog", {
+      name: "Reset mail to default?",
+    });
+    await expect(confirm).toBeVisible();
+    ctx.opened.add(await nameOfOverlay(confirm));
+    await a("mail reset confirm");
     await dismiss(page);
   });
 

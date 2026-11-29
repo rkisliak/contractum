@@ -4,7 +4,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import type { SettingsOut } from "@/api/types";
+import type { MailState, SettingsOut } from "@/api/types";
 import { tokenStore } from "@/auth/tokenStore";
 import { http, HttpResponse } from "@/test/msw";
 import { makeFolder, makeMe, renderApp, rootFolder } from "@/test/renderApp";
@@ -70,7 +70,41 @@ function notifications(values: Record<string, unknown> = {}, revision = 3) {
   };
 }
 
-function body(values: Record<string, unknown> = {}): SettingsOut {
+function mailSection(mail: MailState): SettingsOut["sections"][number] {
+  return {
+    section: "mail",
+    values: {},
+    defaults: {},
+    defaults_source: "built-in",
+    revision: 1,
+    etag: '"mail-r1"',
+    updated_at: null,
+    updated_by: null,
+    mail,
+  };
+}
+
+function mailState(over: Partial<MailState> = {}): MailState {
+  return {
+    active_method: "smtp",
+    active_server: null,
+    helm_smtp: null,
+    last_send: null,
+    last_test: null,
+    mail_service_reachable: true,
+    mailpit_evaluation: false,
+    managed_by_helm: false,
+    secret_expiry: null,
+    secrets: { smtp_password: "not-set", graph_client_secret: "not-set" },
+    source: "default",
+    ...over,
+  };
+}
+
+function body(
+  values: Record<string, unknown> = {},
+  mail?: MailState,
+): SettingsOut {
   return {
     sections: [
       {
@@ -84,6 +118,7 @@ function body(values: Record<string, unknown> = {}): SettingsOut {
         updated_by: null,
       },
       notifications(values),
+      ...(mail === undefined ? [] : [mailSection(mail)]),
     ],
     etag: '"all-0123456789abcdef"',
     choices: {
@@ -99,13 +134,14 @@ function open(
   handlers: NonNullable<
     NonNullable<Parameters<typeof renderApp>[1]>["handlers"]
   > = [],
+  mail?: MailState,
 ) {
   return renderApp("/admin/settings?tab=notifications", {
     me: admin,
     folders,
     handlers: [
       ...handlers,
-      http.get(SETTINGS, () => HttpResponse.json(body(values))),
+      http.get(SETTINGS, () => HttpResponse.json(body(values, mail))),
     ],
   });
 }
@@ -605,6 +641,67 @@ describe("the Notifications tab", () => {
     ).toBeVisible();
     expect(screen.queryByRole("tab", { name: "Notifications" })).toBeNull();
     expect(calls).toEqual([]);
+  });
+});
+
+describe("the sender note under Microsoft Graph", () => {
+  const graph = mailState({
+    active_method: "graph",
+    source: "admin",
+    active_server: {
+      kind: "graph",
+      host: null,
+      port: null,
+      tls: null,
+      mailbox: "noreply@example.test",
+    },
+  });
+
+  it("says the sender address is not used and links to the Mail tab, with the fields still editable", async () => {
+    const actor = userEvent.setup();
+    const { router } = open({}, [], graph);
+    const card = await screen.findByRole("region", { name: "Sender" }, LOAD);
+    expect(within(card).getByText("Sender address is not used.")).toBeVisible();
+    expect(
+      within(card).getByText(
+        /Messages go out from the mailbox on the Mail tab/,
+      ),
+    ).toBeVisible();
+    expect(within(card).getByLabelText(/Sender name/)).toBeEnabled();
+    expect(within(card).getByLabelText(/Sender address/)).toBeEnabled();
+    await actor.click(
+      within(card).getByRole("link", { name: "Open the Mail tab" }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ tab: "mail" });
+    });
+  });
+
+  it.each([
+    ["SMTP", mailState({ active_method: "smtp", source: "admin" })],
+    [
+      "Helm",
+      mailState({
+        active_method: "smtp",
+        source: "helm",
+        managed_by_helm: true,
+      }),
+    ],
+    ["the default setup", mailState()],
+    [
+      "Mailpit evaluation",
+      mailState({ active_method: "mailpit", mailpit_evaluation: true }),
+    ],
+  ])("shows no note for %s", async (_name, mail) => {
+    open({}, [], mail);
+    await screen.findByLabelText(/Sender name/, {}, LOAD);
+    expect(screen.queryByText("Sender address is not used.")).toBeNull();
+  });
+
+  it("shows no note when the settings carry no mail section", async () => {
+    open();
+    await screen.findByLabelText(/Sender name/, {}, LOAD);
+    expect(screen.queryByText("Sender address is not used.")).toBeNull();
   });
 });
 

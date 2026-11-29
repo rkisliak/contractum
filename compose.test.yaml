@@ -25,6 +25,7 @@ services:
       DC_E2E_ENTRA_ISSUER: https://localhost:8443/entra
       DC_E2E_FAKE_GRAPH_URL: http://fake-graph:8080
       DC_E2E_MAILPIT_URL: http://mailpit:8025
+      DC_E2E_MAILPIT_AUTH_URL: http://mailpit-auth:8025
       DC_E2E_WEBHOOK_SINK_URL: http://webhook-sink:8080
       DC_E2E_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-contractum}
       # Phase 7 harness sizes (Plan 07-09), settable from the host; empty means the module default.
@@ -61,6 +62,8 @@ services:
         condition: service_healthy
       # The merged OpenAPI document (Swagger UI tests, Schemathesis) must be ready.
       api-docs:
+        condition: service_healthy
+      mailpit-auth:
         condition: service_healthy
     networks: [edge, backend]
 
@@ -101,4 +104,43 @@ services:
         condition: service_healthy
       ui:
         condition: service_healthy
+      mailpit-auth:
+        condition: service_healthy
     networks: [edge]
+
+  # A second mail catcher for the mail journeys: STARTTLS only, a certificate for `mailpit-auth`
+  # signed by the dev CA (the mail service trusts that CA) and an exact-credential login, so a wrong
+  # password is a real 535. Port 2525 is on the mail service's port allow-list. Backend network
+  # only, no published port, no gateway route. Its certificate, key and login file are the
+  # `mailpit-auth` subpath of dev-secrets.
+  mailpit-auth:
+    profiles: ["test"]
+    image: axllent/mailpit:v1.34.0
+    restart: unless-stopped
+    command:
+      - --smtp
+      - "[::]:2525"
+      - --smtp-tls-cert
+      - /run/secrets/tls.crt
+      - --smtp-tls-key
+      - /run/secrets/tls.key
+      - --smtp-require-starttls
+      - --smtp-auth-file
+      - /run/secrets/smtp_auth
+    volumes:
+      - type: volume
+        source: dev-secrets
+        target: /run/secrets
+        read_only: true
+        volume:
+          subpath: mailpit-auth
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+    depends_on:
+      dev-init:
+        condition: service_completed_successfully
+    networks: [backend]

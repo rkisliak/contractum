@@ -47,7 +47,9 @@ SERVICES = ("identity", "contracts", "validation", "audit")
 #   postgres 999:999        the postgres image's `postgres` user, which runs the init script
 #   identity..audit 10001   the service image's `app` user (infra/docker/service.Dockerfile)
 #   fake-graph 10001        the identity image's `app` user (it reuses that image)
-#   (webhook-sink, mail and mailpit mount no secret and so have no entry)
+#   mail 10001              the mail image's `app` user (its private key and the dev CA)
+#   mailpit-auth 0:0        the axllent/mailpit image sets no USER, so it runs as root
+#   (webhook-sink and mailpit mount no secret and so have no entry)
 #   nats, traefik 0:0       the official nats and traefik images run as root
 #   e2e 10001:10001         the test runners (compose.test.yaml) run non-root, as the invoking host
 #                           user or their image's user, and always hold the group 10001: this one
@@ -62,6 +64,8 @@ OWNERS: dict[str, tuple[int, int]] = {
     "validation": (10001, 10001),
     "audit": (10001, 10001),
     "fake-graph": (10001, 10001),
+    "mail": (10001, 10001),
+    "mailpit-auth": (0, 0),
     "nats": (0, 0),
     "traefik": (0, 0),
     "e2e": (10001, 10001),
@@ -75,6 +79,15 @@ GROUP_READABLE = frozenset({"e2e"})
 # 15-minute access-token lifetime (refresh tokens are opaque and unaffected).
 JWT_KEY_BITS = 3072
 PREVIOUS_KEY_OVERLAP_S = 86_400
+
+# The mail key pair: identity seals an admin's SMTP password with the public key, only the mail
+# service opens it with the private one (dc_core.secret_box, RSA-3072 OAEP).
+MAIL_KEY_BITS = 3072
+MAIL_KEY_NAME = "mail_secret_private_key.pem"
+# The test overlay's second Mailpit (TLS and a password): the login e2e presents to it.
+MAILPIT_AUTH_USER = "e2e-mail"
+MAILPIT_AUTH_HOST = "mailpit-auth"
+GATEWAY_LEAF_NAMES = ("localhost", "traefik")
 
 CA_VALID_DAYS = 3650
 LEAF_VALID_DAYS = 825
@@ -207,29 +220,32 @@ def _new_ca() -> tuple[bytes, bytes]:
     return _pem_key(key), cert.public_bytes(serialization.Encoding.PEM)
 
 
-def _new_leaf(ca_key_pem: bytes, ca_cert_pem: bytes) -> tuple[bytes, bytes]:
+def _new_leaf(
+    ca_key_pem: bytes,
+    ca_cert_pem: bytes,
+    dns_names: tuple[str, ...] = GATEWAY_LEAF_NAMES,
+    *,
+    ip_addresses: tuple[str, ...] = ("127.0.0.1",),
+) -> tuple[bytes, bytes]:
+    """A server leaf signed by the dev CA for ``dns_names`` (and ``ip_addresses``).
+
+    The first DNS name is also the common name. The gateway leaf keeps the defaults.
+    """
     ca_key = serialization.load_pem_private_key(ca_key_pem, password=None)
     ca_cert = x509.load_pem_x509_certificate(ca_cert_pem)
     key = ec.generate_private_key(ec.SECP256R1())
     now = dt.datetime.now(dt.UTC)
+    names: list[x509.GeneralName] = [x509.DNSName(name) for name in dns_names]
+    names += [x509.IPAddress(ipaddress.ip_address(address)) for address in ip_addresses]
     cert = (
         x509.CertificateBuilder()
-        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")]))
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, dns_names[0])]))
         .issuer_name(ca_cert.subject)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
         .not_valid_before(now - dt.timedelta(minutes=5))
         .not_valid_after(now + dt.timedelta(days=LEAF_VALID_DAYS))
-        .add_extension(
-            x509.SubjectAlternativeName(
-                [
-                    x509.DNSName("localhost"),
-                    x509.DNSName("traefik"),
-                    x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
-                ]
-            ),
-            critical=False,
-        )
+        .add_extension(x509.SubjectAlternativeName(names), critical=False)
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
         # Python 3.13's default TLS context is X509-strict: it needs both key identifiers.
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
@@ -249,6 +265,32 @@ def _leaf_needs_renewal(cert_pem: bytes) -> bool:
     cert = x509.load_pem_x509_certificate(cert_pem)
     deadline = dt.datetime.now(dt.UTC) + dt.timedelta(days=LEAF_RENEW_BEFORE_DAYS)
     return cert.not_valid_after_utc < deadline
+
+
+def _new_mail_key() -> bytes:
+    return _pem_key(rsa.generate_private_key(public_exponent=65537, key_size=MAIL_KEY_BITS))
+
+
+def _mail_private(private_pem: bytes) -> rsa.RSAPrivateKey:
+    key = serialization.load_pem_private_key(private_pem, password=None)
+    if not isinstance(key, rsa.RSAPrivateKey):
+        raise SystemExit(f"dev-init: {MAIL_KEY_NAME} is not an RSA private key")
+    return key
+
+
+def _mail_public_pem(private_pem: bytes) -> bytes:
+    return _public_pem(_mail_private(private_pem))
+
+
+def mail_kid(private_pem: bytes) -> str:
+    """The key id of a mail key: the first 16 hex digits of SHA-256 over the public key's
+    SubjectPublicKeyInfo DER. Identical to ``dc_core.secret_box.kid_of`` (a repo test pins it)."""
+    der = (
+        _mail_private(private_pem)
+        .public_key()
+        .public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    )
+    return hashlib.sha256(der).hexdigest()[:16]
 
 
 def _generate_jwt_key() -> rsa.RSAPrivateKey:
@@ -310,6 +352,22 @@ def _render_nats_conf(nats_passwords: dict[str, str]) -> bytes:
     return text.encode("utf-8")
 
 
+def _ensure_leaf(
+    name: str, dns_names: tuple[str, ...], ca_key: bytes, ca_cert: bytes, *, consumer: str
+) -> None:
+    """A canonical leaf (key and certificate) for ``dns_names``, renewed before it expires, and
+    its copy in ``consumer`` as ``tls.key`` and ``tls.crt``."""
+    key_path = OUT / "_canonical" / f"{name}.key"
+    crt_path = OUT / "_canonical" / f"{name}.crt"
+    renew = crt_path.exists() and _leaf_needs_renewal(crt_path.read_bytes())
+    if not (key_path.exists() and crt_path.exists()) or renew:
+        key, crt = _new_leaf(ca_key, ca_cert, dns_names, ip_addresses=())
+        _write("_canonical", f"{name}.key", key, overwrite=True)
+        _write("_canonical", f"{name}.crt", crt, overwrite=True)
+    _write(consumer, "tls.key", key_path.read_bytes(), overwrite=True)
+    _write(consumer, "tls.crt", crt_path.read_bytes(), overwrite=True)
+
+
 def _mirror_to_host(name: str, data: bytes) -> None:
     """Refresh a host mirror (0600, owned like the host directory so the engineer can read it)."""
     if not OUT_HOST.is_dir():
@@ -351,6 +409,9 @@ def main() -> int:
         if renew:
             _write("traefik", "tls.key", leaf_key, overwrite=True)
             _write("traefik", "tls.crt", leaf_crt, overwrite=True)
+    _ensure_leaf(
+        "mailpit_auth_leaf", (MAILPIT_AUTH_HOST,), ca_key, ca_cert, consumer="mailpit-auth"
+    )
     jwt_path = OUT / "_canonical" / "jwt_signing_key.pem"
     jwt_prev_path = OUT / "_canonical" / "jwt_previous_public_key.pem"
     jwt_plan = plan_jwt_keys(
@@ -372,6 +433,9 @@ def main() -> int:
     bootstrap_secret = _canonical("bootstrap_admin_secret", _token)
     # The Microsoft Graph client secret identity presents to the compose-only fake Graph (D-60).
     graph_secret = _canonical("graph_client_secret", _token)
+    # The mail service's own Graph app registration (a different secret from identity's): only the
+    # fake Graph, which checks it, and the e2e runner, which enters it in the Mail settings.
+    mail_graph_secret = _canonical("mail_graph_client_secret", _token)
     # The webhook signing-secret encryption key (a Fernet key: urlsafe base64 of 32 random bytes)
     # and the notifier credential pair (Phase 04.1). The notifier's full API key goes only to
     # contracts, which presents it to the mail service; identity gets only the public id and the
@@ -381,6 +445,9 @@ def main() -> int:
     )
     notifier_public_id = _canonical("notifier_public_id", lambda: secrets.token_hex(8).encode())
     notifier_secret = _canonical("notifier_secret", _token)
+    # The mail key pair (one pair, created once) and the TLS-and-password Mailpit's login.
+    mail_private = _canonical(MAIL_KEY_NAME, _new_mail_key)
+    mailpit_auth_password = _canonical("mailpit_auth_password", _token)
 
     # --- per-consumer copies (created only when absent) ----------------------------------------
     _write("postgres", "postgres_password", postgres_password)
@@ -393,6 +460,7 @@ def main() -> int:
     _write("identity", "bootstrap_admin_secret", bootstrap_secret)
     _write("identity", "graph_client_secret", graph_secret)
     _write("fake-graph", "graph_client_secret", graph_secret)
+    _write("fake-graph", "mail_graph_client_secret", mail_graph_secret)
     _write("contracts", "webhook_secret_key", webhook_key)
     _write("contracts", "mail_api_key", b"dcp_" + notifier_public_id + b"_" + notifier_secret)
     _write(
@@ -410,6 +478,13 @@ def main() -> int:
     )
     _write("traefik", "tls.crt", _read("_canonical", "leaf.crt"))
     _write("traefik", "tls.key", _read("_canonical", "leaf.key"))
+    # The public half goes only to identity, the private half only to mail (never both anywhere).
+    _write("identity", "mail_secret_public_key.pem", _mail_public_pem(mail_private))
+    _write("mail", f"mail_secret_private_{mail_kid(mail_private)}.pem", mail_private)
+    _write("mail", "ca.crt", ca_cert)
+    _write("mailpit-auth", "smtp_auth", MAILPIT_AUTH_USER.encode() + b":" + mailpit_auth_password)
+    _write("e2e", "mailpit_auth_password", mailpit_auth_password)
+    _write("e2e", "mail_graph_client_secret", mail_graph_secret)
     _write("e2e", "ca.crt", ca_cert)
     _write("e2e", "bootstrap_admin_secret", bootstrap_secret)
 

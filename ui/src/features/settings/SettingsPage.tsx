@@ -14,9 +14,11 @@ import { Tabs } from "@/components/Tabs";
 import { hasGlobal, useMe } from "@/features/access/useMe";
 import { problemOf } from "@/lib/unexpected";
 import { settingsKeys, useExportSettings, useSettings } from "./api";
+import { mailCopy } from "./mailCopy";
 import { EntraTab } from "./EntraTab";
 import { GovernanceTab } from "./GovernanceTab";
 import { ImportSettingsDialog } from "./ImportSettingsDialog";
+import { MailTab } from "./MailTab";
 import { NotificationsTab } from "./NotificationsTab";
 import { PlatformTab } from "./PlatformTab";
 import { SecurityTab } from "./SecurityTab";
@@ -24,6 +26,7 @@ import { SecurityTab } from "./SecurityTab";
 export const SETTINGS_TAB_IDS = [
   "entra",
   "notifications",
+  "mail",
   "governance",
   "security",
   "platform",
@@ -48,6 +51,7 @@ const TAB_REGISTRY: {
     label: "Notifications",
     render: (p) => <NotificationsTab {...p} />,
   },
+  { id: "mail", label: mailCopy.tabLabel, render: (p) => <MailTab {...p} /> },
   {
     id: "governance",
     label: "Governance",

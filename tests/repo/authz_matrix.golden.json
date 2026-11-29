@@ -856,6 +856,31 @@
   "target": "folder",
   "targets": "org_a/team_a/team_b"
  },
+ "delete_mail_api_v1_identity_settings_mail_delete": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "DELETE",
+  "no_grant": "403",
+  "path": "/api/v1/identity/settings/mail",
+  "permission": "settings:write",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "403",
+   "global_admin": "200",
+   "global_reader": "403",
+   "notifier": "403",
+   "org_admin": "403",
+   "org_reader": "403",
+   "policy_manager": "403",
+   "project_admin": "403",
+   "project_editor": "403",
+   "team_admin": "403",
+   "team_editor": "403",
+   "team_reader": "403"
+  },
+  "target": "root",
+  "targets": "none"
+ },
  "delete_rule_set_route_api_v1_validation_rule_sets__rule_set_id__delete": {
   "allow_restricted": false,
   "anonymous": "401",
@@ -2723,6 +2748,81 @@
   "target": "principal",
   "targets": "none"
  },
+ "post_mail_test_api_v1_identity_settings_mail_test_post": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "POST",
+  "no_grant": "403",
+  "path": "/api/v1/identity/settings/mail/test",
+  "permission": "settings:write",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "403",
+   "global_admin": "200",
+   "global_reader": "403",
+   "notifier": "403",
+   "org_admin": "403",
+   "org_reader": "403",
+   "policy_manager": "403",
+   "project_admin": "403",
+   "project_editor": "403",
+   "team_admin": "403",
+   "team_editor": "403",
+   "team_reader": "403"
+  },
+  "target": "root",
+  "targets": "none"
+ },
+ "post_step_up_api_v1_identity_settings_mail_step_up_post": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "POST",
+  "no_grant": "403",
+  "path": "/api/v1/identity/settings/mail/step-up",
+  "permission": "settings:write",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "403",
+   "global_admin": "200",
+   "global_reader": "403",
+   "notifier": "403",
+   "org_admin": "403",
+   "org_reader": "403",
+   "policy_manager": "403",
+   "project_admin": "403",
+   "project_editor": "403",
+   "team_admin": "403",
+   "team_editor": "403",
+   "team_reader": "403"
+  },
+  "target": "root",
+  "targets": "none"
+ },
+ "post_step_up_start_api_v1_identity_settings_mail_step_up_start_post": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "POST",
+  "no_grant": "403",
+  "path": "/api/v1/identity/settings/mail/step-up/start",
+  "permission": "settings:write",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "403",
+   "global_admin": "200",
+   "global_reader": "403",
+   "notifier": "403",
+   "org_admin": "403",
+   "org_reader": "403",
+   "policy_manager": "403",
+   "project_admin": "403",
+   "project_editor": "403",
+   "team_admin": "403",
+   "team_editor": "403",
+   "team_reader": "403"
+  },
+  "target": "root",
+  "targets": "none"
+ },
  "preview_available_template_version_api_v1_contracts_folders__folder_id__available_templates__template_id__versions__version_no__document_get": {
   "allow_restricted": false,
   "anonymous": "401",
@@ -2947,6 +3047,31 @@
   },
   "target": "folder",
   "targets": "org_a/team_a/team_b"
+ },
+ "put_mail_api_v1_identity_settings_mail_put": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "PUT",
+  "no_grant": "403",
+  "path": "/api/v1/identity/settings/mail",
+  "permission": "settings:write",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "403",
+   "global_admin": "200",
+   "global_reader": "403",
+   "notifier": "403",
+   "org_admin": "403",
+   "org_reader": "403",
+   "policy_manager": "403",
+   "project_admin": "403",
+   "project_editor": "403",
+   "team_admin": "403",
+   "team_editor": "403",
+   "team_reader": "403"
+  },
+  "target": "root",
+  "targets": "none"
  },
  "put_section_api_v1_identity_settings__section__put": {
   "allow_restricted": false,
@@ -3944,6 +4069,31 @@
   "method": "PATCH",
   "no_grant": "200",
   "path": "/api/v1/identity/me",
+  "permission": "me:update",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "200",
+   "global_admin": "200",
+   "global_reader": "200",
+   "notifier": "200",
+   "org_admin": "200",
+   "org_reader": "200",
+   "policy_manager": "200",
+   "project_admin": "200",
+   "project_editor": "200",
+   "team_admin": "200",
+   "team_editor": "200",
+   "team_reader": "200"
+  },
+  "target": "principal",
+  "targets": "none"
+ },
+ "update_my_email_api_v1_identity_me_email_put": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "PUT",
+  "no_grant": "200",
+  "path": "/api/v1/identity/me/email",
   "permission": "me:update",
   "restricted_global_admin": "403",
   "roles": {

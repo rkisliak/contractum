@@ -40,7 +40,7 @@ describe("pinned toolchain", () => {
   });
 
   it("pins the editor packages at the versions recorded in ui/CLAUDE.md", () => {
-    expect(pkg.dependencies["monaco-editor"]).toBe("0.57.0");
+    expect(pkg.dependencies["monaco-editor"]).toBe("0.58.0");
     expect(pkg.dependencies["@monaco-editor/react"]).toBe("4.7.0");
   });
 });

@@ -24,6 +24,12 @@ holds; a restricted bootstrap token gets 403 ``password-rotation-required``. Rea
   ``interactive-session-required``. Only a local user may use it: an Entra principal's name comes
   from Microsoft Entra ID (409 ``display-name-managed-externally``, nothing written) and a service
   account is renamed through its own route.
+* ``PUT /me/email`` (phase 17) sets or clears the caller's own email, the destination of the test
+  email an admin sends from the Mail settings. Same gate as ``PATCH /me`` (``me:update``,
+  interactive only, local users only: an Entra principal or a service account gets 409 and
+  nothing is written) and no password. One ``user.updated`` event per effective change;
+  the snapshot carries only the derived ``email_set`` flag, never the address. ``GET /me`` and the
+  answers of both writes carry the caller's own email and no other user's.
 """
 
 from __future__ import annotations
@@ -37,10 +43,11 @@ from dc_auth.authorizer import AuthorizerUnavailable, FolderFacts, Outcome
 from dc_auth.deps import UnitOfWorkDep, authenticate, require
 from dc_auth.principal import Principal
 from dc_core.app import read_session
+from dc_core.platform_settings import check_email_address
 from dc_core.policy import PolicyRouter
 from dc_core.problems import ProblemError
 from fastapi import Depends, Query, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -72,7 +79,7 @@ from dc_identity.models import (
 )
 from dc_identity.principal_ids import PrincipalRef, parse_principal_id
 from dc_identity.text import DisplayName
-from dc_identity.users import change_display_name
+from dc_identity.users import change_display_name, change_email
 
 router = PolicyRouter(prefix="/api/v1/identity/me")
 
@@ -108,6 +115,7 @@ class IdentityMeOut(BaseModel):
     groups: list[IdentityMeGroupOut]
     assignments: list[IdentityMeAssignmentOut]
     global_permissions: list[str]
+    email: str | None = None
 
 
 class IdentityMeCapabilitiesOut(BaseModel):
@@ -125,11 +133,25 @@ class IdentityDisplayNameIn(BaseModel):
     display_name: DisplayName
 
 
+class IdentityEmailIn(BaseModel):
+    """The caller's own email: an address, or ``null`` to clear it. No other field."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: str | None
+
+    @field_validator("email")
+    @classmethod
+    def _plain_address(cls, value: str | None) -> str | None:
+        return None if value is None else check_email_address(value)
+
+
 class IdentityProfileOut(BaseModel):
     principal_id: str
     display_name: str
     username: str
     updated_at: datetime
+    email: str | None = None
 
 
 def _not_found() -> ProblemError:
@@ -204,6 +226,14 @@ async def _identity_names(
         if principal.username_hint and principal.type == "user":
             preferred = principal.username_hint
     return display, username, preferred
+
+
+async def _own_email(session: AsyncSession, ref: PrincipalRef | None) -> str | None:
+    """The resolved local account's own email; never another user's, ``None`` for any other kind."""
+    if ref is None or ref.kind != "local_user":
+        return None
+    user = await session.get(User, ref.local_id)
+    return None if user is None else user.email
 
 
 async def _groups(
@@ -346,6 +376,7 @@ async def get_me(
         groups=await _groups(session, members),
         assignments=await _assignments(session, members, scope.covers),
         global_permissions=sorted(await global_permissions_for(session, principal, resolved)),
+        email=await _own_email(session, ref),
     )
 
 
@@ -391,6 +422,56 @@ async def update_me(
         display_name=user.display_name,
         username=user.username,
         updated_at=user.updated_at,
+        email=user.email,
+    )
+
+
+@router.put(
+    "/email",
+    response_model=IdentityProfileOut,
+    dependencies=[require("me:update")],
+    summary="Set or clear the caller's own email",
+    responses={
+        401: {"description": "Missing or invalid credentials"},
+        403: {
+            "description": "Restricted bootstrap session (password-rotation-required), or a PAT, "
+            "key or other non-interactive credential (interactive-session-required)"
+        },
+        409: {
+            "description": "The email is managed by the identity provider: an Entra principal "
+            "or a service account"
+        },
+        422: {"description": "Not a plain email address, or an extra field"},
+    },
+)
+async def update_my_email(
+    body: IdentityEmailIn,
+    request: Request,
+    principal: Annotated[Principal, Depends(authenticate)],
+    uow: UnitOfWorkDep,
+) -> IdentityProfileOut:
+    """Set or clear the caller's own email (local users only); one audited write.
+
+    The address is the destination of the test email an admin sends from the Mail settings. It is
+    never audited (only the derived ``email_set`` flag is) and never echoed in an error.
+    """
+    resolved = await _resolved(request, principal)
+    ref = parse_principal_id(resolved.grantee_id)
+    if ref is None or ref.kind != "local_user" or ref.local_id is None:
+        raise ProblemError(
+            409,
+            "email-managed-externally",
+            "Email managed externally",
+            "The email address of this account comes from its identity provider "
+            "(Microsoft Entra ID) and cannot be changed here.",
+        )
+    user = await change_email(uow, ref.local_id, body.email)
+    return IdentityProfileOut(
+        principal_id=resolved.grantee_id,
+        display_name=user.display_name,
+        username=user.username,
+        updated_at=user.updated_at,
+        email=user.email,
     )
 
 

@@ -8,11 +8,14 @@ import {
   buildMsalConfig,
   CALLBACK_PATH,
   completeEntraSignIn,
+  completeEntraStepUp,
   entraSignOut,
   getMsal,
   hasEntraAccount,
   resetMsalForTests,
   startEntraSignIn,
+  startEntraStepUp,
+  StepUpAccountMismatch,
 } from "./msal";
 
 const client = {
@@ -300,5 +303,124 @@ describe("entraSignOut", () => {
       account,
     });
     expect(client.clearCache).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("startEntraStepUp", () => {
+  it("asks Microsoft for a fresh sign-in with the nonce, max_age 0 and a login hint", async () => {
+    client.getActiveAccount.mockReturnValue(account);
+    await startEntraStepUp(config, {
+      nonce: "nonce-from-identity",
+      redirect: "/admin/settings?tab=mail",
+    });
+    expect(client.loginRedirect).toHaveBeenCalledWith({
+      scopes: ["api://dc/.default"],
+      redirectStartPage: `${window.location.origin}${CALLBACK_PATH}`,
+      state: "/admin/settings?tab=mail",
+      prompt: "login",
+      nonce: "nonce-from-identity",
+      extraQueryParameters: { max_age: "0" },
+      loginHint: "ada@example.test",
+    });
+  });
+
+  it("sends no login hint when no account is cached, and settles a leftover interaction first", async () => {
+    const order: string[] = [];
+    client.handleRedirectPromise.mockImplementation(() => {
+      order.push("settle");
+      return Promise.resolve(null);
+    });
+    client.loginRedirect.mockImplementation(() => {
+      order.push("redirect");
+      return Promise.resolve();
+    });
+    await startEntraStepUp(config, { nonce: "n1" });
+    expect(order).toEqual(["settle", "redirect"]);
+    const request = client.loginRedirect.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(request).not.toHaveProperty("loginHint");
+    expect(request.state).toBe("/");
+  });
+
+  it("never changes the active account", async () => {
+    client.getActiveAccount.mockReturnValue(account);
+    await startEntraStepUp(config, { nonce: "n1" });
+    expect(client.setActiveAccount).not.toHaveBeenCalled();
+  });
+});
+
+describe("completeEntraStepUp", () => {
+  it("resolves null when no response is pending", async () => {
+    client.getActiveAccount.mockReturnValue(account);
+    await expect(completeEntraStepUp(config)).resolves.toBeNull();
+  });
+
+  it("returns only the ID token and the account id, leaving the session alone", async () => {
+    client.getActiveAccount.mockReturnValue(account);
+    client.handleRedirectPromise.mockResolvedValue({
+      account,
+      idToken: "the-id-token",
+      accessToken: "access-must-not-leak",
+    });
+    const done = await completeEntraStepUp(config);
+    expect(done).toEqual({ idToken: "the-id-token", homeAccountId: "acc-1" });
+    expect(client.setActiveAccount).not.toHaveBeenCalled();
+    expect(client.acquireTokenSilent).not.toHaveBeenCalled();
+    expect(client.clearCache).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the first cached account read before the response is processed", async () => {
+    client.getAllAccounts.mockReturnValue([account]);
+    client.handleRedirectPromise.mockResolvedValue({
+      account,
+      idToken: "the-id-token",
+    });
+    await expect(completeEntraStepUp(config)).resolves.toEqual({
+      idToken: "the-id-token",
+      homeAccountId: "acc-1",
+    });
+  });
+
+  it("rejects another account, drops it from the cache and never activates it", async () => {
+    client.getActiveAccount.mockReturnValue(account);
+    const other = { homeAccountId: "acc-2", username: "eve@example.test" };
+    client.handleRedirectPromise.mockResolvedValue({
+      account: other,
+      idToken: "other-id-token",
+    });
+    client.clearCache.mockResolvedValue(undefined);
+    await expect(completeEntraStepUp(config)).rejects.toBeInstanceOf(
+      StepUpAccountMismatch,
+    );
+    expect(client.clearCache).toHaveBeenCalledWith({ account: other });
+    expect(client.setActiveAccount).not.toHaveBeenCalled();
+  });
+
+  it("rejects when no account was signed in", async () => {
+    client.handleRedirectPromise.mockResolvedValue({
+      account,
+      idToken: "the-id-token",
+    });
+    client.clearCache.mockResolvedValue(undefined);
+    await expect(completeEntraStepUp(config)).rejects.toBeInstanceOf(
+      StepUpAccountMismatch,
+    );
+  });
+
+  it("rejects an empty ID token without clearing the signed-in account", async () => {
+    client.getActiveAccount.mockReturnValue(account);
+    client.handleRedirectPromise.mockResolvedValue({ account, idToken: "" });
+    await expect(completeEntraStepUp(config)).rejects.toBeInstanceOf(
+      StepUpAccountMismatch,
+    );
+    expect(client.clearCache).not.toHaveBeenCalled();
+  });
+
+  it("passes MSAL's own refusal on", async () => {
+    client.getActiveAccount.mockReturnValue(account);
+    client.handleRedirectPromise.mockRejectedValue(new Error("access_denied"));
+    await expect(completeEntraStepUp(config)).rejects.toThrow("access_denied");
   });
 });

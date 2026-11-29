@@ -136,6 +136,7 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `GET` | `/api/v1/identity/me` | Get Me | `me:read` | yes |
 | `PATCH` | `/api/v1/identity/me` | Update Me | `me:update` | yes |
 | `GET` | `/api/v1/identity/me/capabilities` | Get Capabilities | `me:read` | yes |
+| `PUT` | `/api/v1/identity/me/email` | Set or clear the caller's own email | `me:update` | yes |
 | `GET` | `/api/v1/identity/me/sessions` | List the caller's active sessions | `me:read` | yes |
 | `POST` | `/api/v1/identity/me/sessions/revoke-others` | Sign out every session except the current one | `me:update` | yes |
 | `DELETE` | `/api/v1/identity/me/sessions/{session_id}` | Sign one of the caller's sessions out | `me:update` | yes |
@@ -158,6 +159,11 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `POST` | `/api/v1/identity/settings/entra/test` | Test the Microsoft Graph connection | `settings:write` | yes |
 | `GET` | `/api/v1/identity/settings/export` | Export the stored settings as a file | `settings:read` | yes |
 | `POST` | `/api/v1/identity/settings/import` | Import settings (dry run by default) | `settings:write` | yes |
+| `PUT` | `/api/v1/identity/settings/mail` | Save the outgoing mail setup | `settings:write` | yes |
+| `DELETE` | `/api/v1/identity/settings/mail` | Clear the outgoing mail setup and its secrets | `settings:write` | yes |
+| `POST` | `/api/v1/identity/settings/mail/step-up` | Turn a fresh Microsoft sign-in into a single-use grant for a mail change | `settings:write` | yes |
+| `POST` | `/api/v1/identity/settings/mail/step-up/start` | Start a Microsoft re-authentication for a mail change | `settings:write` | yes |
+| `POST` | `/api/v1/identity/settings/mail/test` | Send a test email to your own address | `settings:write` | yes |
 | `POST` | `/api/v1/identity/settings/notifications/preview` | Preview an email template with sample values | `settings:read` | yes |
 | `GET` | `/api/v1/identity/settings/public` | Settings every signed-in user may see | `settings:read-public` | yes |
 | `PUT` | `/api/v1/identity/settings/{section}` | Replace one settings section | `settings:write` | yes |

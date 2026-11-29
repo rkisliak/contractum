@@ -17,8 +17,10 @@ import {
   TextareaField,
   TextField,
 } from "@/components/form";
+import { TextLink } from "@/components/TextLink";
 import { problemOf } from "@/lib/unexpected";
-import { usePreviewTemplate, useSaveSection } from "./api";
+import { usePreviewTemplate, useSaveSection, useSettings } from "./api";
+import { mailCopy } from "./mailCopy";
 import { SaveProblem } from "./SaveProblem";
 import { SendTestEmailDialog } from "./SendTestEmailDialog";
 import styles from "./settings.module.css";
@@ -316,6 +318,14 @@ function NotificationsForm({
 }) {
   const save = useSaveSection();
   const preview = usePreviewTemplate();
+  // The same cached read the page made: no extra request. Under Microsoft Graph the mailbox on
+  // the Mail tab is the sender, so the address below is not used.
+  const settings = useSettings();
+  const mail = settings.data?.sections.find(
+    (entry) => entry.section === "mail",
+  )?.mail;
+  const senderUnused =
+    mail?.active_method === "graph" && mail.source === "admin";
   const [form, setForm] = useState<Form>(() => initialForm(section));
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -566,6 +576,19 @@ function NotificationsForm({
 
         <Card title="Sender">
           <div className={styles.measure}>
+            {senderUnused ? (
+              <Alert
+                intent="info"
+                title={mailCopy.senderNotUsed.title}
+                action={
+                  <TextLink to="/admin/settings?tab=mail">
+                    {mailCopy.senderNotUsed.link}
+                  </TextLink>
+                }
+              >
+                {mailCopy.senderNotUsed.text}
+              </Alert>
+            ) : null}
             <div className={styles.form}>
               <TextField
                 id="settings-notify-sender-name"

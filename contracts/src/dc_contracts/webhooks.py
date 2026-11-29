@@ -40,6 +40,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from cryptography.fernet import Fernet
+from dc_core.netguard import embedded_ipv4, parse_address
 from pydantic import SecretStr
 
 SECRET_PREFIX = "whsec_"  # noqa: S105 - a public format prefix, not a secret
@@ -134,24 +135,30 @@ async def _resolve(host: str, port: int) -> list[str]:
     return list(dict.fromkeys(str(info[4][0]) for info in infos))
 
 
+def _forbidden_v4(ip: ipaddress.IPv4Address) -> bool:
+    return not ip.is_global or ip.is_multicast
+
+
 def is_forbidden_address(address: str) -> bool:
     """Must a webhook never be sent to ``address``? True for anything that is not globally routable.
 
     That covers private (10/8, 172.16/12, 192.168/16), loopback, link-local (169.254.169.254
     included), unique-local fc00::/7, unspecified (0.0.0.0, ::), shared address space and reserved
     ranges (``is_global`` is false for all of them), and multicast, which ``is_global`` reports as
-    true and is refused explicitly. An IPv4-mapped IPv6 address (``::ffff:10.0.0.1``) is judged by
-    its IPv4 part, and an address that does not parse is forbidden.
+    true and is refused explicitly. An IPv6 address that carries an IPv4 address (IPv4-mapped,
+    IPv4-compatible, 6to4, NAT64, Teredo; see ``dc_core.netguard.embedded_ipv4``) is refused when
+    the IPv6 address is not global itself or any IPv4 address inside it is refused, so a public
+    NAT64 address (``64:ff9b::808:808``) passes and ``64:ff9b::7f00:1`` does not. An address that
+    does not parse is forbidden.
     """
-    try:
-        ip: ipaddress.IPv4Address | ipaddress.IPv6Address = ipaddress.ip_address(
-            address.split("%", 1)[0]
-        )
-    except ValueError:
+    ip = parse_address(address)
+    if ip is None:
         return True
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
-    return not ip.is_global or ip.is_multicast
+    if isinstance(ip, ipaddress.IPv4Address):
+        return _forbidden_v4(ip)
+    if not ip.is_global or ip.is_multicast:
+        return True
+    return any(_forbidden_v4(inner) for inner in embedded_ipv4(ip))
 
 
 async def check_resolved_host(host: str, port: int, settings: WebhookUrlSettings) -> list[str]:

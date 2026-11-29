@@ -84,7 +84,23 @@ Create these registrations in the tenant (Entra admin center, App registrations)
    Entra membership, so the list is always what Entra reports now. A Graph refusal or outage shows
    a warning on the card, not an error page.
 
-### 1.3 Clients for testing and pipelines
+### 1.3 Mail app registration
+
+Only needed when you send mail through Microsoft Graph. Mail uses its own app registration,
+separate from the Graph app in 1.2. The reason is least privilege: the directory app can only
+read, and this one can only send mail. Neither app can do what the other does.
+
+The steps are on [Outgoing mail](outgoing-mail.md#register-the-mail-app-in-microsoft-entra): the
+registration, the client secret and its expiry, and the `Mail.Send` permission. Restrict that
+permission to the sender mailbox with the steps in
+[Restrict Graph Mail.Send to one mailbox](outgoing-mail.md#restrict-graph-mailsend-to-one-mailbox).
+Never put the client secret in a values file. The Graph addresses are Helm values only
+(`mail.graph.baseUrl` and `mail.graph.tokenUrlTemplate`); change them only for a national cloud.
+For a national cloud, set both to that cloud's addresses. Mail asks for its token for the Graph
+in `mail.graph.baseUrl`: `https://graph.microsoft.us/v1.0` gets a token for
+`https://graph.microsoft.us/.default`.
+
+### 1.4 Clients for testing and pipelines
 
 - A delegated client: a SPA or native registration with the redirect URI your test tool needs and
   permission to the API app's `Contracts.Access` scope, for user access tokens.
@@ -144,10 +160,12 @@ kubectl -n contractum get secret dc-identity -o json \
 kubectl -n contractum rollout restart deployment/identity
 ```
 
-Only identity talks to Graph, so only identity needs the secret.
+Only identity uses this app and its secret. The mail service has its own app registration (see
+[1.3](#13-mail-app-registration)).
 
 **Network.** Identity must reach `login.microsoftonline.com` and `graph.microsoft.com`, and every
-service must reach `login.microsoftonline.com` for the token signing keys. The chart restricts no
+service must reach `login.microsoftonline.com` for the token signing keys. The mail service must
+reach both hosts too when you send mail through Graph. The chart restricts no
 egress, but your platform may: allow these hosts there.
 
 **Startup refusal.** An Entra issuer in `auth.issuers` without `auth.graph.clientId` makes
@@ -258,7 +276,18 @@ popups). For a real tenant:
 4. **Admission** is unchanged (see [Admission](#3-admission)): a user signs in only after they, or
    one of their groups, are registered. Otherwise the callback ends on a failure card with the
    API's `principal-not-registered` problem.
-5. **Headers when you replace the UI's nginx.** The bridge page `/redirect.html` must be served
+5. **Add the `auth_time` claim to the ID token.** Changing the outgoing mail setup asks a Microsoft
+   admin to sign in again. Contractum accepts the new sign-in only when the ID token says when it
+   happened. In the SPA app registration open **Token configuration**, choose **Add optional claim**,
+   pick token type **ID** and tick `auth_time`. Without it, mail changes from a Microsoft sign-in
+   are refused with `step-up-unavailable`. A local Global admin can still save.
+   The chart passes `ui.entra.clientId` to identity as the audience of that ID token, so a SPA
+   that is a separate app registration from the API works without more settings. To accept another
+   audience, set `identity.extraEnv.DC_MAIL_STEP_UP_AUDIENCES` to `["<client-id>"]` (a JSON list);
+   it replaces the chart's value. Without `ui.entra.clientId`, identity accepts the API audiences
+   of the issuer entry. `identity.extraEnv.DC_MAIL_STEP_UP_MAX_AUTH_AGE_S` (300, from 60 to 900)
+   sets how old the sign-in may be.
+6. **Headers when you replace the UI's nginx.** The bridge page `/redirect.html` must be served
    with `frame-ancestors 'self'` and **no** `Cross-Origin-Opener-Policy` header (MSAL's silent
    renewal loads it in a hidden iframe). Every other page keeps `frame-ancestors 'none'` and COOP
    `same-origin`. The bundled `ui` image already does this.
@@ -278,7 +307,7 @@ token only:
 - **CI with an Entra service principal:** its own access token for the Contractum API app in
   `CONTRACTUM_TOKEN`, for example from
   `az account get-access-token --scope api://<api-client-id>/.default`. Its app needs the API
-  app's `Contracts.Access` application role (see [1.3](#13-clients-for-testing-and-pipelines)) and
+  app's `Contracts.Access` application role (see [1.4](#14-clients-for-testing-and-pipelines)) and
   must be registered in Contractum with a role (see [Admission](#3-admission)). The token does not
   refresh, so fetch it in the job that uses it.
 

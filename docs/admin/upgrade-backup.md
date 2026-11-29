@@ -33,12 +33,15 @@ it on the PersistentVolumeClaim of the `nats-0` pod; use a volume snapshot).
 
 ### The Secrets
 
-Keep every value from the Secrets in your secret manager. Two of them cannot be recreated:
+Keep every value from the Secrets in your secret manager. Three of them cannot be recreated:
 
 - Without `jwt_signing_key.pem` (in `dc-identity`), tokens that identity issued stop verifying,
   and everyone must sign in again.
 - Without `webhook_secret_key` (in `dc-contracts`), the stored webhook secrets cannot be
   decrypted, and every webhook needs a new secret.
+- Without the mail private key (`mail_secret_private_<kid>.pem` in `dc-mail`), the mail passwords
+  and client secrets saved in the web app cannot be opened. An administrator must enter them
+  again. Back up `dc-mail` together with the databases, and restore both from the same time.
 
 The database and NATS passwords must match what the servers hold, so back them up as well. Never
 commit Secret values to a repository.
@@ -53,7 +56,8 @@ commit Secret values to a repository.
    Read its notes: a major version (the first number) lists its breaking changes. The chart of a
    release uses that release's tested images by digest. If you set `global.imageTag` or run from your
    own registry, mirror or build the new images first (see [Images](deploy-kubernetes.md#images))
-   and set the new tag.
+   and set the new tag. From a release before 1.3.0, add the mail key pair first (see
+   [Add the mail key pair to an existing release](#add-the-mail-key-pair-to-an-existing-release)).
 4. Run, with the new version:
 
    ```bash
@@ -80,7 +84,10 @@ What happens during an upgrade:
 - Every new service pod waits in its `wait-for-migrations` init container until its database is
   at the new schema. No pod serves traffic on an old schema, and two replicas never migrate at
   the same time.
-- `api-docs` restarts on every upgrade, so the merged API document matches the new services.
+- `api-docs` restarts on every upgrade and merges the service documents again. If an old service
+  pod still answers at that moment, `api-docs` keeps that pod's document. When a new operation is
+  missing from `/api/v1/docs/`, restart `api-docs` once every pod is ready:
+  `kubectl -n contractum rollout restart deployment/api-docs`.
 - Every image of a release reports the same version. After the upgrade, **About** (in
   **Administration > Settings > Platform**) and the **Versions** dialog show it for every
   component; a component on another version is marked "Different version".
@@ -99,6 +106,32 @@ their pods do not become ready. Move such an evaluation release over with a dump
    `kubectl -n contractum delete statefulset postgres nats`, then
    `kubectl -n contractum delete pvc data-postgres-0 data-nats-0`.
 3. Upgrade, then restore the databases (see [Restore](#restore)).
+
+### Add the mail key pair to an existing release
+
+Release 1.3.0 adds the outgoing mail setup in the web app, and with it a mail key pair. A release
+installed before 1.3.0 has no mail key pair, so a `helm upgrade` to 1.3.0 or later stops with a
+message that names the missing key. Add the pair once, before the upgrade. Set `X.Y.Z` to the
+version you upgrade to:
+
+```bash
+NAMESPACE=contractum KUBE_CONTEXT=my-cluster \
+IMAGE=ghcr.io/rkisliak/contractum/identity:X.Y.Z \
+  bash deploy/helm/contractum/scripts/add-mail-keys.sh
+```
+
+- The script puts the public key into `dc-identity` and the private key into `dc-mail`. It keeps
+  every other key, such as `smtp_password`.
+- It never overwrites a key. A second run prints `kept` and changes nothing.
+- It stops without writing when only one of the two keys exists, because a new key would not
+  match the other one. Restore the missing key from your backup first.
+- It prints key names only. The running pods read the new keys within about a minute, so no
+  restart is needed.
+- `create-secrets.sh` does not add the pair to an existing release. It writes the mail private key
+  only when it also creates `dc-identity` with the public key.
+
+With Argo CD or `helm template`, the install check cannot read Secrets. Run the script before the
+sync.
 
 ## Roll back
 
@@ -137,7 +170,9 @@ the backup.
      done
      ```
 
-3. If you also restore the Secrets, recreate them before the services start again.
+3. If you also restore the Secrets, recreate them before the services start again. A database
+   restored into a cluster without the matching mail private key in `dc-mail` cannot open its saved
+   mail passwords; an administrator must enter them again.
 4. Start the services again. A `helm upgrade` (or `helm rollback`) with your values restores the
    replica counts from your values file and runs a migration Job, which finds the restored schema
    at the version of those images.

@@ -514,6 +514,10 @@ const LABEL_TABLE: Record<AccessArea, AreaTable> = {
         "Send notification mail",
         "Send mail through the platform's mail service.",
       ],
+      "mail:report-status": [
+        "Report mail delivery status",
+        "Internal: the mail service tells identity the outcome of its last send, shown on the Mail settings.",
+      ],
       "settings:seed-webhook-hosts": [
         "Seed allowed webhook hosts",
         "Internal: the notification worker fills the allowed webhook hosts once from the webhooks that already exist.",

@@ -57,9 +57,9 @@ EXIT_SETUP = 2
 # Vale: the release binary on PATH at exactly this version, or the official image pinned by its
 # index digest. Upgrade the version, VALE_SHA256 in .github/workflows/docs.yml and this image
 # together (see "Upgrading the pins" in docs/dev/ci-and-github.md).
-VALE_VERSION = "3.28.1"
+VALE_VERSION = "3.29.0"
 VALE_IMAGE = (
-    "jdkato/vale:v3.28.1@sha256:42b74f7f3ea7dd60554181037a8899a190516b9d48b67d157b09e5df791f9115"
+    "jdkato/vale:v3.29.0@sha256:6cc1dc7b094ff1d93cee6af6a7ae7e46edf5a81fa4eb775e01e05bda0f2260a9"
 )
 VALE_INI = ".vale.ini"
 STYLES_DIR = ".vale/styles"

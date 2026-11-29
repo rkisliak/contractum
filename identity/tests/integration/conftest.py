@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 import secrets
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import psycopg
 import pytest
+import respx
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from dc_auth.issuers import AuthSettings, IssuerConfig
 from dc_auth.testing import FakeIssuer
 from dc_core.migrations import run_alembic
+from dc_core.secret_box import kid_of
 from dc_identity.directory.fake import FakeDirectoryClient
 from dc_identity.main import create_identity_app
 from dc_identity.migrate import SCRIPT_LOCATION, VERSION_TABLE
@@ -392,3 +395,118 @@ async def _create_service_account(
 def create_service_account() -> Callable[..., Awaitable[dict[str, Any]]]:
     """``await create_service_account(client, token, owner_folder_id, name)`` -> the 201 body."""
     return _create_service_account
+
+
+# --- the mail service as identity sees it (phase 17) --------------------------------------------
+
+
+@dataclass(frozen=True)
+class MailKeys:
+    """A mail key pair: identity gets ``public_path``; the tests keep ``private`` to play the mail
+    service, which is the only holder of the private half in production."""
+
+    public_path: Path
+    private: rsa.RSAPrivateKey
+    kid: str
+
+
+@pytest.fixture
+def mail_keypair() -> Callable[[Path], MailKeys]:
+    """``mail_keypair(directory)`` writes ``mail_secret_public_key.pem`` there."""
+
+    def _write(directory: Path) -> MailKeys:
+        private = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+        public_path = directory / "mail_secret_public_key.pem"
+        public_path.write_bytes(
+            private.public_key().public_bytes(
+                serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+            )
+        )
+        return MailKeys(public_path, private, kid_of(private.public_key()))
+
+    return _write
+
+
+def mail_about_body(facts: dict[str, Any]) -> dict[str, Any]:
+    """Mail's About answer carrying ``facts`` as ``setting_defaults["mail"]``."""
+    return {
+        "service": "mail",
+        "version": "1.4.0",
+        "commit": "abc1234def56",
+        "built_at": "2026-11-20T10:00:00Z",
+        "database": "ok",
+        "migration_head": "mail_head",
+        "setting_defaults": {"mail": facts},
+    }
+
+
+class MailAbout:
+    """A respx stand-in for the other services' About routes: mail answers the facts a test sets,
+    the other three are down (identity only needs mail's answer for a mail save)."""
+
+    def __init__(self, router: respx.MockRouter) -> None:
+        self.facts: dict[str, Any] | None = None
+        self.calls = 0
+        for name in ("contracts", "validation", "audit"):
+            router.get(f"http://{name}:8000/internal/v1/about").mock(
+                side_effect=httpx.ConnectError("down")
+            )
+        router.get("http://mail:8000/internal/v1/about").mock(side_effect=self._answer)
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        self.calls += 1
+        if self.facts is None:
+            raise httpx.ConnectError("down")
+        return httpx.Response(200, json=mail_about_body(self.facts))
+
+    def serve(
+        self,
+        key_ids: Sequence[str],
+        *,
+        mode: str = "open",
+        allowed_hosts: list[str] | None = None,
+        allowed_ports: Sequence[int] = (25, 465, 587, 2525),
+    ) -> None:
+        """Mail answers as a healthy service in ``mode`` that can open secrets of ``key_ids``."""
+        self.facts = {
+            "mode": mode,
+            "allowed_hosts": allowed_hosts,
+            "allowed_ports": list(allowed_ports),
+            "key_ids": list(key_ids),
+            "smtp": {
+                "host": "smtp.helm.example",
+                "port": 587,
+                "tls": "starttls",
+                "username": "svc",
+                "password_set": True,
+            },
+        }
+
+    def down(self) -> None:
+        self.facts = None
+
+
+@pytest.fixture
+def mail_about() -> Iterator[MailAbout]:
+    """``mail_about.serve(key_ids, mode=...)`` makes mail's About answer; ``down()`` stops it."""
+    with respx.mock(assert_all_called=False) as router:
+        yield MailAbout(router)
+
+
+@pytest.fixture(autouse=True)
+def mail_dns(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str] | Exception]:
+    """The name lookup of the mail save-time destination check, kept off the network.
+
+    Every host resolves to one public address unless a test puts its own answer here:
+    ``mail_dns["relay.example.com"] = ["10.0.0.5"]`` or an exception to raise.
+    """
+    answers: dict[str, list[str] | Exception] = {}
+
+    async def resolve(host: str, port: int) -> list[tuple[Any, Any, Any, Any, Any]]:
+        found = answers.get(host, ["203.0.113.25"])
+        if isinstance(found, Exception):
+            raise found
+        return [(2, 1, 6, "", (address, port)) for address in found]
+
+    monkeypatch.setattr("dc_identity.mail_destination._system_resolver", resolve)
+    return answers

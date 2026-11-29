@@ -3471,6 +3471,45 @@
         "title": "FixtureCtx",
         "type": "object"
       },
+      "GraphTarget": {
+        "additionalProperties": false,
+        "description": "The Microsoft Graph destination: one app registration sending as one mailbox.\n\n``secret_expires_at`` is the date the admin records for the client secret (a reminder only).",
+        "properties": {
+          "client_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Client Id",
+            "type": "string"
+          },
+          "mailbox": {
+            "title": "Mailbox",
+            "type": "string"
+          },
+          "secret_expires_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret Expires At"
+          },
+          "tenant_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "client_id",
+          "mailbox"
+        ],
+        "title": "GraphTarget",
+        "type": "object"
+      },
       "IdentityAboutOut": {
         "properties": {
           "services": {
@@ -3842,6 +3881,28 @@
           "inheritance_blocked_at"
         ],
         "title": "IdentityEffectiveAccessOut",
+        "type": "object"
+      },
+      "IdentityEmailIn": {
+        "additionalProperties": false,
+        "description": "The caller's own email: an address, or ``null`` to clear it. No other field.",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "IdentityEmailIn",
         "type": "object"
       },
       "IdentityEntraDirectoryMatchOut": {
@@ -5270,6 +5331,517 @@
         "title": "IdentityLogoutIn",
         "type": "object"
       },
+      "IdentityMailExpiryOut": {
+        "description": "The recorded client-secret expiry. ``days_left`` counts from identity's UTC date.",
+        "properties": {
+          "days_left": {
+            "title": "Days Left",
+            "type": "integer"
+          },
+          "expires_on": {
+            "format": "date",
+            "title": "Expires On",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "none",
+              "warning",
+              "danger",
+              "expired"
+            ],
+            "title": "Level",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires_on",
+          "days_left",
+          "level"
+        ],
+        "title": "IdentityMailExpiryOut",
+        "type": "object"
+      },
+      "IdentityMailHelmSmtpOut": {
+        "description": "The Helm-managed SMTP setup, view only. The password is only the flag ``password_set``.",
+        "properties": {
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "password_set": {
+            "title": "Password Set",
+            "type": "boolean"
+          },
+          "port": {
+            "title": "Port",
+            "type": "integer"
+          },
+          "tls": {
+            "title": "Tls",
+            "type": "string"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "tls",
+          "username",
+          "password_set"
+        ],
+        "title": "IdentityMailHelmSmtpOut",
+        "type": "object"
+      },
+      "IdentityMailResultOut": {
+        "description": "The last test or send result: a code from the closed vocabulary and when it happened.",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "at"
+        ],
+        "title": "IdentityMailResultOut",
+        "type": "object"
+      },
+      "IdentityMailSecretsIn": {
+        "additionalProperties": false,
+        "description": "The write-only secrets of a save. A field left out keeps the stored secret.",
+        "properties": {
+          "graph_client_secret": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 1024,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Graph Client Secret"
+          },
+          "smtp_password": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 1024,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Smtp Password"
+          }
+        },
+        "title": "IdentityMailSecretsIn",
+        "type": "object"
+      },
+      "IdentityMailSecretsStatusOut": {
+        "description": "Per secret only ``set``, ``not-set`` or ``unreadable`` (the mail service cannot open it).",
+        "properties": {
+          "graph_client_secret": {
+            "enum": [
+              "set",
+              "not-set",
+              "unreadable"
+            ],
+            "title": "Graph Client Secret",
+            "type": "string"
+          },
+          "smtp_password": {
+            "enum": [
+              "set",
+              "not-set",
+              "unreadable"
+            ],
+            "title": "Smtp Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "smtp_password",
+          "graph_client_secret"
+        ],
+        "title": "IdentityMailSecretsStatusOut",
+        "type": "object"
+      },
+      "IdentityMailServerOut": {
+        "description": "Where mail goes now: host, port and encryption for SMTP, the sender mailbox for Graph.",
+        "properties": {
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "kind": {
+            "enum": [
+              "smtp",
+              "graph"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mailbox": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mailbox"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          },
+          "tls": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tls"
+          }
+        },
+        "required": [
+          "kind",
+          "host",
+          "port",
+          "tls",
+          "mailbox"
+        ],
+        "title": "IdentityMailServerOut",
+        "type": "object"
+      },
+      "IdentityMailSettingsIn": {
+        "additionalProperties": false,
+        "description": "A mail save: the section values, the secrets and the admin's own password.",
+        "properties": {
+          "current_password": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 1024,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Password"
+          },
+          "secrets": {
+            "$ref": "#/components/schemas/IdentityMailSecretsIn"
+          },
+          "step_up_grant": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 256,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The grant of a fresh Microsoft sign-in (Entra admins). Single use.",
+            "title": "Step Up Grant"
+          },
+          "values": {
+            "$ref": "#/components/schemas/MailTransportSettings"
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "title": "IdentityMailSettingsIn",
+        "type": "object"
+      },
+      "IdentityMailStateOut": {
+        "description": "The write-only state of the mail setup. Never a secret, a hash, a ciphertext or a key id.",
+        "properties": {
+          "active_method": {
+            "enum": [
+              "smtp",
+              "graph",
+              "mailpit"
+            ],
+            "title": "Active Method",
+            "type": "string"
+          },
+          "active_server": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityMailServerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "helm_smtp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityMailHelmSmtpOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_send": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityMailResultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityMailResultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mail_service_reachable": {
+            "title": "Mail Service Reachable",
+            "type": "boolean"
+          },
+          "mailpit_evaluation": {
+            "title": "Mailpit Evaluation",
+            "type": "boolean"
+          },
+          "managed_by_helm": {
+            "title": "Managed By Helm",
+            "type": "boolean"
+          },
+          "secret_expiry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityMailExpiryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "secrets": {
+            "$ref": "#/components/schemas/IdentityMailSecretsStatusOut"
+          },
+          "source": {
+            "enum": [
+              "helm",
+              "admin",
+              "default"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "active_method",
+          "managed_by_helm",
+          "mailpit_evaluation",
+          "mail_service_reachable",
+          "active_server",
+          "helm_smtp",
+          "secrets",
+          "last_test",
+          "last_send",
+          "secret_expiry"
+        ],
+        "title": "IdentityMailStateOut",
+        "type": "object"
+      },
+      "IdentityMailStepUpIn": {
+        "additionalProperties": false,
+        "description": "The ID token that Microsoft returned for the sign-in that carried the nonce.",
+        "properties": {
+          "id_token": {
+            "format": "password",
+            "maxLength": 8192,
+            "title": "Id Token",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "id_token"
+        ],
+        "title": "IdentityMailStepUpIn",
+        "type": "object"
+      },
+      "IdentityMailStepUpOut": {
+        "description": "The single-use grant that confirms one mail save.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "grant": {
+            "title": "Grant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "grant",
+          "expires_at"
+        ],
+        "title": "IdentityMailStepUpOut",
+        "type": "object"
+      },
+      "IdentityMailStepUpStartOut": {
+        "description": "The nonce an Entra admin sends to Microsoft with the sign-in request.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "nonce": {
+            "title": "Nonce",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nonce",
+          "expires_at"
+        ],
+        "title": "IdentityMailStepUpStartOut",
+        "type": "object"
+      },
+      "IdentityMailTestIn": {
+        "additionalProperties": false,
+        "description": "The test request has no fields: the recipient is never the caller's to choose.",
+        "properties": {},
+        "title": "IdentityMailTestIn",
+        "type": "object"
+      },
+      "IdentityMailTestOut": {
+        "description": "The result of one test. ``sent_to`` is the admin's own address and only when accepted.",
+        "properties": {
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "accepted",
+                  "connection-failed",
+                  "tls-failed",
+                  "tls-required",
+                  "credentials-rejected",
+                  "recipient-refused",
+                  "recipient-deferred",
+                  "server-rejected",
+                  "server-busy",
+                  "incomplete",
+                  "secret-unreadable",
+                  "config-unavailable",
+                  "smtp-not-configured",
+                  "graph-token-refused",
+                  "graph-forbidden",
+                  "graph-throttled",
+                  "graph-unreachable",
+                  "graph-error"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "mail-unreachable",
+                "type": "string"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "sent_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent To"
+          },
+          "tested_at": {
+            "format": "date-time",
+            "title": "Tested At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "sent_to",
+          "tested_at"
+        ],
+        "title": "IdentityMailTestOut",
+        "type": "object"
+      },
       "IdentityMeAssignmentOut": {
         "properties": {
           "folder_id": {
@@ -5401,6 +5973,17 @@
           "display_name": {
             "title": "Display Name",
             "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           },
           "global_permissions": {
             "items": {
@@ -5892,6 +6475,17 @@
           "display_name": {
             "title": "Display Name",
             "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           },
           "principal_id": {
             "title": "Principal Id",
@@ -6522,6 +7116,16 @@
             "title": "Etag",
             "type": "string"
           },
+          "mail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityMailStateOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "revision": {
             "title": "Revision",
             "type": "integer"
@@ -6772,6 +7376,49 @@
           "updated_at"
         ],
         "title": "IdentityUserOut",
+        "type": "object"
+      },
+      "MailTransportSettings": {
+        "additionalProperties": false,
+        "description": "The ``mail`` section: which provider sends and where. Secrets are never part of it.\n\nBoth targets may be present (the one that is not active stays as a draft); the chosen\nprovider's target must be.",
+        "properties": {
+          "graph": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GraphTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "enum": [
+                  "smtp",
+                  "graph"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "smtp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SmtpTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "MailTransportSettings",
         "type": "object"
       },
       "Problem": {
@@ -7462,6 +8109,44 @@
           "built_at"
         ],
         "title": "ServiceVersionOut",
+        "type": "object"
+      },
+      "SmtpTarget": {
+        "additionalProperties": false,
+        "description": "The SMTP destination of the admin-managed mail setup.\n\n``tls`` has no ``none``: credentials never travel unencrypted. Host, port, TLS mode and user\nname are the fields a stored password is bound to (``dc_core.secret_box.destination_of``).",
+        "properties": {
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "port": {
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "type": "integer"
+          },
+          "tls": {
+            "enum": [
+              "starttls",
+              "implicit"
+            ],
+            "title": "Tls",
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "tls",
+          "username"
+        ],
+        "title": "SmtpTarget",
         "type": "object"
       },
       "SubscriberCardCreateIn": {
@@ -23636,6 +24321,123 @@
         ]
       }
     },
+    "/api/v1/identity/me/email": {
+      "put": {
+        "description": "Set or clear the caller's own email (local users only); one audited write.\n\nThe address is the destination of the test email an admin sends from the Mail settings. It is\nnever audited (only the derived ``email_set`` flag is) and never echoed in an error.",
+        "operationId": "update_my_email_api_v1_identity_me_email_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityEmailIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Restricted bootstrap session (password-rotation-required), or a PAT, key or other non-interactive credential (interactive-session-required)"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The email is managed by the identity provider: an Entra principal or a service account"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not a plain email address, or an extra field"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A dependency (such as the authorization service) is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Set or clear the caller's own email",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
     "/api/v1/identity/me/sessions": {
       "get": {
         "description": "The caller's live sessions, newest activity first, with the current one marked.\n\nNot audited. A session ends at its idle timeout, at the absolute session length or when it is\nsigned out; ended sessions are not listed. ``max_sessions`` is the effective concurrent-session\nlimit and ``access_token_lifetime_s`` how long an issued access token outlives a sign-out.",
@@ -25952,6 +26754,594 @@
           }
         ],
         "summary": "Import settings (dry run by default)",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/settings/mail": {
+      "delete": {
+        "operationId": "delete_mail_api_v1_identity_settings_mail_delete",
+        "parameters": [
+          {
+            "description": "The mail setup's current ETag (required).",
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The mail setup's current ETag (required).",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentitySettingsSectionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No valid token"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Only a Global admin may change settings; or the save needs the admin's own password or Microsoft re-authentication grant (step-up-required, step-up-invalid, step-up-unavailable)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match does not match the mail setup's current ETag"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request carries no If-Match header"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A dependency (such as the authorization service) is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Clear the outgoing mail setup and its secrets",
+        "tags": [
+          "identity"
+        ]
+      },
+      "put": {
+        "operationId": "put_mail_api_v1_identity_settings_mail_put",
+        "parameters": [
+          {
+            "description": "The mail setup's current ETag (required).",
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The mail setup's current ETag (required).",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityMailSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentitySettingsSectionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No valid token"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Only a Global admin may change settings; or the save needs the admin's own password or Microsoft re-authentication grant (step-up-required, step-up-invalid, step-up-unavailable)"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Helm manages mail (settings-managed-by-helm)"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "If-Match does not match the mail setup's current ETag"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A value is invalid, or a secret is missing for this server or account (mail-secret-required); the error carries a JSON pointer"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request carries no If-Match header"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many wrong passwords for this account or address"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The mail service cannot be asked (service-unavailable) or secrets cannot be stored right now (secret-store-unavailable)"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Save the outgoing mail setup",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/settings/mail/step-up": {
+      "post": {
+        "description": "The ID token must be signed by the Entra issuer, carry the nonce from the start call, the\ncaller's own object id and an ``auth_time`` no older than 5 minutes. The grant is valid 10\nminutes and works once.",
+        "operationId": "post_step_up_api_v1_identity_settings_mail_step_up_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityMailStepUpIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMailStepUpOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No valid token"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Only a Global admin may change settings; or this account cannot re-authenticate with Microsoft (step-up-unavailable), or the confirmation is not valid (step-up-invalid)"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Microsoft's signing keys cannot be fetched right now"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Turn a fresh Microsoft sign-in into a single-use grant for a mail change",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/settings/mail/step-up/start": {
+      "post": {
+        "description": "For an Entra admin only: a single-use nonce (5 minutes) for the sign-in with prompt=login.",
+        "operationId": "post_step_up_start_api_v1_identity_settings_mail_step_up_start_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMailStepUpStartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No valid token"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Only a Global admin may change settings; or this account cannot re-authenticate with Microsoft (step-up-unavailable), or the confirmation is not valid (step-up-invalid)"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A dependency (such as the authorization service) is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Start a Microsoft re-authentication for a mail change",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/settings/mail/test": {
+      "post": {
+        "description": "The body is empty on purpose: a recipient can never be named in the request.",
+        "operationId": "post_mail_test_api_v1_identity_settings_mail_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/IdentityMailTestIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityMailTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No valid token"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Only a Global admin may change settings; or the save needs the admin's own password or Microsoft re-authentication grant (step-up-required, step-up-invalid, step-up-unavailable)"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Your account has no usable address: none in your profile (mail-test-no-address) or a sign-in name that is not an email address (mail-test-address-unusable)"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "At most 5 test emails per 10 minutes per admin (Retry-After)"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A dependency (such as the authorization service) is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Send a test email to your own address",
         "tags": [
           "identity"
         ]

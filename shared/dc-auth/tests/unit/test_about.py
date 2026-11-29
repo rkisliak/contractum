@@ -62,6 +62,27 @@ async def test_the_route_answers_build_info_and_defaults_for_an_allowed_caller(
     assert anonymous.json()["type"] == "urn:dc:problem:unauthenticated"
 
 
+async def test_a_callable_default_is_evaluated_on_every_request_with_the_running_app(
+    fake_issuer: FakeIssuer, asgi_client: Any, probe_app: Any
+) -> None:
+    calls: list[FastAPI] = []
+
+    def defaults(app: FastAPI) -> dict[str, Any]:
+        calls.append(app)
+        return {"mail": {"key_ids": list(app.state.kids)}}
+
+    app = probe_app(internal_routers=[about_router("probe", setting_defaults=defaults)])
+    app.state.kids = ["aa"]
+    headers = {"Authorization": f"Bearer {fake_issuer.mint('admin')}"}
+    async with asgi_client(app) as client:
+        first = await client.get(ABOUT, headers=headers)
+        app.state.kids = ["aa", "bb"]  # a key added after the first answer
+        second = await client.get(ABOUT, headers=headers)
+    assert first.json()["setting_defaults"] == {"mail": {"key_ids": ["aa"]}}
+    assert second.json()["setting_defaults"] == {"mail": {"key_ids": ["aa", "bb"]}}
+    assert len(calls) == 2 and all(call is app for call in calls)
+
+
 async def test_a_caller_without_settings_read_gets_no_build_info(
     fake_issuer: FakeIssuer, asgi_client: Any, probe_app: Any
 ) -> None:

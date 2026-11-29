@@ -3,7 +3,7 @@
 // hideable from the rail (remembered), a compact top bar with a start drawer below 1024px, one
 // <main> on the page surface, and route-change focus: after a navigation focus moves to the page
 // h1 (or main) and the new title is announced.
-import { Outlet, useRouterState } from "@tanstack/react-router";
+import { Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/Alert";
 import { Drawer } from "@/components/Drawer";
@@ -11,6 +11,7 @@ import { TooltipProvider } from "@/components/Tooltip";
 import { VisuallyHidden } from "@/components/VisuallyHidden";
 import { cx } from "@/lib/cx";
 import { AnnouncementBanner } from "./AnnouncementBanner";
+import { MailExpiryBanner } from "./MailExpiryBanner";
 import { Rail } from "./Rail";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
@@ -18,6 +19,17 @@ import { VersionsDialog } from "./VersionsDialog";
 import styles from "./AppShell.module.css";
 
 const COLLAPSED_KEY = "dc-sidebar-collapsed";
+
+/** The element inside `main` that the URL fragment names, if the page has drawn it yet. */
+function anchorTarget(
+  main: HTMLElement | null,
+  hash: string,
+): HTMLElement | null {
+  const id = hash.replace(/^#/, "");
+  if (id === "" || main === null) return null;
+  const found = document.getElementById(id);
+  return found !== null && main.contains(found) ? found : null;
+}
 
 function readCollapsed(): boolean {
   try {
@@ -39,6 +51,7 @@ export function AppShell() {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
@@ -72,14 +85,20 @@ export function AppShell() {
         handle = window.requestAnimationFrame(settle);
         return;
       }
-      (heading ?? mainRef.current)?.focus({ preventScroll: false });
+      // A link that ends in #some-id (for example the field a refused test email points to) keeps
+      // focus on that element once the page has drawn it; otherwise the page heading takes it.
+      const anchored = anchorTarget(
+        mainRef.current,
+        router.state.location.hash,
+      );
+      (anchored ?? heading ?? mainRef.current)?.focus({ preventScroll: false });
       setAnnouncement(document.title);
     };
     handle = window.requestAnimationFrame(settle);
     return () => {
       window.cancelAnimationFrame(handle);
     };
-  }, [pathname]);
+  }, [pathname, router]);
 
   function toggleCollapsed() {
     setCollapsed((current) => {
@@ -139,6 +158,7 @@ export function AppShell() {
                 </Alert>
               ) : null}
               <AnnouncementBanner />
+              <MailExpiryBanner />
               <Outlet />
             </div>
           </main>

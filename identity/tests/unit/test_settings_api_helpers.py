@@ -120,7 +120,7 @@ def test_the_rate_limiter_counts_per_key_and_forgets_hits_outside_the_window() -
 async def test_the_service_defaults_are_served_from_a_live_cache_without_asking_anyone() -> None:
     cached = {"contracts": {"default_odcs_api_version": "v3.1.0"}}
     request = _request(None, service_defaults_cache=(time.monotonic() + 30, cached))
-    assert await settings_api._service_defaults(request) is cached
+    assert await settings_api.service_defaults(request) is cached
 
 
 async def test_a_peer_about_that_is_not_200_reads_as_unreachable() -> None:

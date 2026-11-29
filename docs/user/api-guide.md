@@ -147,6 +147,23 @@ To see what you can do, call `GET /api/v1/identity/me` (your identity, groups an
 `GET /api/v1/identity/me/capabilities?folder_id=<id>` (your roles and permissions at one folder).
 These answers only inform a client. The server checks every request again.
 
+A local user sets or clears their own email address with `PUT /api/v1/identity/me/email` and the
+body `{"email": "name@example.com"}` (or `{"email": null}`). The address is where the test email of
+the mail settings goes. It needs an interactive sign-in, and an Entra account cannot use it.
+
+A Global admin tests the saved mail setup with `POST /api/v1/identity/settings/mail/test`. It needs
+an interactive sign-in and takes no body fields: it sends one fixed message to your own address and
+to nobody else. A local account uses the address from `PUT /api/v1/identity/me/email`. An Entra
+account uses its sign-in name, but only when that name is an email address. Without a usable
+address the answer is 409 `mail-test-no-address` or `mail-test-address-unusable`, and nothing is
+sent. Every other result is a 200 with `outcome` and `tested_at`. `outcome` is `accepted`, one of
+the mail codes listed under `mail-delivery-failed` below, or `mail-unreachable` when the mail
+service could not be asked. `sent_to` holds your address only when the outcome is `accepted`.
+Accepted means the server took the message, not that it reached the inbox. You can send 5 tests per
+10 minutes (429 `too-many-attempts` with `Retry-After`). The built-in notifier service account holds
+`mail:send`, and the mail service reports the result of its last send to identity with
+`mail:report-status`.
+
 ### Not found or forbidden
 
 Contractum does not reveal that something exists to a caller who may not see it:
@@ -372,9 +389,50 @@ can return.
 | Type | Status | Meaning |
 | --- | --- | --- |
 | `urn:dc:problem:settings-section-not-found` | 404 | There is no settings section with this name. |
-| `urn:dc:problem:settings-import-invalid` | 422 | The settings file has an unknown format, version, section or field. |
+| `urn:dc:problem:settings-import-invalid` | 422 | The settings file has an unknown format, version, section or field, or its `mail` section changes where mail is sent. |
 | `urn:dc:problem:settings-unavailable` | 503 | The list of allowed webhook hosts cannot be read right now. Try again. |
 | `urn:dc:problem:signin-lockout-risk` | 409 or 422 | The change would lock admins out: it turns off your own sign-in method, the last one an admin can use, or both methods (422). |
+
+#### Outgoing mail
+
+| Type | Status | Meaning |
+| --- | --- | --- |
+| `urn:dc:problem:step-up-required` | 403 | This change needs a confirmation. A local admin sends their own password as `current_password`; a Microsoft admin sends the `step_up_grant` of a fresh sign-in. |
+| `urn:dc:problem:step-up-invalid` | 403 | The password is not correct, or the Microsoft grant is not valid (used, expired, or not yours). Wrong passwords count towards the sign-in lockout. |
+| `urn:dc:problem:step-up-unavailable` | 403 | This account cannot confirm the change: it has no password, or its Microsoft ID token carries no `auth_time`. |
+| `urn:dc:problem:mail-secret-required` | 422 | Enter the SMTP password or client secret again: the server or account changed, or the secret is empty. |
+| `urn:dc:problem:secret-store-unavailable` | 503 | Secrets cannot be stored right now because the mail secret key is not available. Nothing was saved. |
+| `urn:dc:problem:settings-managed-by-helm` | 409 | The operator fixed this setting in the Helm values, so it cannot be changed here. |
+| `urn:dc:problem:settings-dedicated-route` | 409 | This settings section is saved through its own route, not through the generic one. |
+| `urn:dc:problem:mail-config-unavailable` | 503 | The mail service cannot read the mail setup right now, so it sends nothing. Try again later. |
+| `urn:dc:problem:mail-delivery-failed` | 503 | The mail was not sent. The `code` member names why; see the table below. |
+| `urn:dc:problem:mail-test-no-address` | 409 | Your account has no email address, so there is nowhere to send the test email. |
+| `urn:dc:problem:mail-test-address-unusable` | 409 | Your sign-in name is not an email address, so the test email cannot be sent to you. |
+| `urn:dc:problem:email-managed-externally` | 409 | The email address of this account comes from Entra ID and cannot be changed here. |
+
+A mail delivery that failed answers 503 `mail-delivery-failed` with one `code` from this closed
+list. A code never includes the server's reply, a host name, an address or any part of a password.
+
+| Code | Meaning |
+| --- | --- |
+| `accepted` | The server accepted the message. That does not prove delivery. |
+| `connection-failed` | The server could not be reached, or the host is not allowed. |
+| `tls-failed` | The encrypted connection failed, for example because the certificate does not match the host. |
+| `tls-required` | The server does not offer the encryption that the setup requires. |
+| `credentials-rejected` | The server refused the user name or password. |
+| `recipient-refused` | The server refused every recipient for good. |
+| `recipient-deferred` | The server refused a recipient with a temporary error. A later attempt may work. |
+| `server-rejected` | The server refused the message. |
+| `server-busy` | The server answered with a temporary error. A later attempt may work. |
+| `incomplete` | The saved mail setup is missing its server details or its secret. |
+| `secret-unreadable` | The stored secret cannot be opened. Enter it again. |
+| `config-unavailable` | The mail setup could not be read. |
+| `smtp-not-configured` | No mail server is set up. |
+| `graph-token-refused` | Microsoft refused the app registration's sign-in. Check the client id and secret. |
+| `graph-forbidden` | Microsoft refused to send as this mailbox. Check the app's permission and its mailbox restriction. |
+| `graph-throttled` | Microsoft asked the service to slow down. |
+| `graph-unreachable` | Microsoft could not be reached in time. |
+| `graph-error` | Microsoft answered with an error that no other code covers. |
 
 #### Contracts, drafts and versions
 

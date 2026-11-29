@@ -53,7 +53,7 @@ detail route is rendered as "Not found", never as forbidden (D-UI-08-25).
   copy as an info Alert) and `src/auth/redirect.ts` is `safeRedirect` (single-slash same-origin paths only). `/signin`'s
   `beforeLoad` sends a signed-in user to `safeRedirect(search.redirect)` (it skips the cookie probe when a notice is set).
 - **Entra sign-in** (D-UI-08-16, A-3, A-4, A-7): `src/auth/msal.ts` (`buildMsalConfig`, memoised `getMsal`,
-  `startEntraSignIn`, `completeEntraSignIn`, `hasEntraAccount`, `acquireEntraToken`, `entraSignOut`; the library is
+  `startEntraSignIn`, `completeEntraSignIn`, `startEntraStepUp`, `completeEntraStepUp` (the Mail tab's re-authentication, below), `hasEntraAccount`, `acquireEntraToken`, `entraSignOut`; the library is
   loaded on demand), the redirect bridge `redirect.html` + `src/redirect.ts` (second Vite entry calling
   `broadcastResponseToMainFrame`), `/auth/callback` (`routes/auth.callback.tsx`, `features/signin/CallbackPage.tsx`:
   `?start=1` begins `loginRedirect` there so the bridge returns there; completion adopts the token through
@@ -80,7 +80,7 @@ detail route is rendered as "Not found", never as forbidden (D-UI-08-25).
 - **Layout audit** (`e2e/layout.spec.ts`, `e2e/layout-helpers.ts`, `e2e/layout-coverage.ts`): rules R1 to R12 (row
   alignment, token sizes, label gaps, stacking, viewport, containment, clipping, card heights, icon centring, overlap,
   table row centres, field spacing) measured on every route at 1440/1024/390 and on every dialog, menu, drawer, tab and
-  form state a page button opens; screenshots in `test-results/audit/<project>/<width>/`. Register a new route or
+  form state a page button opens; screenshots in `test-results/audit/<project>/<width>/`. The audit (and the volume audit) stores an SMTP setup with a 200-character user name in `beforeAll` and clears it in `afterAll`, so the Mail tab's "Reset to default" and its confirmation dialog are reached. Register a new route or
   overlay component in `e2e/layout-coverage.ts` (`src/test/layoutCoverage.test.ts` fails otherwise). Shared layout
   hooks the rules read: `data-field`, `data-control`, `data-checkbox`, `data-button`, `data-card`, `data-badge`. Use
   `Identifier` (one-line id, ellipsis + title), `Breakable` (wraps at `. _ : /`) and `ButtonLink` (a link sized like a
@@ -300,9 +300,9 @@ fetchPage(cursor) }` over `{ items, next_cursor }` pages, returns `rows`, `isPen
   - `src/lib/unexpected.ts`: `problemOf(error)` (the Problem for any error, generic for non-API errors) and
     `isNotFound(error)`. `src/api/types.ts`: short aliases of generated schema types (`Me`, `Folder`, `Capabilities`,
     `ContractSummary`); add aliases there rather than hand-writing shapes.
-- **Settings** (`src/features/settings/`, quick 261120-0yc, route `/admin/settings?tab=entra|notifications|governance|security|platform`,
+- **Settings** (`src/features/settings/`, quick 261120-0yc, route `/admin/settings?tab=entra|notifications|mail|governance|security|platform`,
   file `routes/_app/admin/settings/index.tsx`, nav entry gated by `settings:read`): `SettingsPage` renders one tab per settings section the API
-  returns, from the fixed `TAB_REGISTRY` (Entra, Notifications, Governance, Sign-in & security, Platform; an unknown or unavailable `tab`
+  returns, from the fixed `TAB_REGISTRY` (Entra, Notifications, Mail, Governance, Sign-in & security, Platform; an unknown or unavailable `tab`
   falls back to the first available), with Export
   and Import as page-level actions. A principal without `settings:read` sees `NotAvailable` and no settings request is made (`useSettings`,
   `useEntraOverview` and `useAbout` are `enabled` only for `hasGlobal(me, "settings:read")`). `api.ts` holds the keys under `["settings", ...]`
@@ -319,7 +319,7 @@ fetchPage(cursor) }` over `{ items, next_cursor }` pages, returns `rows`, `isPen
   `GET /settings/public` as React text (never HTML), info or warning Alert, dismissible per browser session (`sessionStorage` key
   `dc-banner-dismissed:<hash of severity, start and text>`), nothing when absent or failed. The Register Entra dialogs pre-fill the default
   tenant and, only when it is one of the caller's own `entra:manage` owner options, the default owner. `renderApp` answers
-  `/settings/public` with an empty answer by default. Specs: `e2e/settings.spec.ts` (admin journey plus the `ledger-editor` refusal).
+  `/settings/public` with an empty answer by default. Specs: `e2e/settings.spec.ts` (admin journey plus the `ledger-editor` refusal) and `e2e/mail-settings.spec.ts` (the Mail tab: a dedicated local Global admin `mail-admin` sets the profile email, saves SMTP and Graph setups, sends the test email, sees the expiry notice on `/admin/users` and resets; the Ledger editor gets NotAvailable with no settings request and 403 from the three mail routes; Alice, granted Global admin for the run, finds the tab locked and "Edit mail setup" reaches the mock's sign-in form. The mock puts `scp` into the ID token of `ui-alice`, which identity refuses, so the browser re-authentication ends on "Sign-in again was not completed."; the success path is in `tests/e2e/test_phase17_mail.py`). `journey-helpers.ts` has `saveSmtpSetup` and `resetMailSetup` for specs that need a stored mail setup.
   `NotificationsTab` (quick 261120-0yd, N1 to N6): one form over the whole `notifications` section (saved with `If-Match`; a field equal to
   its default is not stored). Email templates: a Notice Select with plain labels (Version published, Published with breaking changes, Latest
   version changed, Version deprecated, Sunset approaching, Unpublish blocked, Pin removed, Other notices), Subject and Body in the normal font
@@ -353,6 +353,55 @@ fetchPage(cursor) }` over `{ items, next_cursor }` pages, returns `rows`, `isPen
   `NewContractPage` starts a blank document with `default_odcs_api_version` (v3.2.0 when the call fails); the deprecate and unpublish
   dialogs (`VersionActions`, titles unchanged) have a Reason field, optional or required by `require_lifecycle_reason`, sent as
   `{reason}`. `renderApp` answers `/auth/policy` and the extended `/settings/public` by default.
+- **Mail tab building blocks** (`src/features/settings/`): `mailCopy.ts` is the one module for every mail string (labels,
+  helpers, notices, the dialog, the Entra re-sign-in wording, the expiry text, the two provider presets and the runbook
+  link), so no screen writes mail copy of its own. `outcomeCopy(code)` maps a send or test outcome to a fixed label and text,
+  and any code outside its table reads "Failed". Never put server text, a host or an address into a message.
+  `SecretField` is the one write-only control for the SMTP password and the Graph client secret. It takes the server's state
+  word (`set`, `not-set`, `unreadable`) and the text being typed, and has no prop that could carry a stored value, so it can
+  never show one. It renders no copy button, uses `autocomplete="new-password"` for the SMTP password and `off` for the client
+  secret, and writes nothing to Web Storage, the URL or a query cache. The typed text lives in the parent's state, and the
+  parent clears it after a save and on unmount. A mutation that sends a secret must not be cached. `MailExpiryNotice` shows
+  the server's expiry level and never the browser clock: a warning for 30 to 8 days, a danger notice for 7 to 1 days and for an
+  expired secret, nothing otherwise. Only the warning can be dismissed.
+  `mailExpiry.ts` (`mailExpiryApplies`) is the one rule for when it shows (a stored setup saved here, not Helm, not the Mailpit
+  override, with a recorded date); the Mail tab and `features/shell/MailExpiryBanner.tsx` both use it. `AppShell` mounts the banner
+  next to `AnnouncementBanner`: it renders only for `settings:read` holders on `/admin` routes (the settings request lives in an
+  inner component, so no other page or person makes one), links "Replace client secret" to `/admin/settings?tab=mail`, is left out
+  on that tab (the tab shows the notice itself) and dismisses the 30-day warning per browser session under the `sessionStorage`
+  key `dc-mail-expiry-dismissed:<expires_on>`. The Notifications tab's Sender card adds an info note with an "Open the Mail tab"
+  link when the mail section says `active_method` graph from an admin setup; the fields stay editable.
+  `MailTab` (the Mail tab, after Notifications) composes them from the `mail` section's write-only state. Cards from the top:
+  notices (expiry, unreadable secret, Mailpit, Helm), Active setup (facts only: a Server row is left out under Helm, whose view-only card
+  carries it), Delivery method, the SMTP or Microsoft Graph card, Confirm it's you (local admins), then the result of the last save or
+  reset next to the buttons (Save mail settings, Discard changes when the draft differs, Reset to default at the far end, drawn only
+  when an admin setup is stored). `mailDraft.ts` holds the pure rules: the draft, the fields a stored secret is bound to
+  (`destinationChanged`), the presets and the request body. A save sends the values, the typed secret and the admin's password in one
+  `PUT` with `If-Match`; `useSaveMail` is `gcTime: 0` and resets its observer when the call ends, so no typed value stays in the mutation
+  cache. A 403 `step-up-invalid` or `step-up-required` is shown on the password field (never a sign-out), 409 `settings-managed-by-helm`,
+  503 `secret-store-unavailable` and 412 are warnings, 422 pointers land on fields (host and port with fixed messages). Reset needs no
+  password: a `ConfirmDialog` is the safeguard. **Send test email** (a button in the Active setup card, every mode) opens
+  `SendMailTestDialog`: `useSendMailTest` posts an empty body (the server picks the admin's own address), the result is one Alert from
+  `outcomeCopy` (accepted reads "Accepted by server" and "Sent to <own address>", never "delivered"; an outcome outside the table reads
+  "Failed"), 409 `mail-test-no-address` and `mail-test-address-unusable` give a "Set my email" or "Change my email" link to the profile
+  (an Entra admin gets a message with no link), 429 the wait wording, and closing resets the dialog and, only after a test ran,
+  invalidates `settingsKeys.all` so Last test updates. `waitText.ts` is the shared rate-limit wording.
+  **Microsoft re-authentication for an Entra admin** (`mailStepUp.ts`, `msal.ts`, `CallbackPage.tsx`): the tab shows the Active setup and a
+  "Change mail setup" card with **Edit mail setup** (no disabled form). The button runs `startMailStepUp`: `POST .../step-up/start` for a
+  nonce, then the marker `dc-mail-stepup` (the start time, no secret) in sessionStorage, then `startEntraStepUp` (`loginRedirect` with
+  `prompt=login`, the nonce, `max_age=0` in `extraQueryParameters` because MSAL no longer sends its own `maxAge`, the signed-in account as
+  `loginHint`, and the same `/redirect.html` bridge and `/auth/callback` start page as a sign-in, so no new redirect URI). Back on
+  `/auth/callback` the page takes the marker once (a marker older than 10 minutes is dropped, and `?start=1` clears it, so a leftover cannot
+  claim a later sign-in) and finishes the re-authentication instead of the sign-in: `completeEntraStepUp` returns only the ID token and
+  rejects an account other than the signed-in one (dropping it from MSAL's cache); the page renews the session the usual way after the
+  reload (`session.restore()`), posts only the ID token (`requestMailStepUpGrant`, a plain call, not a mutation) and keeps the one-time
+  grant in a module variable of the tab (`setMailStepUpGrant`: never storage, the URL or a query cache; cleared when the token store
+  empties), then goes to `/admin/settings?tab=mail`. It never adopts a token or sets an active account, so the session is untouched. A
+  failure (MSAL error, another account, no session, a refused grant) is kept once in the module and shown on the locked tab as "Sign-in
+  again was not completed."; `step-up-unavailable` as "Re-authentication is not available." and no button. With a grant the tab shows
+  "You confirmed it's you.", the form without the password card, and a save sends `step_up_grant` (only when a destination field or a
+  secret changed) and clears the grant when it succeeds. 403 `step-up-required` or `step-up-invalid` on a save, or a grant that ran out,
+  closes the form with "Sign in again to save." and clears every typed value; it is never a session expiry.
 - **Access** (`src/features/access/`): `useMe()` (query key `["me"]`) and `hasGlobal(me, permission)`;
   `useCapabilities(folderId?, { enabled? })` (key `["capabilities", folderId ?? "global"]`) returns `{ can(permission), data,
 isPending }` and only hides or disables controls; `useHeldAccess()` (`useHeldAccess.ts`) unions `/me` global
@@ -382,7 +431,12 @@ isPending }` and only hides or disables controls; `useHeldAccess()` (`useHeldAcc
   menu's "Account settings" target; tabs Profile, Password, Access tokens) edits the caller's own display name with
   `PATCH /api/v1/identity/me` (success toast, then `settle(users, principalName, principalNames)` which also
   refreshes `["me"]`: Home, Your account and the account menu; a local interactive user edits, an Entra user sees the
-  read-only field with "Your name comes from Microsoft Entra ID"; 422 pointers arrive as `/body/display_name`).
+  read-only field with "Your name comes from Microsoft Entra ID"; 422 pointers arrive as `/body/display_name`). A local
+  interactive user also gets an optional "Email address" field (`id="profile-email"`, pre-filled from `GET /me`) that Settings > Mail
+  sends the test email to: Save sends `PATCH /me` only when the name changed (or when nothing changed) and
+  `PUT /api/v1/identity/me/email` only when the email changed (empty sends `null`; a 422 at `/body/email` lands on the field).
+  `/account/profile#profile-email` focuses it: `AppShell` focuses the element a `#fragment` names inside `main` after a route
+  change and only falls back to the page heading, so the heading no longer takes focus from an anchor target.
   `SessionsCard.tsx` (quick 261120-s0p) is the Sessions card below the Profile card (`mode="self"`, `GET /me/sessions`: device, signed in, last active, ends, a "This session" badge, no ids shown; an Entra account sees "Microsoft Entra ID manages your sign-in sessions." and requests nothing) and, as `mode="admin"`, on `/admin/users/$userId` (listed with `user:read`, sign-out controls with `user:deactivate`). Interactive sign-ins only get "Sign out" per row and "Sign out everywhere else" (ConfirmDialogs, success toasts); the note says a sign-out ends at the next refresh and the issued access token lives up to `access_token_lifetime_s`. `e2e/sessions.spec.ts` walks it as the dedicated persona `sessions-user` (Team reader, in `PERSONAS`) in two browser contexts and as the Global admin; the layout crawl's DENY only skips an exact "Sign out" button so these dialogs open.
   `ChangePasswordPage.tsx` at `/account/password`: current, new and confirm fields; success clears the token and goes
   to `/signin?notice=password-changed` (the API revokes every session).
@@ -603,7 +657,7 @@ check (`node scripts/check-pin-age.mjs`).
 | pnpm                 | 12.23.0 (`packageManager`; installed with `npm i -g pnpm@12.23.0`, never on the host) |
 | nginx runtime        | `nginxinc/nginx-unprivileged:1.31.7-alpine-slim`                                      |
 | Playwright runner    | `mcr.microsoft.com/playwright:v1.65.1-noble` (equals `@playwright/test`)              |
-| monaco-editor        | 0.57.0 (installed with the contract screens)                                          |
+| monaco-editor        | 0.58.0 (installed with the contract screens)                                          |
 | @monaco-editor/react | 4.7.0 (installed with the contract screens)                                           |
 
 `src/features/editor/monacoSetup.ts` calls `loader.config({ monaco })` and sets `MonacoEnvironment.getWorker` to the
@@ -624,11 +678,11 @@ Runtime dependencies (`dependencies`):
 | `@radix-ui/react-tabs`          | 1.2.1    |
 | `@radix-ui/react-toast`         | 1.3.1    |
 | `@radix-ui/react-tooltip`       | 1.4.1    |
-| `@tanstack/react-query`         | 5.108.3  |
+| `@tanstack/react-query`         | 5.108.4  |
 | `@tanstack/react-router`        | 1.170.46 |
 | `jsonc-parser`                  | 3.3.1    |
-| `lucide-react`                  | 1.77.0   |
-| `monaco-editor`                 | 0.57.0   |
+| `lucide-react`                  | 1.78.0   |
+| `monaco-editor`                 | 0.58.0   |
 | `openapi-fetch`                 | 0.17.0   |
 | `react`                         | 19.3.1   |
 | `react-dom`                     | 19.3.1   |
@@ -660,7 +714,7 @@ Tooling (`devDependencies`):
 | `prettier`                    | 3.10.1  |
 | `stylelint`                   | 18.1.0  |
 | `typescript`                  | 6.0.3   |
-| `typescript-eslint`           | 8.73.0  |
+| `typescript-eslint`           | 8.74.0  |
 | `vite`                        | 8.3.8   |
 | `vitest`                      | 5.1.1   |
 

@@ -277,6 +277,7 @@ def test_permission_registry_shape() -> None:
         "user:deactivate",
         "audit:read",
         "mail:send",
+        "mail:report-status",
         "settings:seed-webhook-hosts",
         "pat:read-all",
         "pat:revoke-any",
@@ -601,9 +602,20 @@ def test_card_permissions_are_declared_with_their_holders() -> None:
 def test_mail_send_is_held_by_the_notifier_and_the_global_admin_only() -> None:
     assert roles_with("mail:send") == {"global_admin", "notifier"}
     # Quick 261120-s0p: plus the one-time seed of the webhook allow-list.
-    assert ROLE_PERMISSIONS[Role.NOTIFIER] == {"mail:send", "settings:seed-webhook-hosts"}
-    assert permissions_of([Role.NOTIFIER]) == {"mail:send", "settings:seed-webhook-hosts"}
+    # Phase 17: plus the narrow write-back of the last send result.
+    notifier = {"mail:send", "mail:report-status", "settings:seed-webhook-hosts"}
+    assert ROLE_PERMISSIONS[Role.NOTIFIER] == notifier
+    assert permissions_of([Role.NOTIFIER]) == notifier
     assert roles_with("settings:seed-webhook-hosts") == {"global_admin", "notifier"}
+    assert roles_with("mail:report-status") == {"global_admin", "notifier"}
+
+
+def test_mail_report_status_is_a_narrow_root_write_that_is_not_interactive_only() -> None:
+    spec = PERMISSIONS["mail:report-status"]
+    assert (spec.target, spec.access, spec.visible_via) == ("root", "write", None)
+    assert spec.interactive_only is False
+    assert "mail:report-status" not in READ_GOLDEN
+    assert "mail:report-status" not in INTERACTIVE_ONLY_GOLDEN
 
 
 def test_mail_send_is_a_root_write_that_is_neither_interactive_only_nor_a_read() -> None:

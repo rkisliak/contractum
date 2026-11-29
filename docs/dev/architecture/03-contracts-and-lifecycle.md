@@ -518,7 +518,8 @@ The numbers match the picture above.
 7. **Email channel.** The worker renders a plain-text email. It POSTs it to the **mail
    service** at `DC_MAIL_URL` + `/internal/v1/mail/send`, authenticated with the notifier service
    account's key (the `mail_api_key` Docker secret). The recipients are the card's email
-   contacts, read at send time. The mail service talks SMTP and never retries; the contracts
+   contacts, read at send time. The mail service sends over SMTP or Microsoft Graph, as the
+   [outgoing mail setup](../../admin/outgoing-mail.md) says, and never retries; the contracts
    worker owns the retries. In local development the SMTP server is Mailpit.
 
 ### The sunset scheduler
@@ -540,7 +541,8 @@ server-side request forgery (SSRF): using the service to reach internal hosts.
 
 - **On save** (`PATCH /cards/{card_id}`): the URL must be `https`, must have no user info, and
   its host must resolve only to **globally routable** addresses. Private, loopback, link-local
-  and multicast addresses are refused.
+  and multicast addresses are refused. An IPv6 address that carries an IPv4 address (IPv4-mapped,
+  6to4, NAT64, Teredo) is also judged by the IPv4 address inside it.
 - **On every attempt** the worker resolves the host again (`check_resolved_host`), because DNS
   answers can change. A bad address is recorded as `ssrf-blocked`, and a name that does not
   resolve as `dns-error`. In both cases no connection is opened.

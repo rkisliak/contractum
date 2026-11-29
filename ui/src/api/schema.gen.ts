@@ -1828,6 +1828,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identity/me/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or clear the caller's own email
+         * @description Set or clear the caller's own email (local users only); one audited write.
+         *
+         *     The address is the destination of the test email an admin sends from the Mail settings. It is
+         *     never audited (only the derived ``email_set`` flag is) and never echoed in an error.
+         */
+        put: operations["update_my_email_api_v1_identity_me_email_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identity/me/sessions": {
         parameters: {
             query?: never;
@@ -2149,6 +2172,86 @@ export interface paths {
         put?: never;
         /** Import settings (dry run by default) */
         post: operations["import_settings_api_v1_identity_settings_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/settings/mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save the outgoing mail setup */
+        put: operations["put_mail_api_v1_identity_settings_mail_put"];
+        post?: never;
+        /** Clear the outgoing mail setup and its secrets */
+        delete: operations["delete_mail_api_v1_identity_settings_mail_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/settings/mail/step-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn a fresh Microsoft sign-in into a single-use grant for a mail change
+         * @description The ID token must be signed by the Entra issuer, carry the nonce from the start call, the
+         *     caller's own object id and an ``auth_time`` no older than 5 minutes. The grant is valid 10
+         *     minutes and works once.
+         */
+        post: operations["post_step_up_api_v1_identity_settings_mail_step_up_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/settings/mail/step-up/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a Microsoft re-authentication for a mail change
+         * @description For an Entra admin only: a single-use nonce (5 minutes) for the sign-in with prompt=login.
+         */
+        post: operations["post_step_up_start_api_v1_identity_settings_mail_step_up_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/settings/mail/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test email to your own address
+         * @description The body is empty on purpose: a recipient can never be named in the request.
+         */
+        post: operations["post_mail_test_api_v1_identity_settings_mail_test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4236,6 +4339,22 @@ export interface components {
             /** Organization Id */
             organization_id?: string | null;
         };
+        /**
+         * GraphTarget
+         * @description The Microsoft Graph destination: one app registration sending as one mailbox.
+         *
+         *     ``secret_expires_at`` is the date the admin records for the client secret (a reminder only).
+         */
+        GraphTarget: {
+            /** Client Id */
+            client_id: string;
+            /** Mailbox */
+            mailbox: string;
+            /** Secret Expires At */
+            secret_expires_at?: string | null;
+            /** Tenant Id */
+            tenant_id: string;
+        };
         /** IdentityAboutOut */
         IdentityAboutOut: {
             /** Services */
@@ -4368,6 +4487,14 @@ export interface components {
             permissions: string[];
             /** Roles */
             roles: string[];
+        };
+        /**
+         * IdentityEmailIn
+         * @description The caller's own email: an address, or ``null`` to clear it. No other field.
+         */
+        IdentityEmailIn: {
+            /** Email */
+            email: string | null;
         };
         /** IdentityEntraDirectoryMatchOut */
         IdentityEntraDirectoryMatchOut: {
@@ -4903,6 +5030,195 @@ export interface components {
             /** Refresh Token */
             refresh_token?: string | null;
         };
+        /**
+         * IdentityMailExpiryOut
+         * @description The recorded client-secret expiry. ``days_left`` counts from identity's UTC date.
+         */
+        IdentityMailExpiryOut: {
+            /** Days Left */
+            days_left: number;
+            /**
+             * Expires On
+             * Format: date
+             */
+            expires_on: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "none" | "warning" | "danger" | "expired";
+        };
+        /**
+         * IdentityMailHelmSmtpOut
+         * @description The Helm-managed SMTP setup, view only. The password is only the flag ``password_set``.
+         */
+        IdentityMailHelmSmtpOut: {
+            /** Host */
+            host: string | null;
+            /** Password Set */
+            password_set: boolean;
+            /** Port */
+            port: number;
+            /** Tls */
+            tls: string;
+            /** Username */
+            username: string | null;
+        };
+        /**
+         * IdentityMailResultOut
+         * @description The last test or send result: a code from the closed vocabulary and when it happened.
+         */
+        IdentityMailResultOut: {
+            /** At */
+            at: string | null;
+            /** Outcome */
+            outcome: string;
+        };
+        /**
+         * IdentityMailSecretsIn
+         * @description The write-only secrets of a save. A field left out keeps the stored secret.
+         */
+        IdentityMailSecretsIn: {
+            /** Graph Client Secret */
+            graph_client_secret?: string | null;
+            /** Smtp Password */
+            smtp_password?: string | null;
+        };
+        /**
+         * IdentityMailSecretsStatusOut
+         * @description Per secret only ``set``, ``not-set`` or ``unreadable`` (the mail service cannot open it).
+         */
+        IdentityMailSecretsStatusOut: {
+            /**
+             * Graph Client Secret
+             * @enum {string}
+             */
+            graph_client_secret: "set" | "not-set" | "unreadable";
+            /**
+             * Smtp Password
+             * @enum {string}
+             */
+            smtp_password: "set" | "not-set" | "unreadable";
+        };
+        /**
+         * IdentityMailServerOut
+         * @description Where mail goes now: host, port and encryption for SMTP, the sender mailbox for Graph.
+         */
+        IdentityMailServerOut: {
+            /** Host */
+            host: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "smtp" | "graph";
+            /** Mailbox */
+            mailbox: string | null;
+            /** Port */
+            port: number | null;
+            /** Tls */
+            tls: string | null;
+        };
+        /**
+         * IdentityMailSettingsIn
+         * @description A mail save: the section values, the secrets and the admin's own password.
+         */
+        IdentityMailSettingsIn: {
+            /** Current Password */
+            current_password?: string | null;
+            secrets?: components["schemas"]["IdentityMailSecretsIn"];
+            /**
+             * Step Up Grant
+             * @description The grant of a fresh Microsoft sign-in (Entra admins). Single use.
+             */
+            step_up_grant?: string | null;
+            values: components["schemas"]["MailTransportSettings"];
+        };
+        /**
+         * IdentityMailStateOut
+         * @description The write-only state of the mail setup. Never a secret, a hash, a ciphertext or a key id.
+         */
+        IdentityMailStateOut: {
+            /**
+             * Active Method
+             * @enum {string}
+             */
+            active_method: "smtp" | "graph" | "mailpit";
+            active_server: components["schemas"]["IdentityMailServerOut"] | null;
+            helm_smtp: components["schemas"]["IdentityMailHelmSmtpOut"] | null;
+            last_send: components["schemas"]["IdentityMailResultOut"] | null;
+            last_test: components["schemas"]["IdentityMailResultOut"] | null;
+            /** Mail Service Reachable */
+            mail_service_reachable: boolean;
+            /** Mailpit Evaluation */
+            mailpit_evaluation: boolean;
+            /** Managed By Helm */
+            managed_by_helm: boolean;
+            secret_expiry: components["schemas"]["IdentityMailExpiryOut"] | null;
+            secrets: components["schemas"]["IdentityMailSecretsStatusOut"];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "helm" | "admin" | "default";
+        };
+        /**
+         * IdentityMailStepUpIn
+         * @description The ID token that Microsoft returned for the sign-in that carried the nonce.
+         */
+        IdentityMailStepUpIn: {
+            /**
+             * Id Token
+             * Format: password
+             */
+            id_token: string;
+        };
+        /**
+         * IdentityMailStepUpOut
+         * @description The single-use grant that confirms one mail save.
+         */
+        IdentityMailStepUpOut: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Grant */
+            grant: string;
+        };
+        /**
+         * IdentityMailStepUpStartOut
+         * @description The nonce an Entra admin sends to Microsoft with the sign-in request.
+         */
+        IdentityMailStepUpStartOut: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Nonce */
+            nonce: string;
+        };
+        /**
+         * IdentityMailTestIn
+         * @description The test request has no fields: the recipient is never the caller's to choose.
+         */
+        IdentityMailTestIn: Record<string, never>;
+        /**
+         * IdentityMailTestOut
+         * @description The result of one test. ``sent_to`` is the admin's own address and only when accepted.
+         */
+        IdentityMailTestOut: {
+            /** Outcome */
+            outcome: ("accepted" | "connection-failed" | "tls-failed" | "tls-required" | "credentials-rejected" | "recipient-refused" | "recipient-deferred" | "server-rejected" | "server-busy" | "incomplete" | "secret-unreadable" | "config-unavailable" | "smtp-not-configured" | "graph-token-refused" | "graph-forbidden" | "graph-throttled" | "graph-unreachable" | "graph-error") | "mail-unreachable";
+            /** Sent To */
+            sent_to: string | null;
+            /**
+             * Tested At
+             * Format: date-time
+             */
+            tested_at: string;
+        };
         /** IdentityMeAssignmentOut */
         IdentityMeAssignmentOut: {
             /**
@@ -4953,6 +5269,8 @@ export interface components {
             assignments: components["schemas"]["IdentityMeAssignmentOut"][];
             /** Display Name */
             display_name: string;
+            /** Email */
+            email?: string | null;
             /** Global Permissions */
             global_permissions: string[];
             /** Groups */
@@ -5137,6 +5455,8 @@ export interface components {
         IdentityProfileOut: {
             /** Display Name */
             display_name: string;
+            /** Email */
+            email?: string | null;
             /** Principal Id */
             principal_id: string;
             /**
@@ -5403,6 +5723,7 @@ export interface components {
             defaults_source: "identity" | "service" | "built-in";
             /** Etag */
             etag: string;
+            mail?: components["schemas"]["IdentityMailStateOut"] | null;
             /** Revision */
             revision: number;
             /** Section */
@@ -5493,6 +5814,19 @@ export interface components {
             updated_by: string;
             /** Username */
             username: string;
+        };
+        /**
+         * MailTransportSettings
+         * @description The ``mail`` section: which provider sends and where. Secrets are never part of it.
+         *
+         *     Both targets may be present (the one that is not active stays as a draft); the chosen
+         *     provider's target must be.
+         */
+        MailTransportSettings: {
+            graph?: components["schemas"]["GraphTarget"] | null;
+            /** Provider */
+            provider?: ("smtp" | "graph") | null;
+            smtp?: components["schemas"]["SmtpTarget"] | null;
         };
         /**
          * Problem
@@ -5751,6 +6085,26 @@ export interface components {
             service: string;
             /** Version */
             version: string;
+        };
+        /**
+         * SmtpTarget
+         * @description The SMTP destination of the admin-managed mail setup.
+         *
+         *     ``tls`` has no ``none``: credentials never travel unencrypted. Host, port, TLS mode and user
+         *     name are the fields a stored password is bound to (``dc_core.secret_box.destination_of``).
+         */
+        SmtpTarget: {
+            /** Host */
+            host: string;
+            /** Port */
+            port: number;
+            /**
+             * Tls
+             * @enum {string}
+             */
+            tls: "starttls" | "implicit";
+            /** Username */
+            username: string;
         };
         /** SubscriberCardCreateIn */
         SubscriberCardCreateIn: {
@@ -16695,6 +17049,102 @@ export interface operations {
             };
         };
     };
+    update_my_email_api_v1_identity_me_email_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityEmailIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityProfileOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Restricted bootstrap session (password-rotation-required), or a PAT, key or other non-interactive credential (interactive-session-required) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The email is managed by the identity provider: an Entra principal or a service account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not a plain email address, or an extra field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_my_sessions_api_v1_identity_me_sessions_get: {
         parameters: {
             query?: never;
@@ -18506,6 +18956,466 @@ export interface operations {
                 };
             };
             /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_mail_api_v1_identity_settings_mail_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The mail setup's current ETag (required). */
+                "if-match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityMailSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentitySettingsSectionOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Only a Global admin may change settings; or the save needs the admin's own password or Microsoft re-authentication grant (step-up-required, step-up-invalid, step-up-unavailable) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Helm manages mail (settings-managed-by-helm) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match does not match the mail setup's current ETag */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A value is invalid, or a secret is missing for this server or account (mail-secret-required); the error carries a JSON pointer */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request carries no If-Match header */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many wrong passwords for this account or address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The mail service cannot be asked (service-unavailable) or secrets cannot be stored right now (secret-store-unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_mail_api_v1_identity_settings_mail_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The mail setup's current ETag (required). */
+                "if-match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentitySettingsSectionOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Only a Global admin may change settings; or the save needs the admin's own password or Microsoft re-authentication grant (step-up-required, step-up-invalid, step-up-unavailable) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match does not match the mail setup's current ETag */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request carries no If-Match header */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_step_up_api_v1_identity_settings_mail_step_up_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityMailStepUpIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityMailStepUpOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Only a Global admin may change settings; or this account cannot re-authenticate with Microsoft (step-up-unavailable), or the confirmation is not valid (step-up-invalid) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Microsoft's signing keys cannot be fetched right now */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_step_up_start_api_v1_identity_settings_mail_step_up_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityMailStepUpStartOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Only a Global admin may change settings; or this account cannot re-authenticate with Microsoft (step-up-unavailable), or the confirmation is not valid (step-up-invalid) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_mail_test_api_v1_identity_settings_mail_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["IdentityMailTestIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityMailTestOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Only a Global admin may change settings; or the save needs the admin's own password or Microsoft re-authentication grant (step-up-required, step-up-invalid, step-up-unavailable) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Your account has no usable address: none in your profile (mail-test-no-address) or a sign-in name that is not an email address (mail-test-address-unusable) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description At most 5 test emails per 10 minutes per admin (Retry-After) */
             429: {
                 headers: {
                     [name: string]: unknown;

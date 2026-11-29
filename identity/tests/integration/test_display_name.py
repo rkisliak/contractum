@@ -63,7 +63,8 @@ async def test_a_local_user_renames_themself_with_one_audited_write(
         assert body["display_name"] == "Ana Smith"
         assert body["username"] == "ana"
         assert body["principal_id"] == ana.principal_id
-        assert set(body) == {"principal_id", "display_name", "username", "updated_at"}
+        assert set(body) == {"principal_id", "display_name", "username", "updated_at", "email"}
+        assert body["email"] is None
 
         me = await client.get(ME, headers=_bearer(token))
         assert me.json()["display_name"] == "Ana Smith"

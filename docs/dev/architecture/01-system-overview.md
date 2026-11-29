@@ -27,13 +27,13 @@ Every box in the map is one container in `compose.yaml`.
 | **contracts** | Stores ODCS contracts in folders of any kind, byte for byte. Handles drafts, publishing, the version lifecycle, templates, subscriber cards and notices (webhook and email). | `contracts` | `/api/v1/contracts/` |
 | **validation** | Stores versioned rule sets written by Policy Managers. Runs every rule in a sandboxed worker process and gives the publish verdict. | `validation` | `/api/v1/validation/` |
 | **audit** | Consumes events from NATS, stores each one exactly once and serves the audit query. | `audit` | `/api/v1/audit/` |
-| **mail** | Sends one plain-text email per call over SMTP for contracts' notice worker. | none | No. It has an internal route only. |
+| **mail** | Sends one plain-text email per call over SMTP or Microsoft Graph for contracts' notice worker. | none | No. It has an internal route only. |
 | **postgres** | PostgreSQL 18, with one database and one database role per service. | | No |
 | **nats** | NATS JetStream with two streams: `AUDIT` (subjects `audit.>`) and `ACCESS` (subjects `access.>`). | | No |
 | **dev-init** | A one-shot job. It generates every secret, key and the dev TLS certificate into a Docker volume. | | No |
 | **\*-migrate** | One-shot Alembic jobs, one per service with a database. Each service starts only after its migration has finished. | | No |
 | **mock-oidc** *(dev only)* | Stands in for Microsoft Entra ID (and a generic OIDC issuer). It issues tokens and serves their JWKS. | | Yes, dev only: Traefik routes `/entra/` to it, so the browser can sign in with it |
-| **fake-graph** *(dev only)* | Stands in for Microsoft Graph, which identity calls to look up Entra users and group membership. | | No |
+| **fake-graph** *(dev only)* | Stands in for Microsoft Graph. Identity calls it to look up Entra users and group membership, and mail calls it to send through Graph (with a separate app registration). | | No |
 | **mailpit** *(dev only)* | Catches the email that the mail service sends. | | No |
 | **webhook-sink** *(dev only)* | Records webhook deliveries from subscriber cards. | | No |
 
@@ -88,7 +88,7 @@ Who calls whom, and what happens when the callee is down. "Fail-closed 503" mean
 | identity → contracts, validation | sync HTTP | `GET /internal/v1/{contracts,validation}/folders/{folder_id}/usage` and `POST .../purge` | A folder delete: what does the folder still hold, and purge its leftovers. Sent with the caller's own bearer. | Fail-closed 503 `service-unavailable`, nothing deleted |
 | contracts → mail | sync HTTP | `POST /internal/v1/mail/send` | One notice email, sent with the notifier service account key | The delivery worker retries on a schedule, then marks the delivery `failed`. No user write is blocked. |
 | mail → identity | sync HTTP | `/internal/v1/authz/principal`, `/internal/v1/authz/check` | Authenticate the notifier key and check `mail:send` | 503 to contracts, which retries |
-| mail → SMTP server (dev: mailpit) | SMTP | port `1025` in dev | Hand the email over | 503 `service-unavailable` to contracts, which retries |
+| mail → SMTP server (dev: mailpit) | SMTP | port `1025` in dev | Hand the email over | 503 `mail-delivery-failed` with a closed `code` to contracts, which retries |
 | contracts → webhook URL (dev: webhook-sink) | sync HTTPS | the card's `webhook_url` | Signed Standard Webhooks call for a notice | Retried on a schedule, then `failed` |
 | identity, contracts, validation → NATS | async (outbox relay) | `audit.<service>.<aggregate type>.<action>`, stream `AUDIT` | Change and denial events | Rows wait in the outbox. Writes keep working, and the relay catches up later (at least once). |
 | contracts → NATS | async, direct | `access.contracts.contract.read`, stream `ACCESS` | Access events for content reads | Best effort. A bounded queue (10,000) drops the oldest events and counts every loss. Reads keep working. |

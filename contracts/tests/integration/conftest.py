@@ -741,7 +741,7 @@ class WebhookSink:
 
     def __init__(self) -> None:
         self.requests: list[SinkRequest] = []
-        self._queue: deque[tuple[int, bytes]] = deque()
+        self._queue: deque[tuple[int, bytes, str]] = deque()
         self._default_status = 200
         self._lock = threading.Lock()
         sink = self
@@ -759,13 +759,15 @@ class WebhookSink:
                             body=body,
                         )
                     )
-                    status, payload = (
-                        sink._queue.popleft() if sink._queue else (sink._default_status, b"")
+                    status, payload, media_type = (
+                        sink._queue.popleft()
+                        if sink._queue
+                        else (sink._default_status, b"", "application/json")
                     )
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(payload)))
                 if payload:
-                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Type", media_type)
                 self.end_headers()
                 self.wfile.write(payload)
 
@@ -787,11 +789,11 @@ class WebhookSink:
 
     def fail_next(self, count: int, status: int = 500) -> None:
         with self._lock:
-            self._queue.extend([(status, b"")] * count)
+            self._queue.extend([(status, b"", "application/json")] * count)
 
-    def respond_json(self, status: int, body: Any) -> None:
+    def respond_json(self, status: int, body: Any, media_type: str = "application/json") -> None:
         with self._lock:
-            self._queue.append((status, json.dumps(body).encode()))
+            self._queue.append((status, json.dumps(body).encode(), media_type))
 
     def answer_always(self, status: int) -> None:
         with self._lock:

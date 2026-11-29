@@ -241,7 +241,14 @@ export async function crawl(
       await settle(page);
       continue;
     } else {
-      // An in-page state (a form or editor mode): audit it, then reset.
+      // An in-page state (a form or editor mode): audit it, then reset. The click scrolled its
+      // control into view, and at 390 the sticky top bar then sits over the scrolled rows, which
+      // R10 would report as an overlap: measure from the top of the page, as the volume and
+      // folder audits do.
+      await page.evaluate(() => {
+        window.scrollTo(0, 0);
+        document.getElementById("main-content")?.scrollTo(0, 0);
+      });
       await audit(ctx, page, width, `${url} after ${name}`);
       await page.goto(url);
       await settle(page);

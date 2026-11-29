@@ -19,8 +19,9 @@ not in a release, install from a checkout with `uv tool install ./clients/python
 placeholder version `0.0.0.dev0`).
 
 The base package installs no database driver. To test a live table, install the extra of its
-database (not part of `all`): `contractum[postgres]` for PostgreSQL, or `contractum[sqlserver]`
-for SQL Server, Azure SQL and Fabric, as `docs/user/live-sources.md` in the repository describes.
+database: `contractum[postgres]` for PostgreSQL, or `contractum[sqlserver]` for SQL Server, Azure
+SQL and Fabric. These extras are not part of `all`. `docs/user/live-sources.md` in the repository
+describes them.
 
 ## Quickstart
 

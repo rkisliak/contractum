@@ -220,7 +220,7 @@ contractum test data/orders.parquet --contract payments.orders --schema-only
 contractum test --source postgresql://analyst@db.example.com:5432/shop --contract payments.orders
 ```
 
-**What you can test.** A file (`parquet`, `csv`, `tsv`, `json`, `ndjson`; the suffix decides, or `--format`), a Delta table directory (`delta`, extra `delta`) or a SQL `CREATE TABLE` file (`ddl`, extra `sql`, `--dialect` names the SQL dialect). From Python also pandas, polars and Arrow objects. A DDL file is never executed: the client reads only its column names, types and NOT NULL markers. Give the dataset as `DATA`, or test a live PostgreSQL or SQL Server table with `--source` instead (extra `postgres` or `sqlserver`, see [Test a live table](live-sources.md)). Give one of the two, never both.
+**What you can test.** A file (`parquet`, `csv`, `tsv`, `json`, `ndjson`; the suffix decides, or `--format`), a Delta table directory (`delta`, extra `delta`) or a SQL `CREATE TABLE` file (`ddl`, extra `sql`, `--dialect` names the SQL dialect). From Python also pandas, polars and Arrow objects. A DDL file is never executed: the client reads only its column names, types and NOT NULL markers. Give the dataset as `DATA`, or test a live PostgreSQL or SQL Server table with `--source` instead. Live tables need the extra `postgres` or `sqlserver` (see [Test a live table](live-sources.md)). Give one of the two, never both.
 
 **Check a connection.** Before the first live test, check that the database answers, accepts the
 sign-in and lets you read the table structure:

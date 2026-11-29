@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -38,12 +39,19 @@ def _upgrade_runs(text: str) -> list[str]:
     return runs
 
 
+def _tracked_dockerfiles() -> list[Path]:
+    """Every Dockerfile git tracks; untracked copies (scan exports, node_modules) never count."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--", "*Dockerfile"],  # noqa: S607
+        cwd=ROOT,
+        capture_output=True,
+        check=True,
+    ).stdout.decode("utf-8")
+    return [ROOT / name for name in listed.split("\0") if name]
+
+
 def test_every_os_upgrade_dockerfile_is_listed() -> None:
-    found = {
-        p
-        for p in ROOT.glob("**/*Dockerfile")
-        if "node_modules" not in p.parts and UPGRADE.search(p.read_text(encoding="utf-8"))
-    }
+    found = {p for p in _tracked_dockerfiles() if UPGRADE.search(p.read_text(encoding="utf-8"))}
     assert found == set(DOCKERFILES)
 
 

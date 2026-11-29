@@ -132,3 +132,15 @@ def test_the_watchdog_stops_its_timer_when_the_block_raises() -> None:
 
     time.sleep(0.05)
     assert threading.active_count() <= before
+
+
+def test_a_late_timer_after_the_block_never_cancels() -> None:
+    calls: list[int] = []
+    deadline = Deadline(30)
+
+    with deadline.watchdog(lambda: calls.append(1)):
+        pass
+    deadline._fire(lambda: calls.append(2))
+
+    assert calls == []
+    assert not deadline.fired

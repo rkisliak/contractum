@@ -447,3 +447,39 @@ def test_a_slow_structure_read_is_cut_by_the_probe_timeout(monkeypatch: pytest.M
 def test_the_probe_timeout_is_checked() -> None:
     with pytest.raises(UsageError, match="--timeout"):
         _source(_FakeAdapter()).probe(timeout=601)
+
+
+def test_a_driver_error_during_the_read_is_a_redacted_refused_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter = _FakeAdapter()
+    adapter.redactor.register("s3cr3t-value")
+
+    def broken(ref: TableRef, fields: Sequence[pa.Field], rows: int) -> Iterator[pa.Table]:
+        raise RuntimeError("relation broke near s3cr3t-value")
+        yield  # a generator, like a real adapter
+
+    monkeypatch.setattr(adapter, "sample", broken)
+    source = _source(adapter)
+
+    with pytest.raises(SourceError) as raised:
+        source.read(source.resolve(["orders"]), ["id"], SampleLimits(5, 60))
+
+    assert raised.value.code == "refused-statement"
+    assert "FakeSQL refused a catalog or sample read: RuntimeError" in str(raised.value)
+    assert "s3cr3t-value" not in str(raised.value)
+    assert "cancel" not in adapter.calls
+
+
+def test_a_table_that_was_not_resolved_is_a_usage_error() -> None:
+    with pytest.raises(UsageError, match="was not resolved by this source"):
+        _source(_FakeAdapter()).schema(_REF)
+
+
+def test_the_probe_names_a_host_without_a_port() -> None:
+    adapter = _FakeAdapter()
+    adapter.descriptor = SourceDescriptor("fake", "db.example", None, "shop", None, "none", "x")
+
+    result = _source(adapter).probe()
+
+    assert result.stages[0].detail == "db.example"

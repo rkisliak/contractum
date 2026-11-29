@@ -234,3 +234,52 @@ def test_cancel_and_close_without_a_connection_do_nothing() -> None:
     adapter.close()
     with pytest.raises(UsageError, match="not open"):
         adapter.table_rows("public")
+
+
+def test_a_spec_without_host_or_database_is_refused() -> None:
+    with pytest.raises(UsageError, match="needs a host and a database"):
+        pg.PostgresAdapter(SourceSpec(kind="postgres", host=None, database="shop"))
+    with pytest.raises(UsageError, match="needs a host and a database"):
+        pg.PostgresAdapter(SourceSpec(kind="postgres", host="db.example", database=None))
+
+
+def test_without_the_driver_the_extra_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+
+    from contractum.errors import ExtraNotInstalledError
+
+    monkeypatch.setitem(sys.modules, "psycopg", None)
+
+    with pytest.raises(ExtraNotInstalledError, match="postgres"):
+        pg.PostgresAdapter(_spec("127.0.0.1"))
+
+
+def test_a_value_the_catalog_type_cannot_hold_is_a_data_load_error() -> None:
+    import pyarrow as pa
+
+    from contractum.errors import DataLoadError
+
+    with pytest.raises(DataLoadError, match="cannot read the values of column 'id' as int32"):
+        pg._column(pa.field("id", pa.int32()), [1, "two"])
+
+
+def test_dropping_a_sample_after_an_error_survives_a_failing_cleanup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter = pg.PostgresAdapter(_spec("127.0.0.1"))
+    closed: list[str] = []
+
+    class _Broken:
+        def close(self) -> None:
+            closed.append("cursor")
+            raise RuntimeError("cursor already gone")
+
+        def rollback(self) -> None:
+            closed.append("rollback")
+            raise RuntimeError("connection gone")
+
+    adapter._drop_sample(_Broken())  # no connection: only the cursor is closed
+    monkeypatch.setattr(adapter, "_conn", _Broken())
+    adapter._drop_sample(_Broken())
+
+    assert closed == ["cursor", "cursor", "rollback"]

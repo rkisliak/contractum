@@ -230,7 +230,7 @@ contractum test --source postgresql://analyst@db.example.com:5432/shop --contrac
 | `--extra allow\|warn\|fail` | what to do with columns the contract does not list (default `warn`) |
 | `--ignore-case` | match column names without regard to case |
 | `--strict-types` | require float or decimal columns for number, and fail (not warn) on values outside a format width |
-| `--sample N\|FRACTION` | test N random rows, or a fraction of them; `--seed` makes it repeatable |
+| `--sample N\|FRACTION` | test N random rows, or a fraction of them; `--seed` makes it repeatable (not for a live source) |
 | `--limit N` | test only the first N rows |
 | `--max-failures N` | failing values shown per check (default 5) |
 | `--mask auto\|all\|none` | hide failing values: by classification (default), always, or never |
@@ -249,7 +249,15 @@ contractum test --source postgresql://analyst@db.example.com:5432/shop --contrac
 
 `--strict-types` makes the last two strict: `number` needs a float or decimal column, and a value outside a format width fails. A gate that must also fail on contract warnings runs `contractum test --strict`.
 
-**Sampling and masking.** A failure shows at most `--max-failures` values, each cut to 80 characters with control characters escaped. A column whose contract classification is `pii`, `restricted`, `confidential`, `sensitive`, `secret` or a level of 3 to 5 shows only the type and length of its failing values under `--mask auto`. `--mask all` hides every value and `--no-samples` shows none.
+**Samples and limited reads.** Some checks need every row: unique columns, the primary key, the `duplicateValues` quality rule and the `rowCount` quality rule. On a random sample or a `--limit` that cuts rows, these checks never pass:
+
+- A unique, primary-key or duplicate check fails when the rows read already contain a violation. The message ends with "in the first N rows" or "in the sample".
+- Without a violation in the rows read, the check is skipped with the reason "whole-table check: not evaluable on a sample".
+- A row-count check is always skipped, and so is a duplicate check in percent or with a lower bound or a range. Only `mustBe`, `mustBeLessThan` and `mustBeLessOrEqualTo` in rows can fail.
+
+A `--limit` at or above the row count reads the whole file, so every check runs normally and can pass. Value checks, such as required, ranges and `nullValues`, are judged on the rows read. Random sampling is not available for a live source. Add `--fail-on-skipped` to fail a run that skipped a check.
+
+**Failing values and masking.** A failure shows at most `--max-failures` values, each cut to 80 characters with control characters escaped. A column whose contract classification is `pii`, `restricted`, `confidential`, `sensitive`, `secret` or a level of 3 to 5 shows only the type and length of its failing values under `--mask auto`. `--mask all` hides every value and `--no-samples` shows none.
 
 ## Reports and exit codes
 

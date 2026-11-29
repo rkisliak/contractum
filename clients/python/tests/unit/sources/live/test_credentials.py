@@ -325,3 +325,104 @@ def test_the_debug_traceback_passes_through_the_live_redactors(
     assert "internal failure holding ***" in err
     assert_no_secret(err, CANARY)
     assert credentials.ENV_KEYRING == "CONTRACTUM_KEYRING"
+
+
+def test_a_source_error_takes_only_a_known_code() -> None:
+    assert SourceError("timeout", "slow").code == "timeout"
+    with pytest.raises(ValueError, match="unknown source error code"):
+        SourceError("boom", "x")
+
+
+class _FailingCursor:
+    """A cursor whose statements fail with ``error`` (None runs them and returns no row)."""
+
+    connection = None
+
+    def __init__(self, error: Exception | None) -> None:
+        import psycopg as driver
+
+        self.adapters = driver.adapters
+        self.error = error
+
+    def __enter__(self) -> _FailingCursor:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def execute(self, query: Any, params: Any = None) -> None:
+        if self.error is not None:
+            raise self.error
+
+    def fetchall(self) -> list[Any]:
+        return []
+
+
+class _FailingConnection:
+    connection = None
+    read_only = False
+
+    def __init__(self, error: Exception | None) -> None:
+        import psycopg as driver
+
+        self.adapters = driver.adapters
+        self.error = error
+
+    def cursor(self) -> _FailingCursor:
+        return _FailingCursor(self.error)
+
+    def close(self) -> None:
+        return None
+
+
+def _source_failing_with(
+    monkeypatch: pytest.MonkeyPatch, psycopg: Any, error: Exception | None
+) -> Any:
+    from contractum.sources.live.postgres import PostgresSource
+
+    monkeypatch.setattr(psycopg, "connect", lambda **kwargs: _FailingConnection(error))
+    return PostgresSource(URL)
+
+
+def test_a_cancelled_statement_is_a_timeout(monkeypatch: pytest.MonkeyPatch, psycopg: Any) -> None:
+    source = _source_failing_with(monkeypatch, psycopg, psycopg.errors.QueryCanceled("cancel"))
+
+    with pytest.raises(SourceError, match="stopped a statement after 60 seconds") as raised:
+        source.resolve(["public.orders"])
+    assert raised.value.code == "timeout"
+
+
+def test_a_refused_read_is_a_refused_statement_and_fails_the_probe_structure(
+    monkeypatch: pytest.MonkeyPatch, psycopg: Any
+) -> None:
+    denied = psycopg.errors.InsufficientPrivilege("permission denied for table orders")
+    with _source_failing_with(monkeypatch, psycopg, denied) as source:
+        with pytest.raises(SourceError, match="refused a catalog or sample read") as raised:
+            source.resolve(["public.orders"])
+        stages = source.probe().stages
+
+    assert raised.value.code == "refused-statement"
+    assert [(stage.name, stage.ok) for stage in stages] == [
+        ("connect", True),
+        ("sign-in", True),
+        ("structure", False),
+    ]
+
+
+def test_an_error_of_the_sdk_passes_the_guard_unchanged(
+    monkeypatch: pytest.MonkeyPatch, psycopg: Any
+) -> None:
+    from contractum.sources.live import gate
+
+    source = _source_failing_with(monkeypatch, psycopg, None)
+    refused = SourceError("refused-statement", "refused statement pg.resolve: Delete")
+
+    def refuse(*args: Any) -> None:
+        raise refused
+
+    monkeypatch.setattr(gate, "execute_readonly", refuse)
+
+    with pytest.raises(SourceError) as raised:
+        source.resolve(["public.orders"])
+    assert raised.value is refused
+    assert source.probe().ok is False

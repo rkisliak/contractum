@@ -187,3 +187,15 @@ def test_clean_all_uses_every_live_redactor_and_forgets_dropped_ones() -> None:
     assert clean_all("kept-secret-value-16 password=abc") == "*** password=***"
     assert kept in active_redactors()
     assert clean_all("dropped-secret-value") == "dropped-secret-value"
+
+
+def test_a_record_with_formatted_traceback_text_is_masked_too() -> None:
+    redactor = Redactor()
+    redactor.register(CANARY)
+    record = logging.LogRecord("psycopg", logging.CRITICAL, __file__, 1, "msg", None, None)
+    record.exc_text = f"Traceback: {CANARY}"
+    with quiet_driver_loggers(redactor):
+        filter_ = logging.getLogger("psycopg").filters[0]
+        assert filter_.filter(record) is True
+    assert record.msg == "msg\nTraceback: ***"
+    assert record.exc_text is None

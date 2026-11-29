@@ -45,7 +45,8 @@ class LoadedDataset:
 
     A live read also fills ``partial`` (the table holds more rows than were read),
     ``stop_reason`` (why the read stopped early, such as ``rows``), ``requested_limit`` (the
-    row limit the read used) and ``source`` (what a report may say about the database).
+    row limit the read used), ``source`` (what a report may say about the database) and
+    ``source_object`` (the table the catalog resolved, as the catalog spells it).
     """
 
     table: pa.Table
@@ -59,6 +60,7 @@ class LoadedDataset:
     stop_reason: str | None = None
     requested_limit: int | None = None
     source: SourceDescriptor | None = None
+    source_object: str | None = None
 
 
 def load_dataset(
@@ -143,6 +145,7 @@ def _live_dataset(
             None,
             schema_only=True,
             source=descriptor,
+            source_object=ref.display,
         )
     wanted = _catalog_columns(schema, columns, ignore_case)
     read = source.read(ref, wanted, limit)
@@ -156,6 +159,7 @@ def _live_dataset(
         stop_reason=read.stop_reason,
         requested_limit=DEFAULT_ROWS if limit is None else limit,
         source=descriptor,
+        source_object=ref.display,
     )
 
 

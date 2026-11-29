@@ -11,6 +11,7 @@ from contractum.report.model import (
     DatasetInfo,
     Report,
     SampleOut,
+    SourceInfo,
     ToolInfo,
     summarize,
 )
@@ -44,6 +45,43 @@ def make_report(*checks: CheckResult, status: str | None = "latest", **dataset: 
         started_at=datetime(2026, 11, 21, 9, 30, tzinfo=UTC),
         duration_ms=1250,
     )
+
+
+def live_source(**fields: Any) -> SourceInfo:
+    """A PostgreSQL source descriptor; ``fields`` override any of its values."""
+    values: dict[str, Any] = {
+        "kind": "postgres",
+        "host": "db.example",
+        "port": 5432,
+        "database": "shop",
+        "schema_name": "public",
+        "object": "public.orders",
+        "auth": "password",
+        "tls": "verify-full",
+    }
+    values.update(fields)
+    return SourceInfo(**values)
+
+
+def live_report(*checks: CheckResult, **dataset: Any) -> Report:
+    """A report of a first-N live read of 10000 rows that stopped at its row limit.
+
+    Two whole-table checks were not evaluated; ``dataset`` overrides any dataset field.
+    """
+    values: dict[str, Any] = {
+        "kind": "postgres",
+        "location": "postgres://db.example:5432/shop/public.orders",
+        "rows_total": None,
+        "rows_tested": 10000,
+        "sampling": "first-N (not random)",
+        "requested_limit": 10000,
+        "stop_reason": "rows",
+        "partial": True,
+        "whole_table_not_evaluated": 2,
+        "source": live_source(),
+    }
+    values.update(dataset)
+    return make_report(*checks, **values)
 
 
 def sample(row: int, value: str) -> SampleOut:

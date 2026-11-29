@@ -10,11 +10,14 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer
 
 from contractum.engine.checks import CheckOutcome, Plan, Sample, Skipped, Status
 
 _NO_OUTCOME = "check produced no outcome"
+
+# How a live read picks its rows: the first rows the database returns, with no ORDER BY.
+FIRST_N_SAMPLING = "first-N (not random)"
 
 
 class _Model(BaseModel):
@@ -40,8 +43,47 @@ class ContractInfo(_Model):
     sunset_date: str | None = None
 
 
+class SourceInfo(_Model):
+    """The live database a run tested: never a password, a token, a user name or a full URL.
+
+    ``schema`` is the database schema the source was opened with and ``object`` the table the
+    catalog resolved; ``auth`` names the sign-in method and ``tls`` the TLS mode in use.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
+
+    kind: str
+    host: str | None = None
+    port: int | None = None
+    database: str | None = None
+    schema_name: str | None = Field(default=None, alias="schema")
+    object: str | None = None
+    auth: str | None = None
+    tls: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _schema_key(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Dump ``schema_name`` as ``schema`` (its JSON name) with or without ``by_alias``."""
+        data: dict[str, Any] = handler(self)
+        return {("schema" if key == "schema_name" else key): value for key, value in data.items()}
+
+
+# DatasetInfo fields that describe a partial window or a live source. They are left out of the
+# dump while unset, so a run that sets none of them keeps the report it always had.
+_WINDOW_FIELDS = frozenset(
+    {"sampling", "requested_limit", "stop_reason", "partial", "whole_table_not_evaluated", "source"}
+)
+
+
 class DatasetInfo(_Model):
-    """What was tested; row counts are None when unknown."""
+    """What was tested; row counts are None when unknown.
+
+    ``partial`` is true when the checks did not see every row of the source, and
+    ``whole_table_not_evaluated`` counts the whole-table checks (uniqueness, row count) that
+    such a window could not judge. A live read also sets ``sampling`` (how its rows were
+    picked), ``requested_limit``, ``stop_reason`` (why it stopped early: ``rows``, ``bytes`` or
+    ``timeout``) and ``source``. These six fields are serialised only when set.
+    """
 
     kind: str
     location: str | None = None
@@ -50,6 +92,21 @@ class DatasetInfo(_Model):
     sampled: bool = False
     limit: int | None = None
     schema_only: bool = False
+    sampling: str | None = None
+    requested_limit: int | None = None
+    stop_reason: str | None = None
+    partial: bool | None = None
+    whole_table_not_evaluated: int | None = None
+    source: SourceInfo | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_unset_window(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        return {
+            key: value
+            for key, value in data.items()
+            if not (key in _WINDOW_FIELDS and value is None)
+        }
 
 
 class SampleOut(_Model):

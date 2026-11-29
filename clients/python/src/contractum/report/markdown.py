@@ -11,7 +11,13 @@ import re
 from collections import defaultdict
 
 from contractum.report.model import CheckResult, Report
-from contractum.report.text import STATUS_WORDS, failing_text, sample_lines
+from contractum.report.text import (
+    STATUS_WORDS,
+    failing_text,
+    sample_lines,
+    source_text,
+    window_line,
+)
 
 MAX_CELL = 200
 MAX_SAMPLES = 5
@@ -53,16 +59,26 @@ def _header(report: Report) -> list[str]:
         if dataset.sampled:
             rows += " (a sample, not every row)"
     summary = report.summary
-    return [
+    lines = [
         f"## Contractum: {_verdict(report)}",
         "",
         f"- **Contract:** `{_cell(label)}`{status}",
         f"- **Object:** `{_cell(report.object)}`",
         f"- **Dataset:** {_cell(dataset.kind)}, {rows}",
-        f"- **Checks:** {summary.passed} passed, {summary.failed} failed, "
-        f"{summary.warning} warning, {summary.skipped} skipped, {summary.error} error",
-        "",
     ]
+    if dataset.source is not None:
+        lines.append(f"- **Source:** {_cell(source_text(dataset.source))}")
+    window = window_line(dataset)
+    if window is not None:
+        lines.append(f"- **Window:** {_cell(window)}")
+    lines.extend(
+        [
+            f"- **Checks:** {summary.passed} passed, {summary.failed} failed, "
+            f"{summary.warning} warning, {summary.skipped} skipped, {summary.error} error",
+            "",
+        ]
+    )
+    return lines
 
 
 def _table(checks: list[CheckResult], max_rows: int) -> list[str]:

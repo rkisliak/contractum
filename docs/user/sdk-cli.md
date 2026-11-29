@@ -277,6 +277,24 @@ contractum test data/orders.parquet --contract payments.orders --json - | jq .su
 
 Files are written atomically. Only masked, bounded sample values ever reach a report.
 
+**Which rows a report covers.** A live table, or a run that did not see every row, gets extra lines in every report. They say which rows were tested and the number of whole-table checks that were not evaluated:
+
+- The table and the Markdown summary add a line such as `first 10000 rows (not random, not reproducible); 2 whole-table checks not evaluated`. A live read has no ordering, so the next run can see other rows. A live table that fits inside the limit shows `all N rows of the table`. A local `--limit` that cuts rows shows `first N rows`, and a random sample shows `a random sample of N rows`. The count appears only above zero.
+- The Markdown summary also names the live source: kind, host, port, database, schema, table, sign-in method and TLS mode.
+- JUnit adds a `<properties>` element to the test suite with `contractum.sampling`, `contractum.rows_tested`, `contractum.requested_limit`, `contractum.stop_reason`, `contractum.partial`, `contractum.whole_table_not_evaluated` and `contractum.source`, each only when it has a value.
+- The JSON `dataset` block adds the keys below.
+
+| JSON key | Meaning |
+|----------|---------|
+| `partial` | `true` when the checks did not see every row, `false` when a live read got the whole table |
+| `whole_table_not_evaluated` | the number of whole-table checks (unique, primary key, `duplicateValues`, `rowCount`) the rows read could not judge |
+| `sampling` | how a live read picked its rows: `first-N (not random)` |
+| `requested_limit` | the row limit of a live read: 10,000, or the `--limit` value |
+| `stop_reason` | why a live read stopped before the end of the table: `rows` when it reached the limit |
+| `source` | the live database: `kind`, `host`, `port`, `database`, `schema`, `object` (the table), `auth` and `tls`. It never holds a password, a token, a user name or a URL |
+
+Each key appears only when set. The JSON of a run that read every row of a file or DataFrame has none of them. The schema version stays 1, so readers should ignore keys they do not know.
+
 | Exit code | Meaning |
 |-----------|---------|
 | 0 | every check passed (warnings and skipped checks do not fail unless `--strict` or `--fail-on-skipped` is set) |

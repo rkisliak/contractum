@@ -36,6 +36,9 @@ _SAMPLE_ROW_COUNT = "row count of a sample is meaningless"
 
 # Why a whole-table check is skipped on a partial window when the rows read show no violation.
 WHOLE_TABLE_REASON = "whole-table check: not evaluable on a sample"
+# Every reason a whole-table check gives when a window could not judge it; a report counts the
+# checks skipped with one of them as "whole-table checks not evaluated".
+WHOLE_TABLE_REASONS = frozenset({WHOLE_TABLE_REASON, _SAMPLE_ROW_COUNT})
 # Operators whose bound a partial window can prove broken: more rows only add duplicates.
 UPPER_BOUND_OPERATORS = frozenset({"mustBe", "mustBeLessThan", "mustBeLessOrEqualTo"})
 

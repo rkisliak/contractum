@@ -6,7 +6,7 @@ read from the dataset again.
 
 from __future__ import annotations
 
-from contractum.report.model import CheckResult
+from contractum.report.model import CheckResult, DatasetInfo, SourceInfo
 
 # XML 1.0 forbids these code points (C0 controls other than tab, newline and carriage return,
 # U+FFFE and U+FFFF), and a lone surrogate cannot be encoded as UTF-8. A translate table deletes
@@ -30,6 +30,11 @@ STATUS_WORDS = {
     "skipped": "SKIP",
     "error": "ERROR",
 }
+
+
+# What stopped a live read before its row limit, as a reader sees it. ``rows`` (the limit itself)
+# reads as "first N rows"; an unknown reason is shown as it is.
+STOP_TEXT = {"bytes": "256 MiB limit", "timeout": "time limit"}
 
 
 def strip_xml_invalid(text: str) -> str:
@@ -67,3 +72,63 @@ def detail_lines(check: CheckResult, sample_limit: int | None = None) -> list[st
         lines.append(f"threshold: {check.threshold}")
     lines.extend(sample_lines(check, sample_limit))
     return lines
+
+
+def plural(count: int, word: str) -> str:
+    """``1 check`` or ``2 checks``."""
+    return f"{count} {word}" if count == 1 else f"{count} {word}s"
+
+
+def window_text(dataset: DatasetInfo) -> str | None:
+    """Which rows a run tested, or None when it is a local run that saw every row.
+
+    A live read is "first N rows (not random, not reproducible)" (no ORDER BY, so two runs may
+    see different rows), "all N rows of the table" when the table fit in the limit, or "stopped
+    at N rows: <why> (requested M)" when a byte or time cap ended it. N is always the rows read.
+    """
+    rows = dataset.rows_tested if dataset.rows_tested is not None else 0
+    if dataset.sampling is not None:
+        reason = dataset.stop_reason
+        if reason is not None and reason != "rows":
+            why = STOP_TEXT.get(reason, reason)
+            requested = (
+                "" if dataset.requested_limit is None else f" (requested {dataset.requested_limit})"
+            )
+            return f"stopped at {rows} rows: {why}{requested}"
+        if not dataset.partial:
+            return f"all {rows} rows of the table"
+        return f"first {rows} rows (not random, not reproducible)"
+    if not dataset.partial:
+        return None
+    if dataset.sampled:
+        return f"a random sample of {rows} rows"
+    return f"first {rows} rows"
+
+
+def not_evaluated_text(dataset: DatasetInfo) -> str | None:
+    """``N whole-table checks not evaluated`` when the window left any of them unjudged."""
+    count = dataset.whole_table_not_evaluated
+    if not count:
+        return None
+    return f"{plural(count, 'whole-table check')} not evaluated"
+
+
+def window_line(dataset: DatasetInfo) -> str | None:
+    """The window and the not-evaluated count on one line, or None when there is neither."""
+    parts = [part for part in (window_text(dataset), not_evaluated_text(dataset)) if part]
+    return "; ".join(parts) or None
+
+
+def source_text(source: SourceInfo) -> str:
+    """The live source in words: kind, then host, port, database, schema, table, sign-in, TLS."""
+    fields = (
+        ("host", source.host),
+        ("port", source.port),
+        ("database", source.database),
+        ("schema", source.schema_name),
+        ("table", source.object),
+        ("sign-in", source.auth),
+        ("TLS", source.tls),
+    )
+    named = ", ".join(f"{label} {value}" for label, value in fields if value is not None)
+    return f"{source.kind}: {named}" if named else source.kind

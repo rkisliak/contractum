@@ -26,8 +26,9 @@ contractum test --contract-file contracts/orders.yaml \
   --source postgresql://analyst@db.example.com:5432/shop --table public.orders
 ```
 
-The result is the same report as for a file. The exit codes are the same too: 0 when every check
-passed, 1 when the data does not match, 2 on any error.
+The result is the same report as for a file, plus the source and which rows were read (see
+[Reports and exit codes](sdk-cli.md#reports-and-exit-codes)). The exit codes are the same too: 0
+when every check passed, 1 when the data does not match, 2 on any error.
 
 - The password comes only from `CONTRACTUM_SOURCE_PASSWORD`, never from the URL.
 - Give either a `DATA` file or `--source`, not both.

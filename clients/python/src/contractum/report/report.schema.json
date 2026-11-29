@@ -245,7 +245,7 @@
     },
     "DatasetInfo": {
       "additionalProperties": false,
-      "description": "What was tested; row counts are None when unknown.",
+      "description": "What was tested; row counts are None when unknown.\n\n``partial`` is true when the checks did not see every row of the source, and\n``whole_table_not_evaluated`` counts the whole-table checks (uniqueness, row count) that\nsuch a window could not judge. A live read also sets ``sampling`` (how its rows were\npicked), ``requested_limit``, ``stop_reason`` (why it stopped early: ``rows``, ``bytes`` or\n``timeout``) and ``source``. These six fields are serialised only when set.",
       "properties": {
         "kind": {
           "title": "Kind",
@@ -274,6 +274,30 @@
           ],
           "default": null,
           "title": "Location"
+        },
+        "partial": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Partial"
+        },
+        "requested_limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requested Limit"
         },
         "rows_tested": {
           "anyOf": [
@@ -304,10 +328,57 @@
           "title": "Sampled",
           "type": "boolean"
         },
+        "sampling": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sampling"
+        },
         "schema_only": {
           "default": false,
           "title": "Schema Only",
           "type": "boolean"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stop Reason"
+        },
+        "whole_table_not_evaluated": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Whole Table Not Evaluated"
         }
       },
       "required": [
@@ -332,6 +403,105 @@
         "row"
       ],
       "title": "SampleOut",
+      "type": "object"
+    },
+    "SourceInfo": {
+      "additionalProperties": false,
+      "description": "The live database a run tested: never a password, a token, a user name or a full URL.\n\n``schema`` is the database schema the source was opened with and ``object`` the table the\ncatalog resolved; ``auth`` names the sign-in method and ``tls`` the TLS mode in use.",
+      "properties": {
+        "auth": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Auth"
+        },
+        "database": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Database"
+        },
+        "host": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Host"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "object": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Object"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Port"
+        },
+        "schema": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Schema"
+        },
+        "tls": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tls"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "SourceInfo",
       "type": "object"
     },
     "Summary": {

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 
-from support.reports import all_statuses, check, make_report, sample
+from support.reports import all_statuses, check, live_report, live_source, make_report, sample
 
 from contractum.report.junit import report_to_junit
 
@@ -95,3 +95,57 @@ def test_a_report_without_checks_is_an_empty_suite() -> None:
     assert suite is not None
     assert suite.attrib["tests"] == "0"
     assert list(suite) == []
+
+
+def _properties(root: ET.Element) -> dict[str, str]:
+    return {prop.get("name") or "": prop.get("value") or "" for prop in root.iter("property")}
+
+
+def test_a_live_sample_carries_its_window_as_suite_properties() -> None:
+    root = _parse(report_to_junit(live_report(check("a", "passed"))))
+
+    suite = root.find("testsuite")
+    assert suite is not None
+    assert suite[0].tag == "properties"
+    assert _properties(root) == {
+        "contractum.sampling": "first-N (not random)",
+        "contractum.rows_tested": "10000",
+        "contractum.requested_limit": "10000",
+        "contractum.stop_reason": "rows",
+        "contractum.partial": "true",
+        "contractum.whole_table_not_evaluated": "2",
+        "contractum.source": (
+            "postgres: host db.example, port 5432, database shop, schema public, "
+            "table public.orders, sign-in password, TLS verify-full"
+        ),
+    }
+
+
+def test_a_local_full_run_has_no_properties() -> None:
+    root = _parse(report_to_junit(make_report(check("a", "passed"))))
+
+    assert root.find("testsuite/properties") is None
+
+
+def test_a_local_partial_run_has_only_the_properties_it_knows() -> None:
+    report = make_report(
+        check("a", "passed"), rows_tested=3, partial=True, whole_table_not_evaluated=1
+    )
+
+    assert _properties(_parse(report_to_junit(report))) == {
+        "contractum.rows_tested": "3",
+        "contractum.partial": "true",
+        "contractum.whole_table_not_evaluated": "1",
+    }
+
+
+def test_a_hostile_source_host_stays_one_escaped_attribute() -> None:
+    report = live_report(check("a", "passed"), source=live_source(host=HOSTILE))
+
+    data = report_to_junit(report)
+
+    source = _properties(_parse(data))["contractum.source"]
+    assert "host ab" in source
+    assert "<&>\"'f" in source
+    assert b"<&>" not in data
+    assert len(_parse(data).findall("testsuite/properties/property")) == 7

@@ -11,7 +11,7 @@ import pyarrow.parquet as pq
 import pytest
 from support.datasets import arrow_table, orders_rows
 from support.odcs import contract_doc
-from support.reports import all_statuses, schema_errors
+from support.reports import all_statuses, check, live_report, make_report, schema_errors
 
 from contractum.report import json_out
 from contractum.report.model import Report
@@ -115,3 +115,73 @@ def test_the_module_runs_as_a_script() -> None:
     )
 
     assert done.returncode == 0, done.stderr
+
+
+_LOCAL_DATASET = {
+    "kind": "parquet",
+    "location": "orders.parquet",
+    "rows_total": 4,
+    "rows_tested": 4,
+    "sampled": False,
+    "limit": None,
+    "schema_only": False,
+}
+
+
+def test_a_local_report_json_has_no_window_keys() -> None:
+    body = json.loads(json_out.report_to_json(make_report(check("a", "passed"))))
+
+    assert body["dataset"] == _LOCAL_DATASET
+    assert list(body["dataset"]) == list(_LOCAL_DATASET)
+
+
+def test_a_live_sample_report_carries_its_window_and_validates() -> None:
+    report = live_report(check("a", "skipped", skipped_reason="whole-table"))
+
+    body = json.loads(json_out.report_to_json(report))
+
+    dataset = body["dataset"]
+    assert body["schema_version"] == "1"
+    assert dataset["sampling"] == "first-N (not random)"
+    assert dataset["requested_limit"] == 10000
+    assert dataset["stop_reason"] == "rows"
+    assert dataset["partial"] is True
+    assert dataset["whole_table_not_evaluated"] == 2
+    assert dataset["source"] == {
+        "kind": "postgres",
+        "host": "db.example",
+        "port": 5432,
+        "database": "shop",
+        "schema": "public",
+        "object": "public.orders",
+        "auth": "password",
+        "tls": "verify-full",
+    }
+    assert schema_errors(body, _committed()) == []
+    assert Report.model_validate(body) == report
+
+
+def test_only_the_window_fields_that_are_set_appear() -> None:
+    report = make_report(check("a", "passed"), partial=True, whole_table_not_evaluated=0)
+
+    dataset = json.loads(json_out.report_to_json(report))["dataset"]
+
+    assert dataset == {**_LOCAL_DATASET, "partial": True, "whole_table_not_evaluated": 0}
+
+
+def test_the_schema_names_every_window_field_as_optional() -> None:
+    defs = _committed()["$defs"]
+    assert isinstance(defs, dict)
+    dataset = defs["DatasetInfo"]
+    window = {
+        "sampling",
+        "requested_limit",
+        "stop_reason",
+        "partial",
+        "whole_table_not_evaluated",
+        "source",
+    }
+
+    assert window <= set(dataset["properties"])
+    assert window.isdisjoint(dataset.get("required", []))
+    assert "schema" in defs["SourceInfo"]["properties"]

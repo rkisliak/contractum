@@ -371,6 +371,47 @@ def test_a_random_sample_never_passes_a_whole_table_check() -> None:
     assert report.exit_code(fail_on_skipped=True) == 1
 
 
+_WINDOW_FIELDS = ("sampling", "requested_limit", "stop_reason", "source")
+
+
+def test_a_local_run_that_sees_every_row_sets_no_window_field() -> None:
+    table = pa.table({"n": pa.array(range(10), pa.int64())})
+
+    for options in (TestOptions(), TestOptions(limit=10)):
+        dataset = run_test(_unique_contract(), table, options=options).dataset
+        assert dataset.partial is None
+        assert dataset.whole_table_not_evaluated is None
+        assert all(getattr(dataset, name) is None for name in _WINDOW_FIELDS)
+
+
+def test_a_cutting_local_limit_reports_partial_and_counts_the_unevaluated_checks() -> None:
+    table = pa.table({"n": pa.array(range(10), pa.int64())})
+
+    dataset = run_test(_unique_contract(), table, options=TestOptions(limit=3)).dataset
+
+    assert (dataset.partial, dataset.whole_table_not_evaluated) == (True, 2)
+    assert all(getattr(dataset, name) is None for name in _WINDOW_FIELDS)
+
+
+def test_a_random_sample_counts_its_row_count_as_not_evaluated() -> None:
+    table = pa.table({"n": pa.array(range(10), pa.int64())})
+
+    report = run_test(_unique_contract(), table, options=TestOptions(sample=0.5, seed=1))
+
+    assert report.dataset.partial is True
+    assert report.dataset.whole_table_not_evaluated == 2
+
+
+def test_a_schema_only_local_run_sets_no_window_field() -> None:
+    contract, table = _numbers()
+
+    dataset = run_test(contract, table, options=TestOptions(schema_only=True, limit=3)).dataset
+
+    assert dataset.partial is None
+    assert dataset.whole_table_not_evaluated is None
+    assert dataset.limit is None
+
+
 def test_schema_only_runs_only_the_schema_checks() -> None:
     contract, table = _numbers()
 

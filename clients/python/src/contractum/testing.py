@@ -27,10 +27,19 @@ from contractum.engine.checks import CheckOutcome, CheckSpec, Plan, Skipped
 from contractum.engine.lifecycle import lifecycle_outcome
 from contractum.engine.masking import MaskMode
 from contractum.engine.plan import PlanOptions, plan
+from contractum.engine.quality import WHOLE_TABLE_REASONS
 from contractum.engine.sampling import apply_sampling, with_source_total
 from contractum.errors import UsageError
 from contractum.odcs import SchemaObject, find_object, load_document
-from contractum.report.model import ContractInfo, DatasetInfo, Report, ToolInfo, build_report
+from contractum.report.model import (
+    FIRST_N_SAMPLING,
+    ContractInfo,
+    DatasetInfo,
+    Report,
+    SourceInfo,
+    ToolInfo,
+    build_report,
+)
 from contractum.sources import LoadedDataset, load_dataset
 from contractum.sources.coerce import coerce_to_contract
 from contractum.sources.live import LiveSource
@@ -131,15 +140,7 @@ def run_test(
     return build_report(
         tool=ToolInfo(version=contractum.__version__),
         contract=info,
-        dataset=DatasetInfo(
-            kind=loaded.kind,
-            location=loaded.location,
-            rows_total=run.rows_total,
-            rows_tested=run.rows_tested,
-            sampled=run.sampled,
-            limit=None if loaded.schema_only else opts.limit,
-            schema_only=loaded.schema_only,
-        ),
+        dataset=_dataset_info(loaded, run, opts),
         plan=run.plan,
         outcomes=run.outcomes,
         lifecycle=lifecycle,
@@ -157,6 +158,58 @@ class _Run:
     rows_total: int | None
     rows_tested: int
     sampled: bool
+    partial: bool = False
+
+
+def _dataset_info(loaded: LoadedDataset, run: _Run, opts: TestOptions) -> DatasetInfo:
+    """The dataset block: what was read, and for a live or partial read which window it was.
+
+    The window fields stay unset (and out of the JSON) for a local run that saw every row and
+    for any schema-only run, which reads no rows.
+    """
+    rows_read = not loaded.schema_only
+    live = loaded.source is not None
+    window = rows_read and (live or run.partial)
+    return DatasetInfo(
+        kind=loaded.kind,
+        location=loaded.location,
+        rows_total=run.rows_total,
+        rows_tested=run.rows_tested,
+        sampled=run.sampled,
+        limit=opts.limit if rows_read else None,
+        schema_only=loaded.schema_only,
+        sampling=FIRST_N_SAMPLING if live and rows_read else None,
+        requested_limit=loaded.requested_limit if rows_read else None,
+        stop_reason=loaded.stop_reason if rows_read else None,
+        partial=run.partial if window else None,
+        whole_table_not_evaluated=_whole_table_not_evaluated(run) if window else None,
+        source=_source_info(loaded),
+    )
+
+
+def _whole_table_not_evaluated(run: _Run) -> int:
+    """How many whole-table checks the window could not judge, at plan time or in the backend."""
+    reasons: dict[str, str | None] = {entry.check_id: entry.reason for entry in run.plan.skipped}
+    for outcome in run.outcomes:
+        reasons[outcome.check_id] = outcome.skipped_reason if outcome.status == "skipped" else None
+    return sum(1 for reason in reasons.values() if reason in WHOLE_TABLE_REASONS)
+
+
+def _source_info(loaded: LoadedDataset) -> SourceInfo | None:
+    """What the report says about a live source: its descriptor and the resolved table."""
+    descriptor = loaded.source
+    if descriptor is None:
+        return None
+    return SourceInfo(
+        kind=descriptor.kind,
+        host=descriptor.host,
+        port=descriptor.port,
+        database=descriptor.database,
+        schema_name=descriptor.schema,
+        object=loaded.source_object,
+        auth=descriptor.auth,
+        tls=descriptor.tls,
+    )
 
 
 def _data_run(obj: SchemaObject, opts: TestOptions, loaded: LoadedDataset) -> _Run:
@@ -176,7 +229,9 @@ def _data_run(obj: SchemaObject, opts: TestOptions, loaded: LoadedDataset) -> _R
     the_plan = plan(obj, _plan_options(opts, sampled=sampling.sampled, partial=sampling.partial))
     backend = ArrowBackend.from_sampling(table, sampling, parse_failures=failures)
     outcomes = backend.evaluate(the_plan.checks, _run_options(opts))
-    return _Run(the_plan, outcomes, loaded.rows_total, table.num_rows, sampling.sampled)
+    return _Run(
+        the_plan, outcomes, loaded.rows_total, table.num_rows, sampling.sampled, sampling.partial
+    )
 
 
 def _schema_run(obj: SchemaObject, opts: TestOptions, loaded: LoadedDataset) -> _Run:

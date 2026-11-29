@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from types import TracebackType
 from typing import Any, Self
@@ -9,9 +10,12 @@ from typing import Any, Self
 import pyarrow as pa
 import pytest
 from support.odcs import contract_doc
+from support.reports import schema_errors
 
 from contractum.engine.quality import WHOLE_TABLE_REASON
 from contractum.errors import DataLoadError, UsageError
+from contractum.report import json_out
+from contractum.report.model import SourceInfo
 from contractum.sources import load_dataset
 from contractum.sources.live import (
     DEFAULT_ROWS,
@@ -139,6 +143,7 @@ def test_a_whole_read_records_the_row_count_and_a_partial_one_does_not(
         requested,
     )
     assert loaded.source == source.descriptor
+    assert loaded.source_object == "public.orders"
 
 
 def test_a_schema_only_live_dataset_names_its_source() -> None:
@@ -148,6 +153,7 @@ def test_a_schema_only_live_dataset_names_its_source() -> None:
 
     assert (loaded.partial, loaded.stop_reason, loaded.requested_limit) == (False, None, None)
     assert loaded.source == source.descriptor
+    assert loaded.source_object == "public.orders"
 
 
 class _ValueSource(_FakeSource):
@@ -204,6 +210,93 @@ def test_a_live_window_judges_whole_table_checks_by_whether_it_holds_the_table(
     if unique == "skipped":
         assert statuses["unique"].skipped_reason == WHOLE_TABLE_REASON
         assert statuses["quality"].skipped_reason == WHOLE_TABLE_REASON
+
+
+_SOURCE_INFO = SourceInfo(
+    kind="postgres",
+    host="db.example",
+    port=5432,
+    database="shop",
+    schema_name=None,
+    object="public.orders",
+    auth="none",
+    tls="test",
+)
+
+
+def test_a_partial_live_read_reports_its_window_and_the_unevaluated_checks() -> None:
+    report = run_test(
+        _live_contract(), _ValueSource([1, 2, 3, 4, 5, 6]), options=TestOptions(limit=4)
+    )
+
+    dataset = report.dataset
+    assert dataset.sampling == "first-N (not random)"
+    assert (dataset.rows_tested, dataset.requested_limit, dataset.stop_reason) == (4, 4, "rows")
+    assert dataset.partial is True
+    assert dataset.whole_table_not_evaluated == 2
+    assert dataset.source == _SOURCE_INFO
+    assert dataset.rows_total is None
+    body = json.loads(json_out.report_to_json(report))
+    committed = json.loads(json_out.SCHEMA_PATH.read_text(encoding="utf-8"))
+    assert schema_errors(body, committed) == []
+    assert body["dataset"]["source"]["object"] == "public.orders"
+
+
+def test_a_live_read_that_holds_the_table_evaluates_everything() -> None:
+    report = run_test(_live_contract(), _ValueSource([1, 2, 3]))
+
+    dataset = report.dataset
+    assert (dataset.partial, dataset.whole_table_not_evaluated) == (False, 0)
+    assert (dataset.stop_reason, dataset.requested_limit) == (None, DEFAULT_ROWS)
+    assert "stop_reason" not in json.loads(json_out.report_to_json(report))["dataset"]
+
+
+def test_a_found_duplicate_is_not_counted_as_unevaluated() -> None:
+    report = run_test(_live_contract(), _ValueSource([1, 1, 3, 4, 5]), options=TestOptions(limit=4))
+
+    assert report.dataset.whole_table_not_evaluated == 1
+
+
+def test_a_schema_only_live_run_names_the_source_but_no_window() -> None:
+    report = run_test(_live_contract(), _ValueSource([1, 2]), options=TestOptions(schema_only=True))
+
+    dataset = report.dataset
+    assert dataset.source == _SOURCE_INFO
+    assert dataset.sampling is None
+    assert dataset.partial is None
+    assert dataset.whole_table_not_evaluated is None
+    assert dataset.requested_limit is None
+
+
+class _ReversedSource(_FakeSource):
+    """A live table whose catalog lists ``b`` before ``a``, the reverse of the contract."""
+
+    def schema(self, ref: TableRef) -> pa.Schema:
+        return pa.schema([pa.field("b", pa.int64()), pa.field("a", pa.int64())])
+
+    def read(self, ref: TableRef, columns: Sequence[str], limit: int | None) -> ReadResult:
+        table = pa.table({name: pa.array([1, 2], pa.int64()) for name in columns})
+        return ReadResult(table, 2, False, None)
+
+
+def test_checks_keep_the_contract_order_whatever_the_catalog_order() -> None:
+    contract = contract_doc(
+        schema=[
+            {
+                "name": "orders",
+                "properties": [
+                    {"name": "a", "logicalType": "integer", "required": True},
+                    {"name": "b", "logicalType": "integer", "required": True},
+                ],
+            }
+        ]
+    )
+
+    report = run_test(contract, _ReversedSource())
+
+    columns = [check.column for check in report.checks if check.column is not None]
+    assert columns.index("a") < columns.index("b")
+    assert columns == sorted(columns)
 
 
 def test_random_sampling_of_a_live_source_is_a_usage_error() -> None:

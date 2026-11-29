@@ -235,6 +235,10 @@ A local host (`localhost` or a loopback address, such as `127.0.0.1` or `::1`) k
 PostgreSQL defaults, so a database in a local container works without TLS. The report shows the
 TLS mode in its source block.
 
+For any other host, the client also turns off GSSAPI encryption. Otherwise libpq would use it
+instead of TLS whenever you hold a Kerberos ticket, and the report would show the wrong mode.
+Signing in with GSSAPI over TLS still works.
+
 The client ignores these PostgreSQL client files and variables, which could change where it
 connects or how it signs in:
 

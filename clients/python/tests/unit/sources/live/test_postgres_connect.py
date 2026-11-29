@@ -139,6 +139,20 @@ def test_the_descriptor_shows_the_tls_posture(recorded: list[dict[str, Any]]) ->
     assert recorded[0]["connect_timeout"] == 30
 
 
+def test_a_remote_host_never_trades_tls_for_gssapi_encryption(
+    recorded: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PGGSSENCMODE", "require")
+
+    pg.PostgresSource(_spec("db.example")).open()
+    pg.PostgresSource(_spec("127.0.0.1")).open()
+
+    remote, loopback = recorded
+    assert remote["gssencmode"] == "disable"
+    assert remote["sslmode"] == "verify-full"
+    assert "gssencmode" not in loopback
+
+
 def test_planted_libpq_files_and_variables_change_nothing_the_client_passes(
     recorded: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

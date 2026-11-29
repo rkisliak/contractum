@@ -18,8 +18,11 @@ named, whatever ``PGSERVICEFILE`` says).
 Transport security (``tls_kwargs``): a host that is not a loopback address gets
 ``sslmode=verify-full`` with the system trust store unless the URL or profile says otherwise; an
 ``sslrootcert`` path means ``verify-full`` with that CA, ``require`` and ``verify-ca`` are used as
-given, and ``disable``, ``allow`` or ``prefer`` are refused. Loopback hosts keep libpq's own
-behaviour, so local containers work.
+given, and ``disable``, ``allow`` or ``prefer`` are refused. Such a host also gets
+``gssencmode=disable``: libpq would otherwise try GSSAPI encryption first whenever a Kerberos
+ticket is at hand and then skip TLS, so the connection would not use the TLS mode the report
+shows (GSSAPI sign-in over TLS still works). Loopback hosts keep libpq's own behaviour, so local
+containers work.
 
 A contract's table name never enters SQL text: it is looked up in ``pg_class`` as a bound
 parameter, and only the names the catalog returns are quoted into the sample query with
@@ -175,6 +178,7 @@ class PostgresAdapter:
         )
         self._spec = spec
         self._tls = tls
+        self._gss = {} if is_loopback(spec.host) else {"gssencmode": "disable"}
         self._opener = connect if connect is not None else driver.connect
         self._conn: psycopg.Connection[_Row] | None = None
         self._cursor_numbers = itertools.count(1)
@@ -200,6 +204,7 @@ class PostgresAdapter:
             "connect_timeout": CONNECT_TIMEOUT,
             "options": _OPTIONS,
             **self._tls,
+            **self._gss,
         }
 
     def notice_before_sample(self) -> str | None:

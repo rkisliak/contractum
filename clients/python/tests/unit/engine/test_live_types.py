@@ -299,6 +299,7 @@ class _TypedAdapter:
     user = "reader"
     default_schema = "public"
     statement_timeout = 600
+    missing_table_hint = "pass --table SCHEMA.TABLE"
 
     def __init__(self, catalog: dict[str, str], rows: dict[str, list[Any]]) -> None:
         self.descriptor = SourceDescriptor(
@@ -310,6 +311,9 @@ class _TypedAdapter:
         self.selected: list[list[str]] = []
 
     def connect(self) -> None:
+        return None
+
+    def limit_statements(self, seconds: int) -> None:
         return None
 
     def classify_connect_error(self, exc: Exception) -> str:

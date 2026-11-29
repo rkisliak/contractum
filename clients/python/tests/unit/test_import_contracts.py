@@ -92,6 +92,13 @@ def _toml_value(value: object) -> str:
     return '"' + value + '"'
 
 
+# Every adapter imports its own drivers (each ignore_imports line must match an import).
+_ADAPTERS = {
+    "contractum.sources.live.postgres": "import psycopg\n",
+    "contractum.sources.live.sqlserver": "import mssql_python\nimport azure.identity\n",
+}
+
+
 def _tree_with_contract(root: Path, name: str, modules: dict[str, str]) -> None:
     """Write ``modules`` (dotted name -> source) and the real contract ``name`` under ``root``.
 
@@ -127,19 +134,23 @@ def _tree_with_contract(root: Path, name: str, modules: dict[str, str]) -> None:
         (ENGINE_PURE, {"contractum.engine": "import contractum.sources.live\n"}),
         (ENGINE_PURE, {"contractum.report": "import psycopg\n"}),
         (LIVE_LAYERS, {"contractum.sources.live": "import click\n"}),
+        (DRIVER_FENCE, {**_ADAPTERS, "contractum.cli": "import psycopg\n"}),
         (
             DRIVER_FENCE,
             {
-                "contractum.sources.live.postgres": "import psycopg\n",
-                "contractum.cli": "import psycopg\n",
+                **_ADAPTERS,
+                "contractum.sources.live.postgres": "import psycopg\nimport mssql_python\n",
             },
         ),
+        (DRIVER_FENCE, {**_ADAPTERS, "contractum.sources": "import azure.identity\n"}),
     ],
     ids=[
         "engine-imports-live",
         "report-imports-driver",
         "live-imports-click",
         "cli-imports-driver",
+        "adapter-imports-another-driver",
+        "sources-imports-azure",
     ],
 )
 def test_a_planted_live_violation_fails(tmp_path: Path, name: str, modules: dict[str, str]) -> None:
@@ -154,7 +165,7 @@ def test_a_planted_live_violation_fails(tmp_path: Path, name: str, modules: dict
     [
         (ENGINE_PURE, {"contractum.engine": "import pyarrow\n"}),
         (LIVE_LAYERS, {"contractum.sources.live": "import pyarrow\n"}),
-        (DRIVER_FENCE, {"contractum.sources.live.postgres": "import psycopg\n"}),
+        (DRIVER_FENCE, _ADAPTERS),
     ],
     ids=["engine-pure", "live-without-cli", "driver-in-its-adapter"],
 )

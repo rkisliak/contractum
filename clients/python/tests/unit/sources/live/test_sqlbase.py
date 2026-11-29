@@ -35,6 +35,7 @@ class _FakeAdapter:
     user = "reader"
     default_schema = "public"
     statement_timeout = 600
+    missing_table_hint = "pass --table SCHEMA.TABLE"
 
     def __init__(
         self,
@@ -64,6 +65,9 @@ class _FakeAdapter:
         self.calls.append("connect")
         if self.connect_error is not None:
             raise self.connect_error
+
+    def limit_statements(self, seconds: int) -> None:
+        self.calls.append(f"limit {seconds}")
 
     def classify_connect_error(self, exc: Exception) -> str:
         return "sign-in" if isinstance(exc, _SignInRefused) else "connect"

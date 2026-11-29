@@ -15,8 +15,10 @@ import pytest
 from contractum.errors import SourceError
 from contractum.sources.live import gate
 from contractum.sources.live import postgres as pg
+from contractum.sources.live import sqlserver as ms
 
 _SAMPLE = 'SELECT "id", "amount" FROM "public"."orders" LIMIT 10001'
+_MSSQL_SAMPLE = "SELECT TOP 10001 [id], [amount] FROM [dbo].[orders]"
 
 # Every text each template sends, from the adapter that sends it.
 _TEXTS: dict[str, tuple[str, ...]] = {
@@ -25,6 +27,11 @@ _TEXTS: dict[str, tuple[str, ...]] = {
     "pg.columns": (pg._COLUMNS,),
     "pg.tables": (pg._TABLES,),
     "pg.sample": (_SAMPLE,),
+    "mssql.resolve": (ms._RESOLVE_IN_SCHEMA, ms._RESOLVE_ANY_SCHEMA),
+    "mssql.names": (ms._NAMES_IN_SCHEMA, ms._NAMES_ANY_SCHEMA),
+    "mssql.columns": (ms._COLUMNS,),
+    "mssql.tables": (ms._TABLES,),
+    "mssql.sample": (_MSSQL_SAMPLE,),
 }
 
 _CATALOG = {
@@ -50,6 +57,23 @@ _GOLDEN: dict[str, set[str]] = {
     "pg.columns": _CATALOG | {"Alias", "GT", "NEQ", "Order", "Ordered"},
     "pg.tables": (_CATALOG - {"Not"}) | {"Order", "Ordered"},
     "pg.sample": {"Column", "From", "Identifier", "Limit", "Literal", "Select", "Table"},
+    "mssql.resolve": _CATALOG - {"Not"},
+    "mssql.names": _CATALOG - {"Not"},
+    "mssql.columns": {
+        "And",
+        "Column",
+        "EQ",
+        "From",
+        "Identifier",
+        "Order",
+        "Ordered",
+        "Placeholder",
+        "Select",
+        "Table",
+        "Where",
+    },
+    "mssql.tables": (_CATALOG - {"Not"}) | {"Order", "Ordered"},
+    "mssql.sample": {"Column", "From", "Identifier", "Limit", "Literal", "Select", "Table"},
 }
 
 # Verified ways a statement that looks harmless (or is plainly not) could write, lock or run code.
@@ -84,10 +108,24 @@ _BYPASSES = [
     pytest.param('SELECT "a" FROM "t" UNION SELECT "b" FROM "u"', id="union"),
     pytest.param('SELECT "a" FROM "t" LIMIT (SELECT 1)', id="subquery"),
     pytest.param("SELECT (", id="unparsable"),
+    # T-SQL shapes.
+    pytest.param("EXEC xp_cmdshell 'dir'", id="tsql-exec"),
+    pytest.param("SELECT TOP 1 [a] FROM [t] WITH (UPDLOCK)", id="tsql-lock-hint"),
+    pytest.param("WAITFOR DELAY '00:00:10'", id="tsql-waitfor"),
+    pytest.param("SELECT TOP 1 [a] FROM OPENROWSET('SQLNCLI', 'x', 'SELECT 1')", id="openrowset"),
+    pytest.param("DECLARE @x INT", id="tsql-declare"),
+    pytest.param("SELECT TOP 1 [a] FROM [t]; SHUTDOWN", id="tsql-stacked"),
+    pytest.param("SELECT TOP 1 [a] INTO #tmp FROM [t]", id="tsql-select-into"),
+    pytest.param("SELECT TOP 1 [a] FROM [t] FOR XML PATH", id="tsql-for-xml"),
+    pytest.param("SELECT TOP 1 [a] FROM [t] OPTION (MAXDOP 1)", id="tsql-option"),
+    pytest.param("SELECT TOP 1 [a] FROM [srv].[db].[dbo].[t]", id="tsql-linked-server"),
+    pytest.param("SELECT TOP (SELECT 1) [a] FROM [t]", id="tsql-top-subquery"),
+    pytest.param("SELECT TOP 1 [a] FROM OPENQUERY(srv, 'DELETE x')", id="openquery"),
+    pytest.param("UPDATE TOP (1) [t] SET [a] = 1", id="tsql-update"),
 ]
 
 # Functions no template may call, catalog helpers and casts included (D-27, strictest reading).
-_FUNCTIONS = [
+_PG_FUNCTIONS = [
     pytest.param("format_type(1, 2)", id="format_type"),
     pytest.param('lower("a")', id="lower"),
     pytest.param("pg_read_file('x')", id="pg_read_file"),
@@ -98,6 +136,19 @@ _FUNCTIONS = [
     pytest.param('CAST("a" AS TEXT)', id="cast"),
     pytest.param('"a"::TEXT', id="cast-operator"),
 ]
+_TSQL_FUNCTIONS = [
+    pytest.param("HAS_PERMS_BY_NAME('dbo.t', 'OBJECT', 'INSERT')", id="has_perms_by_name"),
+    pytest.param("LOWER([a])", id="lower"),
+    pytest.param("OBJECT_ID('x')", id="object_id"),
+    pytest.param("SUSER_NAME()", id="suser_name"),
+    pytest.param("GETDATE()", id="getdate"),
+    pytest.param("CAST([a] AS NVARCHAR(10))", id="cast"),
+    pytest.param("CONVERT(NVARCHAR(10), [a])", id="convert"),
+    pytest.param("DB_NAME()", id="db_name"),
+    pytest.param("SYSTEM_USER", id="system_user"),
+]
+_FUNCTIONS = {"postgres": _PG_FUNCTIONS, "tsql": _TSQL_FUNCTIONS}
+_FIRST_COLUMN = re.compile(r"^SELECT (TOP \d+ )?")
 
 
 class _Cursor:
@@ -150,14 +201,23 @@ def test_every_function_allow_list_is_empty() -> None:
     assert all(template.command is None for template in gate.TEMPLATES.values())
 
 
-@pytest.mark.parametrize("function", _FUNCTIONS)
-@pytest.mark.parametrize("template_id", sorted(_TEXTS))
+def _cases(dialect: str) -> list[Any]:
+    return [
+        pytest.param(template_id, function.values[0], id=f"{template_id}-{function.id}")
+        for template_id, template in sorted(gate.TEMPLATES.items())
+        if template.dialect == dialect
+        for function in _FUNCTIONS[dialect]
+    ]
+
+
+@pytest.mark.parametrize(("template_id", "function"), _cases("postgres") + _cases("tsql"))
 def test_a_function_in_any_template_is_refused(template_id: str, function: str) -> None:
+    dialect = gate.TEMPLATES[template_id].dialect
     for text in _TEXTS[template_id]:
-        planted = text.replace("SELECT ", f"SELECT {function}, ", 1)
+        planted = _FIRST_COLUMN.sub(lambda match: f"{match.group(0)}{function}, ", text, count=1)
         assert planted != text
 
-        error = _refused(template_id, planted)
+        error = _refused(template_id, planted, dialect)
 
         assert "function" in str(error)
 
@@ -165,7 +225,24 @@ def test_a_function_in_any_template_is_refused(template_id: str, function: str) 
 @pytest.mark.parametrize("text", _BYPASSES)
 @pytest.mark.parametrize("template_id", sorted(_TEXTS))
 def test_every_verified_bypass_is_refused_before_execute(template_id: str, text: str) -> None:
-    _refused(template_id, text)
+    _refused(template_id, text, gate.TEMPLATES[template_id].dialect)
+
+
+def test_the_sql_server_sample_is_what_the_adapter_builds() -> None:
+    import pyarrow as pa
+
+    from contractum.sources.live import TableRef
+
+    ref = TableRef(("dbo", "orders"), "dbo.orders")
+    fields = [pa.field("id", pa.int64()), pa.field("amount", pa.float64())]
+
+    assert ms.sample_text(ref, fields, 10001) == _MSSQL_SAMPLE
+
+
+def test_a_nested_select_is_refused_even_without_a_subquery_node() -> None:
+    error = _refused("mssql.sample", "SELECT TOP (SELECT 1) [a] FROM [t]", "tsql")
+
+    assert "a nested Select" in str(error)
 
 
 @pytest.mark.parametrize(
@@ -272,6 +349,21 @@ def test_execute_readonly_sends_plain_text_without_parameters() -> None:
     gate.execute_readonly(cursor, gate.Statement("pg.sample", "postgres", _SAMPLE))
 
     assert cursor.sent == [(_SAMPLE, None)]
+
+
+def test_execute_readonly_passes_no_parameter_argument_when_there_are_none() -> None:
+    sent: list[tuple[Any, ...]] = []
+
+    class _StrictCursor:
+        def execute(self, *args: Any) -> None:
+            sent.append(args)
+
+    gate.execute_readonly(_StrictCursor(), gate.Statement("mssql.sample", "tsql", _MSSQL_SAMPLE))
+    gate.execute_readonly(
+        _StrictCursor(), gate.Statement("mssql.tables", "tsql", ms._TABLES, ("dbo",))
+    )
+
+    assert sent == [(_MSSQL_SAMPLE,), (ms._TABLES, ("dbo",))]
 
 
 def test_execute_readonly_refuses_a_composed_query_that_renders_other_text() -> None:

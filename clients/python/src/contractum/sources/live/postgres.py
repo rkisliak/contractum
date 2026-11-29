@@ -126,6 +126,7 @@ class PostgresAdapter:
     label = "PostgreSQL"
     default_schema = "public"
     statement_timeout = STATEMENT_TIMEOUT
+    missing_table_hint = "pass --table SCHEMA.TABLE"
 
     def __init__(self, spec: SourceSpec, *, connect: Callable[..., Any] | None = None) -> None:
         """Check ``spec`` and load its secret; the connection opens in ``connect()``.
@@ -185,6 +186,10 @@ class PostgresAdapter:
             "options": _OPTIONS,
             **self._tls,
         }
+
+    def limit_statements(self, seconds: int) -> None:
+        """Nothing to do: ``cancel_safe`` stops any running statement, and the session's
+        statement timeout is the backstop."""
 
     def classify_connect_error(self, exc: Exception) -> ConnectFailure:
         text = str(exc).lower()

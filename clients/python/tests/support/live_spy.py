@@ -25,6 +25,9 @@ class SpyCursor:
 
     def execute(self, query: Any, params: Any = None) -> Any:
         self._spy.record(query, params)
+        if params is None:
+            # Pass no argument: mssql-python would bind a None argument as a parameter.
+            return self._cursor.execute(query)
         return self._cursor.execute(query, params)
 
     def executemany(self, query: Any, seq: Any) -> Any:

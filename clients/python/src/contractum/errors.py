@@ -110,8 +110,9 @@ class SourceError(ContractumError):
     """A live database source failed; ``code`` names the step that failed.
 
     The codes are ``connect``, ``sign-in``, ``not-found``, ``ambiguous-name``,
-    ``refused-statement``, ``timeout`` and ``driver-libraries``. The message never holds a
-    password, a token or a connection string: driver text is redacted before it gets here.
+    ``refused-statement``, ``read-access``, ``timeout`` and ``driver-libraries``. The message
+    never holds a password, a token or a connection string: driver text is redacted before it
+    gets here.
     """
 
     CODES = frozenset(
@@ -121,6 +122,7 @@ class SourceError(ContractumError):
             "not-found",
             "ambiguous-name",
             "refused-statement",
+            "read-access",
             "timeout",
             "driver-libraries",
         }

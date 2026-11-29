@@ -12,7 +12,10 @@ and reads no file. ``CONTRACTUM_KEYRING=0`` turns the keyring off; a keyring tha
 (none installed, or a plaintext or null backend) is skipped, never replaced by a file.
 
 Every value is registered with the connection's ``Redactor`` the moment it is loaded. Driver
-variables such as ``PGPASSWORD`` are never read here and never written to ``os.environ``.
+variables such as ``PGPASSWORD`` are never read here and never written to ``os.environ``. The one
+exception is a sign-in whose library reads its own variables (SQL Server ``auth=entra-default``:
+the default Azure credential reads ``AZURE_CLIENT_SECRET`` and the like): those values are only
+registered with the redactor, so a library error that repeats one is masked.
 """
 
 from __future__ import annotations
@@ -45,6 +48,14 @@ _KEYRING_FIELD: dict[tuple[str, str | None], str | None] = {
     ("snowflake", "pat"): "token",
     ("databricks", "pat"): "token",
     ("databricks", "m2m"): "client_secret",
+}
+# Sign-ins whose own library reads secrets from the environment: (kind, auth) -> variables.
+_LIBRARY_SECRETS: dict[tuple[str, str | None], tuple[str, ...]] = {
+    ("sqlserver", "entra-default"): (
+        "AZURE_CLIENT_SECRET",
+        "AZURE_CLIENT_CERTIFICATE_PASSWORD",
+        "AZURE_PASSWORD",
+    ),
 }
 _UNUSABLE_BACKEND_MODULES = ("keyring.backends.fail", "keyring.backends.null", "keyrings.alt")
 
@@ -118,6 +129,8 @@ def resolve_secrets(
         value = environ.get(secret_variable_of(spec, name)) or None
         redactor.register(value)
         values[name] = value
+    for variable in _LIBRARY_SECRETS.get((spec.kind, spec.auth), ()):
+        redactor.register(environ.get(variable) or None)
     wanted = keyring_field(spec)
     if wanted is not None and values[wanted] is None and keyring_enabled(environ):
         value = _from_keyring(keyring_user(spec), backend)

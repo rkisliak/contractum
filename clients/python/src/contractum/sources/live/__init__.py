@@ -38,6 +38,7 @@ from contractum.sources.live.spec import parse_source
 # opened (the same lazy pattern as the CLI command registry).
 CONNECTORS: dict[str, str] = {
     "postgres": "contractum.sources.live.postgres:PostgresSource",
+    "sqlserver": "contractum.sources.live.sqlserver:SqlServerSource",
 }
 
 

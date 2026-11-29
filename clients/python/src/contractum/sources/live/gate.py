@@ -8,12 +8,14 @@ refused (every template's function allow-list is empty, so no template may call 
 even a catalog helper such as ``format_type`` or a cast), as is any statement sqlglot can only
 read as an opaque command unless a template registers that exact ``SHOW``/``DESCRIBE`` shape. A
 data-changing CTE, a stacked second statement or a subquery cannot pass, because their nodes are
-on no template's list. A refusal names only the template and the offending node type, never the
-statement text (which may hold a hostile name).
+on no template's list, and no statement may hold another one of its own root type (T-SQL
+``TOP (SELECT ...)`` parses without a subquery node). A refusal names only the template and the
+offending node type, never the statement text (which may hold a hostile name).
 
 This is defence in depth: identifiers in the text come from the catalog and are quoted by the
-driver, and PostgreSQL also runs the session read-only. No other module under
-``contractum.sources.live`` executes a statement (``tests/unit/test_execute_choke_point.py``).
+driver, PostgreSQL also runs the session read-only, and SQL Server needs a read-only login. No
+other module under ``contractum.sources.live`` executes a statement
+(``tests/unit/test_execute_choke_point.py``).
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from contractum.errors import ExtraNotInstalledError, SourceError
 
 # The optional extra that brings sqlglot along with each dialect's driver.
 # Each template allows exactly the nodes its statements use (a golden test pins this).
-_EXTRA_OF_DIALECT = {"postgres": "postgres"}
+_EXTRA_OF_DIALECT = {"postgres": "postgres", "tsql": "sqlserver"}
 
 _SELECT_CORE = frozenset({"Select", "From", "Table", "TableAlias", "Column", "Identifier"})
 _FILTER = frozenset({"Where", "And", "EQ", "In", "Not", "Literal", "Placeholder"})
@@ -84,6 +86,24 @@ TEMPLATES: dict[str, Template] = {
     "pg.sample": Template(
         "postgres", "Select", (_SELECT_CORE - {"TableAlias"}) | frozenset({"Limit", "Literal"})
     ),
+    # SQL Server: the same shapes over sys.objects / sys.schemas and INFORMATION_SCHEMA.COLUMNS,
+    # with ``?`` parameters. No template calls a function (no LOWER, no HAS_PERMS_BY_NAME).
+    "mssql.resolve": Template("tsql", "Select", _CATALOG - {"Not"}),
+    "mssql.names": Template("tsql", "Select", _CATALOG - {"Not"}),
+    "mssql.tables": Template(
+        "tsql", "Select", (_CATALOG - {"Not"}) | frozenset({"Order", "Ordered"})
+    ),
+    "mssql.columns": Template(
+        "tsql",
+        "Select",
+        (_SELECT_CORE - {"TableAlias"})
+        | frozenset({"Where", "And", "EQ", "Placeholder"})
+        | frozenset({"Order", "Ordered"}),
+    ),
+    # SELECT TOP (n) of the listed columns of one table.
+    "mssql.sample": Template(
+        "tsql", "Select", (_SELECT_CORE - {"TableAlias"}) | frozenset({"Limit", "Literal"})
+    ),
 }
 
 
@@ -122,6 +142,11 @@ def check(statement: Statement) -> None:
     if root != template.root:
         raise SourceError("refused-statement", f"refused statement {template_id}: root {root}")
     for node in tree.walk():
+        if node is not tree and type(node).__name__ == root:
+            # A second statement nested inside the first, such as T-SQL ``TOP (SELECT ...)``.
+            raise SourceError(
+                "refused-statement", f"refused statement {template_id}: a nested {root}"
+            )
         _check_node(node, template, template_id)
 
 
@@ -140,7 +165,11 @@ def execute_readonly(cursor: Any, statement: Statement, composed: Any = None) ->
                 "refused-statement", f"refused statement {statement.template_id}: text changed"
             )
         query = composed
-    cursor.execute(query, statement.params or None)
+    if statement.params:
+        cursor.execute(query, statement.params)
+    else:
+        # Some drivers (mssql-python) would bind a None argument as a parameter.
+        cursor.execute(query)
 
 
 def _sqlglot(dialect: str) -> Any:
@@ -170,9 +199,12 @@ def _parse(sqlglot: Any, statement: Statement) -> Sequence[Any]:
 
 def _check_command(tree: Any, template: Template, template_id: str) -> None:
     keyword = str(tree.this).upper()
-    rest = tree.expression.name if tree.expression is not None else ""
+    # The rest of the command is a node or, in some dialects (T-SQL ``BEGIN``), plain text.
+    expression = tree.args.get("expression")
+    rest = getattr(expression, "name", expression) if expression is not None else ""
     if (
-        template.root != "Command"
+        not isinstance(rest, str)
+        or template.root != "Command"
         or template.command is None
         or keyword not in ("SHOW", "DESCRIBE")
         or not template.command.fullmatch(rest)

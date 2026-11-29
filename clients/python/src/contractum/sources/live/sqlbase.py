@@ -46,8 +46,9 @@ class SqlAdapter(Protocol):
 
     ``label`` names the engine in messages (``PostgreSQL``), ``user`` is the sign-in name shown
     by a connection check (None for the driver's default), ``default_schema`` the schema whose
-    tables a check without a table lists, and ``statement_timeout`` the server-side limit in
-    seconds that backs up the client deadline.
+    tables a check without a table lists, ``statement_timeout`` the server-side limit in
+    seconds that backs up the client deadline, and ``missing_table_hint`` the hint of a name that
+    matches no table.
     """
 
     descriptor: SourceDescriptor
@@ -56,9 +57,19 @@ class SqlAdapter(Protocol):
     user: str | None
     default_schema: str
     statement_timeout: int
+    missing_table_hint: str
 
     def connect(self) -> None:
         """Open the connection and sign in."""
+        ...
+
+    def limit_statements(self, seconds: int) -> None:
+        """Bound each following statement to about ``seconds`` on the server.
+
+        Called before a bounded read or structure check. An engine whose ``cancel`` stops any
+        running statement may do nothing; one that cannot cancel a statement before its first
+        row (SQL Server) sets a server-side timeout here.
+        """
         ...
 
     def classify_connect_error(self, exc: Exception) -> ConnectFailure:
@@ -181,6 +192,7 @@ class SqlSource:
             ProbeStage("connect", True, place),
             ProbeStage("sign-in", True, adapter.user or "default user"),
         )
+        adapter.limit_statements(timeout)
         deadline = Deadline(timeout)
         self._deadline = deadline
         try:
@@ -218,7 +230,7 @@ class SqlSource:
         raise SourceError(
             "not-found",
             f"no table or view named {shown} in database {self.descriptor.database!r}",
-            hint="pass --table SCHEMA.TABLE",
+            hint=self._adapter.missing_table_hint,
         )
 
     def schema(self, ref: TableRef) -> pa.Schema:
@@ -253,6 +265,7 @@ class SqlSource:
             return ReadResult(pa.table({}), 0, True, None)
         adapter = self._adapter
         self.open()
+        adapter.limit_statements(limits.timeout)
         try:
             with self._guard("refused-statement"):
                 result = bounded_read(

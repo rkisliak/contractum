@@ -357,12 +357,12 @@ class DatabricksSource(SqlSource):
 
 
 def open_databricks(spec: SourceSpec) -> LiveSource:
-    """The source for ``spec``: the SQL connector for a source with a workspace host."""
+    """The source for ``spec``: the running Spark session for ``databricks:///CATALOG/SCHEMA``
+    (no host; refused outside a Databricks runtime), the SQL connector otherwise."""
     if spec.host is None:
-        raise UsageError(
-            "reading the Spark session of a Databricks runtime is not supported by this version",
-            hint="give the workspace host: databricks://HOST/CATALOG/SCHEMA?http_path=...",
-        )
+        from contractum.sources.live import databricks_spark
+
+        return databricks_spark.open_spark(spec)
     return DatabricksSource(spec)
 
 

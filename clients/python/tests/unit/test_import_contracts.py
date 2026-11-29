@@ -98,6 +98,7 @@ _ADAPTERS = {
     "contractum.sources.live.sqlserver": "import mssql_python\nimport azure.identity\n",
     "contractum.sources.live.snowflake": "import snowflake.connector\n",
     "contractum.sources.live.databricks": "import databricks.sql\nimport databricks.sdk.core\n",
+    "contractum.sources.live.databricks_spark": "import pyspark.sql\n",
 }
 
 
@@ -149,6 +150,13 @@ def _tree_with_contract(root: Path, name: str, modules: dict[str, str]) -> None:
             DRIVER_FENCE,
             {**_ADAPTERS, "contractum.sources.live.sqlbase": "import snowflake.connector\n"},
         ),
+        (
+            DRIVER_FENCE,
+            {
+                **_ADAPTERS,
+                "contractum.sources.live.databricks": "import databricks.sql\nimport pyspark\n",
+            },
+        ),
     ],
     ids=[
         "engine-imports-live",
@@ -158,6 +166,7 @@ def _tree_with_contract(root: Path, name: str, modules: dict[str, str]) -> None:
         "adapter-imports-another-driver",
         "sources-imports-azure",
         "shared-code-imports-snowflake",
+        "connector-adapter-imports-pyspark",
     ],
 )
 def test_a_planted_live_violation_fails(tmp_path: Path, name: str, modules: dict[str, str]) -> None:

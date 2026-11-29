@@ -2,7 +2,8 @@
 # workspace: it has its own pyproject.toml and uv.lock, so every job runs from clients/python and
 # the server workflow (ci.yml) never sees these files. One aggregate check, `sdk-ok`, is the thing
 # branch protection should require. `sdk-integration` runs the real-stack suite against the compose
-# test profile and holds the binding D-48 coverage floor (unit plus integration, combined).
+# test profile, then the live database tests (tests/live, their own containers), and holds the
+# binding D-48 coverage floor (unit, integration and live, combined).
 name: SDK
 
 on:
@@ -164,7 +165,7 @@ jobs:
         run: .venv-latest/bin/python -m pytest -m unit -q
 
   # Unit-only coverage floor: an extra, labelled as such. The binding D-48 floor is the combined
-  # unit plus integration figure that `sdk-integration` below measures.
+  # unit+integration+live figure that `sdk-integration` below measures.
   sdk-unit-coverage:
     name: sdk-unit-coverage (unit-only floor, extra to the D-48 combined floor)
     runs-on: ubuntu-latest
@@ -191,8 +192,9 @@ jobs:
       - name: Coverage floor (unit-only, 98 percent)
         run: uv run --no-sync coverage report --fail-under=98
 
-  # The D-48 floor: the integration suite against the real stack (compose test profile, D-41) with
-  # unit and integration coverage combined, 98 percent minimum. `sdk-unit-coverage` stays as the
+  # The D-48 floor: the integration suite against the real stack (compose test profile, D-41) and
+  # the live database tests, with unit, integration and live coverage combined, 98 percent
+  # minimum. `sdk-unit-coverage` stays as the
   # labelled unit-only extra. It never prints `.dev`: the three IT variables only name files.
   sdk-integration:
     name: sdk-integration (real stack, combined coverage floor)

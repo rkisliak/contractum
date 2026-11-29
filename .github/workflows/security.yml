@@ -370,7 +370,7 @@ jobs:
         run: uv run pytest -m "integration and not timing and not performance" -q --cov --cov-append --cov-report=
       - name: Combined Python coverage report (coverage.xml)
         run: uv run coverage xml -o coverage.xml
-      # SDK coverage (clients/python) is also unit plus integration combined (D-48): the integration
+      # SDK coverage (clients/python) is unit, integration and live combined (D-48): the integration
       # run needs the compose stack. `.dev` holds the generated secrets: nothing here prints it, and
       # the stack is torn down with its volumes before the scan.
       - name: Prepare bind-mount directories

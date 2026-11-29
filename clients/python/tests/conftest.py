@@ -14,13 +14,15 @@ _TESTS = Path(__file__).parent
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Mark tests under tests/unit as unit and under tests/integration as integration."""
+    """Mark each test by its directory: tests/unit, tests/integration or tests/live."""
     for item in items:
         parents = Path(str(item.path)).parents
         if _TESTS / "unit" in parents:
             item.add_marker(pytest.mark.unit)
         elif _TESTS / "integration" in parents:
             item.add_marker(pytest.mark.integration)
+        elif _TESTS / "live" in parents:
+            item.add_marker(pytest.mark.live)
 
 
 @pytest.fixture

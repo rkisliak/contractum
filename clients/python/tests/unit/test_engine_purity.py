@@ -42,9 +42,12 @@ def _synthetic_tree(root: Path, module: str, body: str) -> Path:
     internal = [*contract["source_modules"], *contract["forbidden_modules"]]  # type: ignore[misc]
     for dotted in internal:
         if dotted.startswith("contractum."):
-            directory = package / dotted.split(".")[1]
-            directory.mkdir(exist_ok=True)
-            (directory / "__init__.py").write_text("")
+            # Nested modules (contractum.sources.live) need every package level.
+            directory = package
+            for part in dotted.split(".")[1:]:
+                directory = directory / part
+                directory.mkdir(exist_ok=True)
+                (directory / "__init__.py").touch()
     (package / "engine" / f"{module}.py").write_text(body)
     forbidden = ", ".join(f'"{name}"' for name in contract["forbidden_modules"])  # type: ignore[attr-defined]
     sources = ", ".join(f'"{name}"' for name in contract["source_modules"])  # type: ignore[attr-defined]

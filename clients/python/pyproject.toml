@@ -103,6 +103,11 @@ module = [
 ]
 ignore_missing_imports = true
 
+# pyspark ships no type information; the database drivers ship py.typed.
+[[tool.mypy.overrides]]
+module = ["pyspark", "pyspark.*"]
+ignore_missing_imports = true
+
 [[tool.mypy.overrides]]
 module = ["contractum._generated.*"]
 ignore_errors = true
@@ -174,4 +179,34 @@ forbidden_modules = [
   "contractum._generated",
   "contractum.auth",
   "contractum.client",
+  "contractum.sources.live",
+  "psycopg",
+  "mssql_python",
+  "snowflake",
+  "databricks",
+  "pyspark",
+  "azure",
 ]
+
+[[tool.importlinter.contracts]]
+name = "live sources stay out of the CLI and network layers"
+type = "forbidden"
+source_modules = ["contractum.sources.live"]
+forbidden_modules = [
+  "click",
+  "rich",
+  "httpx",
+  "contractum.cli",
+  "contractum._transport",
+  "contractum._api",
+  "contractum.auth",
+  "contractum.client",
+]
+
+# Each database driver is imported only by its own adapter module.
+[[tool.importlinter.contracts]]
+name = "database drivers only in their adapter"
+type = "forbidden"
+source_modules = ["contractum"]
+forbidden_modules = ["psycopg"]
+ignore_imports = ["contractum.sources.live.postgres -> psycopg"]

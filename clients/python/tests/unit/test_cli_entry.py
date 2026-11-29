@@ -523,7 +523,7 @@ def test_every_error_class_exits_2() -> None:
         for value in vars(errors).values()
         if isinstance(value, type) and issubclass(value, ContractumError)
     ]
-    assert len(classes) == 18
+    assert len(classes) == 19
     assert {cls.exit_code for cls in classes} == {2}
 
 

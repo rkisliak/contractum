@@ -83,13 +83,20 @@ def canonical_label(slot: str, kid: str, destination: Sequence[str | int]) -> by
     return b"".join(len(part).to_bytes(4, "big") + part for part in parts)
 
 
+# The target fields a secret is bound to, in label order, for each provider.
+_DESTINATION_FIELDS: Final = {
+    "smtp": ("host", "port", "tls", "username"),
+    "graph": ("tenant_id", "client_id", "mailbox"),
+}
+
+
 def destination_of(provider: str, target: Mapping[str, Any]) -> tuple[str | int, ...]:
-    """The destination a secret is bound to, from the stored (already normalised) target values."""
-    if provider == "smtp":
-        return ("smtp", target["host"], target["port"], target["tls"], target["username"])
-    if provider == "graph":
-        return ("graph", target["tenant_id"], target["client_id"], target["mailbox"])
-    raise SecretBoxError(_MSG_PROVIDER)
+    """The destination a secret is bound to, from the stored (already normalised) target values:
+    the provider name, then that provider's target fields in order."""
+    fields = _DESTINATION_FIELDS.get(provider)
+    if fields is None:
+        raise SecretBoxError(_MSG_PROVIDER)
+    return (provider, *(target[name] for name in fields))
 
 
 def load_public_key(pem: bytes) -> rsa.RSAPublicKey:

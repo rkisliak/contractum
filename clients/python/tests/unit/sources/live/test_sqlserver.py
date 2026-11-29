@@ -183,7 +183,7 @@ class _Credential:
     args: tuple[Any, ...]
     closed: bool = False
 
-    def get_token(self, *scopes: str) -> Any:  # pragma: no cover - the fake driver never asks
+    def get_token(self, *scopes: str) -> Any:  # the fake driver never asks for a token
         raise AssertionError("no token is requested in unit tests")
 
     def close(self) -> None:
@@ -308,7 +308,7 @@ def test_the_connector_is_registered() -> None:
 # --- connect errors -------------------------------------------------------------------------------
 
 
-def _never(*args: Any, **kwargs: Any) -> Any:  # pragma: no cover - must not be called
+def _never(*args: Any, **kwargs: Any) -> Any:  # must not be called
     raise AssertionError("connect must not be called")
 
 

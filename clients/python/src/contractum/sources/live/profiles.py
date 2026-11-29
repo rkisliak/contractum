@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, fields
 from pathlib import Path
+from typing import Any
 
 from contractum._profiles_file import PROFILE_NAME, config_path, read_profiles_file
 from contractum.errors import ConfigError
@@ -86,7 +87,9 @@ def _checked_name(name: str) -> str:
 def _profile(name: str, table: object) -> SourceProfile:
     if not isinstance(table, dict):
         raise ConfigError(f"source profile {name!r} must be a table")
-    values = {
+    # Each value has the type of its field (``_checked_value`` checks it per key), which no
+    # single static type of the mapping can say.
+    values: dict[str, Any] = {
         _checked_key(name, str(key)): _checked_value(name, str(key), value)
         for key, value in table.items()
     }
@@ -95,7 +98,7 @@ def _profile(name: str, table: object) -> SourceProfile:
         raise ConfigError(
             f"source profile {name!r} needs a kind", hint=f"kind is one of: {', '.join(KINDS)}"
         )
-    return SourceProfile(**values)  # type: ignore[arg-type]
+    return SourceProfile(**values)
 
 
 def _checked_key(name: str, key: str) -> str:

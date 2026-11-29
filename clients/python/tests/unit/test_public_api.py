@@ -45,12 +45,17 @@ def test_documented_imports_work() -> None:
     from contractum import (
         Client,
         ContractVersion,
+        LiveSource,
         Report,
         assert_conforms,
         compare,
+        connect,
         run_test,
     )
+    from contractum.sources import live
 
+    assert connect is live.connect
+    assert LiveSource is live.LiveSource
     assert callable(compare)
     assert callable(run_test)
     assert callable(assert_conforms)

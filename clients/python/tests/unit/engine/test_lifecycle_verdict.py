@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 
 import pytest
+from support.reports import check, live_report
 
 from contractum.engine.checks import CheckOutcome, Plan, Skipped, Status
 from contractum.engine.lifecycle import LIFECYCLE_CHECK_ID, lifecycle_outcome
@@ -166,6 +167,22 @@ def test_summary_text_truncates_with_a_plus_m_more_line() -> None:
 
     assert len(lines) == 4
     assert lines[-1] == "+3 more"
+
+
+def test_summary_text_names_the_window_of_a_live_read_after_the_counts() -> None:
+    report = live_report(check("orders.amount.required", "failed", message="2 nulls"))
+
+    lines = report.summary_text().splitlines()
+
+    assert lines[0].startswith("contract payments.orders@1.1.0 object orders: 0 passed, 1 failed")
+    assert lines[1:] == [
+        "first 10000 rows (not random, not reproducible); 2 whole-table checks not evaluated",
+        "failed orders.amount.required: 2 nulls",
+    ]
+
+
+def test_summary_text_of_a_read_of_every_local_row_has_no_window_line() -> None:
+    assert _report(["failed"]).summary_text().splitlines()[1] == "failed o.c0: m"
 
 
 def test_zero_evaluated_checks_say_so_and_exit_zero() -> None:

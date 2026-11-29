@@ -178,7 +178,14 @@ class Report(_Model):
         return 0
 
     def summary_text(self, *, max_checks: int = 20) -> str:
-        """A short text for terminals and comments: counts, then one line per non-passed check."""
+        """A short text for terminals and comments: counts, then one line per non-passed check.
+
+        A live or partial read adds a line after the counts that says which rows were tested
+        and how many whole-table checks that window could not evaluate.
+        """
+        # text.py builds on this module, so its helper is imported here, not at the top.
+        from contractum.report.text import window_line
+
         summary = self.summary
         contract = f"{self.contract.odcs_id or '-'}@{self.contract.semver or '-'}"
         lines = [
@@ -186,6 +193,9 @@ class Report(_Model):
             f"{summary.failed} failed, {summary.warning} warning, {summary.skipped} skipped, "
             f"{summary.error} error"
         ]
+        window = window_line(self.dataset)
+        if window is not None:
+            lines.append(window)
         if summary.total - summary.skipped == 0:
             lines.append("no checks were evaluated")
         shown = [check for check in self.checks if check.status != "passed"]

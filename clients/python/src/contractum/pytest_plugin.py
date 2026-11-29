@@ -1,4 +1,4 @@
-"""The pytest plugin: ``contractum_contract`` and ``contractum_client`` fixtures.
+"""The pytest plugin: ``contractum_contract``, ``contractum_client`` and ``contractum_source``.
 
 It is registered through the ``pytest11`` entry point and costs nothing unless a fixture is
 requested: this module imports only the standard library and pytest, and registers no hooks that
@@ -16,13 +16,26 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from contractum.pytest_support import DEFAULT_LOCK_NAME, ContractResolver, assert_conforms
+from contractum.pytest_support import (
+    DEFAULT_LOCK_NAME,
+    ContractResolver,
+    SourceConnections,
+    assert_conforms,
+    error_text,
+)
 
 if TYPE_CHECKING:
     from contractum.client import Client
     from contractum.contracts import ContractVersion
+    from contractum.sources.live import LiveSource
 
-__all__ = ["assert_conforms", "contractum_client", "contractum_contract", "pytest_addoption"]
+__all__ = [
+    "assert_conforms",
+    "contractum_client",
+    "contractum_contract",
+    "contractum_source",
+    "pytest_addoption",
+]
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -81,7 +94,35 @@ def contractum_contract(
         try:
             return _contractum_resolver.get(ref)
         except ContractumError as exc:
-            hint = f" ({exc.hint})" if exc.hint else ""
-            pytest.fail(f"contractum: cannot get contract {ref!r}: {exc}{hint}", pytrace=False)
+            pytest.fail(
+                f"contractum: cannot get contract {ref!r}: {error_text(exc)}", pytrace=False
+            )
 
     return get
+
+
+@pytest.fixture(scope="session")
+def contractum_source() -> Iterator[Callable[[str], LiveSource]]:
+    """A function that returns the open live source for a URL or a saved source profile name.
+
+    Each source connects once per session (once per worker process under pytest-xdist) and every
+    connection is closed when the session ends. A source that cannot be opened fails the test
+    with the redacted error and its hint, and is not tried again in the same session.
+
+    Example: ``assert_conforms(contractum_source("prod-pg"), contract, table="public.orders")``.
+    """
+    connections = SourceConnections()
+
+    def get(source: str) -> LiveSource:
+        from contractum.errors import ContractumError
+
+        try:
+            return connections.get(source)
+        except ContractumError as exc:
+            pytest.fail(f"contractum: cannot connect to source: {error_text(exc)}", pytrace=False)
+
+    yield get
+    errors = connections.close()
+    if errors:
+        reasons = "; ".join(error_text(exc) for exc in errors)
+        pytest.fail(f"contractum: cannot close a source: {reasons}", pytrace=False)

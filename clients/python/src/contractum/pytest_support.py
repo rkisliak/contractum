@@ -1,8 +1,9 @@
 """What the pytest plugin and the ``assert_conforms`` helper stand on.
 
 ``ContractResolver`` turns a contract reference into a ``ContractVersion`` once per pytest session
-(fewer audited reads on the server). ``assert_conforms`` tests data against a contract and raises
-``AssertionError`` with the engine-rendered, masked and bounded report text.
+(fewer audited reads on the server). ``SourceConnections`` opens one connection per live source
+for the session and closes them all at its end. ``assert_conforms`` tests data against a contract
+and raises ``AssertionError`` with the engine-rendered, masked and bounded report text.
 
 Nothing heavy is imported at module level: pyarrow, httpx and the client load only when a
 fixture or ``assert_conforms`` is actually used, so an unrelated pytest run pays nothing. This
@@ -12,6 +13,7 @@ module does not import pytest either, so ``contractum.assert_conforms`` works wi
 from __future__ import annotations
 
 import os
+import sys
 import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -20,7 +22,9 @@ if TYPE_CHECKING:
     from contractum.client import Client
     from contractum.contracts import ContractVersion
     from contractum.engine.masking import MaskMode
+    from contractum.errors import ContractumError
     from contractum.report.model import Report
+    from contractum.sources.live import LiveSource
 
 DEFAULT_LOCK_NAME = "contractum.lock"
 FROZEN_ENV = "CONTRACTUM_FROZEN"
@@ -128,6 +132,103 @@ class ContractResolver:
         return found
 
 
+def redacted(text: str) -> str:
+    """``text`` passed through the redactor of every live source still in use.
+
+    The redaction module is loaded only by a live source, so when it is not loaded there is no
+    source secret to remove and nothing is imported here.
+    """
+    redact = sys.modules.get("contractum.sources.live.redact")
+    if redact is None:
+        return text
+    cleaned: str = redact.clean_all(text)
+    return cleaned
+
+
+def error_text(exc: ContractumError) -> str:
+    """The message of ``exc`` and its hint, redacted, on one line."""
+    hint = f" ({exc.hint})" if exc.hint else ""
+    return redacted(f"{exc}{hint}")
+
+
+class SourceConnections:
+    """The live sources of one pytest session: one open connection per source text.
+
+    ``get`` connects and signs in on the first request for a source and returns the same object
+    afterwards. A source that failed to open fails again with the same error and is not tried
+    again, so a wrong password costs one refused sign-in per session, not one per test.
+    ``close`` closes every connection.
+    """
+
+    def __init__(self) -> None:
+        self._open: dict[str, LiveSource] = {}
+        self._failed: dict[str, ContractumError] = {}
+
+    def get(self, source: str) -> LiveSource:
+        """The open live source for ``source`` (a URL or a saved source profile name)."""
+        found = self._open.get(source)
+        if found is not None:
+            return found
+        failed = self._failed.get(source)
+        if failed is not None:
+            raise failed.with_traceback(None)
+        from contractum.errors import ContractumError
+        from contractum.sources.live import connect
+
+        try:
+            opened = connect(source)
+        except ContractumError as exc:
+            self._failed[source] = _scrubbed(exc)
+            raise
+        try:
+            _open_now(opened)
+        except ContractumError as exc:
+            # Scrubbed while the source, and with it its redactor, is still alive.
+            self._failed[source] = _scrubbed(exc)
+            _close_quietly(opened)
+            raise
+        self._open[source] = opened
+        return opened
+
+    def close(self) -> list[ContractumError]:
+        """Close every connection; return the errors of the ones that did not close cleanly."""
+        from contractum.errors import ContractumError
+
+        opened = list(self._open.values())
+        self._open.clear()
+        errors: list[ContractumError] = []
+        for source in opened:
+            try:
+                source.close()
+            except ContractumError as exc:
+                errors.append(exc)
+        return errors
+
+
+def _scrubbed(exc: ContractumError) -> ContractumError:
+    """``exc`` with its message and hint passed through every live redactor, in place."""
+    exc.args = (redacted(str(exc)),)
+    if exc.hint is not None:
+        exc.hint = redacted(exc.hint)
+    return exc
+
+
+def _open_now(source: LiveSource) -> None:
+    """Connect and sign in now when the source can (it would otherwise do it on first use)."""
+    opener = getattr(source, "open", None)
+    if callable(opener):
+        opener()
+
+
+def _close_quietly(source: LiveSource) -> None:
+    from contractum.errors import ContractumError
+
+    try:
+        source.close()
+    except ContractumError:
+        pass
+
+
 def failure_text(report: Report, *, max_failures: int, max_checks: int = _MAX_CHECKS) -> str:
     """The report summary with the masked, bounded failing values under each check that has any.
 
@@ -156,14 +257,20 @@ def assert_conforms(
     max_failures: int = 5,
     mask: MaskMode = "auto",
     strict: bool = False,
+    table: str | None = None,
+    timeout: int | None = None,
     **options: Any,
 ) -> Report:
     """Assert that ``data`` conforms to ``contract``; return the report when it does.
 
+    ``data`` is anything ``run_test`` reads: a file path, a data frame, an Arrow object or an open
+    live source (from ``contractum.connect`` or the ``contractum_source`` fixture).
     ``contract`` is a ``ContractVersion`` (from the ``contractum_contract`` fixture or
     ``Client.get``), a document mapping, YAML or JSON text or a contract file path; reference
     strings are not resolved here. ``object`` selects the schema object, ``max_failures`` bounds
-    the failing values shown per check and ``mask`` is ``auto``, ``all`` or ``none``. A failed
+    the failing values shown per check and ``mask`` is ``auto``, ``all`` or ``none``. For a live
+    source ``table`` names the table (the contract's physical name or name when None) and
+    ``timeout`` limits the read to that many seconds; both are refused for other data. A failed
     check fails the assertion; a warning only does with ``strict=True``. A skipped check never
     does. Other keyword options are those of ``TestOptions`` (``extra``, ``sample``, ``limit``...).
 
@@ -173,7 +280,13 @@ def assert_conforms(
     from contractum.testing import TestOptions, run_test
 
     opts = TestOptions(
-        object_name=object, max_failures=max_failures, mask=mask, strict=strict, **options
+        object_name=object,
+        max_failures=max_failures,
+        mask=mask,
+        strict=strict,
+        table=table,
+        timeout=timeout,
+        **options,
     )
     report = run_test(contract, data, options=opts)
     if report.exit_code(strict=opts.strict, fail_on_skipped=opts.fail_on_skipped) != 0:
@@ -181,4 +294,12 @@ def assert_conforms(
     return report
 
 
-__all__ = ["ContractResolver", "assert_conforms", "failure_text", "lock_path_of"]
+__all__ = [
+    "ContractResolver",
+    "SourceConnections",
+    "assert_conforms",
+    "error_text",
+    "failure_text",
+    "lock_path_of",
+    "redacted",
+]

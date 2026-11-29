@@ -35,6 +35,8 @@ if TYPE_CHECKING:
     from contractum.models import VersionInfo as VersionInfo
     from contractum.pytest_support import assert_conforms as assert_conforms
     from contractum.report.model import Report as Report
+    from contractum.sources.live import LiveSource as LiveSource
+    from contractum.sources.live import connect as connect
     from contractum.testing import TestOptions as TestOptions
     from contractum.testing import run_test as run_test
 
@@ -72,6 +74,8 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "TestOptions": ("contractum.testing", "TestOptions"),
     "run_test": ("contractum.testing", "run_test"),
     "compare": ("contractum.comparison", "compare"),
+    "connect": ("contractum.sources.live", "connect"),
+    "LiveSource": ("contractum.sources.live", "LiveSource"),
     "assert_conforms": ("contractum.pytest_support", "assert_conforms"),
     **{name: ("contractum.errors", name) for name in _ERRORS},
 }

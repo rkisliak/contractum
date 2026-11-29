@@ -22,6 +22,7 @@ The public Python API of the `contractum` package: everything you can import fro
         - FrozenLockError
         - Identity
         - IntegrityError
+        - LiveSource
         - NetworkError
         - NotFoundError
         - OfflineError
@@ -36,4 +37,5 @@ The public Python API of the `contractum` package: everything you can import fro
         - WriteNotAllowed
         - assert_conforms
         - compare
+        - connect
         - run_test

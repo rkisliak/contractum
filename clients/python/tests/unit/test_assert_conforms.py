@@ -8,6 +8,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from support.datasets import arrow_table, orders_rows
+from support.live_fakes import FakeLiveSource
 from support.odcs import contract_doc
 from support.pytest_project import Project, write_project
 
@@ -156,3 +157,45 @@ def test_a_failing_contract_version_input_reports_the_same_text(project: Project
 def test_an_unknown_option_is_rejected_before_any_data_is_read(project: Project) -> None:
     with pytest.raises(ValueError, match="nonsense"):
         assert_conforms(project.good, project.contract_file, nonsense=1)
+
+
+def test_a_live_source_returns_the_report_on_conforming_rows(project: Project) -> None:
+    with FakeLiveSource() as live:
+        report = assert_conforms(live, project.contract_file, table="public.orders", timeout=30)
+
+    assert report.summary.failed == 0
+    assert report.dataset.kind == "postgres"
+    assert report.dataset.source is not None
+    assert report.dataset.source.object == "public.orders"
+    assert live.resolved == [("public.orders",)]
+
+
+def test_a_live_source_with_a_violation_fails_with_the_window_in_the_message(
+    project: Project,
+) -> None:
+    with FakeLiveSource(good=False) as live, pytest.raises(AssertionError) as raised:
+        assert_conforms(live, project.contract_file, table="public.orders", limit=2)
+
+    text = str(raised.value)
+    lines = text.split("\n")
+    assert lines[0].startswith("contract payments.orders@1.0.0 object orders:")
+    assert lines[1].startswith("first 2 rows (not random, not reproducible)")
+    assert "failed orders.order_id.required" in text
+
+
+def test_table_and_timeout_are_refused_for_data_that_is_not_a_live_source(
+    project: Project,
+) -> None:
+    with pytest.raises(ContractumError, match="--table applies to a live source"):
+        assert_conforms(project.good, project.contract_file, table="public.orders")
+    with pytest.raises(ContractumError, match="--timeout applies to a live source"):
+        assert_conforms(project.good, project.contract_file, timeout=10)
+
+
+def test_a_live_timeout_out_of_range_is_refused_before_any_read(project: Project) -> None:
+    live = FakeLiveSource()
+
+    with pytest.raises(ContractumError, match="timeout"):
+        assert_conforms(live, project.contract_file, timeout=601)
+
+    assert live.resolved == []

@@ -32,7 +32,7 @@ only).
 | Security (`security.yml`) | pull request, push to `main`, daily 04:23 UTC, manual | `trivy-fs-report`, `trivy-fs-gate`, `trivy-image (<image>)`, `dependency-review`, `codeql (<language>)`, `gitleaks`, `pip-audit`, `pnpm-audit`, `sonarqube` | The scanners in [Security scanners](#security-scanners). `dependency-review` runs on pull requests only. `sonarqube` is inactive until `SONAR_ENABLED` is `true` |
 | E2E Nightly (`e2e-nightly.yml`) | nightly 01:41 UTC, manual (input `full`), called by Release | `gate`, `checks`, `ui-static`, `ui-e2e (<part>)`, `py-e2e`, `operation-coverage` | `CI_E2E=1 bash scripts/ci.sh`, or the full gate when `full` is ticked, as parallel jobs, one per part of the script (`CI_PART`): the checks, the UI static checks, the Playwright UI tests on one cold stack per shard or volume project, and the Python end-to-end tests on their own cold stack. `operation-coverage` runs under the full gate only |
 | DAST Nightly (`dast-nightly.yml`) | nightly 03:17 UTC, manual, called by Release | `gate`, `dast` | Starts the compose test stack, runs Schemathesis over the merged OpenAPI document and OWASP ZAP (baseline and API scan). Fails on a Schemathesis failure or an unignored High alert |
-| SDK (`sdk.yml`) | pull request and push to `main` that touch `clients/python/**`, `ui/openapi/**`, the SDK docs or the workflow; nightly 02:47 UTC; manual | `sdk-lint`, `sdk-unit (python <version>)`, `sdk-os (<os>)`, `sdk-lowest`, `sdk-latest`, `sdk-unit-coverage`, `sdk-integration`, `sdk-package`, `sdk-ok` | The SDK and CLI in `clients/python`: lock, ruff, mypy, import rules, the generated client and the CLI and SDK reference pages are up to date; unit tests on Python 3.11 to 3.14, on Windows and macOS, with the lowest and the newest allowed dependencies; a 98 percent unit-only coverage floor; the integration suite against the real compose stack and the live database tests against their own containers, with a 98 percent combined coverage floor; `sdk-package`, the dry run of the SDK release: `clients/python/scripts/build_release.sh 0.0.0rc1` builds the wheel and sdist, installs each on Python 3.11 and 3.14, checks the Apache-2.0 licence files and writes `SHA256SUMS`, then the CLI image is built and runs an offline smoke. Nothing is published. `sdk-ok` is one aggregate result |
+| SDK (`sdk.yml`) | pull request and push to `main` that touch `clients/python/**`, `ui/openapi/**`, the SDK docs or the workflow; nightly 02:47 UTC; manual | `sdk-lint`, `sdk-unit (python <version>)`, `sdk-os (<os>)`, `sdk-lowest`, `sdk-latest`, `sdk-extras`, `sdk-extra-only (<extra>, python <version>)`, `sdk-unit-coverage`, `sdk-integration`, `sdk-live (python <version>)`, `sdk-package`, `sdk-ok` | The SDK and CLI in `clients/python`. Lint jobs check the lock, ruff, mypy, the import rules, the generated client and the reference pages. Unit tests run on Python 3.11 to 3.14, on Windows and macOS, and with the lowest and the newest allowed dependencies. Each database extra is checked on its own, and the live database tests run on every supported Python (see [SDK database extras](#sdk-database-extras)). `sdk-unit-coverage` holds a 98 percent unit-only floor. `sdk-integration` runs the integration suite against the real compose stack and the live tests, with a 98 percent combined floor. `sdk-package` is the dry run of the SDK release: `clients/python/scripts/build_release.sh 0.0.0rc1` builds the wheel and sdist, installs each on Python 3.11 and 3.14, checks the Apache-2.0 licence files and writes `SHA256SUMS`. It then builds the CLI image and runs an offline smoke. Nothing is published. `sdk-ok` is the single result of all these jobs |
 | Release (`release.yml`) | manual on `main` only (input `mode`: `pre-release` or `promote`) | `plan`, `image (<image>)`, `images-manifest`, `e2e`, `dast`, `tested`, `verify-candidate`, `promote-images`, `images-ready`, `sdk`, `cli-image`, `chart`, `release`, `latest` | Computes the next platform version from the commits and checks that the commit passed CI, E2E Nightly and DAST Nightly. A pre-release builds the seven server images once, runs the full E2E and DAST tests on exactly those digests and records them as tested. A promote builds no server image: it verifies that record and adds the stable tag to the same digests. Both build the SDK wheel and sdist and the CLI image, package the Helm chart pinned to the tested digests, then create the tag and the GitHub Release. See [Releasing](#releasing) |
 | Documentation (`docs.yml`) | pull request (also when its description is edited), push to `main`, manual | `docs-lint`, `docs-build`, `docs-gate`, `pages-deploy` | markdownlint, typos and an offline lychee check of local links, images and heading anchors; the HTTP API reference drift check; `zensical build --strict`; the [docs gate](#the-docs-gate). `pages-deploy` deploys the site only from `main` (a push, or a manual run on `main`) with `DOCS_PAGES_ENABLED` set to `true` |
 | Docs Links Weekly (`docs-links-weekly.yml`) | Mondays 05:17 UTC, manual | `external-links` | lychee over the external links of every Markdown file. It never runs on pull requests, so a remote site that is down never blocks a merge |
@@ -281,6 +281,53 @@ pull Secret) under the package's settings, and check that it is linked to this r
   ignore with a reason. ZAP still runs after a Schemathesis failure, so one night reports both.
 - The `dast-reports-<run id>` artifact (14 days) holds the Schemathesis log and the ZAP HTML and
   JSON reports.
+
+### SDK database extras
+
+The SDK's database extras (`postgres`, `databricks`, `snowflake`, `sqlserver`, and `live` for all
+four) each install a third-party driver. Four jobs in `sdk.yml` keep them working:
+
+- `sdk-extras` runs `clients/python/scripts/check_extras.sh`. It resolves each extra with
+  `uv pip compile --no-build` on Python 3.11 to 3.14, so no extra ever needs a compiler. It checks
+  that the pyarrow version in `uv.lock` satisfies all four extras, then runs `uv lock --check`.
+  Python 3.15 is outside the supported range: there the script expects only `databricks` to fail,
+  because its `lz4` dependency has no 3.15 wheel yet. Once `databricks` resolves on 3.15, the
+  script fails on purpose, so the 3.15 block is lifted by a deliberate change.
+- `sdk-extra-only` installs the file extras plus exactly one database extra. It does this for
+  each extra on each Python from 3.11 to 3.14. A step checks with `uv pip list` that the other three drivers
+  are absent, then the unit tests run. Tests for the absent drivers skip in this job only.
+- `sdk-live` runs the live database tests (`pytest -m live`) on Python 3.11 to 3.14. Each test
+  starts and removes its own database containers on the runner's Docker. The job does not
+  measure coverage: `sdk-integration` runs the live tests inside the combined coverage script.
+- `sdk-latest` installs `.[all,live]`, so the newest allowed driver releases are tested too.
+
+Two environment variables turn a quiet skip into a failure:
+
+- `CONTRACTUM_REQUIRE_ALL_EXTRAS=1` makes a test that needs a missing driver fail. Every job that
+  installs all the extras sets it, and so does `combined_coverage.sh`.
+- `CONTRACTUM_REQUIRE_DOCKER=1` makes a live test fail when Docker does not answer. `sdk-live`
+  sets it.
+
+On Linux, mssql-python ships its own ODBC driver but needs three system libraries when it
+connects. `sdk-live`, `sdk-integration`, the `sqlserver` legs of `sdk-extra-only` and the SDK
+coverage step of the `sonarqube` job install them first:
+
+```sh
+sudo apt-get install -y --no-install-recommends libltdl7 libkrb5-3 libgssapi-krb5-2
+```
+
+To run the same checks locally, from `clients/python`:
+
+```sh
+bash scripts/check_extras.sh
+CONTRACTUM_REQUIRE_DOCKER=1 CONTRACTUM_REQUIRE_ALL_EXTRAS=1 uv run --all-extras pytest -m live -q
+```
+
+`check_extras.sh` resolves for the platform it runs on, so on a Mac it checks the macOS wheels.
+On macOS, mssql-python needs OpenSSL 3, and Homebrew's plain `openssl` link may point to a newer
+major version that the driver cannot load. Install `openssl@3` and set
+`DYLD_LIBRARY_PATH="$(brew --prefix openssl@3)/lib"` for the test run only. Never set it in a
+script or a profile that the product uses.
 
 ## Repository settings and variables
 
@@ -644,7 +691,8 @@ first. None of them is committed.
   `bash clients/python/scripts/combined_coverage.sh --require-integration` writes
   `clients/python/coverage.xml` (unit, integration and live tests, combined). It installs every
   optional extra first, and the live tests start their own database containers, so Docker must be
-  running. Without the stack or Docker the flag stops the script with exit 2. Without the flag, the
+  running. On Linux, install the mssql-python libraries first (see
+  [SDK database extras](#sdk-database-extras)). Without the stack or Docker the flag stops the script with exit 2. Without the flag, the
   script measures what it can and labels the figure, for example `unit+live`.
 - **UI:** `pnpm --dir ui exec vitest run --coverage`. `ui/vitest.config.ts` adds an `lcovonly`
   reporter with the repository root as `projectRoot`, so `ui/coverage/lcov.info` names files as

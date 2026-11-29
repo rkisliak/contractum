@@ -42,6 +42,8 @@ jobs:
     name: sdk-lint
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      CONTRACTUM_REQUIRE_ALL_EXTRAS: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,6 +76,8 @@ jobs:
     name: sdk-unit (python ${{ matrix.python }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      CONTRACTUM_REQUIRE_ALL_EXTRAS: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -98,6 +102,8 @@ jobs:
     name: sdk-os (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      CONTRACTUM_REQUIRE_ALL_EXTRAS: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -124,6 +130,8 @@ jobs:
     name: sdk-lowest (python 3.11, lowest-direct)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      CONTRACTUM_REQUIRE_ALL_EXTRAS: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -141,11 +149,13 @@ jobs:
         run: uv run --no-sync pytest -m unit -q
 
   # Proves the newest releases the ranges allow (D-44): a fresh resolution outside the lock on the
-  # newest supported Python.
+  # newest supported Python, with every extra including the database drivers.
   sdk-latest:
     name: sdk-latest (python 3.14, newest releases)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      CONTRACTUM_REQUIRE_ALL_EXTRAS: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -160,9 +170,128 @@ jobs:
       - name: Create a fresh environment with the newest allowed releases
         run: |
           uv venv --python 3.14 .venv-latest
-          uv pip install --python .venv-latest -e ".[all]" --group dev
+          uv pip install --python .venv-latest -e ".[all,live]" --group dev
       - name: Unit tests
         run: .venv-latest/bin/python -m pytest -m unit -q
+
+  # Every database extra installs from wheels alone on Python 3.11 to 3.14 (no compiler on a user's
+  # machine), the locked pyarrow satisfies all four, and databricks still fails on 3.15 (the check
+  # fails once it resolves there, so the block is lifted on purpose). Then `uv lock --check`.
+  sdk-extras:
+    name: sdk-extras (wheel-only install per extra and Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.10"
+          enable-cache: true
+          cache-dependency-glob: clients/python/uv.lock
+      - name: Install Python from .python-version
+        run: uv python install
+      - name: Resolve every database extra without building from source
+        run: bash scripts/check_extras.sh
+
+  # Each database extra on its own: the file extras plus exactly one driver, on every supported
+  # Python. The other drivers are absent here, so their tests skip in this job only; every job
+  # that installs all extras sets CONTRACTUM_REQUIRE_ALL_EXTRAS and fails a skip instead.
+  sdk-extra-only:
+    name: sdk-extra-only (${{ matrix.extra }}, python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        extra: [postgres, databricks, snowflake, sqlserver]
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.10"
+          enable-cache: true
+          cache-dependency-glob: clients/python/uv.lock
+      # mssql-python bundles its ODBC driver but loads these system libraries when it connects.
+      - name: Install the Linux libraries mssql-python needs
+        if: matrix.extra == 'sqlserver'
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libltdl7 libkrb5-3 libgssapi-krb5-2
+      - name: Install Python ${{ matrix.python }}
+        run: uv python install ${{ matrix.python }}
+      - name: uv sync --frozen (file extras and the ${{ matrix.extra }} extra)
+        run: >-
+          uv sync --frozen --extra pandas --extra polars --extra delta --extra sql
+          --extra ${{ matrix.extra }} --python ${{ matrix.python }}
+      - name: Only the ${{ matrix.extra }} driver is installed
+        env:
+          EXTRA: ${{ matrix.extra }}
+        run: |
+          installed=$(uv pip list --format freeze | cut -d= -f1 | tr '[:upper:]_' '[:lower:]-')
+          status=0
+          for pair in postgres:psycopg databricks:databricks-sql-connector \
+            snowflake:snowflake-connector-python sqlserver:mssql-python; do
+            extra=${pair%%:*}
+            dist=${pair#*:}
+            if grep -qx "$dist" <<<"$installed"; then
+              if [ "$extra" != "$EXTRA" ]; then
+                echo "unexpected driver installed: $dist" >&2
+                status=1
+              fi
+            elif [ "$extra" = "$EXTRA" ]; then
+              echo "driver missing: $dist" >&2
+              status=1
+            fi
+          done
+          if [ "$status" -eq 0 ]; then
+            echo "only the $EXTRA driver is installed"
+          fi
+          exit "$status"
+      - name: Unit tests
+        run: uv run --no-sync pytest -m unit -q
+
+  # The live database tests (tests/live) on every supported Python: each test starts and removes
+  # its own database containers on the runner's Docker. A missing Docker or driver fails the job
+  # instead of skipping. The coverage figure is not measured here: `sdk-integration` runs the
+  # live suite once more on Python 3.14 inside the combined coverage script.
+  sdk-live:
+    name: sdk-live (python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CONTRACTUM_REQUIRE_DOCKER: "1"
+      CONTRACTUM_REQUIRE_ALL_EXTRAS: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.10"
+          enable-cache: true
+          cache-dependency-glob: clients/python/uv.lock
+      # mssql-python bundles its ODBC driver but loads these system libraries when it connects.
+      - name: Install the Linux libraries mssql-python needs
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libltdl7 libkrb5-3 libgssapi-krb5-2
+      - name: Install Python ${{ matrix.python }}
+        run: uv python install ${{ matrix.python }}
+      - name: uv sync --frozen
+        run: uv sync --frozen --all-extras --python ${{ matrix.python }}
+      - name: Live database tests
+        run: uv run --no-sync pytest -m live -q
 
   # Unit-only coverage floor: an extra, labelled as such. The binding D-48 floor is the combined
   # unit+integration+live figure that `sdk-integration` below measures.
@@ -170,6 +299,8 @@ jobs:
     name: sdk-unit-coverage (unit-only floor, extra to the D-48 combined floor)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      CONTRACTUM_REQUIRE_ALL_EXTRAS: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -200,6 +331,8 @@ jobs:
     name: sdk-integration (real stack, combined coverage floor)
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      CONTRACTUM_REQUIRE_ALL_EXTRAS: "1"
     steps:
       - name: Free disk space
         working-directory: .
@@ -233,6 +366,12 @@ jobs:
       - name: Smoke test (bootstraps the admin password)
         working-directory: .
         run: bash scripts/skeleton-smoke.sh
+      # mssql-python bundles its ODBC driver but loads these system libraries when it connects.
+      - name: Install the Linux libraries mssql-python needs
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libltdl7 libkrb5-3 libgssapi-krb5-2
       - name: Integration suite with the combined coverage floor
         working-directory: .
         env:
@@ -330,8 +469,11 @@ jobs:
       - sdk-os
       - sdk-lowest
       - sdk-latest
+      - sdk-extras
+      - sdk-extra-only
       - sdk-unit-coverage
       - sdk-integration
+      - sdk-live
       - sdk-package
     if: always()
     # No checkout here, so clients/python (the workflow default) does not exist.

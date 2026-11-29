@@ -103,6 +103,7 @@ uv sync --all-extras                                   # install with the lock
 uv run pytest -m unit -q                               # unit tests
 bash scripts/combined_coverage.sh                      # coverage, labelled (unit+integration+live for D-48)
 CONTRACTUM_REQUIRE_DOCKER=1 uv run pytest -m live -q   # live database tests (needs Docker)
+bash scripts/check_extras.sh                           # every database extra installs from wheels
 uv run lint-imports --config pyproject.toml            # import fences (server code, layers, drivers)
 uv run mypy                                            # strict typing
 uv run ruff check . && uv run ruff format --check .    # lint and format

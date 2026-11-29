@@ -39,17 +39,17 @@ dependencies = [
 pandas = ["pandas>=2.2,<4"]
 polars = ["polars>=1.3,<3"]
 delta = ["deltalake>=1.0,<2"]
-sql = ["sqlglot>=28.4,<31"]
+sql = ["sqlglot>=30.35,<31"]
 all = ["contractum[pandas,polars,delta,sql]"]
 # Live database sources. They stay out of `all` (D-18): `live` installs all four drivers.
-postgres = ["psycopg[binary]>=3.3.9,<4", "sqlglot>=28.4,<31"]
+postgres = ["psycopg[binary]>=3.3.9,<4", "sqlglot>=30.35,<31"]
 databricks = [
   "databricks-sql-connector[pyarrow]>=4.10,<5",
   "databricks-sdk>=0.171,<1",
-  "sqlglot>=28.4,<31",
+  "sqlglot>=30.35,<31",
 ]
-snowflake = ["snowflake-connector-python[pyarrow]>=5.2,<6", "sqlglot>=28.4,<31"]
-sqlserver = ["mssql-python[pyarrow]>=1.18,<2", "sqlglot>=28.4,<31"]
+snowflake = ["snowflake-connector-python[pyarrow]>=5.2,<6", "sqlglot>=30.35,<31"]
+sqlserver = ["mssql-python[pyarrow]>=1.18,<2", "sqlglot>=30.35,<31"]
 live = ["contractum[postgres,databricks,snowflake,sqlserver]"]
 
 [project.scripts]

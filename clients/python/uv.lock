@@ -587,11 +587,11 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.1,<7" },
     { name = "rich", specifier = ">=13.9,<16" },
     { name = "snowflake-connector-python", extras = ["pyarrow"], marker = "extra == 'snowflake'", specifier = ">=5.2,<6" },
-    { name = "sqlglot", marker = "extra == 'databricks'", specifier = ">=28.4,<31" },
-    { name = "sqlglot", marker = "extra == 'postgres'", specifier = ">=28.4,<31" },
-    { name = "sqlglot", marker = "extra == 'snowflake'", specifier = ">=28.4,<31" },
-    { name = "sqlglot", marker = "extra == 'sql'", specifier = ">=28.4,<31" },
-    { name = "sqlglot", marker = "extra == 'sqlserver'", specifier = ">=28.4,<31" },
+    { name = "sqlglot", marker = "extra == 'databricks'", specifier = ">=30.35,<31" },
+    { name = "sqlglot", marker = "extra == 'postgres'", specifier = ">=30.35,<31" },
+    { name = "sqlglot", marker = "extra == 'snowflake'", specifier = ">=30.35,<31" },
+    { name = "sqlglot", marker = "extra == 'sql'", specifier = ">=30.35,<31" },
+    { name = "sqlglot", marker = "extra == 'sqlserver'", specifier = ">=30.35,<31" },
 ]
 provides-extras = ["pandas", "polars", "delta", "sql", "all", "postgres", "databricks", "snowflake", "sqlserver", "live"]
 

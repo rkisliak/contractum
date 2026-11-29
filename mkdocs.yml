@@ -50,6 +50,7 @@ nav:
   - For users:
       - Getting started: user/getting-started.md
       - SDK and CLI: user/sdk-cli.md
+      - Live sources: user/live-sources.md
       - Subscriptions: user/subscriptions.md
       - API guide: user/api-guide.md
       - Writing rules: user/writing-rules.md

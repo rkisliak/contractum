@@ -52,6 +52,7 @@ Features that need a third-party package are extras. A missing extra is a clear 
 | `delta` | testing Delta Lake tables |
 | `sql` | schema-only checks of SQL DDL files |
 | `all` | every extra above |
+| `postgres` | testing a live PostgreSQL table, see [Test a live table](live-sources.md) (not part of `all`) |
 
 ```bash
 uv tool install "contractum[delta] @ $WHEEL"
@@ -214,9 +215,10 @@ contractum test data/orders.parquet --contract payments.orders --frozen
 contractum test warehouse/orders_delta --contract payments.orders --format delta
 contractum test schema/orders.sql --contract payments.orders --dialect snowflake
 contractum test data/orders.parquet --contract payments.orders --schema-only
+contractum test --source postgresql://analyst@db.example.com:5432/shop --contract payments.orders
 ```
 
-**What you can test.** A file (`parquet`, `csv`, `tsv`, `json`, `ndjson`; the suffix decides, or `--format`), a Delta table directory (`delta`, extra `delta`) or a SQL `CREATE TABLE` file (`ddl`, extra `sql`, `--dialect` names the SQL dialect). From Python also pandas, polars and Arrow objects. A DDL file is never executed: it is parsed for column names, types and NOT NULL markers only.
+**What you can test.** A file (`parquet`, `csv`, `tsv`, `json`, `ndjson`; the suffix decides, or `--format`), a Delta table directory (`delta`, extra `delta`) or a SQL `CREATE TABLE` file (`ddl`, extra `sql`, `--dialect` names the SQL dialect). From Python also pandas, polars and Arrow objects. A DDL file is never executed: the client reads only its column names, types and NOT NULL markers. Give the dataset as `DATA`, or test a live PostgreSQL table with `--source` instead (extra `postgres`, see [Test a live table](live-sources.md)). Give one of the two, never both.
 
 **Which contract.** `--contract REF` (fetches, or reads the lock with `--frozen`/`--offline`), or `--contract-file FILE` for a local ODCS file. `--version VERSION` overrides the version in `--contract`. A contract with several schema objects needs `--object NAME`.
 
@@ -444,8 +446,8 @@ Reproducible CI: run `contractum pull payments.orders@1.4.0` once, commit `contr
 
 ## Limits
 
-- Quality rules of type `sql` and `custom` are skipped, each with its reason in the report. The client never runs SQL or user code. Use `--fail-on-skipped` to make a skip fail the run.
+- Quality rules of type `sql` and `custom` are skipped, each with its reason in the report. The client never runs SQL from a contract, or user code. Use `--fail-on-skipped` to make a skip fail the run.
 - A `physicalType` that has no Arrow mapping, nesting deeper than ten levels and unsupported formats are skipped with a reason. A skipped check is never reported as passed.
 - Local governance rules (the Policy Manager rule sets) are not evaluated: a published version has already passed every mandatory rule of its folder, and `contractum show --report` displays the stored publish report.
-- The client tests data it can read locally (files, Delta tables, DDL, DataFrames). It does not connect to databases or query engines, generate synthetic data, or report results back to Contractum.
+- The client tests data it can read locally (files, Delta tables, DDL, DataFrames) and live PostgreSQL tables (see [Test a live table](live-sources.md)). It does not connect to other databases or query engines, generate synthetic data, or report results back to Contractum.
 - Contracts are ODCS; versions are read through the consumer API, so a draft is never testable.

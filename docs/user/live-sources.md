@@ -24,6 +24,12 @@ uv tool install "contractum[postgres] @ $WHEEL"
 
 Without the extra, `--source` stops with exit 2 and names the extra to install.
 
+Each extra installs third-party drivers from PyPI under their own licenses. The SQL Server extra
+installs Microsoft's ODBC driver under Microsoft's license terms, and the PostgreSQL extra
+installs psycopg under the LGPL. The
+[third-party notices](https://github.com/rkisliak/contractum/blob/main/THIRD_PARTY_NOTICES.md)
+list every driver and its license.
+
 ## Run a first test
 
 Put the database password in `CONTRACTUM_SOURCE_PASSWORD`, then point `--source` at the

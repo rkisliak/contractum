@@ -12,3 +12,25 @@ their own licenses, not under the [LICENSE](LICENSE) of this project.
 
 Every other dependency is installed from PyPI or npm at build time, under its own license, at the
 exact versions pinned in [`uv.lock`](uv.lock) and [`ui/pnpm-lock.yaml`](ui/pnpm-lock.yaml).
+
+## Optional live-source extras
+
+The database extras of the `contractum` Python package (`clients/python`) install the drivers
+below. You install them yourself from PyPI when you add an extra, such as `contractum[sqlserver]`;
+`contractum[live]` installs all of them. The Contractum CLI image carries none of them, and no
+Contractum image carries the SQL Server, Snowflake or Databricks drivers. The server images use
+psycopg for their own databases, as listed in [`uv.lock`](uv.lock).
+
+| Component | Where | License |
+|---|---|---|
+| psycopg and psycopg-binary | `clients/python` extra `postgres` | LGPL-3.0-only. The binary wheel bundles libpq (PostgreSQL License) and the libraries libpq uses, such as OpenSSL |
+| mssql-python and mssql-python-rs (Microsoft) | `clients/python` extra `sqlserver` | MIT |
+| Microsoft ODBC Driver 18 for SQL Server, in the `mssql-python-odbc` wheel that mssql-python installs | `clients/python` extra `sqlserver` | Microsoft Software License Terms for Microsoft ODBC Driver 18 for SQL Server, installed with the wheel as `MICROSOFT_ODBC_DRIVER_FOR_SQL_SERVER_LICENSE.txt`. By using the driver, you accept these terms. They allow use to develop and test your applications and set conditions on distribution. The wheel also carries the Microsoft Visual Studio 2017 tools license terms and unixODBC libraries (LGPL-2.1; on macOS also GNU libltdl, LGPL-2.0-or-later) |
+| azure-identity (Microsoft), for Microsoft Entra sign-in | `clients/python` extra `sqlserver` | MIT |
+| snowflake-connector-python | `clients/python` extra `snowflake` | Apache License 2.0 |
+| databricks-sql-connector and databricks-sdk | `clients/python` extra `databricks` | Apache License 2.0; databricks-sdk also ships a `NOTICE` file |
+
+Each package installs its license text with its metadata, except snowflake-connector-python, whose
+license is stated on PyPI. An image or bundle that you build with the `sqlserver` extra
+distributes the Microsoft ODBC driver, so read the distribution terms of its license first. One
+built with the `postgres` extra distributes LGPL code.

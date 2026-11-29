@@ -12,9 +12,20 @@ from typing import Any
 
 import pyarrow as pa
 import pyarrow.compute as pc
+import pyarrow.types as pat
 
 from contractum.engine import kernels
-from contractum.engine.backend import ColumnInfo, DatasetSchema, ParseFailure, RunOptions
+from contractum.engine.backend import (
+    DIALECT_KEY,
+    INTEGER_COMPATIBLE_KEY,
+    NATIVE_TYPE_KEY,
+    UNBOUNDED_DECIMAL_KEY,
+    UNSUPPORTED_KEY,
+    ColumnInfo,
+    DatasetSchema,
+    ParseFailure,
+    RunOptions,
+)
 from contractum.engine.checks import (
     ArrayBounds,
     CheckOutcome,
@@ -48,10 +59,12 @@ from contractum.engine.quality import (
     window_verdict,
 )
 from contractum.engine.sampling import SamplingInfo
-from contractum.engine.types import logical_accepts, physical_type_accepts
+from contractum.engine.types import logical_accepts, physical_type_accepts, vendor_type_family
 
 _MAX_LISTED_COLUMNS = 10
 _COLUMN_MISSING = "column is missing from the dataset"
+
+UNBOUNDED_MESSAGE = "numeric without scale accepts fractions"
 
 
 def _error_message(exc: Exception) -> str:
@@ -95,6 +108,12 @@ class ArrowBackend:
     the rows read prove and are skipped otherwise, never passed. ``parse_failures`` carries,
     for each column that was read as text and coerced, the values that did not parse (one entry per
     coerced column, even with count 0).
+
+    A live source marks catalog columns in the field metadata: a column whose type is not
+    comparable (``contractum.native_type``) skips every check that reads it, a scale-0 decimal
+    marked ``contractum.integer_compatible`` holds a contract integer (with a note), and
+    ``contractum.unbounded_decimal`` (PostgreSQL ``numeric`` without precision) holds a contract
+    number but not an integer.
     """
 
     name = "arrow"
@@ -110,6 +129,7 @@ class ArrowBackend:
         parse_failures: Mapping[str, ParseFailure] | None = None,
     ) -> None:
         self._source_types = {field.name: field.type for field in table.schema}
+        self._metadata = {field.name: dict(field.metadata or {}) for field in table.schema}
         self._table = normalise(table)
         self._view = NestedView(self._table)
         self.rows_total = table.num_rows if rows_total is None else rows_total
@@ -175,6 +195,10 @@ class ArrowBackend:
                 reason = f"{spec.rule} checks are not evaluated by the arrow backend yet"
                 outcomes.append(self._skipped(spec, reason))
                 continue
+            not_comparable = self._not_comparable(spec, opts)
+            if not_comparable is not None:
+                outcomes.append(self._skipped(spec, not_comparable))
+                continue
             try:
                 outcomes.append(kernel(spec, opts))
             except Exception as exc:  # noqa: BLE001 - any kernel failure must become an outcome
@@ -220,6 +244,22 @@ class ArrowBackend:
             return Missing(_COLUMN_MISSING)
         return NestedColumn(self._table[name], source_type=self._source_types[name])
 
+    def _field_metadata(self, name: str | None) -> dict[bytes, bytes]:
+        return self._metadata.get(name, {}) if name is not None else {}
+
+    def _not_comparable(self, spec: CheckSpec, opts: RunOptions) -> str | None:
+        """Why a check cannot judge its column: the column's type is not comparable.
+
+        Presence and extra-column checks only need the name, so they still run.
+        """
+        if isinstance(spec, (ColumnPresent, ExtraColumns)):
+            return None
+        for wanted in _read_columns(spec):
+            reason = _not_comparable_reason(self._field_metadata(self._resolve_name(wanted, opts)))
+            if reason is not None:
+                return reason
+        return None
+
     def _row(self, position: int) -> int:
         return int(self._row_index[position]) if self._row_index is not None else position
 
@@ -249,7 +289,7 @@ class ArrowBackend:
         extras = [name for name in self._table.column_names if fold(name) not in expected]
         if not extras:
             return self._outcome(spec, "passed", observed=0, threshold=0)
-        listed = ", ".join(extras[:_MAX_LISTED_COLUMNS])
+        listed = ", ".join(self._extra_label(name) for name in extras[:_MAX_LISTED_COLUMNS])
         if len(extras) > _MAX_LISTED_COLUMNS:
             listed += ", ..."
         return self._failed(
@@ -259,6 +299,11 @@ class ArrowBackend:
             threshold=0,
         )
 
+    def _extra_label(self, name: str) -> str:
+        """The column name, with "type not comparable" when its type cannot be compared."""
+        reason = _not_comparable_reason(self._field_metadata(name))
+        return name if reason is None else f"{name} ({reason})"
+
     def _type_is(self, spec: TypeIs, opts: RunOptions) -> CheckOutcome:
         located = self._locate(spec, opts)
         if isinstance(located, Missing):
@@ -267,6 +312,24 @@ class ArrowBackend:
         if failure is not None:
             return self._parse_type(spec, failure, opts)
         dtype = located.dtype
+        metadata = self._field_metadata(self._resolve_name(_root_column(spec), opts))
+        unbounded = metadata.get(UNBOUNDED_DECIMAL_KEY)
+        if unbounded is not None and not spec.steps:
+            return self._unbounded_type(spec, _text(unbounded))
+        compatible = metadata.get(INTEGER_COMPATIBLE_KEY)
+        if (
+            compatible is not None
+            and spec.logical_type == "integer"
+            and pat.is_decimal(dtype)
+            and dtype.scale == 0
+        ):
+            return self._outcome(
+                spec,
+                "passed",
+                message=f"integer accepted as {_text(compatible)}",
+                observed=str(dtype),
+                threshold=spec.logical_type,
+            )
         if logical_accepts(spec.logical_type, dtype, strict_types=spec.strict):
             return self._outcome(spec, "passed", observed=str(dtype), threshold=spec.logical_type)
         return self._failed(
@@ -278,11 +341,38 @@ class ArrowBackend:
             threshold=spec.logical_type,
         )
 
+    def _unbounded_type(self, spec: TypeIs, native: str) -> CheckOutcome:
+        """An exact decimal of unknown scale holds numbers, never only integers."""
+        if spec.logical_type == "number":
+            return self._outcome(spec, "passed", observed=native, threshold=spec.logical_type)
+        message = (
+            UNBOUNDED_MESSAGE
+            if spec.logical_type == "integer"
+            else f"column type {native} does not hold {spec.logical_type} values"
+        )
+        return self._failed(spec, message=message, observed=native, threshold=spec.logical_type)
+
     def _physical_type(self, spec: PhysicalTypeIs, opts: RunOptions) -> CheckOutcome:
         located = self._locate(spec, opts)
         if isinstance(located, Missing):
             return self._skipped(spec, located.reason)
         actual = located.dtype
+        metadata = self._field_metadata(self._resolve_name(_root_column(spec), opts))
+        unbounded = metadata.get(UNBOUNDED_DECIMAL_KEY)
+        if unbounded is not None and not spec.steps:
+            # Judged on the catalog type, not on the decimal the sample settled into, so a
+            # schema-only run and a sample give the same verdict.
+            family = vendor_type_family(spec.physical_type)
+            if family is not None and family.kind == "number":
+                return self._outcome(
+                    spec, "passed", observed=_text(unbounded), threshold=spec.physical_type
+                )
+            return self._failed(
+                spec,
+                message=f"column type {_text(unbounded)} is not {spec.physical_type}",
+                observed=_text(unbounded),
+                threshold=spec.physical_type,
+            )
         accepted = physical_type_accepts(spec.physical_type, actual)
         if accepted is None:
             return self._skipped(spec, f"physicalType {spec.physical_type!r} has no Arrow mapping")
@@ -448,3 +538,41 @@ class ArrowBackend:
             return self._outcome(spec, "passed", **fields)
         samples = self._failure_samples(spec, result.mask, columns, opts)
         return self._failed(spec, samples=samples, **fields)
+
+
+def _root_column(spec: CheckSpec) -> str | None:
+    """The top-level dataset column a check reads (the first step of a nested path)."""
+    if spec.steps and spec.steps[0] is not None:
+        return spec.steps[0]
+    return spec.source_column
+
+
+def _read_columns(spec: CheckSpec) -> tuple[str | None, ...]:
+    """The top-level dataset columns a check reads."""
+    if isinstance(spec, PrimaryKey):
+        return spec.columns
+    if isinstance(spec, RowCount):
+        return ()
+    if isinstance(spec, QualityMetric) and spec.column is None:
+        wanted = spec.arguments.get("properties") or ()
+        return tuple(name for name in wanted if isinstance(name, str))
+    return (_root_column(spec),)
+
+
+def _not_comparable_reason(metadata: Mapping[bytes, bytes]) -> str | None:
+    """``type not comparable: native type X (dialect)`` for a column marked by a live source."""
+    native = metadata.get(NATIVE_TYPE_KEY)
+    if native is None:
+        return None
+    dialect = metadata.get(DIALECT_KEY)
+    reason = f"type not comparable: native type {_text(native)}"
+    if dialect is not None:
+        reason += f" ({_text(dialect)})"
+    unsupported = metadata.get(UNSUPPORTED_KEY)
+    if unsupported is not None:
+        reason += f": {_text(unsupported)}"
+    return reason
+
+
+def _text(value: bytes) -> str:
+    return value.decode("utf-8", errors="replace")

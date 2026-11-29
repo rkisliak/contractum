@@ -8,12 +8,14 @@ only the columns the checks need are read from Parquet, Delta and live tables.
 
 from __future__ import annotations
 
+import dataclasses
 import os
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 import pyarrow as pa
 
+from contractum.engine.backend import ENGINE_METADATA_KEYS
 from contractum.errors import UsageError
 from contractum.sources.ddl import ddl_to_schema
 from contractum.sources.delta import read_delta
@@ -99,6 +101,22 @@ def load_dataset(
         raise UsageError("--table applies to a live source (--source) only")
     if timeout is not None:
         raise UsageError("--timeout applies to a live source (--source) only")
+    return _without_engine_metadata(
+        _local_dataset(data, format, columns, limit, ignore_case, schema_only, dialect, object_name)
+    )
+
+
+def _local_dataset(
+    data: object,
+    format: str | None,
+    columns: Iterable[str] | None,
+    limit: int | None,
+    ignore_case: bool,
+    schema_only: bool,
+    dialect: str | None,
+    object_name: str | Sequence[str] | None,
+) -> LoadedDataset:
+    """A file or an in-memory object as a dataset (see ``load_dataset``)."""
     if isinstance(data, (str, os.PathLike)):
         kind = format_of(data, format)
         if schema_only or kind == "ddl":
@@ -115,6 +133,47 @@ def load_dataset(
     return LoadedDataset(
         arrow, arrow.schema, frame_kind(data), type_name(data), arrow.num_rows, text
     )
+
+
+def _without_engine_metadata(loaded: LoadedDataset) -> LoadedDataset:
+    """``loaded`` without the field metadata only a live source may set.
+
+    The engine reads ``contractum.*`` field metadata to skip a column whose type is not
+    comparable or to accept a scale-0 decimal as an integer; a file or a data frame could carry
+    the same keys, so they are removed from every dataset that is not a live table.
+    """
+    table = _strip_schema(loaded.table.schema)
+    schema = _strip_schema(loaded.schema)
+    if table is None and schema is None:
+        return loaded
+    return dataclasses.replace(
+        loaded,
+        table=loaded.table
+        if table is None
+        else pa.Table.from_arrays(loaded.table.columns, schema=table),
+        schema=loaded.schema if schema is None else schema,
+    )
+
+
+def _strip_schema(schema: pa.Schema) -> pa.Schema | None:
+    """``schema`` without the engine's metadata keys, or None when it carries none of them."""
+    fields = list(schema)
+    if not any(set(field.metadata or {}) & ENGINE_METADATA_KEYS for field in fields):
+        return None
+    return pa.schema(
+        [
+            pa.field(field.name, field.type, field.nullable, metadata=_kept(field.metadata))
+            for field in fields
+        ],
+        metadata=schema.metadata,
+    )
+
+
+def _kept(metadata: dict[bytes, bytes] | None) -> dict[bytes, bytes] | None:
+    kept = {
+        key: value for key, value in (metadata or {}).items() if key not in ENGINE_METADATA_KEYS
+    }
+    return kept or None
 
 
 def _names(object_name: str | Sequence[str] | None) -> tuple[str, ...]:

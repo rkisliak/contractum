@@ -23,6 +23,11 @@ parameter, and only the names the catalog returns are quoted into the sample que
 ``sql.Identifier``. Every statement goes through ``gate.execute_readonly``. The sample is read
 through a named (server-side) cursor in growing batches, so a slow table still delivers its first
 rows before the deadline.
+
+Column types come from the catalog (``typemap.postgres_mapping``), never from the driver. Values
+of uuid, json, jsonb, inet, money, interval, enum and unbounded ``numeric`` columns are turned into
+text client-side (the sample statement has no cast); a column whose type is not comparable is
+never read.
 """
 
 from __future__ import annotations
@@ -30,6 +35,7 @@ from __future__ import annotations
 import contextlib
 import ipaddress
 import itertools
+import json
 import os
 from collections.abc import Callable, Iterator, Sequence
 from typing import TYPE_CHECKING, Any, LiteralString
@@ -207,14 +213,14 @@ class PostgresAdapter:
         rows = self._query("pg.columns", _COLUMNS, (handle,))
         return pa.schema(
             [
-                typemap.map_type(
-                    DIALECT,
-                    typemap.postgres_type_text(
-                        str(typname), str(category), str(typtype), int(typmod), element, int(domain)
-                    ),
-                    not bool(notnull),
-                    name=str(name),
-                )
+                typemap.postgres_mapping(
+                    str(typname),
+                    str(category),
+                    str(typtype),
+                    int(typmod),
+                    None if element is None else str(element),
+                    int(domain),
+                ).field(str(name), not bool(notnull), DIALECT)
                 for name, typname, category, typtype, typmod, element, domain, notnull in rows
             ]
         )
@@ -343,12 +349,34 @@ def _catalog_rows(rows: list[_Row]) -> list[CatalogRow]:
 
 
 def _column(field: pa.Field, values: list[Any]) -> pa.Array:
+    """The Arrow array of one column's values, as the catalog type says.
+
+    A column whose type is not comparable gives nulls (its values are never converted); a
+    column read as text (uuid, json, jsonb, inet, money, interval, enums, unbounded numeric)
+    has its values turned into text here, so the statement itself stays free of casts.
+    """
+    if pa.types.is_null(field.type):
+        return pa.nulls(len(values))
+    mode = typemap.read_as_text(field)
+    if mode is not None:
+        values = [_text(value, field.type, as_json=mode == "json") for value in values]
     try:
         return pa.array(values, type=field.type)
     except (pa.ArrowException, TypeError, ValueError, OverflowError):
         raise DataLoadError(
             f"cannot read the values of column {field.name!r} as {field.type}"
         ) from None
+
+
+def _text(value: Any, dtype: pa.DataType, *, as_json: bool) -> Any:
+    """``value`` as text: sorted JSON for json and jsonb, else ``str()``; arrays item by item."""
+    if value is None:
+        return None
+    if pa.types.is_list(dtype) and isinstance(value, list):
+        return [_text(item, dtype.value_type, as_json=as_json) for item in value]
+    if as_json:
+        return json.dumps(value, sort_keys=True, ensure_ascii=False)
+    return str(value)
 
 
 def _psycopg() -> Any:

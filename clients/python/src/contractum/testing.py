@@ -308,7 +308,7 @@ def _plan_options(
 
 
 def _with_unread_columns(loaded: LoadedDataset, opts: TestOptions) -> pa.Table:
-    """The table, plus an all-null placeholder for each column a reader skipped.
+    """The table, plus an all-null placeholder (with the field metadata) for each skipped column.
 
     Only the extra-columns check looks at a column nobody asked for, and it only needs the name,
     so skipped columns of the file are added as zero-cost null columns unless extras are allowed.
@@ -316,9 +316,12 @@ def _with_unread_columns(loaded: LoadedDataset, opts: TestOptions) -> pa.Table:
     table = loaded.table
     if opts.extra == "allow":
         return table
-    for name in loaded.schema.names:
-        if name not in table.column_names:
-            table = table.append_column(name, pa.nulls(table.num_rows))
+    for field in loaded.schema:
+        if field.name not in table.column_names:
+            # The catalog metadata stays: a live column whose type is not comparable is listed
+            # as such by the extra-columns check.
+            placeholder = pa.field(field.name, pa.null(), metadata=field.metadata)
+            table = table.append_column(placeholder, pa.nulls(table.num_rows))
     return table
 
 

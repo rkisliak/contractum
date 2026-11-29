@@ -11,7 +11,8 @@ from __future__ import annotations
 import os
 import secrets
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
 import pytest
@@ -51,22 +52,37 @@ def require_docker() -> None:
     pytest.skip("Docker is not available")
 
 
-@pytest.fixture(scope="module")
-def postgres() -> Iterator[dict[str, Any]]:
-    """A fresh postgres:18 with public.orders (conforming) and public.orders_bad (one bad row)."""
+@contextmanager
+def postgres_container(image: str) -> Iterator[dict[str, Any]]:
+    """A fresh container of ``image``, removed at the end; yields host, port and password."""
     psycopg = require_driver("psycopg")
     require_docker()
     from testcontainers.core.container import DockerContainer
 
     password = secrets.token_hex(8)
     container = (
-        DockerContainer("postgres:18")
-        .with_env("POSTGRES_PASSWORD", password)
-        .with_exposed_ports(5432)
+        DockerContainer(image).with_env("POSTGRES_PASSWORD", password).with_exposed_ports(5432)
     )
     with container:
         host = container.get_container_host_ip()
         port = int(container.get_exposed_port(5432))
+        with _wait_for_postgres(psycopg, host, port, password):
+            pass
+        yield {"host": host, "port": port, "password": password}
+
+
+@pytest.fixture(scope="session")
+def start_postgres() -> Callable[[str], AbstractContextManager[dict[str, Any]]]:
+    """``postgres_container`` for test modules that start their own images."""
+    return postgres_container
+
+
+@pytest.fixture(scope="module")
+def postgres() -> Iterator[dict[str, Any]]:
+    """A fresh postgres:18 with public.orders (conforming) and public.orders_bad (one bad row)."""
+    psycopg = require_driver("psycopg")
+    with postgres_container("postgres:18") as server:
+        host, port, password = server["host"], server["port"], server["password"]
         with _wait_for_postgres(psycopg, host, port, password) as conn:
             for statement in _POSTGRES_SETUP:
                 conn.execute(statement)
@@ -82,7 +98,7 @@ def postgres() -> Iterator[dict[str, Any]]:
                         row,
                     )
             conn.commit()
-        yield {"host": host, "port": port, "password": password}
+        yield server
 
 
 def _wait_for_postgres(psycopg: Any, host: str, port: int, password: str) -> Any:

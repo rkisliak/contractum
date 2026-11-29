@@ -601,9 +601,8 @@ def _databricks(document: object, depth: int) -> TypeMapping:
         shown = _shown(f"array<{element.native}>")
         if not element.comparable or nullable is None:
             return _unmapped(shown)
+        # A Databricks element is never read as text or unbounded, so the list is comparable.
         listed = _list(element, shown)
-        if not listed.comparable:
-            return listed
         return replace(listed, arrow=pa.list_(pa.field("element", element.arrow, nullable)))
     if name == "map":
         key = _databricks(document.get("key_type"), depth + 1)

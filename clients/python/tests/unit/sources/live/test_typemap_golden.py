@@ -303,7 +303,17 @@ def test_a_parser_recursion_error_is_unmapped(monkeypatch: pytest.MonkeyPatch) -
 
 @pytest.mark.parametrize(
     "text",
-    ["map<int>", "struct<>", "geometry(Point)", "vector(float, 3)", "decimal(1,2,3)"],
+    [
+        "map<int>",
+        "struct<>",
+        "struct<a>",
+        "struct<int>",
+        "geometry(Point)",
+        "vector(float, 3)",
+        "decimal(1,2,3)",
+        "varchar(1.5)",
+        "varchar(12345678901)",
+    ],
 )
 def test_odd_type_shapes_are_unmapped(text: str) -> None:
     dialect = "databricks" if text.startswith(("map", "struct")) else "postgres"

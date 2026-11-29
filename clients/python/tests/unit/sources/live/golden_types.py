@@ -121,6 +121,12 @@ POSTGRES: list[PostgresRow] = [
         pa.decimal128(10, 3),
     ),
     PostgresRow(("_numeric", "A", "b", -1, "numeric", -1), "numeric[]", _NULL, comparable=False),
+    PostgresRow(
+        ("numeric", "N", "b", (5 << 16 | 0x7FE) + 4, None, -1),
+        "numeric(5,-2)",
+        _NULL,
+        comparable=False,
+    ),
     PostgresRow(("_mood", "A", "b", -1, "mood", -1), "mood[]", _NULL, comparable=False),
     PostgresRow(("xml", "U", "b", -1, None, -1), "xml", _NULL, comparable=False),
     PostgresRow(("point", "G", "b", -1, None, -1), "point", _NULL, comparable=False),

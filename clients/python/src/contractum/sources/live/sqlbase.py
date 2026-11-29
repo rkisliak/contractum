@@ -23,7 +23,14 @@ from typing import Literal, Protocol, Self, TypeAlias
 import pyarrow as pa
 
 from contractum.errors import ContractumError, DataLoadError, SourceError, UsageError
-from contractum.sources.live import ProbeResult, ProbeStage, ReadResult, SourceDescriptor, TableRef
+from contractum.sources.live import (
+    ProbeResult,
+    ProbeStage,
+    ReadResult,
+    SourceDescriptor,
+    TableRef,
+    typemap,
+)
 from contractum.sources.live.limits import MAX_BYTES, Deadline, SampleLimits, checked_limits
 from contractum.sources.live.redact import Redactor, quiet_driver_loggers
 from contractum.sources.live.spec import split_name
@@ -222,13 +229,16 @@ class SqlSource:
         """The first ``limits.rows`` rows of ``columns`` (catalog names) of ``ref``.
 
         One more row than asked is fetched, so a table no larger than the limit is read whole
-        and the result says it is not partial. With no column asked for, the window is read
-        through the first catalog column only (never every column) and the result holds the rows
-        but no column. Ctrl-C cancels the statement, closes the connection and is raised again.
+        and the result says it is not partial. A column whose type is not comparable is never
+        read: it comes back as an all-null column that keeps its catalog metadata. With no
+        readable column asked for, the window is read through one catalog column only (the first
+        readable one, never every column) and the result holds the rows but not that column.
+        Unbounded decimals, read as text, are settled into exact decimals. Ctrl-C cancels the
+        statement, closes the connection and is raised again.
         """
         schema = self.schema(ref)
         fields = [schema.field(name) for name in columns]
-        selected = fields or list(schema)[:1]
+        selected = [field for field in fields if typemap.readable(field)] or _counter(schema)
         if not selected:
             # A table with no column at all: no statement can count its rows, so the read is
             # partial (its size is unknown) and no whole-table check can pass.
@@ -247,9 +257,7 @@ class SqlSource:
         except KeyboardInterrupt:
             self._interrupt()
             raise
-        if fields:
-            return result
-        table = result.table.drop_columns(result.table.column_names)
+        table = _wanted(typemap.settle_decimals(result.table), fields)
         return ReadResult(table, result.rows_read, result.partial, result.stop_reason)
 
     def _structure(self, table: str | None) -> tuple[str, tuple[str, ...]]:
@@ -352,6 +360,25 @@ class SqlSource:
                 f"{label} stopped a statement after {adapter.statement_timeout} seconds: {reason}",
             )
         return SourceError(stage, f"{label} refused a catalog or sample read: {reason}")
+
+
+def _counter(schema: pa.Schema) -> list[pa.Field]:
+    """The one column that counts the rows when no readable column is asked for."""
+    readable = [field for field in schema if typemap.readable(field)]
+    return (readable or list(schema))[:1]
+
+
+def _wanted(table: pa.Table, fields: Sequence[pa.Field]) -> pa.Table:
+    """``table`` as exactly ``fields``, in order: an unread field is an all-null column.
+
+    A column that was read only to count the rows is dropped (the row count stays).
+    """
+    for field in fields:
+        if field.name not in table.column_names:
+            table = table.append_column(field, pa.nulls(table.num_rows))
+    wanted = {field.name for field in fields}
+    table = table.drop_columns([name for name in table.column_names if name not in wanted])
+    return table.select([field.name for field in fields]) if fields else table
 
 
 def bounded_read(

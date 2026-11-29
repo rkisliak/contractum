@@ -147,7 +147,9 @@ def test_the_connection_is_usable_after_a_deadline(
     monkeypatch.setenv("CONTRACTUM_SOURCE_PASSWORD", tables["password"])
     url = f"postgresql://postgres@{tables['host']}:{tables['port']}/postgres"
     with connect(url) as live:
-        cut = live.read(live.resolve(["public.slow"]), ["id"], SampleLimits(10_000, 1))
+        # 2 s, like the CLI case above: the first batch of 100 rows alone takes 0.5 s of sleep,
+        # so a 1 s deadline left too little margin on a busy machine (the read then got no row).
+        cut = live.read(live.resolve(["public.slow"]), ["id"], SampleLimits(10_000, 2))
         whole = live.read(live.resolve(["public.t25"]), ["id"], SampleLimits(100, 60))
 
     assert cut.stop_reason == "timeout" and cut.rows_read > 0

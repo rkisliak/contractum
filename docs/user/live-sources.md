@@ -30,9 +30,10 @@ The result is the same report as for a file. The exit codes are the same too: 0 
 passed, 1 when the data does not match, 2 on any error.
 
 - The URL has the form `postgresql://USER@HOST:PORT/DATABASE`. `postgres://` works too, and the
-  port defaults to 5432.
-- The password comes only from `CONTRACTUM_SOURCE_PASSWORD`. A URL that carries a password, or
-  any `?option`, is refused with exit 2 before the client connects.
+  port defaults to 5432. `--source` also takes the name of a saved `[sources.NAME]` profile.
+- The password comes only from `CONTRACTUM_SOURCE_PASSWORD`. A URL that carries a password, or a
+  query option other than `sslmode` and `sslrootcert`, is refused with exit 2 before the client
+  connects.
 - Give either a `DATA` file or `--source`, not both.
 
 ## Choose the table
@@ -44,7 +45,8 @@ The client takes the table name from the first of these that is set:
 3. the `name` of the schema object
 
 A name is `TABLE` or `SCHEMA.TABLE`. `DATABASE.SCHEMA.TABLE` also works when `DATABASE` is the
-one in `--source`. The client looks the name up in the database catalog: the exact spelling first,
+one in `--source`. Put a part that holds a dot in double quotes: `"sales.eu".orders`. Each part
+has at most 128 characters. The client looks the name up in the database catalog: the exact spelling first,
 then a single match that differs only in case. Without a schema it searches every schema except
 the system schemas. When more than one schema holds a table of that name, the run stops and lists
 the schemas: add the schema to the name. Tables, views, materialized views, partitioned tables and

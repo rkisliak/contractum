@@ -220,3 +220,36 @@ def test_a_password_in_the_url_is_refused_before_connecting(
     assert outcome.code == 2
     assert "CONTRACTUM_SOURCE_PASSWORD" in outcome.output
     assert_no_secret(outcome.output, postgres["password"])
+
+
+def test_a_saved_source_profile_connects_with_its_tls_setting(
+    postgres: dict[str, Any],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (tmp_path / "config").write_text(
+        f'[sources.local]\nkind = "postgres"\nhost = "{postgres["host"]}"\n'
+        f'port = {postgres["port"]}\ndatabase = "postgres"\nusername = "postgres"\n'
+        'sslmode = "disable"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CONTRACTUM_SOURCE_PASSWORD", postgres["password"])
+    contract = str(_contract(tmp_path))
+
+    by_profile = run_main(
+        ["test", "--source", "local", "--schema-only", "--contract-file", contract],
+        capsys=capsys,
+        monkeypatch=monkeypatch,
+    )
+    # The test server has no TLS, so a URL that requires it proves the setting reaches libpq.
+    url = f"postgresql://postgres@{postgres['host']}:{postgres['port']}/postgres?sslmode=require"
+    requiring_tls = run_main(
+        ["test", "--source", url, "--schema-only", "--contract-file", contract],
+        capsys=capsys,
+        monkeypatch=monkeypatch,
+    )
+
+    assert by_profile.code == 0, by_profile.output
+    assert requiring_tls.code == 2
+    assert "cannot connect to PostgreSQL" in requiring_tls.output

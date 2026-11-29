@@ -94,12 +94,13 @@ def live_options(f: F) -> F:
         click.option(
             "--source",
             "source",
-            metavar="URL",
+            metavar="URL|PROFILE",
             default=None,
             help=(
-                "Test a live database table instead of DATA, for example "
-                "postgresql://USER@HOST:5432/DATABASE. The password comes from "
-                "CONTRACTUM_SOURCE_PASSWORD, never from the URL."
+                "Test a live database table instead of DATA: a URL such as "
+                "postgresql://USER@HOST:5432/DATABASE, or the name of a [sources.NAME] profile "
+                "in the profiles file. The password comes from CONTRACTUM_SOURCE_PASSWORD, "
+                "never from the URL or the profile."
             ),
         ),
         click.option(
@@ -108,7 +109,8 @@ def live_options(f: F) -> F:
             metavar="NAME",
             default=None,
             help=(
-                "Table or view to test with --source, as TABLE or SCHEMA.TABLE "
+                "Table or view to test with --source, as TABLE or SCHEMA.TABLE; quote a part "
+                'that holds a dot, as in "a.b".c '
                 "(default: the schema object's physicalName, then its name)."
             ),
         ),

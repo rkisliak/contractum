@@ -1,8 +1,9 @@
 """A live PostgreSQL table (the optional ``postgres`` extra, psycopg 3).
 
 The connection gets every parameter as a keyword argument, never as a connection string: the
-password comes from ``CONTRACTUM_SOURCE_PASSWORD``, ``passfile`` points at the null device so no
-``.pgpass`` is read, and the session is read-only (``default_transaction_read_only`` plus
+password comes from ``CONTRACTUM_SOURCE_PASSWORD``, ``sslmode`` and ``sslrootcert`` from the URL
+or profile when given, ``passfile`` points at the null device so no ``.pgpass`` is read, and the
+session is read-only (``default_transaction_read_only`` plus
 ``conn.read_only``) with a statement timeout, UTC and a ``pg_catalog`` search path.
 
 A contract's table name never enters SQL text: it is looked up in ``pg_class`` as a bound
@@ -31,7 +32,7 @@ from contractum.sources.live import (
     gate,
     typemap,
 )
-from contractum.sources.live.spec import SourceSpec
+from contractum.sources.live.spec import SourceSpec, split_name
 
 if TYPE_CHECKING:
     import psycopg
@@ -41,7 +42,6 @@ DIALECT = "postgres"
 CONNECT_TIMEOUT = 30
 STATEMENT_TIMEOUT_MS = 60_000
 FETCH_BATCH = 10_000
-MAX_NAME_CHARS = 128
 
 _ENV_PREFIX = "CONTRACTUM_SOURCE_"
 _OPTIONS = (
@@ -90,8 +90,11 @@ class PostgresSource:
     """A read-only connection to one PostgreSQL database."""
 
     def __init__(self, spec: SourceSpec) -> None:
+        if spec.host is None or spec.database is None:
+            raise UsageError("a PostgreSQL source needs a host and a database")
         driver = _psycopg()
         password = _password()
+        self._database = spec.database
         self.descriptor = SourceDescriptor(
             kind="postgres",
             host=spec.host,
@@ -99,7 +102,7 @@ class PostgresSource:
             database=spec.database,
             schema=None,
             auth="password" if password is not None else "none",
-            tls="libpq default",
+            tls=spec.tls.sslmode or "libpq default",
         )
         self._spec = spec
         self._oids: dict[tuple[str, ...], int] = {}
@@ -114,6 +117,7 @@ class PostgresSource:
                 passfile=os.devnull,
                 connect_timeout=CONNECT_TIMEOUT,
                 options=_OPTIONS,
+                **_tls_kwargs(spec),
             )
         except driver.Error as exc:
             raise UsageError(
@@ -148,7 +152,7 @@ class PostgresSource:
         except UsageError as exc:
             stages.append(ProbeStage("structure", False, str(exc)))
         else:
-            stages.append(ProbeStage("structure", True, self._spec.database))
+            stages.append(ProbeStage("structure", True, self._database))
         return ProbeResult(tuple(stages))
 
     def resolve(self, candidates: Sequence[str]) -> TableRef:
@@ -174,7 +178,7 @@ class PostgresSource:
                 return TableRef(parts, ".".join(parts))
         shown = " or ".join(repr(candidate) for candidate in candidates)
         raise UsageError(
-            f"no table or view named {shown} in database {self._spec.database!r}",
+            f"no table or view named {shown} in database {self._database!r}",
             hint="pass --table SCHEMA.TABLE",
         )
 
@@ -227,16 +231,9 @@ class PostgresSource:
         return ReadResult(table, table.num_rows, partial, "rows" if partial else None)
 
     def _split(self, candidate: str) -> tuple[str | None, str]:
-        if any(ord(char) < 32 or ord(char) == 127 for char in candidate):
-            raise UsageError("a table name contains a control character")
-        parts = candidate.split(".")
-        if not all(parts) or len(parts) > 3 or any(len(part) > MAX_NAME_CHARS for part in parts):
-            raise UsageError(
-                f"the table name {candidate!r} is not [[DATABASE.]SCHEMA.]TABLE",
-                hint=f"each part has 1 to {MAX_NAME_CHARS} characters",
-            )
+        parts = split_name(candidate)
         if len(parts) == 3:
-            if parts[0] != self._spec.database:
+            if parts[0] != self._database:
                 raise UsageError(
                     f"the table name {candidate!r} names another database than --source"
                 )
@@ -302,6 +299,12 @@ def _column(field: pa.Field, values: list[Any]) -> pa.Array:
         raise DataLoadError(
             f"cannot read the values of column {field.name!r} as {field.type}"
         ) from None
+
+
+def _tls_kwargs(spec: SourceSpec) -> dict[str, str]:
+    """The TLS settings given in the URL or profile, as libpq keywords; none means libpq's own."""
+    given = {"sslmode": spec.tls.sslmode, "sslrootcert": spec.tls.sslrootcert}
+    return {key: value for key, value in given.items() if value is not None}
 
 
 def _password() -> str | None:

@@ -218,6 +218,14 @@ def test_format_with_a_live_source_is_a_usage_error() -> None:
         load_dataset(_FakeSource(), format="csv")
 
 
+@pytest.mark.parametrize("table", ["", "   "])
+def test_an_empty_table_is_a_usage_error_naming_the_option(table: str) -> None:
+    source = _FakeSource()
+    with pytest.raises(UsageError, match="--table is empty"):
+        load_dataset(source, table=table)
+    assert source.resolved == []
+
+
 def test_table_without_a_live_source_is_a_usage_error() -> None:
     with pytest.raises(UsageError, match="--table applies to a live source"):
         load_dataset(pa.table({"a": [1]}), table="orders")

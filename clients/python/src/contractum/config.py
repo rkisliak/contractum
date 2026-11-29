@@ -10,30 +10,36 @@ The profiles file is TOML (``CONTRACTUM_CONFIG`` or ``<user config dir>/contract
 
 It never holds credentials: a key that looks like a token, secret or password is refused.
 ``CONTRACTUM_TOKEN`` is read from the environment only and is never written anywhere.
+
+The same file may hold saved live-source profiles (``[sources.NAME]`` tables). They are read and
+checked by ``contractum.sources.live.profiles``; this module only checks their shape and keeps
+them unchanged when it rewrites the file.
 """
 
 from __future__ import annotations
 
 import os
 import re
-import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
 import filelock
-import platformdirs
 from pydantic import SecretStr
 
 from contractum._atomic import write_atomic
+from contractum._profiles_file import ENV_CONFIG as ENV_CONFIG
+from contractum._profiles_file import MAX_CONFIG_BYTES as MAX_CONFIG_BYTES
+from contractum._profiles_file import PROFILE_NAME as _PROFILE_NAME
+from contractum._profiles_file import config_path as config_path
+from contractum._profiles_file import read_profiles_file
 from contractum._transport import ConnectionSettings
 from contractum.errors import ConfigError
 
 DEFAULT_PROFILE = "default"
-MAX_CONFIG_BYTES = 64 * 1024
 LOCK_TIMEOUT_SECONDS = 10.0
-_PROFILE_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_BARE_KEY = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _SECRET_WORDS = ("token", "secret", "password")
 _TRUE = frozenset({"1", "true", "yes", "on"})
 _FALSE = frozenset({"0", "false", "no", "off"})
@@ -43,7 +49,6 @@ ENV_TOKEN = "CONTRACTUM_TOKEN"  # noqa: S105 - the variable name, not a secret
 ENV_PROFILE = "CONTRACTUM_PROFILE"
 ENV_CA_BUNDLE = "CONTRACTUM_CA_BUNDLE"
 ENV_ALLOW_INSECURE_HTTP = "CONTRACTUM_ALLOW_INSECURE_HTTP"
-ENV_CONFIG = "CONTRACTUM_CONFIG"
 
 
 @dataclass(frozen=True)
@@ -67,6 +72,8 @@ class ConfigFile:
 
     default_profile: str | None = None
     profiles: Mapping[str, Profile] = field(default_factory=dict)
+    sources: Mapping[str, Mapping[str, str | int | bool]] = field(default_factory=dict)
+    """The ``[sources.NAME]`` tables as written, kept so that rewriting the file keeps them."""
 
 
 @dataclass(frozen=True)
@@ -100,15 +107,6 @@ class Settings:
 
 
 # --- the profiles file -----------------------------------------------------------------------
-
-
-def config_path(env: Mapping[str, str] | None = None) -> Path:
-    """Return the profiles file path: ``CONTRACTUM_CONFIG`` or the user config directory."""
-    environ = os.environ if env is None else env
-    override = environ.get(ENV_CONFIG, "").strip()
-    if override:
-        return Path(override).expanduser()
-    return Path(platformdirs.user_config_dir("contractum")) / "config.toml"
 
 
 def _check_profile_name(name: str) -> str:
@@ -155,8 +153,34 @@ def _profile_from_table(name: str, table: object) -> Profile:
     return Profile(**values)  # type: ignore[arg-type]
 
 
+def _source_tables(tables: object) -> dict[str, dict[str, str | int | bool]]:
+    """The shape of the ``[sources.NAME]`` tables: names, bare keys and plain values.
+
+    Their keys and values are checked by ``contractum.sources.live.profiles`` when a source is
+    opened; here they only have to be something the writer can write back unchanged.
+    """
+    if not isinstance(tables, dict):
+        raise ConfigError("sources must be a table of source tables")
+    shaped: dict[str, dict[str, str | int | bool]] = {}
+    for name, table in tables.items():
+        _check_profile_name(str(name))
+        if not isinstance(table, dict):
+            raise ConfigError(f"source {name!r} must be a table")
+        values: dict[str, str | int | bool] = {}
+        for key, value in table.items():
+            if not _BARE_KEY.fullmatch(str(key)):
+                raise ConfigError(f"source {name!r} has a key that is not a plain name")
+            if not isinstance(value, str | int | bool):
+                raise ConfigError(
+                    f"the key {key!r} of source {name!r} must be a string, number or boolean"
+                )
+            values[str(key)] = value
+        shaped[str(name)] = values
+    return shaped
+
+
 def _parse_config(data: Mapping[str, Any]) -> ConfigFile:
-    unknown = sorted(set(data) - {"default_profile", "profiles"})
+    unknown = sorted(set(data) - {"default_profile", "profiles", "sources"})
     if unknown:
         raise ConfigError(f"unknown key {unknown[0]!r} in the profiles file")
     default = data.get("default_profile")
@@ -171,25 +195,14 @@ def _parse_config(data: Mapping[str, Any]) -> ConfigFile:
         _check_profile_name(str(name)): _profile_from_table(str(name), table)
         for name, table in tables.items()
     }
-    return ConfigFile(default_profile=default, profiles=profiles)
+    sources = _source_tables(data.get("sources", {}))
+    return ConfigFile(default_profile=default, profiles=profiles, sources=sources)
 
 
 def load_config(path: Path | None = None, env: Mapping[str, str] | None = None) -> ConfigFile:
     """Read the profiles file; a missing file is an empty configuration."""
     target = path if path is not None else config_path(env)
-    try:
-        if not target.exists():
-            return ConfigFile()
-        if target.stat().st_size > MAX_CONFIG_BYTES:
-            raise ConfigError(f"the profiles file {target} is larger than 64 KiB")
-        text = target.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        raise ConfigError(f"the profiles file {target} could not be read") from None
-    try:
-        data = tomllib.loads(text)
-    except tomllib.TOMLDecodeError as exc:
-        raise ConfigError(f"the profiles file {target} is not valid TOML: {exc}") from None
-    return _parse_config(data)
+    return _parse_config(read_profiles_file(target))
 
 
 def _quote(text: str) -> str:
@@ -214,8 +227,17 @@ def _literal(key: str, value: str | bool) -> str:
     return _quote(str(value))
 
 
+def _plain(value: str | int | bool) -> str:
+    """A source-table value as TOML: booleans and integers bare, strings quoted."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    return _quote(value)
+
+
 def _dump(config: ConfigFile) -> str:
-    """Serialise a configuration as TOML (string and boolean values only)."""
+    """Serialise a configuration as TOML (string, integer and boolean values only)."""
     lines: list[str] = []
     if config.default_profile is not None:
         lines.append(f"default_profile = {_quote(config.default_profile)}")
@@ -226,6 +248,9 @@ def _dump(config: ConfigFile) -> str:
             value = getattr(profile, key)
             if value is not None:
                 lines.append(f"{key} = {_literal(key, value)}")
+    for name in sorted(config.sources):
+        lines += ["", f"[sources.{name}]"]
+        lines += [f"{key} = {_plain(value)}" for key, value in config.sources[name].items()]
     return "\n".join(lines).lstrip("\n") + "\n"
 
 

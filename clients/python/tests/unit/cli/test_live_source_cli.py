@@ -104,7 +104,7 @@ def test_help_lists_the_live_options(
     outcome = run_main(["test", "--help"], capsys=capsys, monkeypatch=monkeypatch)
 
     assert outcome.code == 0
-    assert "--source URL" in outcome.stdout
+    assert "--source URL|PROFILE" in outcome.stdout
     assert "--table NAME" in outcome.stdout
 
 
@@ -136,3 +136,78 @@ def test_sample_with_a_live_source_is_a_usage_error_before_any_connection(
 
     assert outcome.code == 2
     assert "random sampling (--sample) is not available for live sources" in outcome.output
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["--source", "  "], "--source is empty"),
+        (["--source", "not a profile"], "a database URL or a saved source profile name"),
+        (["--source", "prod-pg"], "no saved source profile named 'prod-pg'"),
+    ],
+)
+@pytest.mark.usefixtures("no_connect")
+def test_a_bad_source_names_the_option_before_any_connection(
+    argv: list[str],
+    message: str,
+    contract_file: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    outcome = _run([*argv, "--contract-file", str(contract_file)], capsys, monkeypatch)
+
+    assert outcome.code == 2
+    assert message in outcome.output
+
+
+@pytest.mark.usefixtures("no_connect")
+def test_a_secret_in_a_saved_profile_is_refused_before_any_connection(
+    contract_file: Path,
+    tmp_path: Path,
+    canary_token: str,
+    assert_no_secret: Callable[..., None],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (tmp_path / "config").write_text(
+        f'[sources.prod-pg]\nkind = "postgres"\npassword = "{canary_token}"\n',
+        encoding="utf-8",
+    )
+    outcome = _run(
+        ["--source", "prod-pg", "--contract-file", str(contract_file)], capsys, monkeypatch
+    )
+
+    assert outcome.code == 2
+    assert "CONTRACTUM_SOURCE_PASSWORD" in outcome.output
+    assert_no_secret(outcome.output, canary_token)
+
+
+def test_a_saved_profile_name_opens_its_source(
+    contract_file: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contractum.errors import UsageError
+    from contractum.sources.live import postgres
+
+    seen: list[Any] = []
+
+    def record(self: Any, spec: Any) -> None:
+        seen.append(spec)
+        raise UsageError("stopped after parsing")
+
+    monkeypatch.setattr(postgres.PostgresSource, "__init__", record)
+    (tmp_path / "config").write_text(
+        '[sources.prod-pg]\nkind = "postgres"\nhost = "db.example"\ndatabase = "shop"\n',
+        encoding="utf-8",
+    )
+    outcome = _run(
+        ["--source", "prod-pg", "--contract-file", str(contract_file)], capsys, monkeypatch
+    )
+
+    assert outcome.code == 2
+    assert "stopped after parsing" in outcome.output
+    assert [(spec.host, spec.database, spec.profile) for spec in seen] == [
+        ("db.example", "shop", "prod-pg")
+    ]

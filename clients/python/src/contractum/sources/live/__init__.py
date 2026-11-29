@@ -1,8 +1,9 @@
 """Live database sources: test a table where it lives, with no export step.
 
 A ``LiveSource`` is a read-only connection to one database. ``connect(source)`` parses the
-source URL into its parts (never forwarding the text to a driver), picks the connector for the
-kind and opens it; the connector module, and with it the database driver, is imported only then.
+source URL or saved source profile into its parts (never forwarding the text to a driver),
+picks the connector for the kind and opens it; the connector module, and with it the database
+driver, is imported only then.
 ``load_dataset`` accepts a ``LiveSource`` like a file: it resolves the table in the catalog, reads
 its schema, and in sample mode reads the first rows of the referenced columns.
 
@@ -19,6 +20,7 @@ from typing import Protocol, Self, runtime_checkable
 
 import pyarrow as pa
 
+from contractum.errors import UsageError
 from contractum.sources.live.spec import parse_source
 
 # Rows a sample reads when no --limit is given.
@@ -119,13 +121,17 @@ class LiveSource(Protocol):
 
 
 def connect(source: str) -> LiveSource:
-    """Open the live source ``source`` (a URL such as ``postgresql://USER@HOST:5432/DB``).
+    """Open the live source ``source``: a URL such as ``postgresql://USER@HOST:5432/DB``, or the
+    name of a saved ``[sources.NAME]`` profile in the profiles file.
 
     The password comes from the ``CONTRACTUM_SOURCE_PASSWORD`` environment variable, never from
-    the URL. Use the result as a context manager so the connection is closed.
+    the URL or the profile. Use the result as a context manager so the connection is closed.
     """
     spec = parse_source(source)
-    module_name, _, attribute = CONNECTORS[spec.kind].partition(":")
+    target = CONNECTORS.get(spec.kind)
+    if target is None:
+        raise UsageError(f"reading a live {spec.kind} table is not supported by this version")
+    module_name, _, attribute = target.partition(":")
     connector = getattr(importlib.import_module(module_name), attribute)
     opened: LiveSource = connector(spec)
     return opened

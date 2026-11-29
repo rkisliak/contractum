@@ -86,6 +86,8 @@ def load_dataset(
     if isinstance(data, LiveSource):
         if format is not None:
             raise UsageError("--format applies to files, not to a live source")
+        if table is not None and not table.strip():
+            raise UsageError("--table is empty", hint="pass --table NAME or leave it out")
         candidates = (table,) if table is not None else _names(object_name)
         return _live_dataset(data, candidates, columns, limit, ignore_case, schema_only)
     if table is not None:

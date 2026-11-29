@@ -30,12 +30,9 @@ from contractum.sources.live.spec import KEYRING_SERVICE, SourceSpec, source_var
 
 ENV_KEYRING = "CONTRACTUM_KEYRING"
 
-# SecretValues field -> the suffix of its environment variable.
+# SecretValues field -> the suffix of its environment variable (the field name in upper case).
 _SUFFIXES: dict[str, str] = {
-    "password": "PASSWORD",
-    "token": "TOKEN",
-    "client_secret": "CLIENT_SECRET",
-    "key_passphrase": "KEY_PASSPHRASE",
+    name: name.upper() for name in ("password", "token", "client_secret", "key_passphrase")
 }
 # The secret a kind's sign-in method needs; it is the one a keyring entry holds.
 _KEYRING_FIELD: dict[tuple[str, str | None], str | None] = {

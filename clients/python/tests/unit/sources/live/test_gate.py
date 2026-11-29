@@ -374,3 +374,23 @@ def test_execute_readonly_refuses_a_composed_query_that_renders_other_text() -> 
         gate.execute_readonly(cursor, statement, _Composed('DROP TABLE "orders"'))
 
     assert cursor.sent == []
+
+
+def test_a_tsql_statement_without_sqlglot_names_the_sqlserver_extra(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import builtins
+
+    from contractum.errors import ExtraNotInstalledError
+
+    real_import = builtins.__import__
+
+    def no_sqlglot(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "sqlglot":
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_sqlglot)
+
+    with pytest.raises(ExtraNotInstalledError, match="sqlserver"):
+        gate.check(gate.Statement("mssql.sample", "tsql", _MSSQL_SAMPLE))

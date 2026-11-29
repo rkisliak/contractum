@@ -822,3 +822,40 @@ def test_the_docs_repeat_every_command_of_the_preflight_hint() -> None:
     for command in commands:
         assert command in ms.PREFLIGHT_HINT, command
         assert command in text, command
+
+
+def test_the_adapter_edges_without_a_server(
+    identity: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CONTRACTUM_SOURCE_CLIENT_SECRET", CANARY)
+    with pytest.raises(UsageError, match="needs a host and a database"):
+        ms.SqlServerAdapter(SourceSpec(kind="sqlserver", host="db.example"), connect=_never)
+    adapter = ms.SqlServerAdapter(_spec(), connect=_never)
+
+    assert repr(adapter) == "SqlServerAdapter('db.example', 'shop')"
+    assert adapter.is_cancelled(ms._Cancelled("x"))
+    with pytest.raises(UsageError, match="not open"):
+        adapter._connection()
+    adapter.close()  # never opened: nothing to close
+    entra = ms.SqlServerAdapter(
+        _spec(username=None, auth="entra-sp", tenant_id="t", client_id="c"), connect=_never
+    )
+    assert entra.user == "c"
+    assert entra.sign_in_hint().startswith("check tenant_id and client_id; set ")
+
+
+def test_a_sample_that_ends_before_its_reader_opens_closes_the_cursor() -> None:
+    conn = _FakeConn()
+    adapter = ms.SqlServerAdapter(_spec(), connect=lambda text, **kw: conn)
+    adapter.connect()
+    cursor = conn.cursor()
+
+    adapter._end_sample(cursor)
+
+    assert cursor.closed and conn.rollbacks == 1
+
+
+def test_the_real_azure_identity_module_loads() -> None:
+    require_driver("azure.identity")
+
+    assert hasattr(ms._azure_identity(), "ClientSecretCredential")

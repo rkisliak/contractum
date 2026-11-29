@@ -166,6 +166,55 @@ def test_planted_libpq_files_and_variables_change_nothing_the_client_passes(
     assert CANARY not in repr(kwargs)
 
 
+def test_no_client_certificate_from_the_home_directory_or_the_environment(
+    recorded: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    home = tmp_path / "home"
+    (home / ".postgresql").mkdir(parents=True)
+    certificate = home / ".postgresql" / "postgresql.crt"
+    key = home / ".postgresql" / "postgresql.key"
+    certificate.write_text("planted client certificate\n", encoding="utf-8")
+    key.write_text("planted client key\n", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PGSSLCERT", str(certificate))
+    monkeypatch.setenv("PGSSLKEY", str(key))
+
+    pg.PostgresSource(_spec("db.example")).open()
+
+    (kwargs,) = recorded
+    assert kwargs["sslcert"] == pg.NO_CLIENT_CERT
+    assert kwargs["sslkey"] == pg.NO_CLIENT_CERT
+    assert str(home) not in repr(kwargs)
+
+
+def test_the_client_certificate_path_cannot_exist() -> None:
+    assert not Path(pg.NO_CLIENT_CERT).exists()
+
+
+@pytest.mark.parametrize("username", [None, ""])
+def test_a_source_without_a_user_name_is_refused_so_pguser_never_applies(
+    recorded: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, username: str | None
+) -> None:
+    monkeypatch.setenv("PGUSER", "postgres")
+    spec = SourceSpec(kind="postgres", host="db.example", database="shop", username=username)
+
+    with pytest.raises(UsageError, match="needs a user name") as raised:
+        pg.PostgresSource(spec)
+
+    assert "postgresql://USER@HOST:5432/DB" in (raised.value.hint or "")
+    assert recorded == []
+
+
+def test_the_user_name_is_always_passed(
+    recorded: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PGUSER", "postgres")
+
+    pg.PostgresSource(parse_source("postgresql://reader@db.example/shop")).open()
+
+    assert recorded[0]["user"] == "reader"
+
+
 def test_a_set_pgservice_is_refused_before_connecting(
     recorded: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
 ) -> None:

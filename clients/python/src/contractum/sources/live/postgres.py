@@ -6,11 +6,14 @@ row, byte and time bounds, the staged probe and the error boundary) is in ``sqlb
 The connection gets every parameter as a keyword argument, never as a connection string: the
 password comes from ``credentials.resolve_secrets`` (the environment, then the OS keyring) and is
 always passed, empty when there is none, so libpq never falls back to ``PGPASSWORD``; ``passfile``
-names a path that cannot exist, so no ``.pgpass`` is read; the explicit ``options`` replace any
-``PGOPTIONS``; and the session is read-only (``default_transaction_read_only`` plus
-``conn.read_only``) with a server-side statement timeout as a backstop, UTC and a ``pg_catalog``
-search path. A set ``PGSERVICE`` is refused, because libpq would read settings from a service
-file (libpq reads no service file while no service is named, whatever ``PGSERVICEFILE`` says).
+names a path that cannot exist, so no ``.pgpass`` is read; ``sslcert`` and ``sslkey`` name the same
+kind of path, so libpq never sends the client certificate of ``~/.postgresql`` (or ``PGSSLCERT``);
+the user name is required and always passed, so ``PGUSER`` and the operating system user never
+stand in for it; the explicit ``options`` replace any ``PGOPTIONS``; and the session is read-only
+(``default_transaction_read_only`` plus ``conn.read_only``) with a server-side statement timeout
+as a backstop, UTC and a ``pg_catalog`` search path. A set ``PGSERVICE`` is refused, because
+libpq would read settings from a service file (libpq reads no service file while no service is
+named, whatever ``PGSERVICEFILE`` says).
 
 Transport security (``tls_kwargs``): a host that is not a loopback address gets
 ``sslmode=verify-full`` with the system trust store unless the URL or profile says otherwise; an
@@ -68,6 +71,9 @@ SYSTEM_ROOTS = "system"
 # libpq reads no password file here: the path cannot exist (the null device is no directory), so
 # libpq also prints no "not a plain file" warning.
 NO_PASSFILE = os.path.join(os.devnull, "none")
+# The same kind of path for the client certificate and its key: libpq finds no certificate there
+# and sends none, whatever ~/.postgresql, PGSSLCERT or PGSSLKEY hold.
+NO_CLIENT_CERT = os.path.join(os.devnull, "no-client-certificate")
 _SERVICE_VARIABLE = "PGSERVICE"
 # Words of a libpq message that mean the server refused the sign-in, not the connection.
 _SIGN_IN_WORDS = ("password", "authentication", "fe_sendauth", 'role "', "pg_hba.conf")
@@ -136,6 +142,13 @@ class PostgresAdapter:
         """
         if spec.host is None or spec.database is None:
             raise UsageError("a PostgreSQL source needs a host and a database")
+        if not spec.username:
+            # libpq would sign in as PGUSER or the operating system user instead.
+            raise UsageError(
+                "a PostgreSQL source needs a user name",
+                hint="put it in the URL (postgresql://USER@HOST:5432/DB) "
+                "or set username in the source profile",
+            )
         if os.environ.get(_SERVICE_VARIABLE):
             raise ConfigError(
                 "PGSERVICE is set, and a live PostgreSQL source never reads a service file",
@@ -150,7 +163,7 @@ class PostgresAdapter:
             )
         self.redactor = Redactor()
         self._password = resolve_secrets(spec, self.redactor).password
-        self.user = spec.username
+        self.user: str | None = spec.username
         self.descriptor = SourceDescriptor(
             kind="postgres",
             host=spec.host,
@@ -182,6 +195,8 @@ class PostgresAdapter:
             "user": self._spec.username,
             "password": self._password or "",
             "passfile": NO_PASSFILE,
+            "sslcert": NO_CLIENT_CERT,
+            "sslkey": NO_CLIENT_CERT,
             "connect_timeout": CONNECT_TIMEOUT,
             "options": _OPTIONS,
             **self._tls,

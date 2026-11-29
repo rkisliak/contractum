@@ -234,12 +234,12 @@ connects or how it signs in:
 
 - It reads no `~/.pgpass` file and never uses `PGPASSWORD`.
 - It reads no service file. It stops with exit 2 while `PGSERVICE` is set.
-- Host, port, database, password and session settings are always passed explicitly, so `PGHOST`,
-  `PGPORT` and `PGOPTIONS` change nothing.
-
-Two libpq defaults still apply. Without a user name in the URL or profile, libpq signs in as
-`PGUSER` or your operating system user, so put the user name in the source. When a server asks for
-a client certificate, libpq sends `~/.postgresql/postgresql.crt` and its key if they exist.
+- Host, port, database, user name, password and session settings are always passed explicitly,
+  so `PGHOST`, `PGPORT`, `PGUSER` and `PGOPTIONS` change nothing.
+- A PostgreSQL source needs a user name in the URL or profile. Without one, the client stops with
+  exit 2, so it never signs in as `PGUSER` or your operating system user.
+- It sends no client certificate. A certificate in `~/.postgresql` or in `PGSSLCERT` is never
+  used, even when the server asks for one.
 
 The system trusted certificates need libpq 16 or newer. The PostgreSQL extra installs psycopg
 with its own libpq, which is new enough. With an older system libpq, set `sslrootcert` to a CA

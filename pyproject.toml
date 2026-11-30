@@ -147,6 +147,18 @@ forbidden_modules = [
   "dc_rules.worker",
 ]
 
+[[tool.importlinter.contracts]]
+name = "The glossary package stays apart from the contract lifecycle"
+type = "forbidden"
+source_modules = ["dc_contracts.glossary"]
+forbidden_modules = [
+  "dc_contracts.versions",
+  "dc_contracts.drafts",
+  "dc_contracts.lifecycle",
+  "dc_contracts.cards",
+  "dc_contracts.subscriptions",
+]
+
 # Line and branch coverage (pytest-cov). Measured by `CI_FULL=1 bash scripts/ci.sh`; thresholds per
 # package are enforced by scripts/coverage_gate.py from [tool.dc-coverage.thresholds] below.
 [tool.coverage.run]

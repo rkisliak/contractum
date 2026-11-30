@@ -166,6 +166,9 @@ def test_adjacency_each_role_reaches_only_its_own_database(cluster: Cluster) -> 
     # ltree is created by the init script (as superuser) in the identity database only.
     extensions = cluster.query("identity", "identity", "SELECT extname FROM pg_extension")
     assert ("ltree",) in extensions
+    # pg_trgm is created by the init script in the contracts database, before any migration.
+    extensions = cluster.query("contracts", "contracts", "SELECT extname FROM pg_extension")
+    assert ("pg_trgm",) in extensions
 
 
 def test_adjacency_a_role_cannot_use_another_roles_objects_after_migration(

@@ -211,6 +211,8 @@ class PrincipalResolveOut(BaseModel):
 MAX_LOOKUP_NAMES = 100
 MAX_LOOKUP_NAME_LENGTH = 254
 LookupName = Annotated[str, StringConstraints(min_length=1, max_length=MAX_LOOKUP_NAME_LENGTH)]
+# The longest typed id a ref may carry (``entra:<tenant>:<object>`` is 79 characters).
+MAX_PRINCIPAL_ID_LENGTH = 200
 
 
 class PrincipalRef(BaseModel, frozen=True):
@@ -221,7 +223,7 @@ class PrincipalRef(BaseModel, frozen=True):
     """
 
     type: Literal["user", "local_group", "entra_group"]
-    id: str
+    id: Annotated[str, StringConstraints(min_length=1, max_length=MAX_PRINCIPAL_ID_LENGTH)]
 
 
 class PrincipalLookupIn(BaseModel):
@@ -236,3 +238,21 @@ class PrincipalLookupOut(BaseModel):
     """Found names only, keyed by the name exactly as submitted; never a reason for the rest."""
 
     found: dict[str, PrincipalRef] = Field(default_factory=dict)
+
+
+class PrincipalKnownIn(BaseModel):
+    """``POST /internal/v1/authz/principals/known``: which of these typed ids are live principals?
+
+    The id twin of the name lookup: an owner picked in the UI arrives as a typed id, and contracts
+    must not store one that names nobody.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    refs: list[PrincipalRef] = Field(min_length=1, max_length=MAX_LOOKUP_NAMES)
+
+
+class PrincipalKnownOut(BaseModel):
+    """The submitted refs that name a live principal; never a reason for the rest."""
+
+    known: list[PrincipalRef] = Field(default_factory=list)

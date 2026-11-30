@@ -310,6 +310,16 @@ service-account, deactivation and `/me` routes.
       echoing a name), and the resolve throttle (both routes spend one budget).
     - The client, `RemoteAuthorizer.lookup_principals`, raises `AuthorizerUnavailable` on any
       identity problem, so a caller answers 503 and never stores an owner from a guess.
+3. **Known principal ids** (`known_principals`, `POST /internal/v1/authz/principals/known`). An
+    owner picked in the UI arrives as a typed id; contracts never stores one that names nobody.
+    - The answer is `known: [{type, id}]`, the submitted refs that name an active user (canonical
+      `local:<uuid>` or `entra:<tid>:<oid>`, the user-grant rule), an existing local group or an
+      active Entra group registration, in the order sent. Every other ref is absent with no
+      reason.
+    - Guards: `authz:check`, the gate first, 1 to 100 refs with ids of at most 200 characters,
+      and the same throttle budget as resolve and lookup.
+    - The client, `RemoteAuthorizer.known_principals`, raises `AuthorizerUnavailable` on any
+      identity problem and on an answer that names a ref nobody asked about.
 
 ## Verify
 

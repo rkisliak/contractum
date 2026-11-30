@@ -459,6 +459,7 @@ caller's own bearer token to the internal API of `identity`:
 | `POST /internal/v1/authz/members/check` | Whether groups or service accounts may be linked at a folder |
 | `POST /internal/v1/authz/principals/resolve` | Whether user and group names in a contract exist (`found`, `not_found` or `unverifiable`) |
 | `POST /internal/v1/authz/principals/lookup` | The typed ids of user and group names, for owner fields; only names that match exactly one active principal |
+| `POST /internal/v1/authz/principals/known` | Which typed ids name a live principal, for owner fields picked as ids |
 
 The call has three design properties:
 
@@ -486,6 +487,16 @@ glossary term, must store a typed id instead, so `principals/lookup` turns names
   `principals/resolve`: at most 100 names of at most 254 characters per call, and 429 past the
   budget. A bigger request is a 422 that never repeats a name.
 - Any problem on the call is 503 for the caller: an owner is never stored from a guess.
+
+An owner picked in the UI arrives as a typed id instead of a name. `principals/known` checks such
+ids (`RemoteAuthorizer.known_principals`):
+
+- It answers the submitted ids that name a live principal: an active local or Entra user (the
+  canonical `local:<uuid>` or `entra:<tenant>:<object>`), an existing local group or an active
+  Entra group registration. Any other id is left out, with no reason, including an id in another
+  spelling or a service account.
+- It has the same gate, the same budget and the same 503 rule as `principals/lookup`, with at most
+  100 ids per call. Ids are random UUIDs the caller already holds, so the route lists nothing.
 
 Inside `identity`, the authorizer is `LocalAuthorizer` (`identity/src/dc_identity/authz.py`), called
 directly in the same process.

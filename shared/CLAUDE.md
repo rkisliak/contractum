@@ -141,8 +141,9 @@ The platform libraries every service builds on. Each is its own uv workspace mem
   an identity problem is `unverifiable`, never a false `not_found`.
   `accessible_folders_with_ancestors` sends `include_ancestors` to `accessible-folders`, and
   `lookup_principals` asks `POST /internal/v1/authz/principals/lookup` for the typed id
-  (`PrincipalRef`) of each owner name, found only, in chunks of 100. Both raise
-  `AuthorizerUnavailable` on any identity problem, so an owner is never stored from a guess.
+  (`PrincipalRef`) of each owner name, found only, in chunks of 100. `known_principals` asks
+  `POST /internal/v1/authz/principals/known` which typed ids name a live user or group. All three
+  raise `AuthorizerUnavailable` on any identity problem, so an owner is never stored from a guess.
 - `roles.py`: the authorization model as frozen data. Examples of permission groups:
   - `audit:list` (principal-level read, the route gate of the public audit query; any
     non-restricted principal, PATs and keys included) and `audit:query` (folder-evaluated read,
@@ -156,8 +157,8 @@ The platform libraries every service builds on. Each is its own uv workspace mem
   (`about_router(service, session_factory=, version_table=, setting_defaults=)`, gated by
   `settings:read`) that all five services include.
 - `oracle.py` (`scope_ancestors` and `ancestors_outside` included), `testing.py` (`FakeIssuer`,
-  `FakePrincipalDirectory` with `lookup_principals`, and `OracleAuthorizer`, an `AncestorAuthorizer`
-  answered by the oracle over an in-memory tree).
+  `FakePrincipalDirectory` with `lookup_principals` and `known_principals`, and
+  `OracleAuthorizer`, an `AncestorAuthorizer` answered by the oracle over an in-memory tree).
 
 ### dc-odcs
 

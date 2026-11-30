@@ -216,7 +216,8 @@ class FakeIssuer:
 
 
 class FakePrincipalDirectory:
-    """In-process stand-in for ``RemoteAuthorizer.resolve_principals`` and ``lookup_principals``.
+    """In-process stand-in for ``RemoteAuthorizer.resolve_principals``, ``lookup_principals`` and
+    ``known_principals``.
 
     ``users`` and ``groups`` are the names that exist (matched lower-cased and trimmed, like
     identity), ``unverifiable_users`` the names identity could not check (an Entra user it has never
@@ -224,8 +225,9 @@ class FakePrincipalDirectory:
     as the real client does when identity is down.
 
     ``ids`` maps a name to the ``(type, id)`` that ``lookup_principals`` returns for it (found
-    only, matched the same way); a name that is absent stays absent. During an ``outage`` the
-    lookup raises ``AuthorizerUnavailable``, as the real client does.
+    only, matched the same way); a name that is absent stays absent. Those refs are also the live
+    principals ``known_principals`` confirms. During an ``outage`` both raise
+    ``AuthorizerUnavailable``, as the real client does.
     """
 
     def __init__(
@@ -275,6 +277,15 @@ class FakePrincipalDirectory:
         if self.outage:
             raise AuthorizerUnavailable("injected outage")
         return {name: self.ids[self._key(name)] for name in names if self._key(name) in self.ids}
+
+    async def known_principals(
+        self, principal: Principal, refs: Sequence[PrincipalRef]
+    ) -> frozenset[PrincipalRef]:
+        """The refs among the ``ids`` values (the live principals); an outage raises."""
+        if self.outage:
+            raise AuthorizerUnavailable("injected outage")
+        live = set(self.ids.values())
+        return frozenset(ref for ref in refs if ref in live)
 
 
 FolderKind = Literal["root", "organization", "project", "team"]

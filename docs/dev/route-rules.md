@@ -1769,6 +1769,10 @@ None of these is routed by the gateway or listed in the OpenAPI documents.
     - `/internal/v1/authz/principals/lookup`: up to 100 names of at most 254 characters, the same
       gate and budget as resolve. It answers `found` with the typed id (`{type, id}`) of each name
       that matches exactly one active user or group, and nothing for any other name;
+    - `/internal/v1/authz/principals/known`: up to 100 typed ids (`{type, id}`, ids of at most 200
+      characters), the same gate and budget as resolve. It answers the ids that name an active
+      user, an existing local group or an active Entra group registration, and nothing for any
+      other id;
     - `/internal/v1/events`: `audit:read`, Global admin only, kept for polling on the internal
       service network. The public `GET /api/v1/audit/events` is the supported way to read events;
     - `/internal/v1/settings/runtime?sections=a,b`: identity only, `settings:read-runtime`. The

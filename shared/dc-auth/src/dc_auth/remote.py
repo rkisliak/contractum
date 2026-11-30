@@ -36,6 +36,8 @@ from dc_auth.authz_wire import (
     GranteeRef,
     MemberCheckIn,
     MemberCheckOut,
+    PrincipalKnownIn,
+    PrincipalKnownOut,
     PrincipalLookupIn,
     PrincipalLookupOut,
     PrincipalRef,
@@ -57,6 +59,7 @@ _GRANTEES_PATH = "/internal/v1/authz/grantees"
 _MEMBERS_PATH = "/internal/v1/authz/members/check"
 _RESOLVE_PATH = "/internal/v1/authz/principals/resolve"
 _LOOKUP_PATH = "/internal/v1/authz/principals/lookup"
+_KNOWN_PATH = "/internal/v1/authz/principals/known"
 
 
 class RemoteAuthorizer:
@@ -247,6 +250,31 @@ class RemoteAuthorizer:
                 raise AuthorizerUnavailable("invalid authorization response") from exc
             found.update((name, out.found[name]) for name in chunk if name in out.found)
         return found
+
+    async def known_principals(
+        self, principal: Principal, refs: Sequence[PrincipalRef]
+    ) -> frozenset[PrincipalRef]:
+        """The refs that name a live principal (an active user, an existing local group or an
+        active Entra group registration); the rest are simply absent.
+
+        For owner fields picked as typed ids. Like ``lookup_principals`` any identity problem is
+        ``AuthorizerUnavailable``, and an answer that names a ref nobody asked about is too, so an
+        owner is never stored from a guess. Refs are sent in chunks of the route's cap.
+        """
+        # `principal` is deliberately not sent: identity derives it from the forwarded token.
+        wanted = list(dict.fromkeys(refs))
+        known: set[PrincipalRef] = set()
+        for start in range(0, len(wanted), MAX_LOOKUP_NAMES):
+            chunk = wanted[start : start + MAX_LOOKUP_NAMES]
+            raw = await self._post(_KNOWN_PATH, PrincipalKnownIn(refs=chunk).model_dump_json())
+            try:
+                out = PrincipalKnownOut.model_validate_json(raw)
+            except ValidationError as exc:
+                raise AuthorizerUnavailable("invalid authorization response") from exc
+            if not set(out.known) <= set(chunk):
+                raise AuthorizerUnavailable("unexpected authorization response")
+            known.update(out.known)
+        return frozenset(known)
 
 
 def _sendable(names: Sequence[str], target: dict[str, RefState]) -> list[str]:

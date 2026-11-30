@@ -12,6 +12,10 @@ typed id, so ``lookup_principals`` uses the same matching to return ids, found o
 matches exactly one active principal gives its ``{type, id}`` in the grants API's canonical shape,
 and every other name (unknown, deactivated, or matching two principals, such as a username equal
 to a group name) is simply absent, with no reason.
+
+``known_principals`` is the id twin of the lookup: an owner picked in the UI arrives as a typed id,
+and only the ids that name a live principal (an active user, an existing local group, an active
+Entra group registration) come back, again with no reason for the rest.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ from __future__ import annotations
 import math
 import re
 import time
+import uuid
 from collections import defaultdict, deque
 from collections.abc import Callable, Iterable
 from typing import Any
@@ -26,11 +31,16 @@ from typing import Any
 from dc_auth.authz_wire import PrincipalRef, PrincipalResolveOut, RefState
 from dc_core.problems import ProblemError
 from fastapi import FastAPI
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dc_identity.models import EntraRegistration, EntraUser, LocalGroup, User
-from dc_identity.principal_ids import entra_principal_id, local_principal_id
+from dc_identity.principal_ids import (
+    GUID_PATTERN,
+    entra_principal_id,
+    local_principal_id,
+    parse_principal_id,
+)
 
 _EMAIL_SHAPE = re.compile(r"^[^@\s]+@[^@\s]+$")
 _WINDOW_S = 60.0
@@ -148,6 +158,67 @@ async def lookup_principals(session: AsyncSession, names: list[str]) -> dict[str
         if len(refs) == 1:
             found[name] = next(iter(refs))
     return found
+
+
+async def known_principals(session: AsyncSession, refs: list[PrincipalRef]) -> list[PrincipalRef]:
+    """The refs that name a live principal, in the order submitted (duplicates once).
+
+    A ``user`` is the canonical ``local:<uuid>`` of an active local user or ``entra:<tid>:<oid>``
+    of an active Entra user, the same rule as a user grant. A ``local_group`` is the canonical
+    uuid of an existing group, an ``entra_group`` the canonical GUID of an active group
+    registration. Any other spelling (upper case, a service account, another namespace) is absent.
+    """
+    local_users: set[uuid.UUID] = set()
+    entra_users: set[tuple[str, str]] = set()
+    local_groups: set[uuid.UUID] = set()
+    entra_groups: set[str] = set()
+    for ref in refs:
+        if ref.type == "user":
+            parsed = parse_principal_id(ref.id)
+            if parsed is not None and parsed.local_id is not None:
+                local_users.add(parsed.local_id)
+            elif parsed is not None and parsed.kind == "entra":
+                entra_users.add((str(parsed.tenant_id), str(parsed.object_id)))
+        elif GUID_PATTERN.fullmatch(ref.id) is not None:
+            if ref.type == "local_group":
+                local_groups.add(uuid.UUID(ref.id))
+            else:
+                entra_groups.add(ref.id)
+
+    live: set[PrincipalRef] = set()
+    if local_users:
+        user_ids = await session.execute(
+            select(User.id).where(User.id.in_(local_users), User.is_active.is_(True))
+        )
+        live.update(
+            PrincipalRef(type="user", id=local_principal_id(row)) for row in user_ids.scalars()
+        )
+    if entra_users:
+        entra_rows = await session.execute(
+            select(EntraUser.tenant_id, EntraUser.object_id).where(
+                tuple_(EntraUser.tenant_id, EntraUser.object_id).in_(entra_users),
+                EntraUser.is_active.is_(True),
+            )
+        )
+        live.update(
+            PrincipalRef(type="user", id=entra_principal_id(tenant, obj))
+            for tenant, obj in entra_rows.tuples()
+        )
+    if local_groups:
+        group_ids = await session.execute(
+            select(LocalGroup.id).where(LocalGroup.id.in_(local_groups))
+        )
+        live.update(PrincipalRef(type="local_group", id=str(row)) for row in group_ids.scalars())
+    if entra_groups:
+        object_ids = await session.execute(
+            select(EntraRegistration.object_id).where(
+                EntraRegistration.kind == "group",
+                EntraRegistration.is_active.is_(True),
+                EntraRegistration.object_id.in_(entra_groups),
+            )
+        )
+        live.update(PrincipalRef(type="entra_group", id=str(row)) for row in object_ids.scalars())
+    return [ref for ref in dict.fromkeys(refs) if ref in live]
 
 
 class PrincipalResolveThrottle:

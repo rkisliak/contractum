@@ -126,7 +126,8 @@ Use before changing anything under `shared/`.
      from the folder tree only, never a folder the scope covers). A new implementation answers
      ancestors equal to `dc_auth.oracle.scope_ancestors`; `dc_auth.testing.OracleAuthorizer` is the
      oracle-backed fake. `RemoteAuthorizer.lookup_principals` turns owner names into typed ids
-     (`PrincipalRef`, found only) and, unlike `resolve_principals`, fails closed.
+     (`PrincipalRef`, found only) and, unlike `resolve_principals`, fails closed;
+     `known_principals` confirms which typed ids name a live principal, and fails closed too.
    - `dc_auth.opaque` resolves opaque `dcp_` bearer tokens (PATs and service-account keys):
      `parse_dcp`, `OPAQUE_ISSUER` and `RemoteOpaqueResolver`, which asks identity's
      `/internal/v1/authz/principal` on every request (never cached). `auth_lifespan(...,

@@ -20,6 +20,8 @@ from dc_auth.authz_wire import (
     MemberCheckIn,
     MemberCheckOut,
     MemberCheckResult,
+    PrincipalKnownIn,
+    PrincipalKnownOut,
     PrincipalLookupIn,
     PrincipalLookupOut,
     PrincipalOut,
@@ -35,7 +37,12 @@ from fastapi import Depends, Request
 from dc_identity.access import grantee_set, grantees_for
 from dc_identity.authz import LocalAuthorizer, load_folder_facts
 from dc_identity.grants import confirm_entra_group, member_is_eligible
-from dc_identity.principal_resolve import lookup_principals, resolve_principals, throttle_of
+from dc_identity.principal_resolve import (
+    known_principals,
+    lookup_principals,
+    resolve_principals,
+    throttle_of,
+)
 
 router = PolicyRouter(prefix="/internal/v1/authz")
 
@@ -237,6 +244,30 @@ async def lookup_principal_names(
     async with request.app.state.session_factory() as session:
         found = await lookup_principals(session, body.names)
     return PrincipalLookupOut(found=found)
+
+
+@router.post(
+    "/principals/known",
+    summary="Check which typed principal ids name a live principal (internal)",
+    dependencies=[require("authz:check")],
+)
+async def known_principal_ids(
+    body: PrincipalKnownIn,
+    request: Request,
+    principal: Annotated[Principal, Depends(authenticate)],
+) -> PrincipalKnownOut:
+    """The submitted typed ids that name an active user, an existing local group or an active Entra
+    group registration; the rest are simply absent.
+
+    For owner fields picked as ids (a glossary term's owner): contracts never stores an owner that
+    names nobody. The same gate and throttle as the name lookup, at most 100 refs, and no reason
+    for an absent ref. Ids are random UUIDs the caller already holds, so the answer lists nothing.
+    """
+    await request.app.state.principal_gate.resolve(principal)
+    throttle_of(request.app).spend(principal.id, len(body.refs))
+    async with request.app.state.session_factory() as session:
+        known = await known_principals(session, body.refs)
+    return PrincipalKnownOut(known=known)
 
 
 async def _graph_confirms(request: Request, object_id: str) -> bool:

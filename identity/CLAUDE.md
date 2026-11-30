@@ -49,10 +49,12 @@ Identity depends on `dc-odcs` only for the depth-capped `load_json` of the setti
   `/internal/v1/authz/accessible-folders`, `/internal/v1/authz/grantees` (the caller's own,
   local-group and Entra-group identities), `/internal/v1/authz/members/check` (may these groups
   and service accounts be linked at a folder; the grant rules as one boolean each),
-  `/internal/v1/authz/principal`, `/internal/v1/authz/principals/resolve` (existence only) and
+  `/internal/v1/authz/principal`, `/internal/v1/authz/principals/resolve` (existence only),
   `/internal/v1/authz/principals/lookup` (typed ids for owner fields, found only: a name that
   matches two principals, an unknown one and a deactivated one are absent; same gate, caps and
-  throttle as resolve). `accessible-folders` with `include_ancestors` also answers
+  throttle as resolve) and `/internal/v1/authz/principals/known` (which typed owner ids name an
+  active user, an existing local group or an active Entra group registration; same gate, caps and
+  throttle). `accessible-folders` with `include_ancestors` also answers
   `ancestor_ids`, the folders above the scope from the folder tree (`access.scope_ancestors`, one
   statement, equal to `dc_auth.oracle.scope_ancestors`); without the flag the field is left out.
 - `migrate.py` and `migrations/`: `python -m dc_identity.migrate upgrade head`.
@@ -82,8 +84,8 @@ Identity depends on `dc-odcs` only for the depth-capped `load_json` of the setti
   service-principal rows), `principal_ids.py` (the one parser of `local:`, `entra:` and `sa:`
   ids), `credentials.py` (PAT and key issue, hash, resolve and batched `last_used_at`),
   `service_accounts.py` (owned `sa:` principals), `deactivation.py` (the revoking cascades and
-  the `sessions_valid_after` reactivation cutoff), `principal_resolve.py` (`resolve_principals`
-  and `lookup_principals`).
+  the `sessions_valid_after` reactivation cutoff), `principal_resolve.py` (`resolve_principals`,
+  `lookup_principals` and `known_principals`).
 
 ### Sign-in, tokens and sessions
 

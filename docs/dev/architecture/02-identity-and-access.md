@@ -348,8 +348,8 @@ What the tables mean in practice:
 - An **unknown permission string is always refused**, even for a Global admin.
 
 **Four-eyes approval is data, not code.** No handler tests a role name. Approving a proposal needs
-`glossary:approve` at the term's folder, and the PDP refuses it to a personal access token or a
-service-account key, because it is interactive only. Approving your own proposal also needs
+`glossary:approve` at the term's folder and an interactive sign-in: the PDP refuses it to a
+personal access token or a service-account key. Approving your own proposal also needs
 `glossary:approve-own`. Approving a proposal that lowers a term's classification, or turns its PII
 flag off, also needs `glossary:approve-downgrade`. Only the Global admin holds those two, and the
 handler reads them from the decision's permission set. So a Data Steward never approves its own

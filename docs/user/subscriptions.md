@@ -79,7 +79,7 @@ While a card pins a version, the contract owner cannot unpublish that version (`
 or delete the contract (`contract-pinned`). The refusal names the cards that pin it. A refused
 unpublish also sends those cards a notice. See the
 [subscriber card errors](api-guide.md#subscriber-cards) and the list of
-[problem types](api-guide.md#errors-rfc-9457-problem-details).
+[problem types](api-guide.md#problem-details).
 
 People who can read the full contract see its **Subscribers** tab:
 

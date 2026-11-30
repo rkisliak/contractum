@@ -10,7 +10,7 @@ first admin, create folders, users and grants, and give pipelines access.
   and every Secret, the bootstrap admin secret included. This page calls the values file
   `my-values.yaml`.
 - Point `kubectl` and Helm 3.8 or newer at your cluster.
-- Pick a release. The examples on this page install release `1.3.0`. Every release is listed on
+- Pick a release. The examples on this page install release `1.4.0`. Every release is listed on
   the [GitHub Releases page](https://github.com/rkisliak/contractum/releases). The chart version
   is the same as the release version.
 
@@ -22,7 +22,7 @@ The Secret names on this page are the defaults of the chart's `secrets.*` values
 1. Install the release from the chart registry:
 
    ```bash
-   helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.3.0 \
+   helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.4.0 \
      -n contractum -f my-values.yaml
    ```
 
@@ -211,23 +211,26 @@ account, create a key and grant the account `consumer` on that Team folder.
 
 ## Roles
 
-A role is granted on a folder and applies to that folder and every folder below it. A Global, Org
-or Project admin can block inheritance on a folder below their grant: on its **Access** tab, choose
-**Block inheritance**. Grants made above that folder then stop applying there and below it. Only
-`global_admin` still applies, so a `global_reader` grant stops too. Each role can be granted only at the folder level shown. The web app shows the
-role names (Global admin, Team editor); the API uses the role ids in the first column.
+A role is granted on a folder and applies to that folder and every folder below it. Each role can
+be granted only at the folder level shown. The web app shows the role names (Global admin, Team
+editor); the API uses the role ids in the first column.
 
-"Full contract access" means: read contracts and drafts, create and edit them, check them against the rule sets,
-publish, promote, deprecate, unpublish and republish versions, and delete contracts. Every role in
+Only Organization and Team folders can block inheritance. A Global admin blocks it on an
+Organization folder; a Global, Org or Project admin blocks it on a Team folder. On the folder's
+**Access** tab, choose **Block inheritance**. Grants made above that folder then stop applying
+there and below it. Only `global_admin` still applies, so a `global_reader` grant stops too.
+
+"Full contract access" means: read contracts and drafts, create and edit them, check them against
+the rule sets, publish, promote, deprecate, unpublish and republish versions, and delete contracts. Every role in
 the table can also open the folders where it applies.
 
 | Role | Granted at | What it allows | May grant |
 |------|------------|----------------|-----------|
 | `global_admin` | Root | Everything, everywhere: users, settings, every folder (archive and delete included), contract, template, rule set and subscriber card, and the audit log. | every role |
 | `global_reader` | Root | Read every contract and draft, and check them against the rule sets. Read every folder, published template, published rule set and subscriber card, and the audit log. Changes nothing. | nothing |
-| `org_admin` | Organization | Full contract access, and restore deleted contracts. Create and rename folders, and block inheritance, below the Organization. Manage grants, local groups, service accounts and Entra registrations. Create and manage subscriber cards. Read published rule sets, the drift report and the audit log. | `org_reader`, `project_admin`, `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `consumer` |
+| `org_admin` | Organization | Full contract access, and restore deleted contracts. Create and rename folders in its Organization, and block inheritance on its Team folders. Manage grants, local groups, service accounts and Entra registrations. Create and manage subscriber cards. Read published rule sets, the drift report and the audit log. | `org_reader`, `project_admin`, `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `consumer` |
 | `org_reader` | Organization | Read contracts and drafts, and check them against the rule sets. Read folders, published rule sets and subscriber cards. | nothing |
-| `project_admin` | Project | Full contract access. Create and rename folders, and block inheritance, below the Project. Manage grants. Create and manage subscriber cards. Read published rule sets and the audit log. | `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `consumer` |
+| `project_admin` | Project | Full contract access. Create and rename folders in its Project, and block inheritance on its Team folders. Manage grants. Create and manage subscriber cards. Read published rule sets and the audit log. | `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `consumer` |
 | `project_editor` | Project | Full contract access. Read published rule sets and subscriber cards. | nothing |
 | `team_admin` | Team | Full contract access. Rename the team. Manage grants. Create and manage subscriber cards. Read published rule sets and the audit log. | `team_editor`, `team_reader`, `policy_manager`, `consumer` |
 | `team_editor` | Team | Full contract access. Read published rule sets and subscriber cards. | nothing |

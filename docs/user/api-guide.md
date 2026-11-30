@@ -334,7 +334,7 @@ its last send to identity with `mail:report-status`.
 
 ## Handle errors
 
-Every error is a [problem details](#errors-rfc-9457-problem-details) body. Match on its `type`,
+Every error is a [problem details](#problem-details) body. Match on its `type`,
 such as `urn:dc:problem:not-found`, and quote its `request_id` when you ask for help.
 
 ### Not found or forbidden
@@ -384,12 +384,12 @@ contracts, and checking documents against the rules.
 | Team admin | Team | Rename the folder; manage grants and subscriber cards; full contract access; read the audit trail |
 | Team editor | Team | Full contract access; read folders and published rule sets |
 | Team reader | Team | Read folders, contracts and published rule sets; check documents |
-| Policy Manager | any folder | Author templates and rule sets, make rule sets mandatory, run dry runs and see compliance drift; sees contract metadata but never contract content |
-| Consumer | any folder | Read published contract versions, folders and published rule sets; create subscriber cards |
+| Policy Manager | any level | Author templates and rule sets, make rule sets mandatory, run dry runs and see compliance drift; check documents; sees contract metadata but never contract content |
+| Consumer | any level | Read published contract versions, folders and published rule sets; create subscriber cards and manage the ones it created |
 
 - Readers, editors and admins read the full contract, drafts included.
-- Every role that can read a folder can also read the published rule sets that apply there. An
-  editor can always read the rule that blocks a publish.
+- Every role that can read a folder can also read the published rule sets that apply there and the
+  subscriber cards in it. An editor can always read the rule that blocks a publish.
 - An administrator can grant roles only at or below their own level. Except a Global admin, no
   administrator can grant their own admin role.
 
@@ -418,7 +418,7 @@ A refused name is 422 `validation-error`, and the message names the first bad ch
 - The gateway limits the request rate per client. Above it, you get 429 `too-many-requests`. The
   sign-in routes have a stricter limit.
 
-## Errors: RFC 9457 problem details
+## Problem details
 
 Every error is a JSON body with the media type `application/problem+json` (RFC 9457):
 

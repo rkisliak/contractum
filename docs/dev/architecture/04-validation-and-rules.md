@@ -622,5 +622,5 @@ All errors use RFC 9457 problem details. The `type` ends with the slug.
 | 404 | `not-found` | Unknown, invisible, or a platform rule set on an authoring route. | Check the id and your access. |
 
 Where in the code: `shared/dc-rules/src/dc_rules/ports.py` (`ErrorCode`, `ERROR_MESSAGES`); the problem
-types are in the [API guide](../../user/api-guide.md#errors-rfc-9457-problem-details), every route in the
+types are in the [API guide](../../user/api-guide.md#problem-details), every route in the
 [HTTP API reference](../../user/reference/http-api.md).

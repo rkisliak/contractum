@@ -151,7 +151,7 @@ Terms are in alphabetical order. Code names are in `monospace`.
 | **Policy Manager** | A role that writes and publishes rule sets, can make them mandatory and manages templates. It sees contract metadata, not contract content. |
 | **Preview** | A published version above the Latest by SemVer: an upcoming version that consumers can test before someone promotes it. |
 | **Principal** | The caller, as a typed id: `local:<uuid>` (local user), `entra:<tenant id>:<object id>` (Entra user or service principal) or `sa:<uuid>` (service account). |
-| **problem+json** | The error format, RFC 9457 `application/problem+json`. The `type` is a URN such as `urn:dc:problem:contract-validation-failed`. The [API guide](../../user/api-guide.md#errors-rfc-9457-problem-details) lists every slug. |
+| **problem+json** | The error format, RFC 9457 `application/problem+json`. The `type` is a URN such as `urn:dc:problem:contract-validation-failed`. The [API guide](../../user/api-guide.md#problem-details) lists every slug. |
 | **Publish gate** | The check that `contracts` runs before a publish. It sends the draft to `validation` and publishes only on a "publishable" verdict. Without a verdict nothing is published (503 `validation-unavailable`). |
 | **Relay** | The background task in each service that moves outbox rows to NATS. It delivers at least once. JetStream drops duplicates by `Nats-Msg-Id`, and the audit store drops them by its unique `event_id`. |
 | **Role** | A named set of permissions bound to a folder level, for example Global admin, Org admin, Project editor, Team reader, Policy Manager or Consumer. The roles are fixed in code (`shared/dc-auth/src/dc_auth/roles.py`). |

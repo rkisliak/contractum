@@ -42,7 +42,7 @@ Use for any new public or internal route in identity, contracts, validation or a
    problem+json). `tests/repo/test_openapi_completeness.py` fails CI for an undocumented,
    untagged or wrongly secured operation.
 5. **Errors** are `raise ProblemError(status, "<slug>", "<Title>", "<detail>")`. Reuse a slug
-   from `docs/user/api-guide.md` ("Errors: RFC 9457 problem details"); add a new
+   from `docs/user/api-guide.md` ("Problem details"); add a new
    `urn:dc:problem:<slug>` row there when you need one
    (`tests/repo/test_problem_slugs_documented.py` fails CI for an undocumented slug).
    Never echo submitted input in a problem body.

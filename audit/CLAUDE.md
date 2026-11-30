@@ -87,7 +87,7 @@ in `dc_core.events`, shared with every producer. The `dc_*` libraries never impo
 - Events never carry secrets: producers snapshot only `__audit_fields__` and emit only their
   allow-listed `detail` keys; the audit store keeps what it receives and adds nothing.
 - Errors are RFC 9457 problems with `urn:dc:problem:<slug>` types listed in
-  `docs/user/api-guide.md` ("Errors: RFC 9457 problem details").
+  `docs/user/api-guide.md` ("Problem details").
 - Own migrations and version table; never touch another service's database.
 
 ## Skills

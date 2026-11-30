@@ -179,7 +179,7 @@ only these libraries.
 - One `uow.audit()` per business write with allowlisted `__audit_fields__` is enforced by the
   tripwire in `dc_core.uow`.
 - Problems are RFC 9457 with `urn:dc:problem:<slug>` types listed in
-  `docs/user/api-guide.md` ("Errors: RFC 9457 problem details").
+  `docs/user/api-guide.md` ("Problem details").
 - Migrations belong to services; the shared helpers only provide the common table shapes
   (`audit_columns`, `outbox_table`) and the CLI.
 

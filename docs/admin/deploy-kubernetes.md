@@ -3,7 +3,7 @@
 This guide is for operators who install Contractum with its Helm chart. The chart runs on any
 Kubernetes cluster, for example AKS, EKS, GKE, OpenShift or an on-premises cluster.
 
-The examples pin release `1.3.0`. Every release is listed on the
+The examples pin release `1.4.0`. Every release is listed on the
 [GitHub Releases page](https://github.com/rkisliak/contractum/releases).
 
 - To try the chart on your own machine first, see
@@ -94,7 +94,7 @@ browser warns once.
 Install a released chart straight from the registry. Its default image tag is its own version:
 
 ```bash
-helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.3.0 \
+helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.4.0 \
   -n contractum -f values-prod.yaml
 ```
 
@@ -117,7 +117,7 @@ same images; it does not rebuild them.
 
 The chart in a source checkout has placeholder versions. Its default image tag is `dev`, the tag of
 images you build locally, and it pins no digests. To install a released version from a checkout,
-set `global.imageTag`, for example `--set global.imageTag=1.3.0`.
+set `global.imageTag`, for example `--set global.imageTag=1.4.0`.
 
 An explicit `global.imageTag` always renders the tag alone, without a digest. That way your tag is
 never paired with the digest of another build. The tag is also the version the platform reports.
@@ -129,9 +129,9 @@ Every image and the chart archive carry SLSA build provenance, and every image c
 Check them with the GitHub CLI before you use them:
 
 ```bash
-gh attestation verify oci://ghcr.io/rkisliak/contractum/identity:1.3.0 --repo rkisliak/contractum
-gh release download v1.3.0 --repo rkisliak/contractum --pattern 'contractum-*.tgz'
-gh attestation verify contractum-1.3.0.tgz --repo rkisliak/contractum
+gh attestation verify oci://ghcr.io/rkisliak/contractum/identity:1.4.0 --repo rkisliak/contractum
+gh release download v1.4.0 --repo rkisliak/contractum --pattern 'contractum-*.tgz'
+gh attestation verify contractum-1.4.0.tgz --repo rkisliak/contractum
 ```
 
 ### Run from your own registry
@@ -140,7 +140,7 @@ Mirror the release images by digest, then set `global.imageRegistry` to your reg
 names below it stay `contractum/<component>:<tag>`.
 
 ```bash
-docker buildx imagetools create --tag myregistry.azurecr.io/contractum/identity:1.3.0 \
+docker buildx imagetools create --tag myregistry.azurecr.io/contractum/identity:1.4.0 \
   ghcr.io/rkisliak/contractum/identity@sha256:<digest>
 ```
 
@@ -154,7 +154,7 @@ the tag alone.
 Run this from the repository root. Set `REG` to your registry and `TAG` to your version:
 
 ```bash
-REG=myregistry.azurecr.io TAG=1.3.0
+REG=myregistry.azurecr.io TAG=1.4.0
 ARGS="--build-arg GIT_SHA=$(git rev-parse --short=12 HEAD) \
   --build-arg BUILD_TIME=$(git log -1 --format=%cI HEAD)"
 for svc in identity contracts validation audit mail; do
@@ -241,7 +241,7 @@ the repository, with Docker and access to the identity image:
 ```bash
 NAMESPACE=contractum KUBE_CONTEXT=my-cluster \
 TLS_CERT=fullchain.pem TLS_KEY=privkey.pem SMTP_PASSWORD='...' \
-IMAGE=ghcr.io/rkisliak/contractum/identity:1.3.0 \
+IMAGE=ghcr.io/rkisliak/contractum/identity:1.4.0 \
   bash deploy/helm/contractum/scripts/create-secrets.sh
 ```
 
@@ -427,7 +427,7 @@ file:
 ```yaml
 global:
   imageRegistry: myregistry.azurecr.io
-  imageTag: "1.3.0"
+  imageTag: "1.4.0"
   publicUrl: https://contractum.example.com
 postgres:
   bundled: false

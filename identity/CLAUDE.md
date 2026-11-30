@@ -242,7 +242,7 @@ service. `uv run lint-imports` (part of `scripts/ci.sh`) enforces both direction
 - One `uow.audit(...)` per business write; snapshots come only from the model's
   `__audit_fields__` allow-list, so secrets (hashes, tokens) never reach an event.
 - Errors are RFC 9457 `application/problem+json` with `urn:dc:problem:<slug>` types listed in
-  `docs/user/api-guide.md` ("Errors: RFC 9457 problem details").
+  `docs/user/api-guide.md` ("Problem details").
 - This module has its own migrations and version table; never touch another service's database.
 - No security control lives only in the gateway: identity throttles logins itself.
 

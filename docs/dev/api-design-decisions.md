@@ -29,7 +29,7 @@ A slug is one-way once shipped. When no route returns a slug any more, the slug 
 retired and is never reused.
 
 The full list of slugs, with status and meaning, is in the
-[API guide](../user/api-guide.md#errors-rfc-9457-problem-details).
+[API guide](../user/api-guide.md#problem-details).
 `tests/repo/test_problem_slugs_documented.py` fails when code raises a slug that the guide does not
 list, so add the row there in the same change.
 
@@ -2012,7 +2012,7 @@ named first must match the generated reference, and the code decides when they d
   - `folder:unarchive` (Global admin only).
 - `DELETE /api/v1/identity/folders/{folder_id}`
   - `folder:delete` (Global admin only, write: a read-only PAT gets 403; a Team admin who can read the folder gets 403, a caller who cannot read it the uniform 404).
-  - Deletes a folder when nothing live is inside it, 204 without a body (see "Folder deletion" in [Roles and inheritance](#roles-and-inheritance) in [Roles and inheritance](#roles-and-inheritance)).
+  - Deletes a folder when nothing live is inside it, 204 without a body (see "Folder deletion" in [Roles and inheritance](#roles-and-inheritance)).
   - 422 `validation-error` for ROOT (no remote call is made).
   - 409 `folder-archived` when a folder above the target is archived. An archived target folder
     can still be deleted.

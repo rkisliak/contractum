@@ -178,7 +178,7 @@ If a mistaken change leaves nobody able to sign in, follow
 | **Audit events** (`audit_retention_days`) | audit `DC_RETENTION_DAYS` (unset: keep every event) | `0` keeps every event; otherwise 90 to 36500 days | How long the audit service keeps events. |
 
 The **About** card on the **Platform** tab is view only. It starts with the platform version of
-the web app, for example "Contractum 1.3.0". Then it shows each service's version, commit, build
+the web app, for example "Contractum 1.4.0". Then it shows each service's version, commit, build
 time, database state and migration head. One release gives every component the same version
 (`dev` for a local build). A service on another version is marked **Different version** (see
 [Troubleshooting](troubleshooting.md#a-component-shows-different-version)). Identity reads these

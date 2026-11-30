@@ -78,7 +78,7 @@ Use when changing `mail/src/dc_mail/` or `dc_core.mail`, or when wiring a new ca
 8. **Authorization.** The route is `require("mail:send")` on the internal `PolicyRouter`; the body
    is read only after the policy dependency ran. Any new route gets a policy and a walker entry in
    `mail/tests/unit/test_route_policies.py`, and any new problem slug a row in
-   `docs/user/api-guide.md` ("Errors: RFC 9457 problem details").
+   `docs/user/api-guide.md` ("Problem details").
 9. **Operator settings and About.** The `DC_MAIL_*` settings (mode flags, allowed hosts and ports,
    stale bound with a 900 s ceiling, Helm-only Graph URLs) are validated in `MailSettings` and stop the
    service at startup with a message that names the setting. An empty host list means any host. The About

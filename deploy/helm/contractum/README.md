@@ -18,11 +18,11 @@ Create the Secrets, then install a released chart. Run the first command from a 
 repository, or create the Secrets with your secret manager instead:
 
 ```bash
-IMAGE=ghcr.io/rkisliak/contractum/identity:1.3.0 bash deploy/helm/contractum/scripts/create-secrets.sh
-helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.3.0 -n contractum -f my-values.yaml
+IMAGE=ghcr.io/rkisliak/contractum/identity:1.4.0 bash deploy/helm/contractum/scripts/create-secrets.sh
+helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.4.0 -n contractum -f my-values.yaml
 ```
 
-The example pins release `1.3.0`. Every release is listed on the
+The example pins release `1.4.0`. Every release is listed on the
 [GitHub Releases page](https://github.com/rkisliak/contractum/releases). The install notes print
 how to open the gateway and read the one-time admin secret. The next steps are in
 [First run](../../../docs/admin/first-run.md).

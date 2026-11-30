@@ -326,7 +326,7 @@ Content-Type: application/problem+json
 }
 ```
 
-The full list of slugs is in the [API guide](../../user/api-guide.md#errors-rfc-9457-problem-details).
+The full list of slugs is in the [API guide](../../user/api-guide.md#problem-details).
 A 500 carries only a generic detail. The one exception to "always problem+json": syntactically
 invalid HTTP (for example a path with `%zz`) is refused by Traefik before routing with an empty 400.
 

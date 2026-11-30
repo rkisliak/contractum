@@ -133,7 +133,7 @@ identity over HTTP through `dc_auth.remote`. The `dc_*` libraries never import s
 - Logs carry the request id, principal id and counts plus an outcome code, never addresses, the
   subject, the body or the SMTP password.
 - Errors are RFC 9457 problems with `urn:dc:problem:<slug>` types listed in
-  `docs/user/api-guide.md` ("Errors: RFC 9457 problem details");
+  `docs/user/api-guide.md` ("Problem details");
   every slug raised here must be documented there, and so must every `code`.
 
 ## Skills

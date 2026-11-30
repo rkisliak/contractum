@@ -346,7 +346,7 @@ over HTTP through `RemoteAuthorizer`. The `dc_*` libraries never import services
   above the stable major floor (validation's native `semver-breaking-change` finding); never add a
   field, header, setting or role around it.
 - Errors are RFC 9457 problems with `urn:dc:problem:<slug>` types listed in
-  `docs/user/api-guide.md` ("Errors: RFC 9457 problem details").
+  `docs/user/api-guide.md` ("Problem details").
   `odcs-id-mismatch` (draft save and publish, `drafts.odcs_id_mismatch`) names the contract's id and the
   document's id in `detail` and in the `expected_odcs_id` / `found_odcs_id` members (quick 261119-wk8; neither
   is secret). Structural unknown-property errors (`dc_odcs.validate`) carry the offending property keys (keys

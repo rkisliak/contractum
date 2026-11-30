@@ -252,7 +252,7 @@ that the app's `sys.modules` never holds the engine. `uv run lint-imports` enfor
   get a decision answers 503, never allow.
 - One `uow.audit(...)` per business write with allowlisted `__audit_fields__`.
 - Errors are RFC 9457 problems with `urn:dc:problem:<slug>` types listed in
-  `docs/user/api-guide.md` ("Errors: RFC 9457 problem details").
+  `docs/user/api-guide.md` ("Problem details").
 - Own migrations and version table; never touch another service's database.
 - Rules are declarative data only; no user-supplied code is ever executed (project constraint).
 

@@ -78,7 +78,7 @@ updates:
         update-types: ["minor", "patch"]
 
   # Dependabot matches *.Dockerfile in this directory.
-  # The node image must equal ui/.nvmrc, engines.node in ui/package.json and ui/CLAUDE.md, and the
+  # The node image must equal ui/.nvmrc and engines.node in ui/package.json, and the
   # playwright image must equal @playwright/test: such PRs need the paired change by hand.
   - package-ecosystem: "docker"
     directory: "/infra/docker"

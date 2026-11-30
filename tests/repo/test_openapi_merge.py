@@ -216,3 +216,60 @@ def test_the_merge_never_mutates_its_inputs(merge: ModuleType) -> None:
     out["components"]["schemas"]["T"]["type"] = "string"
     assert spec["paths"]["/api/v1/a/x"]["get"]["operationId"] == "a_x"
     assert spec["components"]["schemas"]["T"]["type"] == "object"
+
+
+# --- an extra prefix owned by one service ------------------------------------------------------
+
+
+def test_contracts_owns_the_glossary_prefix_in_the_ownership_table(merge: ModuleType) -> None:
+    assert dict(merge.OWNED_PREFIXES) == {"contracts": ("/api/v1/glossary/",)}
+    with pytest.raises(TypeError):
+        merge.OWNED_PREFIXES["identity"] = ("/api/v1/x/",)
+
+
+def test_a_glossary_path_from_contracts_is_kept_and_owned_by_contracts(merge: ModuleType) -> None:
+    out = merge.merge_specs(
+        {
+            "contracts": _spec(
+                {
+                    "/api/v1/contracts/x": {"get": _op("contracts_x")},
+                    "/api/v1/glossary/terms": {"get": _op("glossary_terms")},
+                }
+            ),
+            "identity": _spec({"/api/v1/identity/y": {"get": _op("identity_y")}}),
+        }
+    )
+    assert set(out["paths"]) == {
+        "/api/v1/contracts/x",
+        "/api/v1/glossary/terms",
+        "/api/v1/identity/y",
+    }
+
+
+@pytest.mark.parametrize("svc", ["identity", "validation", "audit", "glossary"])
+def test_a_glossary_path_from_any_other_service_is_refused(merge: ModuleType, svc: str) -> None:
+    with pytest.raises(merge.MergeError, match=rf"path /api/v1/glossary/terms of {svc} is outside"):
+        merge.merge_specs({svc: _spec({"/api/v1/glossary/terms": {"get": _op("x")}})})
+
+
+def test_the_refusal_names_every_prefix_of_the_service(merge: ModuleType) -> None:
+    with pytest.raises(merge.MergeError) as info:
+        merge.merge_specs({"contracts": _spec({"/api/v1/identity/x": {"get": _op("x")}})})
+    assert "/api/v1/contracts/" in str(info.value)
+    assert "/api/v1/glossary/" in str(info.value)
+
+
+@pytest.mark.parametrize("path", ["/api/v1/glossaryx/terms", "/api/v1/glossary"])
+def test_a_glossary_lookalike_from_contracts_is_refused(merge: ModuleType, path: str) -> None:
+    with pytest.raises(merge.MergeError, match="outside"):
+        merge.merge_specs({"contracts": _spec({path: {"get": _op("x")}})})
+
+
+def test_a_glossary_path_in_two_documents_still_names_both(merge: ModuleType) -> None:
+    with pytest.raises(merge.MergeError, match=r"path /api/v1/glossary/terms in contracts and"):
+        merge.merge_specs(
+            {
+                "contracts": _spec({"/api/v1/glossary/terms": {"get": _op("one")}}),
+                "identity": _spec({"/api/v1/glossary/terms": {"get": _op("two")}}),
+            }
+        )

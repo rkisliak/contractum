@@ -41,14 +41,17 @@ Traefik v3.8 is configured by files only: `gateway/traefik.yml` (static) and
 
 ### Which routers exist?
 
-Each module has one router. Each router uses a `PathPrefix` that ends in a slash, so
-`/api/v1/identity-evil` never matches `/api/v1/identity/`.
+Each module has a router for its own prefix. Contracts also owns a second public prefix,
+`/api/v1/glossary/`, so it has a second router, `glossary`, with the same middleware list. Each
+router uses a `PathPrefix` that ends in a slash, so `/api/v1/identity-evil` never matches
+`/api/v1/identity/`.
 
 | Router | Rule | Service |
 |---|---|---|
 | `identity-auth` | `/api/v1/identity/auth/` | identity, with the stricter `rl-auth` limit |
 | `identity` | `/api/v1/identity/` | identity |
 | `contracts` | `/api/v1/contracts/` | contracts |
+| `glossary` | `/api/v1/glossary/` | contracts |
 | `validation` | `/api/v1/validation/` | validation |
 | `audit` | `/api/v1/audit/` | audit |
 | `api-docs` | `/api/v1/openapi.json`, `/api/v1/docs`, `/api/v1/docs/…` | api-docs |
@@ -129,7 +132,9 @@ How it works:
    problem responses, so every service uses the same `Problem` schema.
 2. At start, `gateway/api-docs/server.py` fetches the four documents from
    `http://<service>:8000` on the backend network, retrying until all answer.
-3. `merge.py` merges them. Every path must sit under its owner's `/api/v1/<service>/` prefix.
+3. `merge.py` merges them. Every path must sit under its owner's `/api/v1/<service>/` prefix,
+   or under a second prefix that `OWNED_PREFIXES` gives the service: contracts owns
+   `/api/v1/glossary/`. A path under that prefix from any other service is an error.
    The same path or `operationId` in two services is an error. Components with the same name must
    be byte-identical (like `Problem`); any difference is an error.
 4. On any merge error the container stays **unhealthy**, and the document answers 503 problem+json.

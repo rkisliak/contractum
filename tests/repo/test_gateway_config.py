@@ -23,6 +23,10 @@ UI_RULE = (
     " && !Path(`/api`) && !PathPrefix(`/internal/`) && !PathPrefix(`/.well-known/`)"
     " && !Path(`/healthz`) && !Path(`/readyz`)"
 )
+# A router for an extra public prefix a module owns, next to its own /api/v1/<module>/ router:
+# name -> (module, prefix). The same prefix is in gateway/api-docs/merge.py OWNED_PREFIXES and the
+# module's route walker test (extra_prefixes).
+EXTRA_PREFIX_ROUTERS = {"glossary": ("contracts", "/api/v1/glossary/")}
 STANDARD_MIDDLEWARES = [
     "security-headers",
     "cors",
@@ -150,13 +154,36 @@ def test_every_other_router_is_a_trailing_slash_module_prefix_to_its_module(
     routers: dict[str, dict[str, Any]],
 ) -> None:
     for name, router in routers.items():
-        if name in {"catchall-problem", "api-docs", "ui"}:
+        if name in {"catchall-problem", "api-docs", "ui"} or name in EXTRA_PREFIX_ROUTERS:
             continue
         module = router["service"]
         assert module in MODULES, name
         rule = router["rule"]
         assert rule.startswith(f"PathPrefix(`/api/v1/{module}/"), name
         assert rule.endswith("/`)"), name
+
+
+def test_an_extra_prefix_router_sends_exactly_its_prefix_to_its_module_like_the_module_router(
+    routers: dict[str, dict[str, Any]],
+) -> None:
+    for name, (module, prefix) in EXTRA_PREFIX_ROUTERS.items():
+        router = routers[name]
+        assert router["rule"] == f"PathPrefix(`{prefix}`)", name
+        assert router["service"] == module, name
+        assert router["entryPoints"] == ["websecure"], name
+        assert router["tls"] == {}, name
+        assert "priority" not in router, name
+        # The same chain as the module's own router: no extra control, none missing.
+        assert router["middlewares"] == routers[module]["middlewares"], name
+
+
+def test_the_glossary_router_goes_to_contracts_with_the_standard_chain(
+    routers: dict[str, dict[str, Any]],
+) -> None:
+    glossary = routers["glossary"]
+    assert glossary["rule"] == "PathPrefix(`/api/v1/glossary/`)"
+    assert glossary["service"] == "contracts"
+    assert glossary["middlewares"] == STANDARD_MIDDLEWARES
 
 
 def test_the_api_docs_router_is_the_one_pinned_non_module_router(

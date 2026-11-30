@@ -5,7 +5,9 @@ independent of service code; the repo test loads this file by path and runs the 
 the four in-process documents, so a collision fails CI before any deploy.
 
 Collision policy (D-177):
-- every path must sit under its owning service's ``/api/v1/<svc>/`` prefix;
+- every path must sit under its owning service's ``/api/v1/<svc>/`` prefix, or under an extra
+  public prefix that service owns in ``OWNED_PREFIXES`` (contracts owns ``/api/v1/glossary/``);
+  no other service may publish a path under someone else's extra prefix;
 - a path or an ``operationId`` that two services both declare is an error;
 - components with the same name and canonically identical JSON are kept once (for example the
   shared ``Problem`` model and the ``bearerAuth`` scheme); the same name with different content
@@ -20,11 +22,21 @@ from __future__ import annotations
 import copy
 import json
 from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Any
 
 HTTP_METHODS = frozenset({"get", "put", "post", "delete", "options", "head", "patch", "trace"})
 GATEWAY_OWNER = "gateway"
 BEARER_SCHEME: dict[str, Any] = {"type": "http", "scheme": "bearer"}
+# A service may own an extra public prefix next to its own /api/v1/<svc>/. The gateway router, the
+# route walker's extra_prefixes and this table name the same prefix. A path is never renamed and
+# the last owner never wins: a path under an extra prefix from any other service is refused.
+OWNED_PREFIXES: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {"contracts": ("/api/v1/glossary/",)}
+)
+_CLAIMED: Mapping[str, str] = MappingProxyType(
+    {prefix: owner for owner, prefixes in OWNED_PREFIXES.items() for prefix in prefixes}
+)
 
 
 class MergeError(Exception):
@@ -54,12 +66,17 @@ def merge_specs(specs: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
     owner_tag: dict[str, tuple[str, str]] = {}
 
     for svc, spec in specs.items():
-        prefix = f"/api/v1/{svc}/"
+        prefixes = (f"/api/v1/{svc}/", *OWNED_PREFIXES.get(svc, ()))
         for path, item in (spec.get("paths") or {}).items():
-            if not path.startswith(prefix):
-                raise MergeError(f"path {path} of {svc} is outside its prefix {prefix}")
             if path in owner_path:
                 raise MergeError(f"path {path} in {owner_path[path]} and {svc}")
+            claimed_by_other = any(
+                path.startswith(prefix) and owner != svc for prefix, owner in _CLAIMED.items()
+            )
+            if claimed_by_other or not path.startswith(prefixes):
+                raise MergeError(
+                    f"path {path} of {svc} is outside its prefixes {', '.join(prefixes)}"
+                )
             for method, operation in item.items():
                 if method not in HTTP_METHODS or not isinstance(operation, Mapping):
                     continue

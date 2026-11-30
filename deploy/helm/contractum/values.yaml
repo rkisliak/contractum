@@ -62,7 +62,7 @@ postgres:
   bundled: true
   host: postgres                  # external server host when bundled is false
   port: 5432
-  image: postgres:18
+  image: postgres:19
   storage: 10Gi
   storageClass: ""
   resources:

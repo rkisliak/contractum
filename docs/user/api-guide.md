@@ -132,9 +132,9 @@ A service account is a non-human identity for a shared pipeline. Its id looks li
 ### Actions that need an interactive sign-in
 
 Some actions need a person who signed in with a password or with Entra. They are managing
-credentials, group members, registrations and grants, and deactivating accounts. A PAT, a
-service-account key or an Entra application token is refused with 403
-`interactive-session-required`, whatever roles it holds.
+credentials, group members, registrations and grants, deactivating accounts, and approving or
+rejecting glossary terms. A PAT, a service-account key or an Entra application token is refused
+with 403 `interactive-session-required`, whatever roles it holds.
 
 ## Check what you may do
 

@@ -83,6 +83,15 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `GET` | `/api/v1/contracts/templates/{template_id}/versions/{version_no}/document` | Get the document of a template version | `template:read-published` | yes |
 | `GET` | `/api/v1/contracts/version` | Service build version | public | no |
 
+## Glossary
+
+| Method | Path | Summary | Permission | Sign-in |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/v1/glossary/folders/{folder_id}/terms` | Propose a glossary term | `glossary:propose` | yes |
+| `POST` | `/api/v1/glossary/proposals/{version_id}/approve` | Approve a glossary term proposal | `glossary:approve` | yes |
+| `GET` | `/api/v1/glossary/terms/{term_id}` | Get a glossary term | `glossary:list` | yes |
+| `GET` | `/api/v1/glossary/terms/{term_id}/versions/{ref}` | Get a glossary term version | `glossary:list` | yes |
+
 ## Identity
 
 | Method | Path | Summary | Permission | Sign-in |

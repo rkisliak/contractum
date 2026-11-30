@@ -71,6 +71,7 @@
     "service-account:manage",
     "service-account:manage-keys",
     "service-account:deactivate",
-    "settings:write"
+    "settings:write",
+    "glossary:approve"
   ]
 }

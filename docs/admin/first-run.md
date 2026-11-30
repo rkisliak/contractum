@@ -222,20 +222,22 @@ there and below it. Only `global_admin` still applies, so a `global_reader` gran
 
 "Full contract access" means: read contracts and drafts, create and edit them, check them against
 the rule sets, publish, promote, deprecate, unpublish and republish versions, and delete contracts.
-Every role in the table can also open the folders where it applies.
+Every role in the table can also open the folders where it applies and read the approved glossary
+terms there. Editors and admins also read proposed terms, and propose new terms and changes.
 
 | Role | Granted at | What it allows | May grant |
 |------|------------|----------------|-----------|
 | `global_admin` | Root | Everything, everywhere: users, settings, every folder (archive and delete included), contract, template, rule set and subscriber card, and the audit log. | every role |
 | `global_reader` | Root | Read every contract and draft, and check them against the rule sets. Read every folder, published template, published rule set and subscriber card, and the audit log. Changes nothing. | nothing |
-| `org_admin` | Organization | Full contract access, and restore deleted contracts. Create and rename folders in its Organization, and block inheritance on its Team folders. Manage grants, local groups, service accounts and Entra registrations. Create and manage subscriber cards. Read published rule sets, the drift report and the audit log. | `org_reader`, `project_admin`, `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `consumer` |
+| `org_admin` | Organization | Full contract access, and restore deleted contracts. Create and rename folders in its Organization, and block inheritance on its Team folders. Manage grants, local groups, service accounts and Entra registrations. Create and manage subscriber cards. Read published rule sets, the drift report and the audit log. | `org_reader`, `project_admin`, `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `data_steward`, `consumer` |
 | `org_reader` | Organization | Read contracts and drafts, and check them against the rule sets. Read folders, published rule sets and subscriber cards. | nothing |
-| `project_admin` | Project | Full contract access. Create and rename folders in its Project, and block inheritance on its Team folders. Manage grants. Create and manage subscriber cards. Read published rule sets and the audit log. | `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `consumer` |
+| `project_admin` | Project | Full contract access. Create and rename folders in its Project, and block inheritance on its Team folders. Manage grants. Create and manage subscriber cards. Read published rule sets and the audit log. | `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `data_steward`, `consumer` |
 | `project_editor` | Project | Full contract access. Read published rule sets and subscriber cards. | nothing |
-| `team_admin` | Team | Full contract access. Rename the team. Manage grants. Create and manage subscriber cards. Read published rule sets and the audit log. | `team_editor`, `team_reader`, `policy_manager`, `consumer` |
+| `team_admin` | Team | Full contract access. Rename the team. Manage grants. Create and manage subscriber cards. Read published rule sets and the audit log. | `team_editor`, `team_reader`, `policy_manager`, `data_steward`, `consumer` |
 | `team_editor` | Team | Full contract access. Read published rule sets and subscriber cards. | nothing |
 | `team_reader` | Team | Read contracts and drafts, and check them against the rule sets. Read folders, published rule sets and subscriber cards. | nothing |
 | `policy_manager` | any level | Create, edit, publish, deprecate and make mandatory rule sets. Create, edit, publish and deprecate templates. Run dry runs and read the drift report. Read contract metadata and check contracts against the rule sets, but never read contract content. Read folders and subscriber cards. | nothing |
+| `data_steward` | any level | Read every contract and draft, and check them against the rule sets. Propose, approve, reject and deprecate glossary terms. Import terms and manage the abbreviation list. Read folders, published rule sets and subscriber cards. Cannot approve its own proposals. | nothing |
 | `consumer` | any level | Read folders, published contract versions and published rule sets. Read subscriber cards, create them and manage the ones it created. | nothing |
 
 **What a consumer cannot do.** A consumer sees only contracts that have a Latest version. It cannot

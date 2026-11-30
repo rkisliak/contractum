@@ -131,6 +131,29 @@ def test_policy_manager_reads_metadata_not_content() -> None:
     assert dec(pm, "template:create", T) == "allow"
 
 
+def test_data_steward_reads_content_and_approves_terms_in_its_subtree_only() -> None:
+    steward = [grant(P, "data_steward")]
+    for folder in (P, T):
+        assert dec(steward, "contract:read", folder) == "allow"
+        assert dec(steward, "glossary:approve", folder) == "allow"
+    assert dec(steward, "contract:read", O) == "not_found"
+    assert dec(steward, "glossary:approve", P2) == "not_found"
+    assert dec(steward, "glossary:approve-own", T) == "forbidden"
+    assert dec(steward, "grant:manage", T) == "forbidden"
+
+
+def test_policy_manager_plus_data_steward_reads_content_only_where_the_steward_grant_applies() -> (
+    None
+):
+    grants = [grant(O, "policy_manager"), grant(T, "data_steward")]
+    assert dec(grants, "contract:read", T) == "allow"
+    assert dec(grants, "contract:read", P) == "not_found"
+    assert dec(grants, "contract:read-metadata", P) == "allow"
+    assert dec(grants, "glossary:mandate", P) == "allow"
+    assert dec(grants, "glossary:approve", P) == "not_found"  # no glossary:read at P
+    assert folders_with(TREE, frozenset(), grants, GRANTEES, "contract:read") == {T}
+
+
 def test_unknown_permission_is_forbidden_even_for_global_admin() -> None:
     assert dec([grant(ROOT, "global_admin")], "contract:search", T) == "forbidden"
 

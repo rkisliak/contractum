@@ -24,6 +24,10 @@ Phase 6 adds rule impact (D-159, D-160): ``ruleset:dry-run`` (Policy Manager, Gl
 Phase 7 adds the public audit query (D-166, D-167): ``audit:list`` (principal-level route gate)
 and ``audit:query`` (folder-evaluated scope: Global admin, Global reader, Org admin, Project admin,
 Team admin). The root ``audit:read`` stays on the internal read only.
+
+Phase 20 adds the Data Steward and the business glossary: ``glossary:*`` permissions, a steward who
+reads full contracts and approves terms in its folders, and approval authority (own proposals, a
+lower classification) held as data by the Global admin only.
 """
 
 from __future__ import annotations
@@ -49,6 +53,8 @@ class Role(StrEnum):
     TEAM_EDITOR = "team_editor"
     TEAM_READER = "team_reader"
     POLICY_MANAGER = "policy_manager"
+    # Reviews and approves glossary terms at its folder and below, and reads every contract there.
+    DATA_STEWARD = "data_steward"
     CONSUMER = "consumer"
     # D-105: the contracts delivery worker's platform identity. It holds mail:send and nothing else.
     NOTIFIER = "notifier"
@@ -67,6 +73,7 @@ ROLE_LEVELS: Mapping[Role, frozenset[str]] = MappingProxyType(
         Role.TEAM_EDITOR: frozenset({"team"}),
         Role.TEAM_READER: frozenset({"team"}),
         Role.POLICY_MANAGER: ALL_KINDS,
+        Role.DATA_STEWARD: ALL_KINDS,
         Role.CONSUMER: ALL_KINDS,
         Role.NOTIFIER: frozenset({"root"}),
     }
@@ -288,6 +295,27 @@ _SPECS: tuple[tuple[str, PermissionSpec], ...] = (
     # visible when its leaf folder is in that scope. Events with an empty or [root] scope_path
     # are visible only to holders at ROOT. Org reader and Policy Manager do not hold it.
     _spec("audit:query", "folder", "read", visible_via=None),
+    # Phase 20: the business glossary. glossary:list is the route gate of every list and term read
+    # (the handler trims to the caller's scope and its ancestors). Approved terms are read by every
+    # folder reader; proposals and rejected versions need glossary:read. Four-eyes is data, never a
+    # role-name branch: approving one's own proposal needs glossary:approve-own and approving a
+    # lower classification (a lower level, or PII yes to no) needs glossary:approve-downgrade; only
+    # the Global admin holds those two, and the handler reads them from Decision.permissions.
+    # Approval needs a person at the keyboard (interactive only), so no token or key approves.
+    _spec("glossary:list", "principal", "read", visible_via=None),
+    _spec("glossary:read-approved", "folder", "read", visible_via="glossary:read-approved"),
+    _spec("glossary:read", "folder", "read", visible_via="glossary:read"),
+    _spec("glossary:propose", "folder", "write"),
+    _spec(
+        "glossary:approve", "folder", "write", visible_via="glossary:read", interactive_only=True
+    ),
+    _spec("glossary:approve-own", "folder", "write", visible_via="glossary:read"),
+    _spec("glossary:approve-downgrade", "folder", "write", visible_via="glossary:read"),
+    _spec("glossary:deprecate", "folder", "write", visible_via="glossary:read"),
+    # Bulk import of proposals, and the abbreviation list at an Organization folder.
+    _spec("glossary:curate", "folder", "write", visible_via="glossary:read"),
+    # The glossary rule of a folder (used from Phase 22).
+    _spec("glossary:mandate", "folder", "write", visible_via="glossary:read-approved"),
 )
 
 PERMISSIONS: Mapping[str, PermissionSpec] = MappingProxyType(dict(_SPECS))
@@ -311,10 +339,13 @@ _CONTRACT_READ = frozenset(
     }
 )
 _CONTRACT_ALL = _CONTRACT_WRITE | _CONTRACT_READ
-# D-115: every role that reads a folder also reads the published rules there. One constant, used
-# wherever "folder:read" is listed, so a role cannot get one without the other.
-_FOLDER_READ = frozenset({"folder:read", "ruleset:read-published"})
+# D-115: every role that reads a folder also reads the published rules there, and (Phase 20) the
+# approved glossary terms there. One constant, used wherever "folder:read" is listed, so a role
+# cannot get one without the others.
+_FOLDER_READ = frozenset({"folder:read", "ruleset:read-published", "glossary:read-approved"})
 _READER = _FOLDER_READ | _CONTRACT_READ
+# Phase 20: editors and admins read every term, proposals included, and propose terms and changes.
+_GLOSSARY_EDIT = frozenset({"glossary:read", "glossary:propose"})
 _RULESET_MANAGE = frozenset(
     {
         "ruleset:read",
@@ -362,7 +393,8 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
             }
         )
         | _FOLDER_READ
-        | _CONTRACT_ALL,
+        | _CONTRACT_ALL
+        | _GLOSSARY_EDIT,
         Role.ORG_READER: _READER,
         # OQ4: org and project admins may rename inside their subtree; slugs stay immutable.
         Role.PROJECT_ADMIN: frozenset(
@@ -378,8 +410,9 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
             }
         )
         | _FOLDER_READ
-        | _CONTRACT_ALL,
-        Role.PROJECT_EDITOR: _FOLDER_READ | _CONTRACT_ALL,
+        | _CONTRACT_ALL
+        | _GLOSSARY_EDIT,
+        Role.PROJECT_EDITOR: _FOLDER_READ | _CONTRACT_ALL | _GLOSSARY_EDIT,
         Role.TEAM_ADMIN: frozenset(
             {
                 "folder:update",
@@ -391,8 +424,9 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
             }
         )
         | _FOLDER_READ
-        | _CONTRACT_ALL,
-        Role.TEAM_EDITOR: _FOLDER_READ | _CONTRACT_ALL,
+        | _CONTRACT_ALL
+        | _GLOSSARY_EDIT,
+        Role.TEAM_EDITOR: _FOLDER_READ | _CONTRACT_ALL | _GLOSSARY_EDIT,
         Role.TEAM_READER: _READER,
         # D-36, D-37, D-127: metadata, templates, rule sets and dry-run validation, never contract
         # content (no contract:read, update or publish).
@@ -410,10 +444,25 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
                 # D-159, D-160: rule impact, before (dry-run) and after (drift) enforcement.
                 "ruleset:dry-run",
                 "governance:drift-read",
+                # Phase 20: the glossary rule of a folder sits next to the rule-set mandate.
+                "glossary:mandate",
             }
         )
         | _FOLDER_READ
         | _RULESET_MANAGE,
+        # Phase 20: full contract content (a steward judges terms against real columns), the whole
+        # glossary workflow at its folders, and nothing that grants, writes contracts or approves
+        # its own proposals.
+        Role.DATA_STEWARD: _FOLDER_READ
+        | _CONTRACT_READ
+        | {
+            "glossary:read",
+            "glossary:propose",
+            "glossary:approve",
+            "glossary:deprecate",
+            "glossary:curate",
+            "glossary:mandate",
+        },
         # RBAC-09: a consumer reads published versions only.
         # D-82: and a Consumer records what it depends on in subscriber cards.
         Role.CONSUMER: _FOLDER_READ | {"contract:read-published", "contract:view", "card:create"},
@@ -441,6 +490,7 @@ GRANTABLE: Mapping[Role, frozenset[Role]] = MappingProxyType(
                 Role.TEAM_EDITOR,
                 Role.TEAM_READER,
                 Role.POLICY_MANAGER,
+                Role.DATA_STEWARD,
                 Role.CONSUMER,
             }
         ),
@@ -451,11 +501,18 @@ GRANTABLE: Mapping[Role, frozenset[Role]] = MappingProxyType(
                 Role.TEAM_EDITOR,
                 Role.TEAM_READER,
                 Role.POLICY_MANAGER,
+                Role.DATA_STEWARD,
                 Role.CONSUMER,
             }
         ),
         Role.TEAM_ADMIN: frozenset(
-            {Role.TEAM_EDITOR, Role.TEAM_READER, Role.POLICY_MANAGER, Role.CONSUMER}
+            {
+                Role.TEAM_EDITOR,
+                Role.TEAM_READER,
+                Role.POLICY_MANAGER,
+                Role.DATA_STEWARD,
+                Role.CONSUMER,
+            }
         ),
         Role.GLOBAL_READER: frozenset(),
         Role.ORG_READER: frozenset(),
@@ -463,6 +520,7 @@ GRANTABLE: Mapping[Role, frozenset[Role]] = MappingProxyType(
         Role.TEAM_EDITOR: frozenset(),
         Role.TEAM_READER: frozenset(),
         Role.POLICY_MANAGER: frozenset(),
+        Role.DATA_STEWARD: frozenset(),
         Role.CONSUMER: frozenset(),
         Role.NOTIFIER: frozenset(),
     }

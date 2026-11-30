@@ -73,17 +73,35 @@ async def check(
     "/accessible-folders",
     summary="List the folders where a permission is held (internal)",
     dependencies=[require("authz:check")],
+    response_model_exclude_unset=True,
 )
 async def accessible_folders(
     body: AccessibleFoldersIn,
     request: Request,
     principal: Annotated[Principal, Depends(authenticate)],
 ) -> AccessibleFoldersOut:
-    scope = await _authorizer(request).accessible_folders(principal, body.permission)
+    """The caller's scope for a permission; with ``include_ancestors`` also its ancestor ids.
+
+    The ancestors come from the folder tree, never from grants, so lower folders can see what
+    their ancestors hold (glossary terms). Without the flag the answer keeps its old shape: the
+    ``ancestor_ids`` field is left out.
+    """
+    authorizer = _authorizer(request)
+    if not body.include_ancestors:
+        scope = await authorizer.accessible_folders(principal, body.permission)
+        return AccessibleFoldersOut(
+            all=scope.all,
+            folder_ids=sorted(scope.folder_ids, key=str),
+            excluded_subtrees=sorted(scope.excluded_subtrees, key=str),
+        )
+    scope, ancestors = await authorizer.accessible_folders_with_ancestors(
+        principal, body.permission
+    )
     return AccessibleFoldersOut(
         all=scope.all,
         folder_ids=sorted(scope.folder_ids, key=str),
         excluded_subtrees=sorted(scope.excluded_subtrees, key=str),
+        ancestor_ids=sorted(ancestors, key=str),
     )
 
 

@@ -95,4 +95,25 @@ class GranteeAuthorizer(Authorizer, Protocol):
         ...
 
 
+@runtime_checkable
+class AncestorAuthorizer(Authorizer, Protocol):
+    """An ``Authorizer`` that can also name the ancestors of a caller's scope.
+
+    A sub-protocol, like ``GranteeAuthorizer``, so the plain ``Authorizer`` does not grow. The
+    ancestors come from the folder tree only, never from grants on those folders, so a
+    block-inheritance flag cannot hide a ROOT or Organization folder from a user below it.
+    """
+
+    async def accessible_folders_with_ancestors(
+        self, principal: Principal, permission: str
+    ) -> tuple[FolderScope, frozenset[UUID]]:
+        """The scope of ``permission`` and the ancestor ids of every folder in it.
+
+        The ancestor set never holds a folder the scope covers, nor any sibling or descendant
+        outside the scope. It is empty for an empty scope and for a scope of every folder. Fails
+        closed with ``AuthorizerUnavailable``.
+        """
+        ...
+
+
 AuthorizerFactory = Callable[[Request], Authorizer]

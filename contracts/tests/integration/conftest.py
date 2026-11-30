@@ -183,7 +183,8 @@ class ValidationLink(httpx.AsyncBaseTransport):
 class FlakyAuthorizer:
     """Delegates to the real authorizer; raises ``AuthorizerUnavailable`` for chosen calls.
 
-    It defines ``grantees`` and ``check_members`` so it still satisfies ``GranteeAuthorizer``.
+    It defines ``grantees`` and ``check_members`` so it still satisfies ``GranteeAuthorizer``, and
+    ``accessible_folders_with_ancestors`` so it satisfies ``AncestorAuthorizer``.
     """
 
     def __init__(
@@ -217,6 +218,17 @@ class FlakyAuthorizer:
         if permission in self._fail:
             raise AuthorizerUnavailable("injected failure")
         return await self._inner.accessible_folders(principal, permission)
+
+    async def accessible_folders_with_ancestors(
+        self, principal: Principal, permission: str
+    ) -> tuple[FolderScope, frozenset[uuid.UUID]]:
+        # The same rule as the plain scope: a failing permission fails its ancestors call too.
+        if permission in self._fail:
+            raise AuthorizerUnavailable("injected failure")
+        answer: tuple[
+            FolderScope, frozenset[uuid.UUID]
+        ] = await self._inner.accessible_folders_with_ancestors(principal, permission)
+        return answer
 
     async def grantees(self, principal: Principal) -> frozenset[tuple[str, str]]:
         if self._fail_grantees:

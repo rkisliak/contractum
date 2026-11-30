@@ -453,7 +453,7 @@ caller's own bearer token to the internal API of `identity`:
 | Internal route | Purpose |
 |---|---|
 | `POST /internal/v1/authz/check` | Allow or not for one permission on one folder |
-| `POST /internal/v1/authz/accessible-folders` | The set of folders where the caller holds a permission, for list filtering |
+| `POST /internal/v1/authz/accessible-folders` | The set of folders where the caller holds a permission, for list filtering, and on request the folders above that set |
 | `POST /internal/v1/authz/principal` | Who owns this `dcp_` token |
 | `POST /internal/v1/authz/grantees` | Which identities the caller answers to: itself, its local and Entra groups (used for card membership) |
 | `POST /internal/v1/authz/members/check` | Whether groups or service accounts may be linked at a folder |
@@ -535,6 +535,21 @@ The service then adds a `WHERE` filter to its own SQL query. Trimming a list is 
 this call never writes a denial row. A read-only PAT that asks for a write scope gets an empty
 scope, and so does a PAT that asks for an interactive-only scope. When `identity` cannot answer,
 the list route returns 503, never an unfiltered page.
+
+Some lists also show what sits **above** the caller's folders: a Team user sees the glossary terms
+of its Project, its Organization and Root. For those, the service sends `include_ancestors: true`
+(`RemoteAuthorizer.accessible_folders_with_ancestors`, the `AncestorAuthorizer` protocol). The
+answer then also carries `ancestor_ids`: every folder above a folder in the scope that the scope
+does not already cover.
+
+- The ancestors come from the folder tree, never from grants on those folders, so a block flag
+  cannot hide Root or an Organization from a user below it.
+- No sibling or descendant outside the scope is ever returned. A Global admin, whose scope is
+  every folder, and a caller with an empty scope get no ancestors.
+- `identity` computes them in one SQL statement from the folders the caller's grants are made on.
+  A property test proves the statement equals `dc_auth.oracle.scope_ancestors`.
+- Without the flag the answer keeps its old shape, with no `ancestor_ids` field. When `identity`
+  cannot answer, the caller gets 503, as for the plain scope.
 
 ### What happens when `identity` cannot answer?
 

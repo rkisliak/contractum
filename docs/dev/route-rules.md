@@ -1756,7 +1756,10 @@ None of these is routed by the gateway or listed in the OpenAPI documents.
     gateway.
 - `/internal/v1/...`
   - Service-to-service routes, never routed by the gateway:
-    - `/internal/v1/authz/check` and `/internal/v1/authz/accessible-folders`;
+    - `/internal/v1/authz/check` and `/internal/v1/authz/accessible-folders`. With
+      `include_ancestors: true` the scope answer also lists `ancestor_ids`: the folders above the
+      scope, from the folder tree only, never a folder the scope covers. Without it the answer has
+      no such field;
     - `/internal/v1/authz/grantees`: the groups and identities a forwarded caller answers to;
     - `/internal/v1/authz/members/check`: may a group or service account be linked at a folder;
     - `/internal/v1/authz/principal`: resolves a forwarded `dcp_` token, never cached;

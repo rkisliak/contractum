@@ -119,12 +119,16 @@ class AuthzCheckOut(BaseModel):
 
 class AccessibleFoldersIn(BaseModel):
     permission: str
+    # Also answer ``ancestor_ids``: the folders above the scope, from the folder tree only.
+    include_ancestors: bool = False
 
 
 class AccessibleFoldersOut(BaseModel):
     all: bool
     folder_ids: list[UUID] = []
     excluded_subtrees: list[UUID] = []
+    # Set only when ``include_ancestors`` was asked; identity omits the field otherwise.
+    ancestor_ids: list[UUID] = []
 
 
 class PrincipalOut(BaseModel):

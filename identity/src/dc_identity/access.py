@@ -169,6 +169,35 @@ _EXPANSION = """
     WHERE (g.role = :global_admin
        OR NOT EXISTS (SELECT 1 FROM blocks b WHERE b.depth > g.depth AND b.path @> d.path)){covered}
 """
+# Ancestors of the scope: every folder at or above a grant root that no grant reaches. A scope
+# folder's chain is its grant root's chain plus folders between them, which the same grant reaches
+# (no block can sit between them), so the grant roots carry every ancestor. Candidates are the
+# chains of the grant roots only (depth times grants rows), each checked against every grant. The
+# CTEs are those of ``_EXPANSION`` with ROOT grants included.
+_SCOPE_ANCESTORS = """
+    WITH me AS (
+      SELECT CAST(:ptype AS text) AS ptype, CAST(:pid AS text) AS pid
+      UNION ALL
+      SELECT 'local_group', CAST(gm.group_id AS text) FROM group_members gm
+        WHERE gm.member_type = :ptype AND gm.member_id = :pid
+      UNION ALL
+      SELECT 'entra_group', g FROM unnest(CAST(:entra AS text[])) AS g
+    ), blocks AS MATERIALIZED (
+      SELECT path, nlevel(path) AS depth FROM folder WHERE block_inheritance
+    ), g AS (
+      SELECT ra.role, f.path, nlevel(f.path) AS depth
+      FROM role_assignments ra
+      JOIN me ON me.ptype = ra.principal_type AND me.pid = ra.principal_id
+      JOIN folder f ON f.id = ra.folder_id
+      WHERE ra.role = ANY(:roles)
+    )
+    SELECT DISTINCT a.id FROM g JOIN folder a ON a.path @> g.path
+    WHERE NOT EXISTS (
+      SELECT 1 FROM g g2 WHERE g2.path @> a.path
+        AND (g2.role = :global_admin
+          OR NOT EXISTS (SELECT 1 FROM blocks b WHERE b.depth > g2.depth AND b.path @> a.path))
+    )
+"""
 _NOT_ROOT = " AND f.kind <> 'root'"
 # Folders a ROOT grant (all minus the blocked subtrees) already shows need no explicit id.
 _INSIDE_A_BLOCK = " AND EXISTS (SELECT 1 FROM blocks bl WHERE bl.path @> d.path)"
@@ -234,3 +263,20 @@ async def accessible_scope(
     rows = await session.execute(statement, _expansion_params(grantees, roles))
     folder_ids = frozenset(uuid.UUID(str(row)) for row in rows.scalars())
     return FolderScope(all=everything, folder_ids=folder_ids, excluded_subtrees=excluded)
+
+
+async def scope_ancestors(
+    session: AsyncSession, grantees: Grantees, roles: frozenset[str]
+) -> frozenset[uuid.UUID]:
+    """Ancestor ids of every folder where one of ``roles`` applies, outside that scope.
+
+    One statement over the folder tree: the chain of each grant root, minus every folder some
+    grant reaches. Grants on the ancestors themselves play no part, so a block flag can never hide
+    a ROOT or Organization folder from a user below it, and no sibling or descendant outside the
+    scope is ever returned. Equals ``dc_auth.oracle.scope_ancestors``.
+    """
+    statement = text(_SCOPE_ANCESTORS).bindparams(
+        bindparam("entra", type_=ARRAY(Text)), bindparam("roles", type_=ARRAY(Text))
+    )
+    rows = await session.execute(statement, _expansion_params(grantees, roles))
+    return frozenset(uuid.UUID(str(row)) for row in rows.scalars())

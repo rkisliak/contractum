@@ -126,9 +126,9 @@ class RemoteAuthorizer:
         )
 
     async def accessible_folders(self, principal: Principal, permission: str) -> FolderScope:
-        raw = await self._post(
-            _FOLDERS_PATH, AccessibleFoldersIn(permission=permission).model_dump_json()
-        )
+        # The plain scope keeps its old body: ``include_ancestors`` is only sent when asked for.
+        payload = AccessibleFoldersIn(permission=permission)
+        raw = await self._post(_FOLDERS_PATH, payload.model_dump_json(exclude_defaults=True))
         try:
             out = AccessibleFoldersOut.model_validate_json(raw)
         except ValidationError as exc:
@@ -138,6 +138,27 @@ class RemoteAuthorizer:
             folder_ids=frozenset(out.folder_ids),
             excluded_subtrees=frozenset(out.excluded_subtrees),
         )
+
+    async def accessible_folders_with_ancestors(
+        self, principal: Principal, permission: str
+    ) -> tuple[FolderScope, frozenset[UUID]]:
+        """The scope plus the ancestor ids of every folder in it (``include_ancestors``).
+
+        Any identity problem, timeout or unreadable answer is ``AuthorizerUnavailable``, so a
+        caller answers 503 and never shows an unfiltered page.
+        """
+        payload = AccessibleFoldersIn(permission=permission, include_ancestors=True)
+        raw = await self._post(_FOLDERS_PATH, payload.model_dump_json())
+        try:
+            out = AccessibleFoldersOut.model_validate_json(raw)
+        except ValidationError as exc:
+            raise AuthorizerUnavailable("invalid authorization response") from exc
+        scope = FolderScope(
+            all=out.all,
+            folder_ids=frozenset(out.folder_ids),
+            excluded_subtrees=frozenset(out.excluded_subtrees),
+        )
+        return scope, frozenset(out.ancestor_ids)
 
     async def grantees(self, principal: Principal) -> frozenset[tuple[str, str]]:
         # `principal` is deliberately not sent: identity derives it from the forwarded token.

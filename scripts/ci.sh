@@ -49,7 +49,7 @@
 #                      checks that the parts together run every step.
 #
 # THE FULL GATE: `CI_FULL=1 bash scripts/ci.sh` or `bash scripts/ci.sh --full`. The most
-# comprehensive run, about an hour on a cold stack; run it once per phase or before a release, not
+# comprehensive run, two to three hours on a cold stack; run it once per phase or before a release, not
 # per edit (the default run above stays fast). It needs Docker and port 8443, refuses CI_E2E=0,
 # CI_INTEGRATION=0 and CI_UI=0, and changes the steps as follows:
 #   6. (HYPOTHESIS_PROFILE=ci for the whole run) unit tests under line+branch coverage (pytest-cov) with the backend operation tracer on

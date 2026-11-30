@@ -39,11 +39,10 @@ dev = [
   "pytest-cov==7.1.0",
   "coverage==7.17.5",
 ]
-# Docs site build and spell check (zensical + mkdocstrings for the site, typos for the docs CI job).
+# Docs site build and spell check (zensical for the site, typos for the docs CI job).
 # Not part of any default sync: run it with `uv run --group docs ...`.
 docs = [
   "zensical==0.1.4",
-  "mkdocstrings-python==2.0.11",
   "typos==1.52.2",
 ]
 e2e = [

@@ -231,19 +231,24 @@ forwarded headers only from the fixed address of Traefik (`--forwarded-allow-ips
 │   ├── dc-odcs/     ODCS parsing, vendored JSON Schemas, breaking-change classifier
 │   └── dc-rules/    CEL + JSONPath rule engine and sandbox worker
 ├── ui/              web app: React single-page app served by nginx
-├── clients/python/  Python SDK and the `contractum` CLI
+├── clients/python/  Python SDK and the `contractum` CLI, with its own uv.lock
 ├── gateway/         Traefik config, problem-responder, api-docs merge and server
 ├── infra/           Dockerfiles, dev-init secret generator, Postgres init, NATS config,
-│                    and the dev stand-ins (mock-oidc, fake-graph, webhook-sink)
+│                    the dev stand-ins (mock-oidc, fake-graph, webhook-sink) and a Trivy policy
 ├── deploy/helm/     Helm chart for Kubernetes
 ├── tests/           cross-service tests: repository rules, integration, end-to-end (e2e)
 ├── scripts/         CI and helper scripts, for example ci.sh (fast gate by default,
-│                    --full for the full gate), e2e.sh, e2e-ui.sh and skeleton-smoke.sh
-├── docs/            the docs site: user/, admin/ and dev/ (this architecture guide
-│                    is under dev/architecture/)
+│                    --full for the full gate), e2e.sh, e2e-ui.sh, skeleton-smoke.sh,
+│                    docs_gate.py and render-diagrams.sh
+├── docs/            the docs site: user/, admin/ and dev/ (this architecture guide is under
+│                    dev/architecture/), diagram sources in diagrams/, images in images/
+├── .github/         CI workflows, Dependabot, CODEOWNERS, issue and pull request templates
+├── .claude/         notes and skills for coding agents; each module has its own CLAUDE.md
 ├── compose.yaml     the development stack; compose.test.yaml adds the e2e and ui-e2e runners
-├── run.sh, run.ps1  one-command start, check, smoke, e2e, logs, stop and reset
-└── pyproject.toml   uv workspace root (one uv.lock for every package)
+│                    and the mailpit-auth mail catcher
+├── run.sh, run.ps1  one-command start, check, smoke, e2e, status, logs, stop and reset
+├── mkdocs.yml       the docs site navigation
+└── pyproject.toml   uv workspace root: one uv.lock for the services and shared libraries
 ```
 
 Each service with a database has the same shape: `src/dc_<name>/` (with `main.py`, `settings.py`,

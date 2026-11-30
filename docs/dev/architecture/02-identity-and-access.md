@@ -250,7 +250,8 @@ A role can be granted only at its own folder level. A wrong level is 422 `role-l
 
 ### Which permissions does each role hold?
 
-The following tables show `roles.py`, grouped by topic. ✔ means that the role holds the permission
+The following tables show `shared/dc-auth/src/dc_auth/roles.py`, grouped by topic. `roles.py` is the
+source: change a role there first, then these tables. ✔ means that the role holds the permission
 on its folder and every folder below it. The column keys are the following:
 
 - **GA** `global_admin`, **GR** `global_reader`;

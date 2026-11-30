@@ -397,13 +397,15 @@ result at `http://mailpit-auth:8025`. The login password is in the e2e secrets a
 | Every request answers a 404 problem | The gateway does not route the path. It routes only `/api/v1/<module>/...`, the docs paths and the web UI |
 | 502 or 503 problem from the gateway | The target service is down or not healthy yet. Run `docker compose ps` and `docker compose logs <service>` |
 | 429 `too-many-requests` | The gateway's rate limit for each client address: 50 requests per second on the API, 5 per second on `/api/v1/identity/auth/` and 300 per second for web UI files. Slow down |
+| 413 `payload-too-large` | The body is over 2 MiB at the gateway, or over the service's own document limit (`DC_MAX_DOCUMENT_BYTES`, 1 MiB by default in contracts and validation) |
 | `/api/v1/openapi.json` answers 503 | Run `docker compose logs api-docs`. A merge collision names both services. Rename the model in one service |
 | The API docs miss a change | `api-docs` merges the documents once at start. Run `docker compose restart api-docs` |
 | Publish answers 503 `validation-unavailable` | Run `docker compose logs validation` and look for `rule_worker_not_ready` and OOM kills. Then run `docker compose logs contracts` and look for `validation_unreachable`, `validation_bad_status`, `validation_bad_answer` or `validation_hash_mismatch` |
-| An audit event never appears | Check that NATS is healthy, then look for `outbox_relay_publish_failed` in the logs of the service that made the change |
+| An audit event never appears | Check that NATS is healthy, then look for `outbox_relay_publish_failed` in the logs of the service that made the change. Its `outbox` table shows unsent rows (`published_at` empty, `attempts` counting up). A message the audit service could not store lands in `audit_dead_letter` in the audit database |
 | Access events are missing | Expected while NATS has trouble. Look for `access_events_dropped` in the contracts logs |
 | NATS permission errors after editing `infra/nats/nats.conf.tmpl` | Run `docker compose up -d` again: `dev-init` renders `nats.conf` again. A stream change other than the `ACCESS` limits needs a reset: see [Reset and tear down](#reset-and-tear-down) |
-| Notices (email, webhook) do not arrive | They are asynchronous. Check Mailpit and the webhook sink from the backend network |
+| Audit query answers 503 | `identity` is down or overloaded. The query refuses rather than show unfiltered rows |
+| Notices (email, webhook) do not arrive | They are asynchronous: outbox, NATS, the `contracts-notices` consumer, then the delivery worker. Check Mailpit and the webhook sink from the backend network |
 
 ## Reset and tear down
 

@@ -398,27 +398,7 @@ See [Local stack](../local-stack.md) for every command, and the scripts in `scri
 
 ## What usually goes wrong in the Compose stack?
 
-The following table is for the Compose stack. For a Kubernetes deployment, see
-[Troubleshooting](../../admin/troubleshooting.md).
-
-| Symptom | Where to look |
-|---|---|
-| `run.sh` stops before starting | It prints what is missing, for example a stopped Docker, Compose older than 2.21 or a busy port 8443 |
-| A container stays "starting" or "unhealthy" | `docker compose ps`, then `docker compose logs <service>` |
-| A `*-migrate` job failed | `docker compose logs <svc>-migrate`; the service will not start until it succeeds |
-| `dev-init` failed with "CA state inconsistent" | One of the CA files is missing. Reset with `./run.sh reset` (or `docker compose down -v`) |
-| Browser or curl TLS error | Trust `.dev/ca.crt`, or use `curl --cacert .dev/ca.crt` |
-| Admin login fails after a reset | Secrets were regenerated. Use the new `.dev/bootstrap_admin_secret`; `./run.sh smoke` redoes the bootstrap |
-| Every request answers 404 problem | The path is wrong or not routed. Only `/api/v1/<module>/…` and the docs paths are routed |
-| 502 or 503 problem from the gateway | The target service is down or still starting: `docker compose ps`, `docker compose logs <service>` |
-| 429 `too-many-requests` | The gateway's rate limit (50/s; 5/s on `/api/v1/identity/auth/`). Slow down or run load tests on the backend network |
-| 413 `payload-too-large` | Body over 2 MiB at the gateway, or over a service's own document limit |
-| `/api/v1/openapi.json` answers 503 | `docker compose logs api-docs`: a merge collision names both services. After a service change: `docker compose restart api-docs` |
-| Publish answers 503 `validation-unavailable` | `docker compose logs validation` and `docker compose logs contracts`; see [04-validation-and-rules.md](04-validation-and-rules.md) |
-| An audit event never appears | Is NATS healthy? Check the producer's `outbox` table (`published_at`, `attempts`) and logs for `outbox_relay_publish_failed`; then `audit_dead_letter` in the audit database |
-| Access events missing | Expected under NATS trouble: look for `access_events_dropped` in the contracts logs |
-| Audit query answers 503 | `identity` is down or overloaded; the query refuses rather than show unfiltered rows |
-| NATS permission errors after editing the template | `docker compose up` again: `dev-init` renders `nats.conf` again. A stream change other than the limits of `ACCESS` needs `docker compose down -v` |
-| Notices (email, webhook) do not arrive | They are asynchronous: outbox → NATS → `contracts-notices` consumer → delivery worker. Check Mailpit and the webhook sink from the backend network |
+See [Troubleshooting](../local-stack.md#troubleshooting) in the local stack guide; for a Kubernetes
+deployment, see [Troubleshooting](../../admin/troubleshooting.md).
 
 Next: [README.md](README.md) for the reading order and the glossary.

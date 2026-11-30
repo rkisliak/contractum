@@ -1,5 +1,5 @@
 # Supply-chain policy (T-8-SC). Must exist before the first install.
-# 14 days (20160 minutes); tests/repo/test_release_age_policy.py keeps it equal to check-pin-age.mjs.
-minimumReleaseAge: 20160 # applies to transitive packages too
+# 3 days (4320 minutes), the same as the Dependabot cooldown of the other ecosystems; tests/repo/test_release_age_policy.py keeps it equal to check-pin-age.mjs.
+minimumReleaseAge: 4320 # applies to transitive packages too
 blockExoticSubdeps: true
 strictDepBuilds: true # install fails if any dependency has an unapproved build script

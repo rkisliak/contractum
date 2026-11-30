@@ -501,9 +501,9 @@ In **Settings > Actions > General**:
 
 ## Dependabot
 
-- **Cooldown:** 3 days for the uv, Docker, Docker Compose, Helm and GitHub Actions ecosystems. 14
-  days for npm, because `ui/pnpm-workspace.yaml` sets `minimumReleaseAge: 20160` (14 days) and
-  pnpm refuses anything younger. The cooldown never applies to security updates.
+- **Cooldown:** 3 days for every ecosystem. For npm it equals `minimumReleaseAge: 4320` (3 days)
+  in `ui/pnpm-workspace.yaml`, because pnpm refuses anything younger. The cooldown never applies
+  to security updates.
 - **Grouping:** one weekly pull request per ecosystem for minor and patch version updates. No group
   applies to security updates. `fastapi`, `jsonschema-rs` and `cel-expr-python` are exact pins and
   always get their own pull request.

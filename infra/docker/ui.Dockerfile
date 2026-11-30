@@ -6,7 +6,7 @@
 #
 # Pinned: Node 26.13.1 (= ui/.nvmrc and engines.node), pnpm 12.23.0 (= packageManager, installed
 # with npm because Node 26 ships no corepack) and nginxinc/nginx-unprivileged 1.31.7-alpine-slim.
-# The install runs under ui/pnpm-workspace.yaml's supply-chain policy (14-day release age, no
+# The install runs under ui/pnpm-workspace.yaml's supply-chain policy (3-day release age, no
 # exotic subdependencies, strict dependency builds) with a frozen lockfile. Upgrade a pin here,
 # in ui/.nvmrc, in package.json and in ui/CLAUDE.md together.
 #

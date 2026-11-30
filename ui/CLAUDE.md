@@ -648,8 +648,8 @@ owner, tenant, q]`), a `Combobox` dropdown under the box (display name, then the
 
 ## Pins
 
-Every dependency is an exact `x.y.z` (no `^` or `~`), and `pnpm-workspace.yaml` enforces `minimumReleaseAge: 20160`
-(14 days), `blockExoticSubdeps` and `strictDepBuilds`. Never install
+Every dependency is an exact `x.y.z` (no `^` or `~`), and `pnpm-workspace.yaml` enforces `minimumReleaseAge: 4320`
+(3 days), `blockExoticSubdeps` and `strictDepBuilds`. Never install
 a package without the legitimacy check and the pin-age check (`node scripts/check-pin-age.mjs`).
 
 | Tool                 | Pin                                                                                   |

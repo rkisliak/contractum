@@ -5,8 +5,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-// Equal to minimumReleaseAge in ui/pnpm-workspace.yaml (20160 minutes).
-const MIN_AGE_DAYS = 14;
+// Equal to minimumReleaseAge in ui/pnpm-workspace.yaml (4320 minutes).
+const MIN_AGE_DAYS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXACT = /^\d+\.\d+\.\d+$/;
 

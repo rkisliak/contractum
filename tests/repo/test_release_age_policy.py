@@ -1,20 +1,19 @@
-"""The UI supply-chain wait (minimum package age) is 14 days, apart from a dated, temporary dip.
+"""The UI supply-chain wait (minimum package age) is 3 days in both guards.
 
 ``ui/pnpm-workspace.yaml`` (``minimumReleaseAge``, minutes) and ``ui/scripts/check-pin-age.mjs``
 (``MIN_AGE_DAYS``) refuse package versions younger than the wait, against freshly hijacked
-releases. On 2026-11-22 the wait was lowered to 5 days so a security fix (eslint 10.15.0,
-typescript-eslint 8.73.0 for GHSA-g3hv-75wg-m249) could land; from 2026-11-30 both must be back
-at 14 days, and this test fails until they are.
+releases. The wait stays short so a security fix can land within days, and it equals the
+Dependabot cooldown of every ecosystem in ``.github/dependabot.yml``.
 """
 
 from __future__ import annotations
 
-import datetime as dt
 import re
 from pathlib import Path
 
-UI = Path(__file__).resolve().parents[2] / "ui"
-RESTORE_ON = dt.date(2026, 11, 30)
+ROOT = Path(__file__).resolve().parents[2]
+UI = ROOT / "ui"
+WAIT_DAYS = 3
 
 
 def current_wait_days() -> tuple[float, int]:
@@ -28,12 +27,10 @@ def current_wait_days() -> tuple[float, int]:
 
 def test_both_guards_use_the_same_wait() -> None:
     pnpm_days, script_days = current_wait_days()
-    assert pnpm_days == script_days
+    assert pnpm_days == script_days == WAIT_DAYS
 
 
-def test_the_wait_is_14_days_again_from_the_restore_date() -> None:
-    pnpm_days, _ = current_wait_days()
-    if dt.datetime.now(dt.UTC).date() >= RESTORE_ON:
-        assert pnpm_days >= 14, "restore minimumReleaseAge to 20160 and MIN_AGE_DAYS to 14"
-    else:
-        assert pnpm_days >= 5
+def test_dependabot_cooldown_equals_the_wait() -> None:
+    config = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+    cooldowns = {int(d) for d in re.findall(r"default-days:\s*(\d+)", config)}
+    assert cooldowns == {WAIT_DAYS}

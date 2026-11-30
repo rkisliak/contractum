@@ -59,7 +59,7 @@ updates:
         applies-to: version-updates
         update-types: ["minor", "patch"]
 
-  # pnpm uses the npm ecosystem. The 14-day cooldown matches minimumReleaseAge (20160 minutes) in
+  # pnpm uses the npm ecosystem. The 3-day cooldown matches minimumReleaseAge (4320 minutes) in
   # ui/pnpm-workspace.yaml: Dependabot's pnpm run honours that policy, so a shorter cooldown would
   # only propose versions pnpm refuses.
   # mcr.microsoft.com/playwright (infra/docker/playwright.Dockerfile) must equal @playwright/test
@@ -69,7 +69,7 @@ updates:
     schedule:
       interval: "weekly"
     cooldown:
-      default-days: 14
+      default-days: 3
     open-pull-requests-limit: 10
     commit-message:
       prefix: "build(deps)"

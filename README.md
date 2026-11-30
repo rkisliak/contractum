@@ -34,11 +34,11 @@ and actions their roles allow.
 
 <table>
 <tr>
-<td width="50%"><a href="docs/images/ui/draft-editor.png"><img src="docs/images/ui/draft-editor.png" width="100%" alt="The draft editor: the contract document, Save, Validate, Publish, Compare with Latest, and the validation findings"></a></td>
+<td width="50%"><a href="docs/images/ui/draft-editor.png"><img src="docs/images/ui/draft-editor.png" width="100%" alt="The draft editor: the contract document, the Save draft, Validate draft, Publish and Compare with Latest buttons, and the validation findings"></a></td>
 <td width="50%"><a href="docs/images/ui/contract-versions.png"><img src="docs/images/ui/contract-versions.png" width="100%" alt="A contract's versions with their lifecycle state (Latest, Preview, Deprecated) and how to fetch each one"></a></td>
 </tr>
 <tr>
-<td valign="top"><b>Draft editor.</b> Write the contract in YAML or JSON, validate it against every rule set for its folder, compare it with the Latest, and publish.</td>
+<td valign="top"><b>Draft editor.</b> Write the contract in YAML or JSON, check it against every rule set for its folder, compare it with the Latest, and publish.</td>
 <td valign="top"><b>Versions.</b> Every version with its lifecycle state and how to fetch it.</td>
 </tr>
 <tr>
@@ -78,7 +78,7 @@ and actions their roles allow.
 - [Outgoing mail](docs/admin/outgoing-mail.md): send mail through SMTP or Microsoft Graph, and keep it
   safe.
 - [Security](docs/security.md): how Contractum is protected and the checks every change goes
-  through (CodeQL, SonarQube, Dependabot, Trivy, gitleaks, OWASP ZAP).
+  through (CodeQL, Dependabot, Trivy, gitleaks, OWASP ZAP).
 
 ### Developers
 
@@ -126,10 +126,13 @@ webhook receiver. See [Local stack](docs/dev/local-stack.md).
 
 - A **gateway** (Traefik) is the only entry point. It terminates TLS and routes `/api/v1/<module>/` to
   a service and `/` to the web UI. It does no authentication, so another gateway can replace it.
-- Four **services** hold the business logic, each with its own PostgreSQL database: `identity` (sign-in,
-  folders, users, groups, role grants, tokens, and every access decision), `contracts` (contracts,
-  drafts, versions, templates, subscribers), `validation` (rule sets and the publish verdict) and
-  `audit` (the event store and the audit query). A small internal `mail` service sends notice emails.
+- Four **services** hold the business logic, each with its own PostgreSQL database:
+  - `identity`: sign-in, folders, users, groups, role grants, tokens and every access decision;
+  - `contracts`: contracts, drafts, versions, templates and subscribers;
+  - `validation`: rule sets and the publish verdict;
+  - `audit`: the event store and the audit query.
+
+  A small internal `mail` service sends notice emails.
 - Services send audit events through **NATS JetStream**. Each write saves its event in the same database
   transaction, so no change goes unrecorded.
 - The **web UI** (a static React app) and the **API docs** (one merged OpenAPI document with Swagger UI)
@@ -162,7 +165,7 @@ run.sh, run.ps1    start and manage the local stack
 
 ## Licence
 
-The Contractum server is free to install, run, test and evaluate for up to 90 days, and free for
+The Contractum server is free to install, run and test for up to 90 days, and free for
 personal, educational and research use that is not commercial. Production and other commercial use
 need a commercial licence. See [LICENSE](LICENSE) for the full terms and for how to get a commercial
 licence. Third-party components keep their own licences

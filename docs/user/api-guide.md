@@ -1,11 +1,21 @@
 # API guide
 
-This guide explains how the Contractum HTTP API works: where it lives, how to sign in, what you
-may do, how contract versions and documents are served, and what an error or a validation report
-looks like. For the full list of routes, see the [HTTP API reference](reference/http-api.md). If
-you work in Python, the [SDK and CLI guide](sdk-cli.md) wraps most of this for you.
+This guide is for developers who call the Contractum HTTP API directly. It shows how to sign in,
+fetch contract versions, check documents and read the audit trail, then lists the roles, limits,
+errors and report fields you meet on the way. Every route is in the
+[HTTP API reference](reference/http-api.md). If you work in Python, the
+[SDK and CLI guide](sdk-cli.md) wraps most of this for you.
 
-## Base URL and URL scheme
+## Make your first call
+
+Send a bearer token in the `Authorization` header. The same header works for every kind of token:
+
+```bash
+curl -H "Authorization: Bearer $DC_TOKEN" https://contractum.example.com/api/v1/identity/me
+```
+
+The answer names you, your groups and your grants. To get a token, see
+[Sign in and get a token](#sign-in-and-get-a-token).
 
 Every public route goes through the gateway under one prefix per module:
 
@@ -13,48 +23,60 @@ Every public route goes through the gateway under one prefix per module:
 https://<your-contractum-host>/api/v1/<module>/...
 ```
 
-`<module>` is one of `identity` (sign-in, folders, users, groups, grants, tokens, settings),
-`contracts` (contracts, drafts, versions, templates, subscriber cards), `validation` (rule sets
-and on-demand validation) or `audit` (the audit trail).
+`<module>` is one of these:
+
+- `identity`: sign-in, folders, users, groups, grants, tokens and settings.
+- `contracts`: contracts, drafts, versions, templates and subscriber cards.
+- `validation`: rule sets and on-demand checks.
+- `audit`: the audit trail.
 
 Two more public paths sit outside a module:
 
-- `/api/v1/docs/` is the interactive API reference (Swagger UI). Use **Authorize** to paste a
-  token, then **Try it out** sends real requests.
+- `/api/v1/docs/` is the interactive API reference (Swagger UI). Paste a token with the
+  **Authorize** button, then send real requests with **Try it out**.
 - `/api/v1/openapi.json` is the merged OpenAPI 3.1 document of every module.
 
-Each module also answers `GET /api/v1/<module>/version` without a token, and the API docs answer
-`GET /api/v1/docs/version`, all with the same shape:
+Every route needs a token, except the sign-in routes, the version routes and the API docs.
+
+### Read the server version
+
+Each module answers `GET /api/v1/<module>/version` without a token. The API docs answer
+`GET /api/v1/docs/version`. Each answer has the same shape:
 
 ```json
 {"service": "identity", "version": "1.4.0", "commit": "0123456789ab", "built_at": "2026-11-21T07:00:00+00:00"}
 ```
 
-`version` is the platform version: one release gives every component the same version, and a
-release candidate reads `1.4.0-rc.1`. A local build reads `dev`. `commit` is the 12-character git
-commit and `built_at` the commit time. The answer may be cached for 60 seconds. `contractum
---version` prints the server's version under the CLI's own.
+- `version` is the platform version. One release gives every component the same version. A
+  release candidate reads `1.4.0-rc.1`, and a local build reads `dev`.
+- `commit` is the 12-character git commit, and `built_at` is the commit time.
+- The answer may be cached for 60 seconds.
 
-The [HTTP API reference](reference/http-api.md) lists every route with the permission it checks
-and whether it needs a token.
+`contractum --version` prints the server's version under the CLI's own.
 
-## Sign in and tokens
+## Sign in and get a token
 
-Every route except sign-in, the version routes and the API docs needs a bearer token:
+Which token you use depends on who you are:
 
-```text
-Authorization: Bearer <token>
-```
-
-The same header works for every kind of token. Which one you use depends on who you are.
+- A person with a local account signs in with a username and password.
+- A person or an application in Microsoft Entra ID sends an Entra access token.
+- A script, pipeline or the CLI acting for you uses a personal access token.
+- A shared pipeline uses a service-account key.
 
 ### Local sign-in
 
-A local account signs in with `POST /api/v1/identity/auth/login` and a JSON body with `username`
-and `password`. The answer holds:
+Sign in with your username and password:
 
-- `access_token`: a short-lived signed token (15 minutes by default) for the `Authorization`
-  header.
+```bash
+curl -X POST -H "Content-Type: application/json" \
+  -d '{"username": "<username>", "password": "<password>"}' \
+  https://contractum.example.com/api/v1/identity/auth/login
+```
+
+The answer holds these fields:
+
+- `access_token`: a short-lived signed token for the `Authorization` header. It lasts 15 minutes
+  by default.
 - `expires_in`: its lifetime in seconds.
 - `refresh_token`: an opaque token that gets a new access token from
   `POST /api/v1/identity/auth/refresh`. Each refresh returns a new refresh token, and the old one
@@ -63,7 +85,7 @@ and `password`. The answer holds:
 `POST /api/v1/identity/auth/logout` ends the session. `GET /api/v1/identity/auth/policy` tells a
 client which sign-in methods are on and which rules a new password must meet.
 
-The very first sign-in with the bootstrap secret gets a restricted token that can only change the
+The first sign-in with the bootstrap secret gets a restricted token that can only change the
 password. Every other call answers 403 `password-rotation-required` until the password is changed.
 
 > [!NOTE]
@@ -73,96 +95,247 @@ password. Every other call answers 403 `password-rotation-required` until the pa
 
 ### Microsoft Entra ID tokens
 
-When your administrator has connected Microsoft Entra ID, a person or an application can call the
-API with an Entra v2 access token issued for the Contractum API app registration. Ask your
-administrator for the scope to request. Your Entra account, one of your Entra groups, or your
-application must be registered in Contractum first; otherwise every call answers 403
-`principal-not-registered`. Registration lets you in but grants nothing: access still comes from
-role grants.
+Use an Entra token when your administrator has connected Microsoft Entra ID. A person or an
+application calls the API with an Entra v2 access token issued for the Contractum API app
+registration. Ask your administrator for the scope to request.
+
+Your Entra account, one of your Entra groups or your application must be registered in Contractum
+first. Otherwise every call answers 403 `principal-not-registered`. Registration lets you in but
+grants nothing: access still comes from role grants.
 
 ### Personal access tokens
 
 A personal access token (PAT) is for scripts, pipelines and the CLI. It acts as you, with your
 current access, and stops working when you lose that access.
 
-- Create one in the web UI under **Account > Access tokens** (`/account/tokens`) or with
-  `POST /api/v1/identity/pats`. Only a person signed in interactively can create one.
-- Every token has an expiry date. The longest allowed lifetime is set by your administrator (365
-  days by default).
-- A token can be **read-only**: it then holds only your read permissions, and every write is
-  refused.
+- Create one in the web UI: open the account menu and choose **Access tokens**. The API route is
+  `POST /api/v1/identity/pats`. Only a person who signed in interactively can create one.
+- Every token has an expiry date. Your administrator sets the longest allowed lifetime, 365 days by
+  default.
+- A token can be read-only. It then holds only your read permissions, and every write is refused.
 - The token is shown once, when you create it. Store it in a secret store.
-- A token looks like `dcp_`, then 16 lower-case hex characters, an underscore, and a 43-character
+- A token starts with `dcp_`, then 16 lowercase hex characters, an underscore and a 43-character
   random secret. The fixed `dcp_` prefix lets secret scanners find leaked tokens.
-- You can revoke a token at any time with `DELETE /api/v1/identity/pats/{credential_id}`. Revocation
-  takes effect on the next request.
+- Revoke a token at any time with `DELETE /api/v1/identity/pats/{credential_id}`. Revocation takes
+  effect on the next request.
 
 ### Service-account keys
 
 A service account is a non-human identity for a shared pipeline. Its id looks like `sa:<uuid>`.
-An administrator creates the account and its keys. A key has the same `dcp_` format as a PAT and
-is sent the same way. The account holds only what is granted to it, directly or through a local
-group. An account can hold two active keys at once, so you can rotate without downtime: create the
-second key, move the pipeline to it, then revoke the first.
+
+- An administrator creates the account and its keys.
+- A key has the same `dcp_` format as a PAT and is sent the same way.
+- The account holds only what is granted to it, directly or through a local group.
+- An account can hold two active keys at once. To rotate without downtime, create the second key,
+  move the pipeline to it, then revoke the first.
 
 ### Actions that need an interactive sign-in
 
-Managing credentials, group members, registrations, grants and account deactivation needs a person
-who signed in with a password or with Entra. A PAT, a service-account key or an Entra application
-token is refused with 403 `interactive-session-required`, whatever roles it holds.
+Some actions need a person who signed in with a password or with Entra. They are managing
+credentials, group members, registrations and grants, and deactivating accounts. A PAT, a
+service-account key or an Entra application token is refused with 403
+`interactive-session-required`, whatever roles it holds.
 
-## Roles and permissions
+## Check what you may do
 
-Contractum keeps contracts in a folder tree: **ROOT**, then **Organization**, then **Project**,
-then **Team**. Contracts, templates, rule sets and subscriber cards can live in a folder of any
-kind.
+Ask the server what you hold before you show or try an action:
 
-Access comes from **role grants**. A grant gives one role to a user, a group, an Entra group, an
-Entra application or a service account at one folder. A grant applies to that folder and to every
-folder below it. Grants add up: what you can do is the union of all your grants, direct and
-through groups. There are no deny rules.
+```text
+GET /api/v1/identity/me
+GET /api/v1/identity/me/capabilities?folder_id=<id>
+```
 
-| Role | Granted at | What it allows, in short |
-| --- | --- | --- |
-| Global admin | ROOT | Everything, everywhere |
-| Global reader | ROOT | Read every folder, contract and published template, and the audit trail |
-| Org admin | Organization | Manage folders, grants, groups, service accounts, Entra registrations and subscriber cards in the Organization; full contract access; restore deleted contracts; read the audit trail |
-| Org reader | Organization | Read folders and contracts |
-| Project admin | Project | Create folders, manage grants and subscriber cards; full contract access; read the audit trail |
-| Project editor | Project | Create, edit, publish and delete contracts |
-| Team admin | Team | Manage grants and subscriber cards; full contract access; read the audit trail |
-| Team editor | Team | Create, edit, publish and delete contracts |
-| Team reader | Team | Read folders and contracts |
-| Policy Manager | any folder | Author templates and rule sets, make rule sets mandatory, see rule impact; sees contract metadata but never contract content |
-| Consumer | any folder | Read published contract versions and create subscriber cards |
+The first returns your identity, groups and grants. The second returns your roles and permissions
+at one folder. These answers only inform a client. The server checks every request again. The
+roles themselves are in [Roles and permissions](#roles-and-permissions).
 
-Every role that can read a folder can also read the published rule sets that apply there, so an
-editor can always read the rule that blocks a publish. An administrator can grant roles only at or
-below their own level, and, except a Global admin, never their own admin role.
+## Fetch contract versions
 
-An Organization or Team folder can **block inheritance**. Then grants from folders above it no
-longer apply inside it. A Global admin is never blocked.
+Fetch a version by `latest` or by an exact SemVer as `{ref}`:
 
-To see what you can do, call `GET /api/v1/identity/me` (your identity, groups and grants) and
-`GET /api/v1/identity/me/capabilities?folder_id=<id>` (your roles and permissions at one folder).
-These answers only inform a client. The server checks every request again.
+```text
+GET /api/v1/contracts/contracts/{contract_id}/versions/latest
+GET /api/v1/contracts/contracts/{contract_id}/versions/1.4.0
+GET /api/v1/contracts/contracts/{contract_id}/versions/1.4.0/metadata
+GET /api/v1/contracts/contracts/{contract_id}/versions
+```
 
-A local user sets or clears their own email address with `PUT /api/v1/identity/me/email` and the
-body `{"email": "name@example.com"}` (or `{"email": null}`). The address is where the test email of
-the mail settings goes. It needs an interactive sign-in, and an Entra account cannot use it.
+- The list returns every version you may see, highest SemVer first.
+- A Consumer sees a contract only once it has a Latest.
+- `GET .../diff?from=<ref>&to=<ref>` lists the changes between two versions and says which version
+  bump they need.
+- Each row of the contract list carries `version.deprecated`, true when the row's version is
+  deprecated. The row's version is the Latest, or the newest draft before the first publish.
 
-A Global admin tests the saved mail setup with `POST /api/v1/identity/settings/mail/test`. It needs
-an interactive sign-in and takes no body fields: it sends one fixed message to your own address and
-to nobody else. A local account uses the address from `PUT /api/v1/identity/me/email`. An Entra
-account uses its sign-in name, but only when that name is an email address. Without a usable
-address the answer is 409 `mail-test-no-address` or `mail-test-address-unusable`, and nothing is
-sent. Every other result is a 200 with `outcome` and `tested_at`. `outcome` is `accepted`, one of
-the mail codes listed under `mail-delivery-failed` below, or `mail-unreachable` when the mail
-service could not be asked. `sent_to` holds your address only when the outcome is `accepted`.
-Accepted means the server took the message, not that it reached the inbox. You can send 5 tests per
-10 minutes (429 `too-many-attempts` with `Retry-After`). The built-in notifier service account holds
-`mail:send`, and the mail service reports the result of its last send to identity with
-`mail:report-status`.
+### Version statuses
+
+Every published version has a status, computed on every read:
+
+| Status | Meaning |
+| --- | --- |
+| `latest` | The one current version. Every contract with a published version has exactly one. |
+| `preview` | A version with a higher SemVer than the Latest: an upcoming release you can test against. |
+| `older` | A version with a lower SemVer than the Latest. |
+
+### Drafts, publishing and version rules
+
+A contract has drafts and published versions.
+
+- A draft is editable. Only readers, editors and admins of the folder see drafts.
+- Publishing a draft turns it into a version. A published version is immutable: its bytes never
+  change again.
+- The document's top-level `version` must be a quoted SemVer 2.0.0 string, such as `"1.4.0"`, of
+  at most 255 characters. It must be higher than every earlier version of the contract. A version
+  number is never reused.
+- A released version (no prerelease part, such as `"1.4.0"`) must declare `status: active`. A
+  prerelease such as `"1.4.0-rc.1"` may keep `draft` or `proposed` and gets a warning.
+
+The platform rule set `odcs-publication` checks the `status` rule. A refused publish names
+`released-status-active` in its report. Like every new mandatory version, the check warns during
+its grace period, then blocks.
+
+### Promote, deprecate and unpublish
+
+An owner can also act on a published version:
+
+- **Promote** makes a Preview or older version the Latest.
+- **Deprecate** flags a version with a sunset date. It stays fetchable, before and after that date.
+  Fetches of a deprecated version carry the headers `Deprecation` (RFC 9745) and `Sunset`
+  (RFC 8594).
+- **Unpublish** hides a version from everyone except owners. The current Latest cannot be
+  unpublished. **Republish** brings it back as a Preview or older version.
+
+## Choose the document format
+
+Contracts are ODCS documents in YAML or JSON. A version fetch returns the exact stored bytes with
+the stored media type. Ask for the other format with `Accept`:
+
+```bash
+curl -H "Authorization: Bearer $DC_TOKEN" -H "Accept: application/json" \
+  https://contractum.example.com/api/v1/contracts/contracts/<contract-id>/versions/latest
+```
+
+- `Accept: application/json` on a YAML document, or `Accept: application/yaml` on a JSON document,
+  returns a converted copy. It holds the same data, but comments and formatting are not kept.
+- No `Accept`, `*/*` or the stored type returns the original bytes.
+- An `Accept` that names no format the service can produce is 406 `not-acceptable`.
+
+When you upload a document, send `Content-Type: application/yaml` or `application/json`. Another
+type is 415 `unsupported-media-type`.
+
+## Cache with conditional requests
+
+Version fetches, draft documents and stored validation reports carry a strong `ETag` and
+`Cache-Control: private, no-cache`. Send the tag back to skip an unchanged download:
+
+```bash
+curl -H "Authorization: Bearer $DC_TOKEN" -H 'If-None-Match: "<etag>"' \
+  https://contractum.example.com/api/v1/contracts/contracts/<contract-id>/versions/latest
+```
+
+- If nothing changed, the answer is 304 with no body.
+- Each format has its own tag (the original, `-json` and `-yaml`), so one format's tag never
+  matches another.
+- A 304 is only sent after the permission check, so it never reveals more than a 200 would.
+
+Drafts use the tag `"r<revision>"`. Saving, deleting and publishing a draft need it in `If-Match`.
+Without the header, the answer is 428 `precondition-required`. With a stale tag, the answer is 412
+`precondition-failed`: fetch the draft again and retry.
+
+Every other JSON answer carries `Cache-Control: no-store`, so no browser or proxy keeps a copy.
+
+## Page through lists
+
+Long lists are paged with a cursor:
+
+```text
+GET /api/v1/contracts/contracts?limit=100
+GET /api/v1/contracts/contracts?limit=100&cursor=<next_cursor>
+```
+
+- `limit` sets the page size. Most lists allow 1 to 100 and default to 50. The audit trail allows
+  up to 200.
+- The answer has `items` and `next_cursor`. Pass `next_cursor` back as `cursor` to get the next
+  page. `next_cursor` is `null` on the last page.
+- The cursor is opaque. Do not build or change it. An invalid cursor is 422 `validation-error`.
+- Lists carry no total count.
+
+`GET /api/v1/contracts/contracts` takes `sort=id` (the default, creation order) or `sort=name`.
+
+- `sort=name` orders by the contract's name, ignoring case. A contract with no name sorts by its
+  ODCS id. Ties sort by the contract's id.
+- Only the first 128 characters of a name take part, so names that match that far keep creation
+  order.
+- A cursor belongs to the sort it came from. Pass it back with the same `sort`. A cursor with
+  another sort is 422 `validation-error`.
+
+## Check a document on demand
+
+Check a document against the rules of a folder without storing anything:
+
+```bash
+curl -X POST -H "Authorization: Bearer $DC_TOKEN" -H "Content-Type: application/yaml" \
+  --data-binary @orders.yaml \
+  https://contractum.example.com/api/v1/validation/folders/<folder-id>/validate
+```
+
+- Send the raw YAML or JSON as the body.
+- Add `?rule_set=<id>` or `?rule_set=<id>@<version>` to try extra published rule sets. Repeat the
+  parameter for more than one.
+- Check a stored draft with `POST /api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}/validate`.
+
+The answer holds a [validation report](#validation-reports) in its `report` field. To read the
+report a version was published with, call
+`GET /api/v1/contracts/contracts/{contract_id}/versions/{ref}/validation-report`.
+
+## Read the audit trail
+
+`GET /api/v1/audit/events` shows who changed, read or was refused what, and when. For example,
+this query shows what one pipeline read:
+
+```text
+GET /api/v1/audit/events?actor_id=sa:<uuid>&category=access
+```
+
+- Filter with `aggregate_type`, `aggregate_id`, `actor_id`, `action`, `category` and the time
+  window `from` and `to`.
+- `category` is `change`, `access` or `denial`.
+- You see the events of the folders where you hold an admin role or the Global reader role.
+  Everyone else gets an empty page.
+
+## Set your email and test the mail setup
+
+A local user sets or clears their own email address with `PUT /api/v1/identity/me/email`:
+
+```json
+{"email": "name@example.com"}
+```
+
+Send `{"email": null}` to clear it. The address is where the test email of the mail settings goes.
+The route needs an interactive sign-in, and an Entra account cannot use it.
+
+A Global admin tests the saved mail setup with `POST /api/v1/identity/settings/mail/test`:
+
+- It needs an interactive sign-in and takes no body fields.
+- It sends one fixed message to your own address and to nobody else.
+- A local account uses the address from `PUT /api/v1/identity/me/email`. An Entra account uses its
+  sign-in name, but only when that name is an email address.
+- Without a usable address, the answer is 409 `mail-test-no-address` or
+  `mail-test-address-unusable`, and nothing is sent.
+- Every other result is a 200 with `outcome` and `tested_at`. `outcome` is `accepted`, one of the
+  [mail delivery codes](#outgoing-mail) or `mail-unreachable` when the mail service could not be
+  asked.
+- `sent_to` holds your address only when the outcome is `accepted`. Accepted means the server took
+  the message, not that it reached the inbox.
+- You can send 5 tests per 10 minutes. More answer 429 `too-many-attempts` with `Retry-After`.
+
+The built-in notifier service account holds `mail:send`. The mail service reports the result of
+its last send to identity with `mail:report-status`.
+
+## Handle errors
+
+Every error is a [problem details](#errors-rfc-9457-problem-details) body. Match on its `type`,
+such as `urn:dc:problem:not-found`, and quote its `request_id` when you ask for help.
 
 ### Not found or forbidden
 
@@ -175,115 +348,74 @@ Contractum does not reveal that something exists to a caller who may not see it:
 List and search routes never answer 403. They return only what you can see, and an empty page when
 you can see nothing. They carry no totals that would leak what is hidden.
 
-## Contract versions
+### Send a request ID
 
-A contract has drafts and published versions.
+Send your own `X-Request-ID` header, a UUID. Problem bodies echo it as `request_id`, and the audit
+trail records it, which helps support find your request.
 
-- A **draft** is editable. Only readers, editors and admins of the folder see drafts.
-- **Publishing** a draft turns it into a version. A published version is immutable: its bytes never
-  change again.
-- The document's top-level `version` must be a quoted SemVer 2.0.0 string of at most 255 characters,
-  such as `"1.4.0"`, and higher than every earlier version of the contract. A version number is never reused.
-- A released version (no prerelease part, such as `"1.4.0"`) must declare `status: active`. A
-  prerelease such as `"1.4.0-rc.1"` may keep `draft` or `proposed` and gets a warning. The platform
-  rule set `odcs-publication` checks this: a refused publish names `released-status-active` in its
-  report. Like every new mandatory version, the check warns during its grace period, then blocks.
+- A UUID comes back in the dashed form (`8-4-4-4-12`), also when you send it without dashes.
+- An ID the platform makes for you is always dashed.
 
-Every published version has a status, computed on every read:
+## Roles and permissions
 
-| Status | Meaning |
-| --- | --- |
-| `latest` | The one current version. Every contract with a published version has exactly one. |
-| `preview` | A version with a higher SemVer than the Latest: an upcoming release you can test against. |
-| `older` | A version with a lower SemVer than the Latest. |
+Contractum keeps contracts in a folder tree with four levels. **Root** is at the top, then
+**Organization**, **Project** and **Team**. Contracts, templates, rule sets and subscriber cards
+can live in a folder of any kind.
 
-An owner can also act on a published version:
+Access comes from role grants:
 
-- **Promote** makes a Preview or older version the Latest.
-- **Deprecate** flags a version with a sunset date. It stays fetchable, before and after that date.
-  Fetches of a deprecated version carry the headers `Deprecation` (RFC 9745) and `Sunset`
-  (RFC 8594).
-- **Unpublish** hides a version from everyone except owners. The current Latest cannot be
-  unpublished. **Republish** brings it back as a Preview or older version.
+- A grant gives one role at one folder to a user, a group, an Entra group, an Entra application or
+  a service account.
+- A grant applies to that folder and to every folder below it.
+- Grants add up: what you can do is the union of all your grants, direct and through groups.
+- No rule denies access.
 
-Each row of the contract list carries `version.deprecated`. It is true when the row's version is
-deprecated: the Latest, or the newest draft before the first publish.
+In this table, full contract access means reading, creating, editing, publishing and deleting
+contracts, and checking documents against the rules.
 
-To fetch a version, use `latest` or an exact SemVer as `{ref}`:
+| Role | Granted at | What it allows, in short |
+| --- | --- | --- |
+| Global admin | Root | Everything, everywhere, including platform settings and every personal access token |
+| Global reader | Root | Read every folder, contract, published template and published rule set; check documents; read the audit trail |
+| Org admin | Organization | Create and rename folders; manage grants, groups, service accounts, Entra registrations and subscriber cards; full contract access; restore deleted contracts; see compliance drift; read the audit trail |
+| Org reader | Organization | Read folders, contracts and published rule sets; check documents |
+| Project admin | Project | Create and rename folders; manage grants and subscriber cards; full contract access; read the audit trail |
+| Project editor | Project | Full contract access; read folders and published rule sets |
+| Team admin | Team | Rename the folder; manage grants and subscriber cards; full contract access; read the audit trail |
+| Team editor | Team | Full contract access; read folders and published rule sets |
+| Team reader | Team | Read folders, contracts and published rule sets; check documents |
+| Policy Manager | any folder | Author templates and rule sets, make rule sets mandatory, run dry runs and see compliance drift; sees contract metadata but never contract content |
+| Consumer | any folder | Read published contract versions, folders and published rule sets; create subscriber cards |
 
-```text
-GET /api/v1/contracts/contracts/{contract_id}/versions/latest
-GET /api/v1/contracts/contracts/{contract_id}/versions/1.4.0
-GET /api/v1/contracts/contracts/{contract_id}/versions/1.4.0/metadata
-GET /api/v1/contracts/contracts/{contract_id}/versions
-```
+- Readers, editors and admins read the full contract, drafts included.
+- Every role that can read a folder can also read the published rule sets that apply there. An
+  editor can always read the rule that blocks a publish.
+- An administrator can grant roles only at or below their own level. Except a Global admin, no
+  administrator can grant their own admin role.
 
-The list returns every version you may see, highest SemVer first. A Consumer sees a contract only
-once it has a Latest. `GET .../diff?from=<ref>&to=<ref>` lists the changes between two versions and
-says which version bump they need.
+An Organization or Team folder can block inheritance. Grants from folders above it then no longer
+apply inside it. A Global admin is never blocked. Blocking is set from the parent folder:
 
-## Document formats
-
-Contracts are ODCS documents in YAML or JSON. A version fetch returns the exact stored bytes with
-the stored media type. Ask for the other format with `Accept`:
-
-- `Accept: application/json` on a YAML document, or `Accept: application/yaml` on a JSON document,
-  returns a converted copy. It holds the same data, but comments and formatting are not kept.
-- No `Accept`, `*/*` or the stored type returns the original bytes.
-- An `Accept` that names no format the service can produce is 406 `not-acceptable`.
-
-When you upload a document, send `Content-Type: application/yaml` or `application/json`. Another
-type is 415 `unsupported-media-type`.
-
-## Caching and conditional requests
-
-Version fetches, draft documents and stored validation reports carry a strong `ETag` and
-`Cache-Control: private, no-cache`:
-
-- Send the tag back in `If-None-Match`. If nothing changed, the answer is 304 with no body. Each
-  format has its own tag (the original, `-json` and `-yaml`), so one format's tag never matches
-  another.
-- A 304 is only sent after the permission check, so it never reveals more than a 200 would.
-
-Drafts use the tag `"r<revision>"`. Saving, deleting and publishing a draft need it in `If-Match`:
-without the header the answer is 428 `precondition-required`, and with a stale tag it is 412
-`precondition-failed`. Fetch the draft again and retry.
-
-Every other JSON answer carries `Cache-Control: no-store`, so no browser or proxy keeps a copy.
+- A Global admin blocks inheritance on an Organization folder.
+- A Global admin, an Org admin or a Project admin blocks inheritance on a Team folder.
 
 ## Names
 
-Names you type, such as folder, group, card, rule-set, token and contract names, may contain
-letters, marks and numbers of any script, the normal space and `- _ . , ( ) & ' / : # + @`. Emoji,
-other symbols, control and invisible characters are refused. Spaces at both ends are trimmed. A
-refused name is 422 `validation-error`, and the message names the first bad character as `U+XXXX`.
+Names you type, such as folder, group, card, rule-set, token and contract names, follow one rule:
 
-## Paging
+- Allowed: letters, marks and numbers of any script, the normal space and
+  `- _ . , ( ) & ' / : # + @`.
+- Refused: emoji, other symbols, control characters and invisible characters.
+- Spaces at both ends are trimmed.
 
-Long lists are paged with a cursor:
+A refused name is 422 `validation-error`, and the message names the first bad character as
+`U+XXXX`.
 
-- `limit` sets the page size. Most lists allow 1 to 100 and default to 50; the audit trail allows
-  up to 200.
-- The answer has `items` and `next_cursor`. Pass `next_cursor` back as `cursor` to get the next
-  page. It is `null` on the last page.
-- The cursor is opaque. Do not build or change it. An invalid cursor is 422 `validation-error`.
-- Lists carry no total count.
-- `GET /api/v1/contracts/contracts` takes `sort=id` (the default, creation order) or `sort=name`.
-  `sort=name` orders by the contract's name ignoring case, then by its ODCS id when it has no name,
-  then by its id. Only the first 128 characters of a name take part, so names that match that far
-  keep creation order.
-- A cursor belongs to the sort it came from. Pass it back with the same `sort`; a cursor with
-  another sort is 422 `validation-error`.
+## Request limits
 
-## Request IDs and limits
-
-- Send your own `X-Request-ID` header (a UUID). Problem bodies echo it as `request_id`, and the
-  audit trail records it, which helps support find your request. A UUID comes back in the dashed
-  form (`8-4-4-4-12`), also when you send it without dashes, and an ID the platform makes for
-  you is always dashed.
-- The gateway refuses a request body above 2 MiB with 413 `payload-too-large`. A single contract
-  document is limited to 1 MiB by default.
-- The gateway limits the request rate per client. Above it you get 429 `too-many-requests`. The
+- The gateway refuses a request body above 2 MiB with 413 `payload-too-large`.
+- A single contract document is limited to 1 MiB by default.
+- The gateway limits the request rate per client. Above it, you get 429 `too-many-requests`. The
   sign-in routes have a stricter limit.
 
 ## Errors: RFC 9457 problem details
@@ -302,7 +434,7 @@ Every error is a JSON body with the media type `application/problem+json` (RFC 9
 }
 ```
 
-- `type` is the stable identifier: `urn:dc:problem:<slug>`. Match on `type`, not on `title` or
+- `type` is the stable identifier, `urn:dc:problem:<slug>`. Match on `type`, not on `title` or
   `detail`.
 - `errors` lists each invalid field as a JSON Pointer with a message. It appears on 422 answers.
 - Some problems add members, such as `report` and `run_id` on a refused publish, `blockers` on a
@@ -311,16 +443,22 @@ Every error is a JSON body with the media type `application/problem+json` (RFC 9
 
 ### Errors from the gateway
 
-The gateway itself also answers in problem format for an unknown path (404), a body that is too
-large (413), too many requests (429) and upstream failures (502, 503 and 504). These answers have a
-generic `detail` and drop headers such as `Retry-After` that the service may have sent.
+The gateway itself also answers in problem format in these cases:
 
-One case is not problem format: a request that is not valid HTTP, such as a broken `%` escape in
-the path, is refused by the gateway with an empty 400 before any routing.
+- an unknown path (404);
+- a body that is too large (413);
+- a request rate above the limit (429);
+- a service that fails or does not answer (502, 503 and 504).
+
+These answers have a generic `detail`. They drop headers such as `Retry-After` that the service
+may have sent.
+
+One case is not problem format. The gateway refuses a request that is not valid HTTP, such as a
+broken `%` escape in the path, with an empty 400 before any routing.
 
 ### Problem types
 
-Statuses are the typical ones; the route reference and the interactive docs list what each route
+Statuses are the typical ones. The route reference and the interactive docs list what each route
 can return.
 
 #### General
@@ -340,7 +478,7 @@ can return.
 | `urn:dc:problem:unsupported-media-type` | 415 | Send `application/yaml` or `application/json`. |
 | `urn:dc:problem:validation-error` | 422 | A field or parameter is invalid. See `errors`. |
 | `urn:dc:problem:precondition-required` | 428 | This write needs an `If-Match` header. |
-| `urn:dc:problem:too-many-attempts` | 429 | Too many attempts of a limited action. Wait for `Retry-After`. |
+| `urn:dc:problem:too-many-attempts` | 429 | A limited action was tried too often. Wait for `Retry-After`. |
 | `urn:dc:problem:too-many-requests` | 429 | The rate limit was reached. Slow down. |
 | `urn:dc:problem:internal-error` | 500 | An unexpected error. The detail is generic; quote the `request_id`. |
 | `urn:dc:problem:bad-gateway` | 502 | The gateway got no valid answer from a service. |
@@ -366,7 +504,7 @@ can return.
 | `urn:dc:problem:last-global-admin` | 409 | The last direct Global admin cannot be revoked or deactivated. |
 | `urn:dc:problem:expiry-out-of-range` | 422 | The token or key expiry is in the past or beyond the allowed lifetime. |
 | `urn:dc:problem:credential-limit-reached` | 409 | The service account already has two active keys. Revoke one first. |
-| `urn:dc:problem:token-limit-reached` | 409 | You already hold the maximum number of active tokens. The body has `limit` and `active_count`. |
+| `urn:dc:problem:token-limit-reached` | 409 | You already hold the most active tokens allowed. The body has `limit` and `active_count`. |
 
 #### Folders, grants and groups
 
@@ -388,7 +526,7 @@ can return.
 
 | Type | Status | Meaning |
 | --- | --- | --- |
-| `urn:dc:problem:settings-section-not-found` | 404 | There is no settings section with this name. |
+| `urn:dc:problem:settings-section-not-found` | 404 | No settings section has this name. |
 | `urn:dc:problem:settings-import-invalid` | 422 | The settings file has an unknown format, version, section or field, or its `mail` section changes where mail is sent. |
 | `urn:dc:problem:settings-unavailable` | 503 | The list of allowed webhook hosts cannot be read right now. Try again. |
 | `urn:dc:problem:signin-lockout-risk` | 409 or 422 | The change would lock admins out: it turns off your own sign-in method, the last one an admin can use, or both methods (422). |
@@ -412,6 +550,7 @@ can return.
 
 A mail delivery that failed answers 503 `mail-delivery-failed` with one `code` from this closed
 list. A code never includes the server's reply, a host name, an address or any part of a password.
+The mail test returns the same codes as its `outcome`.
 
 | Code | Meaning |
 | --- | --- |
@@ -445,7 +584,7 @@ list. A code never includes the server's reply, a host name, an address or any p
 | `urn:dc:problem:invalid-version` | 422 | The document `version` is not a quoted SemVer 2.0.0 string of at most 255 characters. |
 | `urn:dc:problem:semver-conflict` | 409 | The version is not higher than every existing version. The body names `highest_semver`. |
 | `urn:dc:problem:draft-already-published` | 409 | This draft was already published. The body names `version_id`. |
-| `urn:dc:problem:draft-limit-reached` | 409 | The contract holds the maximum number of drafts. Publish or discard one. |
+| `urn:dc:problem:draft-limit-reached` | 409 | The contract holds the most drafts allowed. Publish or discard one. |
 | `urn:dc:problem:last-draft-protected` | 409 | A never-published contract keeps at least one draft. Delete the contract instead. |
 | `urn:dc:problem:copy-field-not-editable` | 422 | The source `version` or `id` cannot be changed in place. Copy with `bump: none` and edit it yourself. |
 | `urn:dc:problem:version-not-published` | 409 | The action needs a published version, and this one is unpublished. |
@@ -463,7 +602,7 @@ list. A code never includes the server's reply, a host name, an address or any p
 | Type | Status | Meaning |
 | --- | --- | --- |
 | `urn:dc:problem:contract-validation-failed` | 422 | The publish was refused by validation. The body has `report` and `run_id`. |
-| `urn:dc:problem:validation-unavailable` | 503 | Validation cannot answer now. Nothing was published. Retry, honouring `Retry-After`. |
+| `urn:dc:problem:validation-unavailable` | 503 | Validation cannot answer now. Nothing was published. Retry after the `Retry-After` time. |
 | `urn:dc:problem:rules-changed` | 409 | The attached rule sets changed during the publish. Nothing was published. Retry. |
 | `urn:dc:problem:baseline-changed` | 409 | The previous version or a linked contract changed during the publish. Nothing was published. Retry. |
 | `urn:dc:problem:validation-report-not-recorded` | 404 | This version was published before validation reports were stored. |
@@ -493,13 +632,12 @@ list. A code never includes the server's reply, a host name, an address or any p
 | `urn:dc:problem:version-deprecated` | 409 | A deprecated version cannot be newly pinned. Existing pins stay. |
 | `urn:dc:problem:subscription-ended` | 409 | The subscription has ended and cannot be moved. |
 
-Two types are retired and no route returns them any more: `urn:dc:problem:contract-folder-not-team`
-and `urn:dc:problem:card-folder-not-supported`. Contracts and cards may now live in a folder of any
-kind.
+No route returns `urn:dc:problem:contract-folder-not-team` or
+`urn:dc:problem:card-folder-not-supported`. Contracts and cards may live in a folder of any kind.
 
 ## Validation reports
 
-Saving a draft, validating on demand and publishing all return the same report shape:
+Saving a draft, an on-demand check and publishing all return the same report shape:
 
 ```json
 {
@@ -536,32 +674,32 @@ Saving a draft, validating on demand and publishing all return the same report s
 
 - `structural` holds the ODCS JSON Schema errors, each with a JSON Pointer, the schema keyword and
   a fixed message. Any structural error makes the document unpublishable.
-- `findings` lists rule results. Each finding names the rule set (name, folder and version), the
-  `rule_key`, the `severity` (`error`, `warning` or `info`), the `outcome` (`fail` or `error`) and
-  the location as a JSON Pointer and a JSONPath.
-- `source` says why the rule ran: `mandatory` (it applies to the folder), `explicit` (attached to
-  this contract), `adhoc` (you asked for it on a validate call) or `native` (a platform check).
+- `findings` lists rule results. Each finding names these:
+  - the rule set (name, folder and version) and the `rule_key`;
+  - the `severity`: `error`, `warning` or `info`;
+  - the `outcome`: `fail` or `error`;
+  - the location, as a JSON Pointer and a JSONPath.
+- `source` says why the rule ran:
+  - `mandatory`: the rule set applies to the folder;
+  - `explicit`: the rule set is attached to this contract;
+  - `adhoc`: you asked for it on a check call;
+  - `native`: a platform check.
 - `mode` is `enforce` or `warn`. A new mandatory rule-set version warns for a grace period (14 days
   by default) before it enforces.
 - `blocking` is true only for an `error`-severity finding that is enforced. Warnings, info and any
-  finding in `warn` mode never block. A rule that fails to evaluate (`outcome: error`, with an
-  `error_code` such as `timeout`) blocks where a failure would block.
+  finding in `warn` mode never block.
+- A rule that cannot run to the end has `outcome: error` and an `error_code`, such as `timeout`.
+  It blocks where a failure would block.
 - `summary.publishable` is true when there is no structural error and `blocking_count` is 0.
 - Reports never quote the document. Messages are the rule author's text or a fixed text.
 
 Reports also carry a `compatibility` section that compares the document with the previous
 published version. It lists each change as `breaking`, `warning` or `info` and gives
-`required_bump`. A breaking change needs a new major version; otherwise the report carries the blocking finding `semver-breaking-change`.
+`required_bump`. A breaking change needs a new major version. Otherwise, the report carries the
+blocking finding `semver-breaking-change`.
 
 To read the report a version was published with, call
 `GET /api/v1/contracts/contracts/{contract_id}/versions/{ref}/validation-report`.
-
-### Validate a document on demand
-
-`POST /api/v1/validation/folders/{folder_id}/validate` checks a document against the rules of a
-folder and stores nothing. Send the raw YAML or JSON as the body. Add `?rule_set=<id>` or
-`?rule_set=<id>@<version>` (repeatable) to try extra published rule sets. A stored draft can be
-checked with `POST /api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}/validate`.
 
 ### Which refusal slug
 
@@ -569,25 +707,20 @@ When a **contract publish** is refused, the type tells you what to do:
 
 | Type | What happened | What to do |
 | --- | --- | --- |
-| `contract-validation-failed` (422) | The document fails its ODCS schema, an enforced mandatory rule, an attached error-severity rule, or the breaking-change check. | Read `report`, fix the draft, publish again. |
+| `contract-validation-failed` (422) | The document fails its ODCS schema, an enforced mandatory rule, an attached error-severity rule or the breaking-change check. | Read `report`, fix the draft, publish again. |
 | `validation-unavailable` (503) | Validation could not give a verdict. | Retry later. Publishing never passes without a verdict. |
 | `rules-changed` or `baseline-changed` (409) | Something the check relied on changed before the publish finished. | Retry the publish. |
 | `precondition-failed` (412) | The draft changed since you read it. | Fetch the draft and its new `ETag`, then retry. |
 
-When a **rule-set publish** is refused with 422, the slug is `ruleset-fixtures-failed` only when
-every problem is about the rule set's test fixtures (a missing pass or fail fixture, too many or
-too large fixtures, or a fixture that does not evaluate as declared). Any other problem, such as a
-compile error, a size limit, an empty set or a duplicate key, makes the whole refusal
-`rule-invalid`. In both cases the `check` member lists the problems per rule, and no version is
-created.
+When a **rule-set publish** is refused with 422, the slug depends on the problems found:
 
-## Reading the audit trail
+- `ruleset-fixtures-failed`: every problem is about the rule set's test fixtures. A pass or fail
+  fixture is missing, the fixtures are too large or too many, or a fixture does not give the
+  declared result.
+- `rule-invalid`: any other problem, such as a compile error, a size limit, an empty set or a
+  duplicate key.
 
-`GET /api/v1/audit/events` shows who changed, read or was refused what, and when. Filter with
-`aggregate_type`, `aggregate_id`, `actor_id`, `action`, `category` (`change`, `access` or
-`denial`) and the time window `from` and `to`. You see the events of the folders where you hold an
-admin or Global reader role; everyone else gets an empty page. For example,
-`?actor_id=sa:<uuid>&category=access` shows what one pipeline read.
+In both cases, the `check` member lists the problems per rule, and no version is created.
 
 ## Where to go next
 

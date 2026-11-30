@@ -240,6 +240,8 @@ fails is refused, never replaced by the Helm or default server. If identity cann
 service keeps the last setup for at most 15 minutes. After every message it reports the outcome
 code to identity in the background, which identity shows as the last send.
 
+![Sequence: an admin saves the mail setup at identity, which seals the secret with the mail public key; later the contracts delivery worker asks mail to send, mail checks the key at identity, fetches the setup with If-None-Match unless Helm or Mailpit manages it, opens the secret, sends through SMTP or Microsoft Graph, answers with counts or a coded 503 and reports the outcome to identity](../../images/diagrams/06-platform-and-operations-3.png)
+
 ## How does the Compose stack get its secrets?
 
 No secret has a value or a default anywhere in the repository. On first start, `dev-init`

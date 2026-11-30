@@ -319,6 +319,8 @@ name. The `SELECT` is limited to the rows it reads, with `LIMIT` in PostgreSQL, 
 Databricks and `TOP` in SQL Server. No option takes your own SQL, and nothing from the contract or the command line
 is run as SQL.
 
+![Flowchart of a live test: take the password from the environment or the OS keyring, connect and sign in within 30 seconds, find the table and its column types in the catalog, then either compare only the structure or read one bounded SELECT and run the checks, and end with the report and exit code; every statement passes the read-only gate first](../images/diagrams/live-sources-1.png)
+
 - **Every statement is checked.** The client parses each statement and compares it with the fixed
   query it must match before sending it. A second statement, a write, a lock, `SELECT ... INTO` or
   any function call stops the run.

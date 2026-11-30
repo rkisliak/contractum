@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from dc_auth.authorizer import AuthorizerUnavailable, Decision, FolderFacts, FolderScope, Outcome
-from dc_auth.authz_wire import PrincipalResolveOut, RefState
+from dc_auth.authz_wire import PrincipalRef, PrincipalResolveOut, RefState
 from dc_auth.issuers import IssuerConfig
 from dc_auth.oracle import Grant, Grantee, Tree, decide, folders_with, scope_ancestors
 from dc_auth.principal import Principal
@@ -216,12 +216,16 @@ class FakeIssuer:
 
 
 class FakePrincipalDirectory:
-    """In-process stand-in for ``RemoteAuthorizer.resolve_principals`` (configurable directory).
+    """In-process stand-in for ``RemoteAuthorizer.resolve_principals`` and ``lookup_principals``.
 
     ``users`` and ``groups`` are the names that exist (matched lower-cased and trimmed, like
     identity), ``unverifiable_users`` the names identity could not check (an Entra user it has never
     seen). Anything else is ``not_found``. Set ``outage`` to answer every name ``unverifiable``,
     as the real client does when identity is down.
+
+    ``ids`` maps a name to the ``(type, id)`` that ``lookup_principals`` returns for it (found
+    only, matched the same way); a name that is absent stays absent. During an ``outage`` the
+    lookup raises ``AuthorizerUnavailable``, as the real client does.
     """
 
     def __init__(
@@ -230,11 +234,16 @@ class FakePrincipalDirectory:
         users: Iterable[str] = (),
         groups: Iterable[str] = (),
         unverifiable_users: Iterable[str] = (),
+        ids: Mapping[str, tuple[str, str]] | None = None,
         outage: bool = False,
     ) -> None:
         self.users = {self._key(n) for n in users}
         self.groups = {self._key(n) for n in groups}
         self.unverifiable_users = {self._key(n) for n in unverifiable_users}
+        self.ids = {
+            self._key(name): PrincipalRef.model_validate({"type": kind, "id": ident})
+            for name, (kind, ident) in (ids or {}).items()
+        }
         self.outage = outage
 
     @staticmethod
@@ -259,6 +268,13 @@ class FakePrincipalDirectory:
             users={name: self._user_state(name) for name in users},
             groups={name: self._group_state(name) for name in groups},
         )
+
+    async def lookup_principals(
+        self, principal: Principal, names: Sequence[str]
+    ) -> Mapping[str, PrincipalRef]:
+        if self.outage:
+            raise AuthorizerUnavailable("injected outage")
+        return {name: self.ids[self._key(name)] for name in names if self._key(name) in self.ids}
 
 
 FolderKind = Literal["root", "organization", "project", "team"]

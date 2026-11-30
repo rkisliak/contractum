@@ -204,3 +204,35 @@ class PrincipalResolveOut(BaseModel):
 
     users: dict[str, RefState] = Field(default_factory=dict)
     groups: dict[str, RefState] = Field(default_factory=dict)
+
+
+# Principal lookup for owner fields: the typed id of each name that matches exactly one active
+# principal, and nothing for any other name. Bounded like the existence check.
+MAX_LOOKUP_NAMES = 100
+MAX_LOOKUP_NAME_LENGTH = 254
+LookupName = Annotated[str, StringConstraints(min_length=1, max_length=MAX_LOOKUP_NAME_LENGTH)]
+
+
+class PrincipalRef(BaseModel, frozen=True):
+    """A typed principal id in the grants API's canonical shape.
+
+    ``user`` is ``local:<uuid>`` or ``entra:<tenant>:<object>``; ``local_group`` is the group's
+    bare uuid; ``entra_group`` is the registered group's object GUID.
+    """
+
+    type: Literal["user", "local_group", "entra_group"]
+    id: str
+
+
+class PrincipalLookupIn(BaseModel):
+    """``POST /internal/v1/authz/principals/lookup``: the ids of these user and group names."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    names: list[LookupName] = Field(min_length=1, max_length=MAX_LOOKUP_NAMES)
+
+
+class PrincipalLookupOut(BaseModel):
+    """Found names only, keyed by the name exactly as submitted; never a reason for the rest."""
+
+    found: dict[str, PrincipalRef] = Field(default_factory=dict)

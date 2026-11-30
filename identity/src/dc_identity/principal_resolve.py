@@ -6,6 +6,12 @@ local user's username or e-mail or a known Entra user's UPN hint. An unmatched n
 an e-mail or UPN while an Entra issuer is configured is ``unverifiable`` (identity has simply never
 seen that Entra user), any other unmatched name is ``not_found``. A group name matches a local
 group's name or a registered Entra group's display name, case-insensitively.
+
+The existence check stays existence-only. Owner fields need more, because an owner is stored as a
+typed id, so ``lookup_principals`` uses the same matching to return ids, found only: a name that
+matches exactly one active principal gives its ``{type, id}`` in the grants API's canonical shape,
+and every other name (unknown, deactivated, or matching two principals, such as a username equal
+to a group name) is simply absent, with no reason.
 """
 
 from __future__ import annotations
@@ -13,17 +19,18 @@ from __future__ import annotations
 import math
 import re
 import time
-from collections import deque
+from collections import defaultdict, deque
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from dc_auth.authz_wire import PrincipalResolveOut, RefState
+from dc_auth.authz_wire import PrincipalRef, PrincipalResolveOut, RefState
 from dc_core.problems import ProblemError
 from fastapi import FastAPI
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dc_identity.models import EntraRegistration, EntraUser, LocalGroup, User
+from dc_identity.principal_ids import entra_principal_id, local_principal_id
 
 _EMAIL_SHAPE = re.compile(r"^[^@\s]+@[^@\s]+$")
 _WINDOW_S = 60.0
@@ -89,6 +96,58 @@ async def resolve_principals(
             name: "found" if _normalise(name) in known_groups else "not_found" for name in groups
         },
     )
+
+
+async def lookup_principals(session: AsyncSession, names: list[str]) -> dict[str, PrincipalRef]:
+    """Typed ids of the names that match exactly one active principal, keyed as submitted.
+
+    One query per source over the normalised names: a local user by username or e-mail, a known
+    Entra user by UPN, a local group by name, a registered Entra group by display name. A name with
+    no match or with two or more distinct matches is left out.
+    """
+    keys = {_normalise(name) for name in names}
+    matches: defaultdict[str, set[PrincipalRef]] = defaultdict(set)
+    if not keys:
+        return {}
+
+    def add(rows: Iterable[Any], kind: Any, ident: Callable[[Any], str]) -> None:
+        for row in rows:
+            matches[row[0]].add(PrincipalRef(type=kind, id=ident(row)))
+
+    for column in (User.username, User.email):
+        rows = await session.execute(
+            select(func.lower(column), User.id).where(
+                User.is_active.is_(True), func.lower(column).in_(keys)
+            )
+        )
+        add(rows.all(), "user", lambda row: local_principal_id(row[1]))
+    entra_users = await session.execute(
+        select(
+            func.lower(EntraUser.preferred_username), EntraUser.tenant_id, EntraUser.object_id
+        ).where(EntraUser.is_active.is_(True), func.lower(EntraUser.preferred_username).in_(keys))
+    )
+    add(entra_users.all(), "user", lambda row: entra_principal_id(row[1], row[2]))
+    groups = await session.execute(
+        select(func.lower(LocalGroup.name), LocalGroup.id).where(
+            func.lower(LocalGroup.name).in_(keys)
+        )
+    )
+    add(groups.all(), "local_group", lambda row: str(row[1]))
+    entra_groups = await session.execute(
+        select(func.lower(EntraRegistration.display_name), EntraRegistration.object_id).where(
+            EntraRegistration.kind == "group",
+            EntraRegistration.is_active.is_(True),
+            func.lower(EntraRegistration.display_name).in_(keys),
+        )
+    )
+    add(entra_groups.all(), "entra_group", lambda row: str(row[1]))
+
+    found: dict[str, PrincipalRef] = {}
+    for name in names:
+        refs = matches.get(_normalise(name), set())
+        if len(refs) == 1:
+            found[name] = next(iter(refs))
+    return found
 
 
 class PrincipalResolveThrottle:

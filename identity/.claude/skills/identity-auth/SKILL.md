@@ -297,6 +297,19 @@ service-account, deactivation and `/me` routes.
     - The client, `RemoteAuthorizer.resolve_principals`, turns a timeout, connection error, 429,
       5xx or unreadable answer into `unverifiable` for every name (only `not_found` may fail a
       rule). `dc_auth.testing.FakePrincipalDirectory` is the in-process fake.
+2. **Principal lookup** (`lookup_principals`, `POST /internal/v1/authz/principals/lookup`).
+    Owner fields (a glossary term's owner from the form or an import file) must store a typed id,
+    which resolve never returns.
+    - The same matching as resolve. The answer is `found: {name: {type, id}}` in the grants API's
+      shapes (`user` with `local:<uuid>` or `entra:<tid>:<oid>`, `local_group` with the group's
+      uuid, `entra_group` with the object GUID), keyed by the name as submitted.
+    - Found only: an unknown name, a deactivated user or Entra group, and an ambiguous name (two
+      distinct matches, for example a username equal to a group name, or one group name under two
+      owners) are absent with no reason. Never add a reason or a candidate list.
+    - Guards: `authz:check`, the gate first, 1 to 100 names of at most 254 characters (422 without
+      echoing a name), and the resolve throttle (both routes spend one budget).
+    - The client, `RemoteAuthorizer.lookup_principals`, raises `AuthorizerUnavailable` on any
+      identity problem, so a caller answers 503 and never stores an owner from a guess.
 
 ## Verify
 

@@ -458,6 +458,7 @@ caller's own bearer token to the internal API of `identity`:
 | `POST /internal/v1/authz/grantees` | Which identities the caller answers to: itself, its local and Entra groups (used for card membership) |
 | `POST /internal/v1/authz/members/check` | Whether groups or service accounts may be linked at a folder |
 | `POST /internal/v1/authz/principals/resolve` | Whether user and group names in a contract exist (`found`, `not_found` or `unverifiable`) |
+| `POST /internal/v1/authz/principals/lookup` | The typed ids of user and group names, for owner fields; only names that match exactly one active principal |
 
 The call has three design properties:
 
@@ -468,6 +469,23 @@ The call has three design properties:
   **route template**, never the raw URL. The service forwards the `X-Request-ID` header too, so a
   denial row links to the original request.
 - **The call has a timeout**: `DC_AUTH_AUTHZ_TIMEOUT_S`, 2 seconds by default.
+
+`principals/resolve` only says whether a name exists. An owner field, such as the owner of a
+glossary term, must store a typed id instead, so `principals/lookup` turns names into ids
+(`RemoteAuthorizer.lookup_principals`):
+
+- A user matches by username, email or known Entra UPN. A group matches by local group name or
+  registered Entra group display name. Matching ignores case and surrounding spaces.
+- The answer is `{type, id}` in the shape the grants API uses: `user` with `local:<uuid>` or
+  `entra:<tenant>:<object>`, `local_group` with the group's uuid, `entra_group` with the group's
+  object id.
+- Only a name that matches exactly one active principal is returned. An unknown, deactivated or
+  ambiguous name (a username equal to a group name, or one group name under two owners) is simply
+  absent, with no reason, so the route cannot be used to list or enumerate principals.
+- It has the same gate (`authz:check`) and the same per-principal name budget as
+  `principals/resolve`: at most 100 names of at most 254 characters per call, and 429 past the
+  budget. A bigger request is a 422 that never repeats a name.
+- Any problem on the call is 503 for the caller: an owner is never stored from a guess.
 
 Inside `identity`, the authorizer is `LocalAuthorizer` (`identity/src/dc_identity/authz.py`), called
 directly in the same process.

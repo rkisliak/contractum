@@ -1766,6 +1766,9 @@ None of these is routed by the gateway or listed in the OpenAPI documents.
     - `/internal/v1/authz/principals/resolve`: up to 100 user names and 100 group names, each
       answered `found`, `not_found` or `unverifiable` and nothing else. Over the caps the answer is
       422, and over the budget per principal 429 `too-many-requests`;
+    - `/internal/v1/authz/principals/lookup`: up to 100 names of at most 254 characters, the same
+      gate and budget as resolve. It answers `found` with the typed id (`{type, id}`) of each name
+      that matches exactly one active user or group, and nothing for any other name;
     - `/internal/v1/events`: `audit:read`, Global admin only, kept for polling on the internal
       service network. The public `GET /api/v1/audit/events` is the supported way to read events;
     - `/internal/v1/settings/runtime?sections=a,b`: identity only, `settings:read-runtime`. The

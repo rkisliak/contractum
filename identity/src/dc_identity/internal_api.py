@@ -20,6 +20,8 @@ from dc_auth.authz_wire import (
     MemberCheckIn,
     MemberCheckOut,
     MemberCheckResult,
+    PrincipalLookupIn,
+    PrincipalLookupOut,
     PrincipalOut,
     PrincipalResolveIn,
     PrincipalResolveOut,
@@ -33,7 +35,7 @@ from fastapi import Depends, Request
 from dc_identity.access import grantee_set, grantees_for
 from dc_identity.authz import LocalAuthorizer, load_folder_facts
 from dc_identity.grants import confirm_entra_group, member_is_eligible
-from dc_identity.principal_resolve import resolve_principals, throttle_of
+from dc_identity.principal_resolve import lookup_principals, resolve_principals, throttle_of
 
 router = PolicyRouter(prefix="/internal/v1/authz")
 
@@ -211,6 +213,30 @@ async def resolve_principal_names(
             users=body.users,
             groups=body.groups,
         )
+
+
+@router.post(
+    "/principals/lookup",
+    summary="Look up the ids of user and group names (internal)",
+    dependencies=[require("authz:check")],
+)
+async def lookup_principal_names(
+    body: PrincipalLookupIn,
+    request: Request,
+    principal: Annotated[Principal, Depends(authenticate)],
+) -> PrincipalLookupOut:
+    """The typed id of each name that matches exactly one active principal, found only.
+
+    For owner fields (a glossary term's owner by username, e-mail or group name), which must store
+    a typed id; ``principals/resolve`` stays existence-only. The same gate and throttle as resolve,
+    at most 100 names of at most 254 characters, and no reason for a name that is absent (unknown,
+    deactivated or ambiguous), so the route never lists or enumerates principals.
+    """
+    await request.app.state.principal_gate.resolve(principal)
+    throttle_of(request.app).spend(principal.id, len(body.names))
+    async with request.app.state.session_factory() as session:
+        found = await lookup_principals(session, body.names)
+    return PrincipalLookupOut(found=found)
 
 
 async def _graph_confirms(request: Request, object_id: str) -> bool:

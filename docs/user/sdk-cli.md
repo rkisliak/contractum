@@ -81,8 +81,8 @@ feature stops with an error that names the extra and shows how to reinstall from
 | `delta` | testing Delta Lake tables |
 | `sql` | schema-only checks of SQL DDL files |
 | `all` | every extra above |
-| `postgres` | testing a live PostgreSQL table, see [Test a live table](live-sources.md) (not part of `all`) |
-| `sqlserver` | testing a live SQL Server, Azure SQL or Fabric table, see [Test a live table](live-sources.md) (not part of `all`) |
+| `postgres` | testing a live PostgreSQL table, see [Test a live table](live-sources.md#postgresql) (not part of `all`) |
+| `sqlserver` | testing a live SQL Server, Azure SQL or Fabric table, see [Test a live table](live-sources.md#sql-server-azure-sql-and-fabric) (not part of `all`) |
 | `snowflake` | testing a live Snowflake table, see [Test a live table](live-sources.md#snowflake) (not part of `all`) |
 | `databricks` | testing a live Databricks table, see [Test a live table](live-sources.md#databricks) (not part of `all`) |
 | `live` | the four database extras above |
@@ -225,8 +225,8 @@ A server behind a private certificate authority (CA) needs the CA file once. Set
 `contractum config set ca_bundle /etc/ssl/company-ca.pem`, with `--ca-bundle` or with
 `CONTRACTUM_CA_BUNDLE` in a pipeline. The file replaces the system's trusted certificates for
 the Contractum server, so it must hold every CA that the server's certificate needs. Live
-database connections have their own TLS settings (see
-[Test a live table](live-sources.md#connection-security)).
+database connections have their own TLS settings, described per database in
+[Test a live table](live-sources.md).
 
 ### Settings and environment variables
 

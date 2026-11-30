@@ -1,27 +1,33 @@
 # Test a live table
 
-For data engineers who want to check a database table against a contract where the table lives,
-without exporting it to a file first. This page covers PostgreSQL, SQL Server (with Azure SQL
-and Fabric), Snowflake and Databricks. For files, DataFrames, reports and exit codes, see
+This guide is for data engineers who check a database table against a contract where the table
+lives, without exporting it to a file first. It covers PostgreSQL, SQL Server (with Azure SQL and
+Fabric), Snowflake and Databricks. For files, DataFrames, reports and exit codes, see
 [SDK and CLI](sdk-cli.md).
 
 ## Install a database extra
 
-Live tables need release `v1.4.0` or later: older wheels have no database extras. The base
-package installs no database driver. Install the extra of your database, with `WHEEL` set to
-the release URL as shown in [Install](sdk-cli.md#install):
+The base package installs no database driver. Install the extra of your database from the wheel
+of release `v1.4.0` or later: older wheels have no database extras. The examples on this page
+pin `v1.4.0`, and the
+[GitHub Releases page](https://github.com/rkisliak/contractum/releases) lists every release:
 
 ```bash
+WHEEL=https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl
 uv tool install "contractum[postgres] @ $WHEEL"
 ```
 
 | Database | Extra |
 |----------|-------|
-| PostgreSQL | `contractum[postgres]` |
+| PostgreSQL | `contractum[postgres]`, see [PostgreSQL](#postgresql) |
 | SQL Server, Azure SQL and Fabric | `contractum[sqlserver]`, see [SQL Server, Azure SQL and Fabric](#sql-server-azure-sql-and-fabric) |
 | Snowflake | `contractum[snowflake]`, see [Snowflake](#snowflake) |
 | Databricks | `contractum[databricks]`, see [Databricks](#databricks) |
 | all four | `contractum[live]` |
+
+For other ways to install the wheel, such as `pip` or a project dependency, see
+[Install](sdk-cli.md#install). Contractum is not on a package index, so never install an extra by
+its name alone: a package of that name on PyPI would not be Contractum.
 
 Without the extra, `--source` stops with exit 2 and names the extra to install. Each database
 names its own:
@@ -39,9 +45,6 @@ A hint follows that installs the extra from the release wheel, here for PostgreS
 hint: reinstall from the release wheel with the extra: uv tool install "contractum[postgres] @ $WHEEL" (pip install for a library), with WHEEL the release wheel URL; Contractum is not on PyPI
 ```
 
-Contractum is not on a package index, so never install an extra by its name alone: a package
-of that name on PyPI would not be Contractum.
-
 Each extra installs third-party drivers from PyPI under their own licenses. The SQL Server extra
 installs Microsoft's ODBC driver under Microsoft's license terms, and the PostgreSQL extra
 installs psycopg under the LGPL. The
@@ -51,7 +54,7 @@ list every driver and its license.
 ## Run a first test
 
 Put the database password in `CONTRACTUM_SOURCE_PASSWORD`, then point `--source` at the
-database:
+database. `read -rs` asks for the password without echo, so it stays out of your shell history:
 
 ```bash
 read -rs CONTRACTUM_SOURCE_PASSWORD && export CONTRACTUM_SOURCE_PASSWORD
@@ -66,6 +69,7 @@ when every check passed, 1 when the data does not match, 2 on any error.
 - The password comes from the environment or the OS keyring, never from the URL. See
   [Where the password comes from](#where-the-password-comes-from).
 - Give either a `DATA` file or `--source`, not both.
+- To test a published contract instead of a local file, use `--contract REF` as for a file.
 
 ## Schema only or a sample
 
@@ -79,7 +83,12 @@ A run either compares only the table structure or also reads rows:
 | Databricks | runs on the warehouse or cluster of `http_path`, or in the notebook's Spark session | the same |
 
 With `--schema-only`, the client compares the catalog with the contract and reads no row of the
-table.
+table:
+
+```bash
+contractum test --contract-file contracts/orders.yaml --schema-only \
+  --source postgresql://analyst@db.example.com:5432/shop --table public.orders
+```
 
 Without it, the client reads the first 10,000 rows of the columns the contract uses, or the first
 `--limit N` rows, and runs the checks on them. See [Limits and timeouts](#limits-and-timeouts). A
@@ -88,9 +97,10 @@ rows are the rows the database returns first, not a random sample, and `--sample
 client asks for one row more than the limit: a table that fits inside the limit is read whole, and
 the report shows its row count.
 
-When the table has more rows than were read, checks that need every row never pass. Unique,
-primary-key and duplicate checks fail on a violation in the rows read and are skipped otherwise.
-Row-count checks are skipped. See
+When the table has more rows than were read, checks that need every row never pass. This also
+applies when the size or time limit stopped the read early. Unique, primary-key and duplicate
+checks fail on a violation in the rows read and are skipped otherwise. Row-count checks are
+skipped. Add `--fail-on-skipped` to make such a skip fail the run. See
 [Samples and limited reads](sdk-cli.md#samples-and-limited-reads).
 
 ## Check the connection
@@ -131,25 +141,19 @@ with connect("postgresql://analyst@db.example.com:5432/shop") as live:
 ```
 
 In pytest, the `contractum_source` fixture opens each source once per session and closes it at
-the end. After a timeout that dropped the connection, the next test opens a new one. See [Use the library](sdk-cli.md#use-the-library) and [Use the pytest plugin](sdk-cli.md#use-the-pytest-plugin).
+the end. After a timeout that dropped the connection, the next test opens a new one. See
+[Use the library](sdk-cli.md#use-the-library) and
+[Use the pytest plugin](sdk-cli.md#use-the-pytest-plugin).
 
 ## Connect with a URL or a saved profile
 
-`--source` takes a database URL or the name of a saved source profile.
+`--source` takes a database URL or the name of a saved source profile. Each database has its own
+URL form and profile keys:
 
-A PostgreSQL URL has the form `postgresql://USER@HOST:PORT/DATABASE`. `postgres://` works too,
-and the port defaults to 5432. The user name is required. Two query options are accepted:
-
-- `sslmode`: `verify-full`, `verify-ca` or `require`. A local host also takes `disable`, `allow`
-  and `prefer`.
-- `sslrootcert`: the path of the CA certificate file that signs the server certificate
-
-See [Connection security](#connection-security) for what the client does when you leave them out.
-
-```bash
-contractum test --contract-file contracts/orders.yaml \
-  --source "postgresql://analyst@db.example.com/shop?sslmode=verify-full" --table public.orders
-```
+- [PostgreSQL URL and profile](#postgresql-url-and-profile)
+- [SQL Server URL and profile](#sql-server-url-and-profile)
+- [Snowflake URL and profile](#snowflake-url-and-profile)
+- [Databricks URL and profile](#databricks-url-and-profile)
 
 To save the settings, add a `[sources.NAME]` table to the profiles file that
 `contractum config path` prints. Then pass the name instead of the URL:
@@ -168,18 +172,16 @@ sslmode = "verify-full"
 contractum test --contract-file contracts/orders.yaml --source prod-pg --table public.orders
 ```
 
-A profile has its own password variable: `prod-pg` uses `CONTRACTUM_SOURCE_PROD_PG_PASSWORD`.
-
-A PostgreSQL profile takes the keys `kind`, `host`, `port`, `database`, `username`, `sslmode` and
-`sslrootcert`, and needs `username`. The `contractum config` commands manage server profiles only and keep these tables
-as they are.
+A profile has its own password variable: `prod-pg` uses `CONTRACTUM_SOURCE_PROD_PG_PASSWORD`. The
+`contractum config` commands manage server profiles only, and they keep these tables as they are.
 
 The client refuses these with exit 2 before it connects, and never repeats the value:
 
 - a password in the URL, such as `postgresql://analyst:PASSWORD@...`
 - a query option or profile key whose name contains `password`, `passwd`, `pwd`, `secret`,
   `token`, `key` or `passphrase`. The message names the environment variable and the OS keyring
-  entry to use instead.
+  entry to use instead. The Snowflake key file path, `private_key_file`, is allowed because it
+  holds a path and not the key.
 - any other query option or profile key that the database does not take, so a typo cannot drop a
   setting silently
 - an empty `--source`, a port outside 1 to 65535, and control characters
@@ -194,6 +196,8 @@ The client takes the password from the first of these that holds one, and reads 
 2. The OS keyring, service `contractum-source`. The user name is the profile name, or
    `KIND://USER@HOST:PORT/DATABASE` for a URL, such as
    `postgres://analyst@db.example.com:5432/shop` or `sqlserver://analyst@sql.example.com:1433/shop`.
+   `KIND` is `postgres` for both URL forms, and `PORT` is the default port when the URL leaves it
+   out.
 
 A profile never uses `CONTRACTUM_SOURCE_PASSWORD`, so a password meant for one database is not
 sent to another. To keep the password of `prod-pg` in the OS keyring, store it once with the
@@ -208,54 +212,13 @@ the keyring off. Without a usable keyring, the client uses the environment only 
 back to a file. When the database refuses the sign-in, the hint names the variable to set, and
 the keyring entry when a keyring is usable.
 
+Key-pair passphrases, tokens and client secrets follow the same order, with their own variable
+names. The sign-in section of each database lists them.
+
 The password never appears in the output, the reports or the logs. The client masks it as `***`
 in every message, including database errors, the `CONTRACTUM_DEBUG=1` traceback and the log
 records of the database drivers, whatever logger level you set. It does not read `PGPASSWORD`,
 `~/.pgpass` or a PostgreSQL service file.
-
-## Connection security
-
-This section covers PostgreSQL. For SQL Server, see
-[SQL Server connection security](#sql-server-connection-security). For Snowflake, see
-[Sign in to Snowflake](#sign-in-to-snowflake). For Databricks, see
-[Sign in to Databricks](#sign-in-to-databricks).
-
-The client protects the connection to a remote server with verified TLS. When the URL or profile
-sets no TLS option, the client asks for `sslmode=verify-full` and checks the server certificate
-against your operating system's trusted certificates. The connection fails if the server has no
-TLS or its certificate does not match the host name.
-
-| You set | The client uses |
-|---------|-----------------|
-| nothing | `verify-full` with the system's trusted certificates |
-| `sslrootcert=/path/ca.pem` | `verify-full` with that CA file |
-| `sslmode=verify-full` | `verify-full`, with `sslrootcert` or the system's trusted certificates |
-| `sslmode=verify-ca` or `sslmode=require` | that mode, as given |
-| `sslmode=disable`, `allow` or `prefer` | no connection: exit 2, because these modes can send the password unprotected |
-
-A local host (`localhost` or a loopback address, such as `127.0.0.1` or `::1`) keeps the
-PostgreSQL defaults, so a database in a local container works without TLS. The report shows the
-TLS mode in its source block.
-
-For any other host, the client also turns off GSSAPI encryption. Otherwise libpq would use it
-instead of TLS whenever you hold a Kerberos ticket, and the report would show the wrong mode.
-Signing in with GSSAPI over TLS still works.
-
-The client ignores these PostgreSQL client files and variables, which could change where it
-connects or how it signs in:
-
-- It reads no `~/.pgpass` file and never uses `PGPASSWORD`.
-- It reads no service file. It stops with exit 2 while `PGSERVICE` is set.
-- Host, port, database, user name, password and session settings are always passed explicitly.
-  `PGHOST`, `PGPORT`, `PGUSER` and `PGOPTIONS` change nothing.
-- A PostgreSQL source needs a user name in the URL or profile. Without one, the client stops with
-  exit 2. It never signs in as `PGUSER` or your operating system user.
-- It sends no client certificate. A certificate in `~/.postgresql` or in `PGSSLCERT` is never
-  used, even when the server asks for one.
-
-The system trusted certificates need libpq 16 or newer. The PostgreSQL extra installs psycopg
-with its own libpq, which is new enough. With an older system libpq, set `sslrootcert` to a CA
-file.
 
 ## Choose the table
 
@@ -270,14 +233,21 @@ invisible formatting character is refused before any statement is sent.
 
 The client looks the name up in the database catalog: the exact spelling first, then a single
 table name that differs only in case. The schema name must match exactly. When two tables differ
-only in case and neither matches exactly, the run stops and names both. Without a schema it
-searches every schema except the system schemas. When more than one schema holds a table of that name, the run stops and lists
-the schemas: add the schema to the name. In PostgreSQL, tables, views, materialized views,
-partitioned tables and foreign tables can be tested. In SQL Server, tables and views can be
-tested, and names match as the database collation says, which by default ignores case. In
-Snowflake, tables can be tested but views cannot, and the schema name may also differ in case. See
-[Snowflake table names](#snowflake-table-names). In Databricks, tables and views of Unity Catalog
-can be tested. See [Databricks table names](#databricks-table-names).
+only in case and neither matches exactly, the run stops and names both.
+
+Without a schema, the client searches every schema except the system schemas. When more than one
+schema holds a table of that name, the run stops and lists the schemas: add the schema to the
+name.
+
+Which objects you can test, and how names match, depends on the database:
+
+- PostgreSQL: tables, views, materialized views, partitioned tables and foreign tables.
+- SQL Server: tables and views. Names match as the database collation says, which by default
+  ignores case.
+- Snowflake: tables but not views, and the schema name may also differ in case. See
+  [Snowflake table names](#snowflake-table-names).
+- Databricks: tables and views of Unity Catalog. See
+  [Databricks table names](#databricks-table-names).
 
 ## How column types are compared
 
@@ -293,24 +263,15 @@ but a contract `integer` fails with "numeric without scale accepts fractions". T
 its values as exact decimals and never turns them into floats. To fix a failure, declare the
 precision and scale on the column, or use `number` in the contract.
 
-The client reads these PostgreSQL types as text, so a contract `string` matches them:
-
-| Type | Text the checks see |
-|------|---------------------|
-| `uuid` | `0b6c1f3e-6f8a-4c7b-9a51-2d4e8f9a7c10` |
-| `json`, `jsonb` | the JSON with sorted keys |
-| `inet` | `10.1.2.3/24` |
-| enum types | the label, such as `paid` |
-| `money` | the amount as PostgreSQL prints it, such as `$12.50` |
-| `interval` | the length, such as `1 day, 2:00:00` |
-
-Arrays map to lists of their element type, such as `integer[]` to a list of integers.
-
 Some types cannot be compared, such as `xml`, `point`, `time with time zone` or a `numeric` with
 more than 38 digits. The report marks such a column as "type not comparable" and names its type.
 Every check on that column is skipped, and the client does not read its values. The rest of the
 table is still tested, and a column the contract does not use never stops the run. A skipped
 check is never a pass: add `--fail-on-skipped` to make skipped checks fail the run.
+
+Each database section lists its own type mapping: [PostgreSQL](#postgresql-column-types),
+[SQL Server](#sql-server-column-types), [Snowflake](#snowflake-column-types) and
+[Databricks](#databricks-column-types).
 
 ## Limits and timeouts
 
@@ -341,20 +302,22 @@ longer, the run still ends, and the client drops the connection and never uses i
 
 When the size or time limit stops the read, the client tests the rows it already read. The
 report shows the number of rows read and why the read stopped, and the command prints a warning.
+The exit code then comes from the checks on those rows, as for any other run.
 When the time is up before the first row arrives, the run stops with exit 2. The same time limit
 applies to each catalog lookup that finds the table and its columns: a lookup that takes longer
 is cancelled, and the run stops with exit 2.
 
 The size limit stops a wide table long before 1,000,000 rows. A table of 50 columns reaches
 256 MiB after about 250,000 rows. A narrow table of 5 columns reads 1,000,000 rows in about 5
-seconds on a laptop. On a slow network or a busy server, a large `--limit` may need a larger `--timeout`.
+seconds on a laptop. On a slow network or a busy server, a large `--limit` may need a larger
+`--timeout`.
 
 ## Read-only by design
 
 The client only reads. It sends fixed catalog queries and one `SELECT` that lists the columns by
-name and is limited to the rows it reads (`LIMIT` in PostgreSQL, Snowflake and Databricks, `TOP`
-in SQL Server). There is
-no option for your own SQL, and nothing from the contract or the command line is run as SQL.
+name. The `SELECT` is limited to the rows it reads, with `LIMIT` in PostgreSQL, Snowflake and
+Databricks and `TOP` in SQL Server. No option takes your own SQL, and nothing from the contract or the command line
+is run as SQL.
 
 - **Every statement is checked.** The client parses each statement and compares it with the fixed
   query it must match before sending it. A second statement, a write, a lock, `SELECT ... INTO` or
@@ -378,25 +341,113 @@ no option for your own SQL, and nothing from the contract or the command line is
 - **Timeouts.** Connecting gives up after 30 seconds, and reading the rows after the
   `--timeout` limit. See [Limits and timeouts](#limits-and-timeouts).
 
-### Use a read-only login
+The checks in the client are a second layer. Your main safeguard is a login that can only read.
+Each database section shows how to create one:
+[PostgreSQL](#use-a-read-only-postgresql-login),
+[SQL Server](#use-a-read-only-sql-server-login),
+[Snowflake](#use-a-read-only-snowflake-role) and
+[Databricks](#use-a-read-only-databricks-principal).
 
-A login that can only read is your main safeguard. The checks in the client are a second layer.
-Create a login for testing and grant it read access to the schemas you test:
+## PostgreSQL
+
+The `postgres` extra tests PostgreSQL tables, views, materialized views, partitioned tables and
+foreign tables. It installs the `psycopg` driver with its own libpq.
+
+### PostgreSQL URL and profile
+
+A PostgreSQL URL has the form `postgresql://USER@HOST:PORT/DATABASE`. `postgres://` works too,
+and the port defaults to 5432. The user name is required. Two query options are accepted:
+
+- `sslmode`: `verify-full`, `verify-ca` or `require`. A local host also takes `disable`, `allow`
+  and `prefer`.
+- `sslrootcert`: the path of the CA certificate file that signs the server certificate
+
+See [PostgreSQL connection security](#postgresql-connection-security) for what the client does
+when you leave them out.
+
+```bash
+contractum test --contract-file contracts/orders.yaml \
+  --source "postgresql://analyst@db.example.com/shop?sslmode=verify-full" --table public.orders
+```
+
+A PostgreSQL profile takes the keys `kind = "postgres"`, `host`, `port`, `database`, `username`,
+`sslmode` and `sslrootcert`, and needs `username`. The `prod-pg` profile in
+[Connect with a URL or a saved profile](#connect-with-a-url-or-a-saved-profile) is an example.
+
+### PostgreSQL connection security
+
+The client protects the connection to a remote server with verified TLS. When the URL or profile
+sets no TLS option, the client asks for `sslmode=verify-full` and checks the server certificate
+against your operating system's trusted certificates. The connection fails if the server has no
+TLS or its certificate does not match the host name.
+
+| You set | The client uses |
+|---------|-----------------|
+| nothing | `verify-full` with the system's trusted certificates |
+| `sslrootcert=/path/ca.pem` | `verify-full` with that CA file |
+| `sslmode=verify-full` | `verify-full`, with `sslrootcert` or the system's trusted certificates |
+| `sslmode=verify-ca` or `sslmode=require` | that mode, as given |
+| `sslmode=disable`, `allow` or `prefer` | on a remote host, no connection: exit 2, because these modes can send the password unprotected |
+
+A local host (`localhost` or a loopback address, such as `127.0.0.1` or `::1`) keeps the
+PostgreSQL defaults, so a database in a local container works without TLS. The report shows the
+TLS mode in its source block.
+
+For any other host, the client also turns off GSSAPI encryption. Otherwise libpq would use it
+instead of TLS whenever you hold a Kerberos ticket, and the report would show the wrong mode.
+Signing in with GSSAPI over TLS still works.
+
+The client ignores these PostgreSQL client files and variables, which could change where it
+connects or how it signs in:
+
+- It reads no `~/.pgpass` file and never uses `PGPASSWORD`.
+- It reads no service file. It stops with exit 2 while `PGSERVICE` is set.
+- Host, port, database, user name, password and session settings are always passed explicitly.
+  `PGHOST`, `PGPORT`, `PGUSER` and `PGOPTIONS` change nothing.
+- A PostgreSQL source needs a user name in the URL or profile. Without one, the client stops with
+  exit 2. It never signs in as `PGUSER` or your operating system user.
+- It sends no client certificate. A certificate in `~/.postgresql` or in `PGSSLCERT` is never
+  used, even when the server asks for one.
+
+The system trusted certificates need libpq 16 or newer. The PostgreSQL extra installs psycopg
+with its own libpq, which is new enough. With an older system libpq, set `sslrootcert` to a CA
+file.
+
+### Use a read-only PostgreSQL login
+
+Create a login for testing and grant it read access to each schema you test. In this example,
+`shop` is the database and `public` the schema of `public.orders`:
 
 ```sql
 CREATE ROLE contract_tests LOGIN PASSWORD '<password>';
 GRANT CONNECT ON DATABASE shop TO contract_tests;
-GRANT USAGE ON SCHEMA sales TO contract_tests;
-GRANT SELECT ON ALL TABLES IN SCHEMA sales TO contract_tests;
+GRANT USAGE ON SCHEMA public TO contract_tests;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO contract_tests;
 ```
 
-`GRANT SELECT ON ALL TABLES` covers the tables that exist now. Repeat it after you add tables, or
-run `ALTER DEFAULT PRIVILEGES IN SCHEMA sales GRANT SELECT ON TABLES TO contract_tests` as the
-owner of the new tables.
+`GRANT SELECT ON ALL TABLES` covers the tables that exist when you run it. Repeat it after you add
+tables, or run `ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO contract_tests`
+as the owner of the new tables.
 
-For SQL Server, see [Use a read-only SQL Server login](#use-a-read-only-sql-server-login). For
-Snowflake, see [Use a read-only Snowflake role](#use-a-read-only-snowflake-role). For Databricks,
-see [Use a read-only Databricks principal](#use-a-read-only-databricks-principal).
+On PostgreSQL 14 and older, every role may create tables in the `public` schema by default. Run
+`REVOKE CREATE ON SCHEMA public FROM PUBLIC` once, so the test login cannot create tables there.
+
+### PostgreSQL column types
+
+The client reads these PostgreSQL types as text, so a contract `string` matches them:
+
+| Type | Text the checks see |
+|------|---------------------|
+| `uuid` | `0b6c1f3e-6f8a-4c7b-9a51-2d4e8f9a7c10` |
+| `json`, `jsonb` | the JSON with sorted keys |
+| `inet` | `10.1.2.3/24` |
+| enum types | the label, such as `paid` |
+| `money` | the amount as PostgreSQL prints it, such as `$12.50` |
+| `interval` | the length, such as `1 day, 2:00:00` |
+
+Arrays map to lists of their element type, such as `integer[]` to a list of integers. Types that
+cannot be compared, such as `xml`, `point` and `time with time zone`, are described in
+[How column types are compared](#how-column-types-are-compared).
 
 ## SQL Server, Azure SQL and Fabric
 
@@ -404,6 +455,8 @@ The `sqlserver` extra tests tables and views in SQL Server and Azure SQL. It ins
 `mssql-python` driver, which brings its own Microsoft ODBC driver, so you set up no ODBC driver.
 SQL Server support is tested against SQL Server 2022. The Microsoft Entra sign-in for Azure SQL is
 tested against a simulation of the Azure identity library, not against a live Azure tenant.
+
+With `WHEEL` set as in [Install a database extra](#install-a-database-extra):
 
 ```bash
 uv tool install "contractum[sqlserver] @ $WHEEL"
@@ -519,6 +572,8 @@ The `snowflake` extra tests Snowflake tables. It installs the official
 `snowflake-connector-python` driver. Snowflake support is tested against a faithful simulation of
 the official connector, not against a live Snowflake account.
 
+With `WHEEL` set as in [Install a database extra](#install-a-database-extra):
+
 ```bash
 uv tool install "contractum[snowflake] @ $WHEEL"
 read -rs CONTRACTUM_SOURCE_KEY_PASSPHRASE && export CONTRACTUM_SOURCE_KEY_PASSPHRASE
@@ -577,13 +632,16 @@ To set up a key pair:
    ```
 
 2. Assign the public key to the Snowflake user. Paste the key from `rsa_key.pub` without its
-   `BEGIN` and `END` lines:
+   `BEGIN` and `END` lines. This needs a role that may change the user, such as the user's owner
+   or a Snowflake administrator:
 
    ```sql
    ALTER USER analyst SET RSA_PUBLIC_KEY = 'MIIBIjANBgkqh...';
    ```
 
-3. Put the path of `rsa_key.p8` in `private_key_file`, and the passphrase in
+3. Move `rsa_key.p8` to a folder that only you can read, such as `~/.snowflake/`. A leading `~`
+   in `private_key_file` means your home folder.
+4. Put the path of `rsa_key.p8` in `private_key_file`, and the passphrase in
    `CONTRACTUM_SOURCE_KEY_PASSPHRASE`.
 
 The URL or profile holds the path of the key file, never the key: a value that holds a key is
@@ -663,6 +721,8 @@ Databricks notebook or job, it uses the running Spark session. The extra works o
 3.14. Databricks support is tested against a faithful simulation of the official connector and
 of a Spark session, not against a live workspace.
 
+With `WHEEL` set as in [Install a database extra](#install-a-database-extra):
+
 ```bash
 uv tool install "contractum[databricks] @ $WHEEL"
 read -rs CONTRACTUM_SOURCE_TOKEN && export CONTRACTUM_SOURCE_TOKEN
@@ -715,8 +775,8 @@ In the OS keyring, the user name of a URL source has the form
 
 The client passes every setting to the connector itself. No `~/.databrickscfg` file and no
 `DATABRICKS_*` variable, such as `DATABRICKS_TOKEN` or `DATABRICKS_HOST`, takes part in the
-sign-in. The connector's telemetry is turned off. The connection uses the connector's default transport security, which is
-HTTPS with a verified server certificate.
+sign-in. The connector's telemetry is turned off. The connection uses the connector's default
+transport security, which is HTTPS with a verified server certificate.
 
 ### Databricks compute and billing
 
@@ -735,11 +795,17 @@ In a notebook or job, give the source without a host. The client then uses the r
 session and needs no token or secret. It reads with the Unity Catalog rights of whoever runs the
 notebook or job.
 
-Install the wheel of the release you pin: replace `1.0.0` in the URL with `1.4.0` or later.
+Install the extra from the wheel of release `v1.4.0` or later, in its own cell at the top of the
+notebook. The cluster must be able to download from `github.com`. Databricks resets the
+notebook's Python state after the install:
 
 ```python
-%pip install "contractum[databricks] @ https://github.com/rkisliak/contractum/releases/download/v1.0.0/contractum-1.0.0-py3-none-any.whl"
+%pip install "contractum[databricks] @ https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl"
+```
 
+Then test the table in the next cell:
+
+```python
 from contractum import connect, run_test, TestOptions
 
 with connect("databricks:///main/sales") as live:
@@ -750,8 +816,8 @@ print(report.summary_text())
 - The client finds the session through `DATABRICKS_RUNTIME_VERSION`, which Databricks sets on its
   clusters, or through an active Spark session. Outside Databricks, a source without a host stops
   with exit 2.
-- Name the schema in the source or in the table name: `databricks:///main/sales`, or
-  `--table sales.orders`.
+- Inside a notebook or job, name the schema in the source or in the table name:
+  `databricks:///main/sales`, or `--table sales.orders`.
 - The client installs no Spark package. It uses the one of the runtime.
 - When the time limit is up, the client interrupts its own Spark operation. A session that
   cannot interrupt one keeps reading until the rows arrive, which the row limit bounds.
@@ -762,8 +828,8 @@ The client lists the tables of the schema from `CATALOG.information_schema.table
 name itself: the exact spelling first, then one table that differs only in case. Inside a notebook
 or job, it lists them with the Spark catalog instead.
 
-- Without a schema in the name, the client looks in the schema of `--source`. When the source
-  names no schema, it looks in every schema of the catalog.
+- Without a schema in the name, the client looks in the schema of `--source`. Outside a notebook
+  or job, a source that names no schema makes it look in every schema of the catalog.
 - Only Unity Catalog has an information schema, so the `hive_metastore` catalog cannot be read
   from outside Databricks.
 - Databricks lists only the tables that the principal may see. When a table is missing, check its

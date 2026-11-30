@@ -106,6 +106,12 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 3
+    # Postgres stays on 18: a new major cannot open an older data folder, so moving the bundled
+    # Postgres needs a dump and restore on every install. That is a deliberate stack upgrade, not a
+    # weekly bump. Minor updates still come.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 10
     commit-message:
       prefix: "build(deps)"
@@ -122,6 +128,12 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 3
+    # Postgres stays on 18: a new major cannot open an older data folder, so moving the bundled
+    # Postgres needs a dump and restore on every install. That is a deliberate stack upgrade, not a
+    # weekly bump. Minor updates still come.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 10
     commit-message:
       prefix: "build(deps)"

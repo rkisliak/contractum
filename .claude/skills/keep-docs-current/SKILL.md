@@ -61,7 +61,7 @@ Pages must read correctly on GitHub and on the Zensical site.
 |-------------|--------|
 | A route, request or response shape | regenerate the HTTP reference (section 8); `docs/dev/route-rules.md` for its status codes, limits, headers and audit events; `docs/user/api-guide.md` if callers work differently; the module's `CLAUDE.md` |
 | A problem slug | the slug list in `docs/user/api-guide.md`; `docs/admin/troubleshooting.md` if an operator may meet it |
-| A role or permission | the roles table in `docs/admin/first-run.md` **and** the one in `docs/user/api-guide.md` (keep both equal); `docs/user/ui-guide.md` if what a role sees changes |
+| A role or permission | the roles table in `docs/admin/first-run.md` (the one reader-facing copy; `docs/user/api-guide.md` links to it) and the full permission matrix in `docs/dev/architecture/02-identity-and-access.md` (both checked against `roles.py`); `docs/user/ui-guide.md` if what a role sees changes |
 | Subscriber cards, notices, webhooks, email | `docs/user/subscriptions.md` |
 | Rules, rule sets, CEL functions | `docs/user/writing-rules.md` |
 | A UI screen, tab, button or label | `docs/user/ui-guide.md`; replace a screenshot in `docs/images/ui/` only if it is now wrong |

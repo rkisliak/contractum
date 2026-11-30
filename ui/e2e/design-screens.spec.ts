@@ -176,12 +176,14 @@ test("design screenshots of contract authoring", async ({ page }, info) => {
     "demo folder acme/payments/ledger is missing",
   );
 
-  await page.setViewportSize({ width: 1440, height: 960 });
+  // Tall enough for the whole form and the findings, so no full-page capture is needed (it would
+  // end the fixed sidebar halfway down).
+  await page.setViewportSize({ width: 1440, height: 1200 });
   await signIn(page);
   const shot = (name: string) =>
     page.screenshot({
       path: `test-results/design/${name}-${info.project.name}.png`,
-      fullPage: true,
+      fullPage: false,
     });
 
   await page.goto(`/contracts/new?folder=${ledger?.id ?? ""}`);
@@ -195,7 +197,9 @@ test("design screenshots of contract authoring", async ({ page }, info) => {
   await page.keyboard.press("ControlOrMeta+Home");
   // Text only the pasted sample has: the blank template also contains "apiVersion".
   await expect(editor).toContainText("urn:acme:payments:ledger:settlements");
-  await page.mouse.click(5, 5);
+  // Leave the editor by clicking the page heading: a click in the top-left corner would land on the
+  // hidden skip link and show it in the screenshot.
+  await page.getByRole("heading", { level: 1 }).first().click();
   await shot("new-contract-yaml");
 
   await page.getByLabel("Format").selectOption("json");
@@ -203,7 +207,9 @@ test("design screenshots of contract authoring", async ({ page }, info) => {
   await pasteIntoEditor(page, `${JSON.stringify(SAMPLE_JSON, null, 2)}\n`);
   await page.keyboard.press("ControlOrMeta+Home");
   await expect(editor).toContainText("Settlements");
-  await page.mouse.click(5, 5);
+  // Leave the editor by clicking the page heading: a click in the top-left corner would land on the
+  // hidden skip link and show it in the screenshot.
+  await page.getByRole("heading", { level: 1 }).first().click();
   await shot("new-contract-json");
 
   if (orders && draftId) {

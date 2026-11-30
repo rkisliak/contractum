@@ -394,7 +394,7 @@ result at `http://mailpit-auth:8025`. The login password is in the e2e secrets a
 | `dev-init` failed with "CA state inconsistent" | One of the certificate authority files is missing. Reset with `./run.sh reset` |
 | Browser or `curl` TLS error | Trust `.dev/ca.crt`, or use `curl --cacert .dev/ca.crt` |
 | Admin sign-in fails after a reset | The reset generated new secrets, so the old `.dev/admin_password` no longer works. `./run.sh smoke` sets a new password with the new `.dev/bootstrap_admin_secret` |
-| Every request answers a 404 problem | The gateway does not route the path. It routes only `/api/v1/<module>/...`, the docs paths and the web UI |
+| Every request answers a 404 problem | The gateway does not route the path. It routes only `/api/v1/<module>/...`, `/api/v1/glossary/...` (to contracts), the docs paths and the web UI |
 | 502 or 503 problem from the gateway | The target service is down or not healthy yet. Run `docker compose ps` and `docker compose logs <service>` |
 | 429 `too-many-requests` | The gateway's rate limit for each client address: 50 requests per second on the API, 5 per second on `/api/v1/identity/auth/` and 300 per second for web UI files. Slow down |
 | 413 `payload-too-large` | The body is over 2 MiB at the gateway, or over the service's own document limit (`DC_MAX_DOCUMENT_BYTES`, 1 MiB by default in contracts and validation) |

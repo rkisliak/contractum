@@ -13,7 +13,8 @@ replaceable; it performs no authentication, and no security control may live onl
 - `api-docs/` (image `infra/docker/api-docs.Dockerfile`; the `api-docs` container in Compose and
   in the Helm chart, no published port): `merge.py` merges the OpenAPI documents of identity,
   contracts, validation and audit (`DC_API_DOCS_SERVICES`; mail has no public API) with the
-  stdlib `merge_specs`, which refuses any collision (gateway-routing skill, step 9). `server.py` (stdlib
+  stdlib `merge_specs`, which refuses any collision and any path outside the owner's prefixes
+  (`/api/v1/<svc>/` plus its `OWNED_PREFIXES` entries; gateway-routing skill, step 9). `server.py` (stdlib
   `ThreadingHTTPServer`, port 8080) fetches them at start and serves the merged document at
   `/api/v1/openapi.json` plus the vendored Swagger UI (swagger-ui-dist 5.35.0, checksum-pinned at
   build, unpacked with tar) at `/api/v1/docs/`, with `swagger-initializer.js` from this
@@ -40,7 +41,11 @@ anything from here.
 
 ## Key files and entry points
 
-- `dynamic/routers.yml`: one trailing-slash `PathPrefix` router per module, the priority-1
+- `dynamic/routers.yml`: one trailing-slash `PathPrefix` router per module, plus `glossary`
+  (``PathPrefix(`/api/v1/glossary/`)``), the second public prefix of contracts, with the contracts
+  router's middleware list and service. The prefix is also declared in `OWNED_PREFIXES` in
+  `api-docs/merge.py`, the `EXTRA_PREFIX_ROUTERS` pin table and the contracts walker's
+  `extra_prefixes` (gateway-routing skill, step 1). Then the priority-1
   `catchall-problem` router that only targets `problem-responder`, and `api-docs`, one of the two
   non-module routers (``Path(`/api/v1/openapi.json`) || Path(`/api/v1/docs`) ||
   PathPrefix(`/api/v1/docs/`)``, standard middleware list), pinned exactly by
@@ -94,6 +99,7 @@ anything from here.
   so they survive a gateway swap.
 - Thresholds (body bytes, rates, bursts) are plain integers in `dynamic/middlewares.yml`.
 - Services keep their real `/api/v1/<module>` prefix; there is no strip-prefix or `root_path`.
+  Contracts also owns `/api/v1/glossary/`, routed unchanged to the same service.
 - Nothing in `gateway/` may route to `fake-graph`, and `mock-oidc` may appear only in
   `dynamic/dev-mock-oidc.yml` (dev only, never in production).
 

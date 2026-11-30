@@ -105,7 +105,7 @@ The exact versions live in `pyproject.toml` files and `uv.lock` (Python), `ui/pa
 | JSON-Logic, `eval`, `simpleeval`, `asteval` | No type checking or cost limits, or code execution | CEL |
 | Alpine base images for the Python services | `cel-expr-python` and `jsonschema-rs` ship glibc wheels only | `python:3.14-slim-trixie` |
 | A floating FastAPI version | Breaking changes in minor releases | An exact pin |
-| `FastAPI(root_path=...)` or a gateway strip-prefix | Deprecated, and ties services to the gateway | The real `/api/v1/<module>` prefix in the app |
+| `FastAPI(root_path=...)` or a gateway strip-prefix | Deprecated, and ties services to the gateway | The real `/api/v1/<module>` prefix in the app. A service may own a second documented prefix, declared in the gateway, the API merge and its walker test: contracts owns `/api/v1/glossary/` |
 | `pydantic.v1` | Dead end | Pydantic 2 |
 | Celery or Redis | Extra infrastructure for a small job set | The outbox relay and asyncio tasks |
 

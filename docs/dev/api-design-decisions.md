@@ -16,7 +16,9 @@ one after routes exist breaks a published contract, so each convention is one-wa
 ## Public URL scheme
 
 Public routes carry a module prefix: `/api/v1/<module>/...`, where `<module>` is `identity`,
-`contracts`, `validation` or `audit`. Each service mounts its real routes under this prefix itself.
+`contracts`, `validation` or `audit`. The contracts service also owns a second prefix,
+`/api/v1/glossary/`, for the business glossary. Each service mounts its real routes under its
+prefixes itself.
 The gateway strips no prefix, and no service sets `FastAPI(root_path=...)`. So the services do not
 depend on the gateway, and the gateway stays replaceable.
 
@@ -215,7 +217,8 @@ Each service serves its own OpenAPI 3.1 document at `/api/v1/<module>/openapi.js
   once. Three cases are a collision:
   - the same schema name with different content;
   - a path or `operationId` declared by two services;
-  - a path outside its service's `/api/v1/<module>/` prefix.
+  - a path outside its service's `/api/v1/<module>/` prefix, or, for contracts, outside
+    `/api/v1/glossary/` too. No other service may publish a path under `/api/v1/glossary/`.
 
   On a collision, the container stays unhealthy and its log names both owners. The document then
   answers 503 problem+json, never a partial document. Model names are unique to their module, such

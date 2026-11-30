@@ -543,6 +543,8 @@ ingress must do what the bundled gateway does:
 - Routing:
   - `/api/v1/identity/`, `/api/v1/contracts/`, `/api/v1/validation/` and `/api/v1/audit/` go to
     the service of the same name on port 8000;
+  - `/api/v1/glossary/` goes to `contracts:8000` too. The contracts service owns this second
+    prefix for the business glossary, so your ingress must forward it as well;
   - `/api/v1/openapi.json` and `/api/v1/docs` go to `api-docs:8080`;
   - other `GET` and `HEAD` requests go to `ui:8080`.
 - **Never** route `/internal/`, `/healthz`, `/readyz` or `/.well-known/`. Answer them, and unknown

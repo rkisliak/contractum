@@ -157,6 +157,8 @@ def test_every_contracts_route_declares_a_policy_and_only_the_health_routes_are_
         allowed_public=ALLOWED_PUBLIC,
         min_routes=len(EXPECTED),
         known_permissions=frozenset(PERMISSIONS),
+        # The second public prefix contracts owns (the gateway's glossary router, OWNED_PREFIXES).
+        extra_prefixes=("/api/v1/glossary/",),
     )
 
 

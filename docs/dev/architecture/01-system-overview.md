@@ -30,12 +30,12 @@ stand-in. The Helm chart runs the same services on Kubernetes;
 
 | Component | What it does | Database | Reached from outside? |
 |---|---|---|---|
-| **Traefik** (gateway) | Ends TLS. Applies CORS, a 2 MiB body limit and rate limits. Strips client headers that look like identity claims. Routes `/api/v1/<module>/` to the right service. Does **no** authentication. | none | Yes. Its port is the only one published (host `8443` to container `443`). |
+| **Traefik** (gateway) | Ends TLS. Applies CORS, a 2 MiB body limit and rate limits. Strips client headers that look like identity claims. Routes `/api/v1/<module>/` to the right service, and `/api/v1/glossary/` to `contracts`. Does **no** authentication. | none | Yes. Its port is the only one published (host `8443` to container `443`). |
 | **`ui`** | The web app: a React single-page app that nginx serves as static files at `/`. It signs people in (Entra with PKCE, or a local account) and calls the same public API as any other client. A person can do in the UI only what the API allows that person. | none | Through Traefik (`/`) |
 | **`problem-responder`** | A small app built on the Python standard library. It turns the errors that Traefik itself produces (404 for unknown paths, 413, 429 and 5xx) into `application/problem+json`. | none | Only through Traefik |
 | **`api-docs`** | Fetches each service's `/openapi.json` at start-up, merges them and serves `/api/v1/openapi.json` with Swagger UI at `/api/v1/docs/`. | none | Through Traefik |
 | **`identity`** | The local identity provider: sign-in, tokens and the JWKS endpoint. It also owns the folder tree, users, groups, grants, personal access tokens and service accounts. It acts as the **policy decision point (PDP)**: the one place that decides whether a principal may do an action on a folder. | `identity` | `/api/v1/identity/` |
-| **`contracts`** | Stores ODCS contracts byte for byte in folders of any kind. Handles drafts, publishing, the version lifecycle, templates, subscriber cards and notices (webhook and email). | `contracts` | `/api/v1/contracts/` |
+| **`contracts`** | Stores ODCS contracts byte for byte in folders of any kind. Handles drafts, publishing, the version lifecycle, templates, subscriber cards and notices (webhook and email). | `contracts` | `/api/v1/contracts/` and `/api/v1/glossary/` |
 | **`validation`** | Stores the versioned rule sets that Policy Managers write. Runs every rule in a sandboxed worker process and gives the publish verdict. | `validation` | `/api/v1/validation/` |
 | **`audit`** | Consumes events from NATS, stores each one once and serves the audit query. | `audit` | `/api/v1/audit/` |
 | **`mail`** | Sends one plain-text email per call, over SMTP or Microsoft Graph, for the notice worker of `contracts`. | none | No. It has an internal route only. |
@@ -99,7 +99,7 @@ caller does when the callee does not answer.
 | Caller → callee | How | Route or subject | Purpose | If the callee is down |
 |---|---|---|---|---|
 | Client → Traefik | sync HTTPS | `https://<host>:8443/api/v1/...` | Every public call | No access at all |
-| Traefik → `identity`, `contracts`, `validation`, `audit` | sync HTTP | `/api/v1/<module>/` | Route by prefix | `problem-responder` renders the Traefik 5xx as problem+json |
+| Traefik → `identity`, `contracts`, `validation`, `audit` | sync HTTP | `/api/v1/<module>/`, and `/api/v1/glossary/` to `contracts` | Route by prefix | `problem-responder` renders the Traefik 5xx as problem+json |
 | Traefik → `api-docs` | sync HTTP | `/api/v1/openapi.json`, `/api/v1/docs/` | Merged API docs | 5xx problem+json |
 | Traefik → `problem-responder` | sync HTTP | `/404`, `/{status}` | Gateway errors as problem+json | Traefik waits for it at start-up |
 | every service → each issuer | sync HTTP | `GET /.well-known/jwks.json` of `identity`, and the JWKS of Entra (`mock-oidc` in development) | Keys to verify JWTs. Services cache them for 5 minutes and fetch them again on an unknown `kid`. | Cached keys keep working. When a key is needed and cannot be fetched: 503 `service-unavailable`. |
@@ -211,8 +211,9 @@ forwarded headers only from the fixed address of Traefik (`--forwarded-allow-ips
   database. A revoked grant or a deactivated user takes effect on the next request.
 - **The gateway has no authentication logic, so it can be swapped.** Traefik handles TLS, CORS,
   limits and routing only. Each service checks tokens, asks the access check and refuses suspicious
-  encoded paths on its own. Services keep their real `/api/v1/<module>` prefix, so APIM, an ingress
-  or a load balancer can replace Traefik without code changes.
+  encoded paths on its own. Services keep their real `/api/v1/<module>` prefix (contracts also serves
+  `/api/v1/glossary/`), so APIM, an ingress or a load balancer can replace Traefik without code
+  changes.
 - **One database per service.** `identity`, `contracts`, `validation` and `audit` each own a
   database, a database role and a migration history. No service reads the tables of another; they
   talk over HTTP or through NATS events. The import linter makes sure that services import only the

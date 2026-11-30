@@ -2,7 +2,7 @@ flowchart LR
     EP["Client request<br/>https://localhost:8443<br/>Traefik entry point<br/>websecure :443, TLS 1.2+"]:::gateway --> R1["Which router<br/>matches?"]:::decision
     R1 -- "/api/v1/identity/auth/" --> IA["identity:8000<br/>API chain, rl-auth"]:::service
     R1 -- "/api/v1/identity/" --> ID["identity:8000<br/>API chain, rl-default"]:::service
-    R1 -- "/api/v1/contracts/" --> CO["contracts:8000<br/>API chain, rl-default"]:::service
+    R1 -- "/api/v1/contracts/,<br/>/api/v1/glossary/" --> CO["contracts:8000<br/>API chain, rl-default"]:::service
     R1 -- "/api/v1/validation/" --> VA["validation:8000<br/>API chain, rl-default"]:::service
     R1 -- "/api/v1/audit/" --> AU["audit:8000<br/>API chain, rl-default"]:::service
     R1 -- "/api/v1/openapi.json,<br/>/api/v1/docs, /api/v1/docs/" --> AD["api-docs:8080<br/>API chain, rl-default"]:::gateway

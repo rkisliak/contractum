@@ -1,0 +1,20 @@
+flowchart TD
+    ROOT["ROOT<br/>global roles live here<br/>3. a grant below never reaches it"]:::muted
+    FIN["Organization: Finance<br/>1. org_admin granted here<br/>to the group finance-admins"]:::allow
+    MKT["Organization: Marketing<br/>3. never sideways:<br/>no access, answers 404"]:::muted
+    PAY["Project: Payments<br/>2. inherited"]:::folder
+    LED["Project: Ledger<br/>2. inherited"]:::folder
+    CAM["Project: Campaigns<br/>no access"]:::muted
+    CARDS["Team: Cards<br/>inherited"]:::folder
+    FRAUD["Team: Fraud<br/>inherited"]:::folder
+    CLOSE["Team: Close<br/>inherited"]:::folder
+    WEB["Team: Web<br/>no access"]:::muted
+    ROOT --- FIN
+    ROOT --- MKT
+    FIN --> PAY
+    FIN --> LED
+    PAY --> CARDS
+    PAY --> FRAUD
+    LED --> CLOSE
+    MKT --- CAM
+    CAM --- WEB

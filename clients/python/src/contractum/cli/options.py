@@ -1,4 +1,4 @@
-"""Option decorators shared by ``test`` and ``compare``, and the ``TestOptions`` they build.
+"""Option decorators of ``test`` and ``compare``, and the ``TestOptions`` they build.
 
 The decorators add click options with ranges enforced by click, so a bad value exits with code 2
 before any data is read. ``test_options_from`` turns the parsed keyword arguments into a
@@ -88,6 +88,53 @@ def dataset_options(f: F) -> F:
     return f
 
 
+def live_options(f: F) -> F:
+    """Add ``--source``, ``--table`` and ``--timeout`` (``test`` only: ``compare`` never reads a
+    live table). The ranges of ``--limit`` and ``--timeout`` for a live source are checked by
+    ``checked_limits`` before connecting."""
+    options = [
+        click.option(
+            "--source",
+            "source",
+            metavar="URL|PROFILE",
+            default=None,
+            help=(
+                "Test a live database table instead of DATA: a URL such as "
+                "postgresql://USER@HOST:5432/DATABASE, or the name of a [sources.NAME] profile "
+                "in the profiles file. The password comes from CONTRACTUM_SOURCE_PASSWORD "
+                "(CONTRACTUM_SOURCE_NAME_PASSWORD for profile NAME) or the OS keyring service "
+                "contractum-source, never from the URL or the profile."
+            ),
+        ),
+        click.option(
+            "--table",
+            "table",
+            metavar="NAME",
+            default=None,
+            help=(
+                "Table or view to test with --source, as TABLE or SCHEMA.TABLE; quote a part "
+                'that holds a dot, as in "a.b".c '
+                "(default: the schema object's physicalName, then its name)."
+            ),
+        ),
+        click.option(
+            "--timeout",
+            "timeout",
+            type=int,
+            default=None,
+            metavar="SECONDS",
+            help=(
+                "Stop reading a live table after SECONDS and test the rows read so far; a "
+                "catalog lookup that takes longer stops the run (default 60, at most 600; "
+                "--source only)."
+            ),
+        ),
+    ]
+    for option in reversed(options):
+        f = option(f)
+    return f
+
+
 def check_options(f: F) -> F:
     """Add the options that shape how checks run and how strictly the result is judged."""
     options = [
@@ -119,7 +166,7 @@ def check_options(f: F) -> F:
             "--sample",
             type=SampleSize(),
             default=None,
-            help="Test N random rows, or a FRACTION of the rows.",
+            help="Test N random rows, or a FRACTION of the rows (not for live sources).",
         ),
         click.option(
             "--seed",
@@ -133,7 +180,10 @@ def check_options(f: F) -> F:
             type=click.IntRange(min=1),
             default=None,
             metavar="N",
-            help="Test only the first N rows.",
+            help=(
+                "Test only the first N rows (a live table reads 10,000 rows by default, "
+                "at most 1,000,000)."
+            ),
         ),
         click.option(
             "--max-failures",

@@ -413,6 +413,10 @@ async def test_a_memory_bomb_rule_is_refused_by_the_check_and_the_worker_is_repl
     assert after.ok
 
 
+# A wall-clock budget (elapsed < 1 s) measured in the test process: under coverage tracing and a
+# large heap a garbage collection alone can exceed it, so the gate runs it in the untraced timing
+# step.
+@pytest.mark.timing
 async def test_a_cheap_run_on_another_worker_finishes_while_a_hostile_unit_runs() -> None:
     async with sandbox_of(fake=False, eval_workers=2, max_concurrent_runs=2) as sandbox:
         hostile = asyncio.create_task(

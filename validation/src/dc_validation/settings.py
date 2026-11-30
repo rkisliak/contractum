@@ -1,4 +1,4 @@
-"""Validation service settings (``DC_`` environment variables plus Docker secret files)."""
+"""Validation service settings (``DC_`` environment variables plus secret files)."""
 
 from typing import Self
 

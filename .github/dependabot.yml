@@ -59,9 +59,8 @@ updates:
         applies-to: version-updates
         update-types: ["minor", "patch"]
 
-  # pnpm uses the npm ecosystem. The 14-day cooldown matches minimumReleaseAge (20160 minutes) in
-  # ui/pnpm-workspace.yaml: Dependabot's pnpm run honours that policy, so a shorter cooldown would
-  # only propose versions pnpm refuses.
+  # pnpm uses the npm ecosystem. Its 3-day cooldown is longer than minimumReleaseAge (120 minutes)
+  # in ui/pnpm-workspace.yaml, so every version it proposes installs.
   # mcr.microsoft.com/playwright (infra/docker/playwright.Dockerfile) must equal @playwright/test
   # (tests/repo/test_compose_topology.py enforces it): such PRs need the paired change by hand.
   - package-ecosystem: "npm"
@@ -69,7 +68,7 @@ updates:
     schedule:
       interval: "weekly"
     cooldown:
-      default-days: 14
+      default-days: 3
     open-pull-requests-limit: 10
     commit-message:
       prefix: "build(deps)"
@@ -79,7 +78,7 @@ updates:
         update-types: ["minor", "patch"]
 
   # Dependabot matches *.Dockerfile in this directory.
-  # The node image must equal ui/.nvmrc, engines.node in ui/package.json and ui/CLAUDE.md, and the
+  # The node image must equal ui/.nvmrc and engines.node in ui/package.json, and the
   # playwright image must equal @playwright/test: such PRs need the paired change by hand.
   - package-ecosystem: "docker"
     directory: "/infra/docker"

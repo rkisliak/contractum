@@ -132,6 +132,7 @@ async def _grant_target(
 
 @router.post(
     "/folders/{folder_id}/grants",
+    summary="Grant a role at a folder",
     status_code=201,
     response_model=IdentityGrantOut,
     dependencies=[require("grant:manage", target=_path_folder_id)],
@@ -184,6 +185,7 @@ async def create_grant_route(
 
 @router.get(
     "/folders/{folder_id}/grants",
+    summary="List the role grants at a folder",
     response_model=IdentityGrantListOut,
     dependencies=[require("grant:read", target=_path_folder_id)],
     responses={
@@ -211,6 +213,7 @@ async def list_grants(
 
 @router.get(
     "/grants/{grant_id}",
+    summary="Get a role grant",
     response_model=IdentityGrantOut,
     dependencies=[require("grant:read", target=_grant_target)],
     responses={
@@ -232,6 +235,7 @@ async def get_grant(
 
 @router.delete(
     "/grants/{grant_id}",
+    summary="Revoke a role grant",
     status_code=204,
     dependencies=[require("grant:manage", target=_grant_target)],
     responses={

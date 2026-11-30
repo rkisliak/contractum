@@ -431,6 +431,49 @@ def test_the_toml_writer_round_trips_strings_and_booleans_losslessly(
     assert dict(parsed.profiles) == dict(original.profiles)
 
 
+def test_source_tables_are_accepted_and_kept_by_every_write(file: Path) -> None:
+    _profile_file(
+        file,
+        '[profiles.work]\nurl = "https://a.example"\n\n'
+        '[sources.prod-pg]\nkind = "postgres"\nhost = "db \\"x\\""\nport = 6543\n'
+        "trust_server_certificate = true\nother = false\n",
+    )
+    before = load_config(file)
+    assert before.profiles == {"work": Profile(url="https://a.example")}
+
+    set_profile_value("work", "ca_bundle", "/etc/ca.pem", path=file)
+    set_default_profile("work", path=file)
+
+    written = tomllib.loads(file.read_text(encoding="utf-8"))
+    assert written["sources"] == {
+        "prod-pg": {
+            "kind": "postgres",
+            "host": 'db "x"',
+            "port": 6543,
+            "trust_server_certificate": True,
+            "other": False,
+        }
+    }
+    assert load_config(file).sources == before.sources
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        'sources = "no"\n',
+        "[sources]\nx = 1\n",
+        '[sources."bad name"]\nkind = "postgres"\n',
+        '[sources.x]\n"bad key" = "v"\n',
+        "[sources.x]\nport = 1.5\n",
+        '[sources.x]\nhosts = ["a"]\n',
+    ],
+)
+def test_a_source_table_the_writer_cannot_keep_is_rejected(file: Path, body: str) -> None:
+    _profile_file(file, body)
+    with pytest.raises(ConfigError):
+        load_config(file)
+
+
 def test_special_characters_survive_the_writer() -> None:
     nasty = 'quote " backslash \\ tab \t newline \n nul \x00 del \x7f unicode é中'
     original = ConfigFile(profiles={"a": Profile(url=nasty)})

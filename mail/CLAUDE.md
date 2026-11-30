@@ -10,8 +10,10 @@ Sends one plain-text notification email over SMTP or Microsoft Graph on behalf o
 - Delivery through one dispatch (`transport.deliver`): SMTP through stdlib `smtplib` in a worker
   thread (`asyncio.to_thread`), and Microsoft Graph `sendMail` (`graph.py`). SMTP TLS modes
   `none`, `starttls` and `implicit`, and `MailSettings` (`DC_SMTP_*`, the password only from the
-  Docker secret `/run/secrets/smtp_password`). These are the default, used when no mail setup is
-  saved in the platform settings, and the only source in the Helm and Mailpit modes. STARTTLS and implicit TLS share one verified context
+  secret file `/run/secrets/smtp_password`: the `smtp_password` key of the mail Kubernetes Secret,
+  `dc-mail` by default). These are the default, used when no mail setup is saved in the platform
+  settings, and the only source in the Helm and Mailpit modes. STARTTLS and implicit TLS share one
+  verified context
   (`verified_tls_context`: certificate and host name checked, TLS 1.2 minimum). `none` is accepted
   only for a loopback, single-label (service name such as `mailpit`) or cluster `.svc` host and
   never with credentials; any other host fails settings validation at startup.
@@ -58,8 +60,8 @@ Sends one plain-text notification email over SMTP or Microsoft Graph on behalf o
   `DC_MAIL_MANAGED_BY_HELM` and `DC_MAIL_MAILPIT_EVALUATION` (flags that give the mode `helm`,
   `mailpit` (wins over Helm) or `open`), `DC_MAIL_ALLOWED_HOSTS` (JSON array of `host` or `*.domain`;
   unset, empty or `[]` means any host), `DC_MAIL_ALLOWED_PORTS` (default 25, 465, 587, 2525; never
-  empty), `DC_MAIL_CONFIG_MAX_STALE_S` (default and ceiling 900) and the Helm-only
-  `DC_MAIL_GRAPH_BASE_URL`, `DC_MAIL_GRAPH_TOKEN_URL_TEMPLATE` (must hold `{tenant_id}`) and
+  empty), `DC_MAIL_CONFIG_MAX_STALE_S` (default and ceiling 900) and the operator-only (env, never an admin
+  setting) `DC_MAIL_GRAPH_BASE_URL`, `DC_MAIL_GRAPH_TOKEN_URL_TEMPLATE` (must hold `{tenant_id}`) and
   `DC_MAIL_GRAPH_TIMEOUT_S`. The Graph URLs are https unless the host is a single-label or `.svc` name.
   The token scope is the origin of `DC_MAIL_GRAPH_BASE_URL` plus `/.default` (`graph.graph_scope`).
 - Graph sends as the stored mailbox only (`from` is the mailbox plus the Notifications sender name,
@@ -124,7 +126,7 @@ identity over HTTP through `dc_auth.remote`. The `dc_*` libraries never import s
 - The saved mail setup is read per send and never replaced by `DC_SMTP_*` when it is saved but
   unusable; logs carry only an outcome code for it, never the host, address or password. The opened
   secret lives only in memory for one send and appears in no response, log line or report.
-- From comes from the platform settings store, never from the caller (quick 261120-0yd): the service
+- From comes from the platform settings store, never from the caller: the service
   reads `notifications.sender` (`name`, `address`) from identity with the request's own bearer
   (`RuntimeSettingsClient`, 30 s cache `DC_SETTINGS_TTL_S`, last good value kept) and uses
   `DC_SMTP_FROM` for an address that is not stored or cannot be read. A caller cannot choose the
@@ -133,11 +135,12 @@ identity over HTTP through `dc_auth.remote`. The `dc_*` libraries never import s
 - Logs carry the request id, principal id and counts plus an outcome code, never addresses, the
   subject, the body or the SMTP password.
 - Errors are RFC 9457 problems with `urn:dc:problem:<slug>` types listed in
-  `docs/user/api-guide.md` ("Errors: RFC 9457 problem details");
+  `docs/user/api-guide.md` ("Problem details");
   every slug raised here must be documented there, and so must every `code`.
 
 ## Skills
 
 - `.claude/skills/mail-service/SKILL.md`: request contract, refusal and 503 rules, TLS and secret,
   logging rule, how to test.
-- Repo-level skills (run-stack, add-route, add-migration) live in the root `.claude/skills/`.
+- Repo-level skills (for example run-stack, add-route, add-migration, security-first and
+  keep-docs-current) live in the root `.claude/skills/`.

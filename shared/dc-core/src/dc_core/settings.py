@@ -1,4 +1,4 @@
-"""Per-service settings: environment (DC_ prefix) plus Docker secret files."""
+"""Per-service settings: environment (DC_ prefix) plus secret files."""
 
 from pathlib import Path
 from typing import ClassVar

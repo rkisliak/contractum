@@ -1,7 +1,7 @@
 """The webhook channel's secret and URL half (SUB-07, D-98, D-107).
 
 * ``generate_secret`` makes a Standard Webhooks ``whsec_`` secret (base64 of 32 random bytes).
-* ``SecretBox`` seals and opens it with Fernet; the key is the ``webhook_secret_key`` Docker secret.
+* ``SecretBox`` seals and opens it with Fernet; the key is the ``webhook_secret_key`` secret file.
 * ``validate_webhook_url`` and ``check_resolved_host`` are the SSRF guard, run when a URL is stored
   and again at every send: https only by default, a host, no userinfo, a bounded length, and every
   address the host resolves to must be globally routable (``is_forbidden_address``) unless the

@@ -24,15 +24,15 @@ new read operation) or when `scripts/generate_client.py --check` reports a stale
    ```
 
    The generator prunes the spec to the allow-list, drops the `X-Token-Delivery` header and the
-   refresh-cookie parameters should an operation carry them, runs `openapi-python-client` and rewrites the generated `httpx2`
-   references to `httpx` (the SDK keeps one HTTP stack; `respx` mocks only `httpx`).
+   refresh-cookie parameters should an operation carry them, runs `openapi-python-client` and
+   rewrites the generated `httpx2` references to `httpx` (the SDK keeps one HTTP stack; `respx` mocks only `httpx`).
 4. **Never edit `src/contractum/_generated/`.** It is vendored generator output; a hand edit is
    lost on the next run and fails `--check`. Fix the generator script or its post-processing
    instead, then regenerate and commit the result.
-5. **Generator pin (D-45).** `openapi-python-client` is pinned exactly (0.30.0) in
+5. **Generator pin.** `openapi-python-client` is pinned exactly (0.30.0) in
    `scripts/generate_client.py`. Bump it deliberately, regenerate, and check that the `httpx2` to
-   `httpx` rewrite still finds references (the script aborts when it finds none). `post_hooks` stays empty in `openapi/generator.yaml` so the
-   generator never runs an unpinned formatter.
+   `httpx` rewrite still finds references (the script aborts when it finds none). `post_hooks` stays empty in
+   `openapi/generator.yaml` so the generator never runs an unpinned formatter.
 6. **Keep `_api.py` the only importer.** `src/contractum/_api.py` is the one module allowed to
    import `contractum._generated`. A new operation is wrapped there (typed arguments, the error
    mapping to the closed `ContractumError` taxonomy, no body echo) and added to
@@ -45,6 +45,6 @@ new read operation) or when `scripts/generate_client.py --check` reports a stale
    the typed public models are not the generated ones.
 9. **Gates.** `uv run pytest -m unit -q tests/unit/test_generated_fence.py tests/unit/test_generated_client.py`,
    then `uv run mypy`, `uv run ruff check . && uv run ruff format --check .` and
-   `uv run lint-imports --config pyproject.toml`. Coverage stays at the 98 percent floor on unit plus
-   integration combined (D-48). Commit `openapi/consumer.openapi.json`, `operations.txt` and the
+   `uv run lint-imports --config pyproject.toml`. Coverage stays at the 98 percent floor on the unit,
+   integration and live runs combined (`scripts/combined_coverage.sh`). Commit `openapi/consumer.openapi.json`, `operations.txt` and the
    regenerated `_generated/` tree together.

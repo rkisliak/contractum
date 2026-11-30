@@ -10342,7 +10342,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List All Cards Route",
+        "summary": "List every subscriber card you can read",
         "tags": [
           "contracts"
         ]
@@ -10450,7 +10450,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Card Route",
+        "summary": "Get a subscriber card",
         "tags": [
           "contracts"
         ]
@@ -10587,7 +10587,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Update Card Route",
+        "summary": "Edit a subscriber card",
         "tags": [
           "contracts"
         ]
@@ -10705,7 +10705,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Archive Card Route",
+        "summary": "Archive a subscriber card",
         "tags": [
           "contracts"
         ]
@@ -10847,7 +10847,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Add Card Member Route",
+        "summary": "Add a member to a subscriber card",
         "tags": [
           "contracts"
         ]
@@ -10982,7 +10982,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Remove Card Member Route",
+        "summary": "Remove a member from a subscriber card",
         "tags": [
           "contracts"
         ]
@@ -11119,7 +11119,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Card Notices Route",
+        "summary": "List the notices recorded for a card",
         "tags": [
           "contracts"
         ]
@@ -11271,7 +11271,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Card Subscriptions Route",
+        "summary": "List the current and ended subscriptions of a card",
         "tags": [
           "contracts"
         ]
@@ -11411,7 +11411,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Subscribe Card Route",
+        "summary": "Subscribe a card to a published contract version",
         "tags": [
           "contracts"
         ]
@@ -11560,7 +11560,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Move Subscription Route",
+        "summary": "Move a subscription to another version of the contract",
         "tags": [
           "contracts"
         ]
@@ -11716,7 +11716,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Unsubscribe Route",
+        "summary": "End a subscription of a card",
         "tags": [
           "contracts"
         ]
@@ -11835,7 +11835,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Rotate Webhook Secret Route",
+        "summary": "Rotate the webhook signing secret of a card",
         "tags": [
           "contracts"
         ]
@@ -12094,7 +12094,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Contracts",
+        "summary": "List and search contracts",
         "tags": [
           "contracts"
         ]
@@ -12206,7 +12206,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Delete Contract Route",
+        "summary": "Delete a contract (soft delete)",
         "tags": [
           "contracts"
         ]
@@ -12313,7 +12313,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Contract",
+        "summary": "Get the metadata of a contract",
         "tags": [
           "contracts"
         ]
@@ -12480,7 +12480,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Contract Diff",
+        "summary": "Compare two versions of a contract",
         "tags": [
           "contracts"
         ]
@@ -12617,7 +12617,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Contract Document",
+        "summary": "Get the current document of a contract (Latest, else newest draft)",
         "tags": [
           "contracts"
         ]
@@ -12726,7 +12726,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Contract Drafts",
+        "summary": "List the drafts of a contract",
         "tags": [
           "contracts"
         ]
@@ -12863,7 +12863,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create Contract Draft",
+        "summary": "Start a new draft of a contract",
         "tags": [
           "contracts"
         ]
@@ -13014,7 +13014,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Delete Contract Draft",
+        "summary": "Discard a draft",
         "tags": [
           "contracts"
         ]
@@ -13131,7 +13131,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Contract Draft",
+        "summary": "Get the metadata of a draft",
         "tags": [
           "contracts"
         ]
@@ -13336,7 +13336,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Update Contract Draft",
+        "summary": "Replace the document of a draft",
         "tags": [
           "contracts"
         ]
@@ -13483,7 +13483,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Contract Draft Document",
+        "summary": "Get the document of a draft",
         "tags": [
           "contracts"
         ]
@@ -13641,7 +13641,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Publish Contract Draft",
+        "summary": "Publish a draft as a new version",
         "tags": [
           "contracts"
         ]
@@ -13760,7 +13760,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Validate Contract Draft",
+        "summary": "Validate a stored draft without changing it",
         "tags": [
           "contracts"
         ]
@@ -13879,7 +13879,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Restore Contract Route",
+        "summary": "Restore a deleted contract",
         "tags": [
           "contracts"
         ]
@@ -13988,7 +13988,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Contract Rule Sets",
+        "summary": "List the rule sets attached to a contract",
         "tags": [
           "contracts"
         ]
@@ -14110,7 +14110,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Detach Contract Rule Set",
+        "summary": "Detach a rule set from a contract",
         "tags": [
           "contracts"
         ]
@@ -14267,7 +14267,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Attach Contract Rule Set",
+        "summary": "Attach a rule set to a contract or change its pinned version",
         "tags": [
           "contracts"
         ]
@@ -14404,7 +14404,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Contract Subscribers",
+        "summary": "List the cards subscribed to each version of a contract",
         "tags": [
           "contracts"
         ]
@@ -14553,7 +14553,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Remove Contract Subscription",
+        "summary": "End a card's subscription to a contract",
         "tags": [
           "contracts"
         ]
@@ -14662,7 +14662,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Contract Versions",
+        "summary": "List the versions of a contract",
         "tags": [
           "contracts"
         ]
@@ -14792,7 +14792,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Contract Version",
+        "summary": "Get the document of a published contract version",
         "tags": [
           "contracts"
         ]
@@ -14940,7 +14940,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Deprecate Contract Version",
+        "summary": "Deprecate a contract version with a sunset date",
         "tags": [
           "contracts"
         ]
@@ -15058,7 +15058,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Contract Version Metadata",
+        "summary": "Get the metadata of a contract version",
         "tags": [
           "contracts"
         ]
@@ -15186,7 +15186,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Promote Contract Version",
+        "summary": "Make a published version the Latest",
         "tags": [
           "contracts"
         ]
@@ -15314,7 +15314,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Republish Contract Version",
+        "summary": "Republish an unpublished contract version",
         "tags": [
           "contracts"
         ]
@@ -15469,7 +15469,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Unpublish Contract Version",
+        "summary": "Unpublish a contract version",
         "tags": [
           "contracts"
         ]
@@ -15590,7 +15590,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Contract Version Validation Report",
+        "summary": "Get the validation report a version was published with",
         "tags": [
           "contracts"
         ]
@@ -15727,7 +15727,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Available Templates",
+        "summary": "List the templates available at a folder",
         "tags": [
           "contracts"
         ]
@@ -15886,7 +15886,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Preview Available Template Version",
+        "summary": "Preview the document of an available template version",
         "tags": [
           "contracts"
         ]
@@ -16033,7 +16033,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Cards Route",
+        "summary": "List the subscriber cards in a folder",
         "tags": [
           "contracts"
         ]
@@ -16169,7 +16169,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create Card Route",
+        "summary": "Create a subscriber card",
         "tags": [
           "contracts"
         ]
@@ -16336,7 +16336,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create Contract",
+        "summary": "Create a contract from an ODCS document",
         "tags": [
           "contracts"
         ]
@@ -16475,7 +16475,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create Contract From Template",
+        "summary": "Create a contract from a template version",
         "tags": [
           "contracts"
         ]
@@ -16614,7 +16614,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create Contract From Version",
+        "summary": "Create a contract from a version or draft of another contract",
         "tags": [
           "contracts"
         ]
@@ -16753,7 +16753,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create Contract From Starter",
+        "summary": "Create a contract from a generated starter document",
         "tags": [
           "contracts"
         ]
@@ -16934,7 +16934,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create Template Route",
+        "summary": "Create a template",
         "tags": [
           "contracts"
         ]
@@ -17060,7 +17060,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Compliance Drift",
+        "summary": "List the published contracts that no longer pass the rules in force",
         "tags": [
           "contracts"
         ]
@@ -17229,7 +17229,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Rule Set Dry Run",
+        "summary": "Dry-run a rule set version against published contracts",
         "tags": [
           "contracts"
         ]
@@ -17346,7 +17346,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Send a test email through the mail service",
+        "summary": "Send a test email to an address you choose",
         "tags": [
           "contracts"
         ]
@@ -17480,7 +17480,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Templates",
+        "summary": "List the templates you can see",
         "tags": [
           "contracts"
         ]
@@ -17588,7 +17588,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Template",
+        "summary": "Get a template",
         "tags": [
           "contracts"
         ]
@@ -17725,7 +17725,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Template Draft Document",
+        "summary": "Get the draft document of a template",
         "tags": [
           "contracts"
         ]
@@ -17913,7 +17913,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Update Template Draft",
+        "summary": "Replace the draft of a template",
         "tags": [
           "contracts"
         ]
@@ -18062,7 +18062,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Publish Template Route",
+        "summary": "Publish a template draft as a new version",
         "tags": [
           "contracts"
         ]
@@ -18170,7 +18170,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Template Versions",
+        "summary": "List the versions of a template",
         "tags": [
           "contracts"
         ]
@@ -18300,7 +18300,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Deprecate Template Version",
+        "summary": "Deprecate a template version",
         "tags": [
           "contracts"
         ]
@@ -18448,7 +18448,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Template Version Document",
+        "summary": "Get the document of a template version",
         "tags": [
           "contracts"
         ]
@@ -18645,7 +18645,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List All Pats Route",
+        "summary": "List the personal access tokens of every user",
         "tags": [
           "identity"
         ]
@@ -18746,7 +18746,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Revoke Any Pat Route",
+        "summary": "Revoke any user's personal access token",
         "tags": [
           "identity"
         ]
@@ -18884,7 +18884,7 @@
           }
         },
         "security": [],
-        "summary": "Login",
+        "summary": "Sign in with a local username and password",
         "tags": [
           "identity"
         ]
@@ -19023,7 +19023,7 @@
           }
         },
         "security": [],
-        "summary": "Logout",
+        "summary": "Sign out and revoke the refresh token",
         "tags": [
           "identity"
         ]
@@ -19132,7 +19132,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Rotate Password",
+        "summary": "Change your local password",
         "tags": [
           "identity"
         ]
@@ -19348,7 +19348,7 @@
           }
         },
         "security": [],
-        "summary": "Refresh",
+        "summary": "Exchange a refresh token for new tokens",
         "tags": [
           "identity"
         ]
@@ -19514,7 +19514,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search Entra Directory",
+        "summary": "Search the Microsoft Entra directory",
         "tags": [
           "identity"
         ]
@@ -19630,7 +19630,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Group Registrations",
+        "summary": "List the registered Entra groups",
         "tags": [
           "identity"
         ]
@@ -19754,7 +19754,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Register Group Route",
+        "summary": "Register an Entra group",
         "tags": [
           "identity"
         ]
@@ -19855,7 +19855,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Delete Group Registration",
+        "summary": "Remove the registration of an Entra group",
         "tags": [
           "identity"
         ]
@@ -19961,7 +19961,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Group Registration",
+        "summary": "Get a registered Entra group",
         "tags": [
           "identity"
         ]
@@ -20070,7 +20070,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Group Members",
+        "summary": "List the current members of a registered Entra group",
         "tags": [
           "identity"
         ]
@@ -20186,7 +20186,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Service Principal Registrations",
+        "summary": "List the registered Entra service principals",
         "tags": [
           "identity"
         ]
@@ -20310,7 +20310,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Register Service Principal Route",
+        "summary": "Register an Entra service principal",
         "tags": [
           "identity"
         ]
@@ -20418,7 +20418,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Service Principal Registration",
+        "summary": "Get a registered Entra service principal",
         "tags": [
           "identity"
         ]
@@ -20526,7 +20526,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Deactivate Service Principal Route",
+        "summary": "Deactivate a registered Entra service principal",
         "tags": [
           "identity"
         ]
@@ -20634,7 +20634,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Reactivate Service Principal Route",
+        "summary": "Reactivate a registered Entra service principal",
         "tags": [
           "identity"
         ]
@@ -20750,7 +20750,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Entra User Records",
+        "summary": "List the registered Entra users",
         "tags": [
           "identity"
         ]
@@ -20864,7 +20864,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Register User Route",
+        "summary": "Register an Entra user",
         "tags": [
           "identity"
         ]
@@ -20972,7 +20972,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Entra User Record",
+        "summary": "Get a registered Entra user",
         "tags": [
           "identity"
         ]
@@ -21080,7 +21080,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Deactivate Entra User Route",
+        "summary": "Deactivate a registered Entra user",
         "tags": [
           "identity"
         ]
@@ -21188,7 +21188,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Reactivate Entra User Route",
+        "summary": "Reactivate a registered Entra user",
         "tags": [
           "identity"
         ]
@@ -21347,7 +21347,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Folders",
+        "summary": "List the folders you can see",
         "tags": [
           "identity"
         ]
@@ -21471,7 +21471,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create Folder Route",
+        "summary": "Create a folder",
         "tags": [
           "identity"
         ]
@@ -21583,7 +21583,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Delete Folder Route",
+        "summary": "Delete an empty folder",
         "tags": [
           "identity"
         ]
@@ -21689,7 +21689,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Folder",
+        "summary": "Get a folder",
         "tags": [
           "identity"
         ]
@@ -21825,7 +21825,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Rename Folder Route",
+        "summary": "Rename a folder",
         "tags": [
           "identity"
         ]
@@ -21943,7 +21943,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Archive Folder",
+        "summary": "Archive a folder",
         "tags": [
           "identity"
         ]
@@ -22090,7 +22090,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Set Block Inheritance Route",
+        "summary": "Block or allow access inherited from parent folders",
         "tags": [
           "identity"
         ]
@@ -22199,7 +22199,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Check Folder Deletion",
+        "summary": "Check what blocks deleting a folder",
         "tags": [
           "identity"
         ]
@@ -22307,7 +22307,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Effective Access",
+        "summary": "Get your roles and permissions at a folder",
         "tags": [
           "identity"
         ]
@@ -22416,7 +22416,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Grantable Groups",
+        "summary": "List the groups you may grant a role to at a folder",
         "tags": [
           "identity"
         ]
@@ -22552,7 +22552,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Grants",
+        "summary": "List the role grants at a folder",
         "tags": [
           "identity"
         ]
@@ -22688,7 +22688,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create Grant Route",
+        "summary": "Grant a role at a folder",
         "tags": [
           "identity"
         ]
@@ -22806,7 +22806,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Unarchive Folder",
+        "summary": "Unarchive a folder",
         "tags": [
           "identity"
         ]
@@ -22917,7 +22917,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Revoke Grant Route",
+        "summary": "Revoke a role grant",
         "tags": [
           "identity"
         ]
@@ -23023,7 +23023,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Grant",
+        "summary": "Get a role grant",
         "tags": [
           "identity"
         ]
@@ -23156,7 +23156,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Groups",
+        "summary": "List the groups you can see",
         "tags": [
           "identity"
         ]
@@ -23280,7 +23280,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create Group Route",
+        "summary": "Create a group",
         "tags": [
           "identity"
         ]
@@ -23381,7 +23381,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Delete Group Route",
+        "summary": "Delete a group",
         "tags": [
           "identity"
         ]
@@ -23487,7 +23487,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Group",
+        "summary": "Get a group",
         "tags": [
           "identity"
         ]
@@ -23623,7 +23623,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Rename Group Route",
+        "summary": "Rename a group",
         "tags": [
           "identity"
         ]
@@ -23759,7 +23759,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Members",
+        "summary": "List the members of a group",
         "tags": [
           "identity"
         ]
@@ -23895,7 +23895,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Add Member Route",
+        "summary": "Add a member to a group",
         "tags": [
           "identity"
         ]
@@ -24007,7 +24007,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Remove Member Route",
+        "summary": "Remove a member from a group",
         "tags": [
           "identity"
         ]
@@ -24084,7 +24084,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Me",
+        "summary": "Get your identity, groups, roles and permissions",
         "tags": [
           "identity"
         ]
@@ -24199,7 +24199,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Update Me",
+        "summary": "Change your display name",
         "tags": [
           "identity"
         ]
@@ -24315,7 +24315,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Capabilities",
+        "summary": "Get what you may do at a folder or globally",
         "tags": [
           "identity"
         ]
@@ -24432,7 +24432,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Set or clear the caller's own email",
+        "summary": "Set or clear your email address",
         "tags": [
           "identity"
         ]
@@ -24509,7 +24509,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List the caller's active sessions",
+        "summary": "List your active sessions",
         "tags": [
           "identity"
         ]
@@ -24698,7 +24698,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Sign one of the caller's sessions out",
+        "summary": "Sign out one of your sessions",
         "tags": [
           "identity"
         ]
@@ -24814,7 +24814,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Pats",
+        "summary": "List your personal access tokens",
         "tags": [
           "identity"
         ]
@@ -24928,7 +24928,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create Pat Route",
+        "summary": "Create a personal access token",
         "tags": [
           "identity"
         ]
@@ -25029,7 +25029,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Revoke Pat Route",
+        "summary": "Revoke one of your personal access tokens",
         "tags": [
           "identity"
         ]
@@ -25135,7 +25135,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Display names for principal ids",
+        "summary": "Look up the display names of principal IDs",
         "tags": [
           "identity"
         ]
@@ -25268,7 +25268,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Service Accounts Route",
+        "summary": "List the service accounts you can see",
         "tags": [
           "identity"
         ]
@@ -25392,7 +25392,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create Service Account Route",
+        "summary": "Create a service account",
         "tags": [
           "identity"
         ]
@@ -25500,7 +25500,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Service Account",
+        "summary": "Get a service account",
         "tags": [
           "identity"
         ]
@@ -25636,7 +25636,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Rename Service Account Route",
+        "summary": "Rename a service account",
         "tags": [
           "identity"
         ]
@@ -25744,7 +25744,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Deactivate Service Account Route",
+        "summary": "Deactivate a service account",
         "tags": [
           "identity"
         ]
@@ -25852,7 +25852,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Keys Route",
+        "summary": "List the keys of a service account",
         "tags": [
           "identity"
         ]
@@ -25988,7 +25988,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create Key Route",
+        "summary": "Create a service-account key",
         "tags": [
           "identity"
         ]
@@ -26099,7 +26099,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Revoke Key Route",
+        "summary": "Revoke a service-account key",
         "tags": [
           "identity"
         ]
@@ -26207,7 +26207,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Reactivate Service Account Route",
+        "summary": "Reactivate a service account",
         "tags": [
           "identity"
         ]
@@ -27834,7 +27834,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Users",
+        "summary": "List the local users",
         "tags": [
           "identity"
         ]
@@ -27948,7 +27948,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create User Route",
+        "summary": "Create a local user",
         "tags": [
           "identity"
         ]
@@ -28056,7 +28056,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get User",
+        "summary": "Get a local user",
         "tags": [
           "identity"
         ]
@@ -28182,7 +28182,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Update User Display Name",
+        "summary": "Change a local user's display name",
         "tags": [
           "identity"
         ]
@@ -28300,7 +28300,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Deactivate User",
+        "summary": "Deactivate a local user",
         "tags": [
           "identity"
         ]
@@ -28408,7 +28408,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Reactivate User",
+        "summary": "Reactivate a local user",
         "tags": [
           "identity"
         ]
@@ -28738,7 +28738,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Sign one of a local user's sessions out",
+        "summary": "Sign out one session of a local user",
         "tags": [
           "identity"
         ]
@@ -28890,7 +28890,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Available Rule Sets",
+        "summary": "List the rule sets that apply at a folder",
         "tags": [
           "validation"
         ]
@@ -29008,7 +29008,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Available Rule Set",
+        "summary": "Get a rule set that applies at a folder",
         "tags": [
           "validation"
         ]
@@ -29138,7 +29138,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Available Rule Set Version",
+        "summary": "Get a version of a rule set that applies at a folder",
         "tags": [
           "validation"
         ]
@@ -29287,7 +29287,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Set Platform Rule Set Paused",
+        "summary": "Pause or resume a platform rule set",
         "tags": [
           "validation"
         ]
@@ -29447,7 +29447,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Reschedule Platform Rule Set Version",
+        "summary": "Change when a platform rule set version is enforced",
         "tags": [
           "validation"
         ]
@@ -29587,7 +29587,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Enforce Platform Rule Set Version Now",
+        "summary": "Enforce a platform rule set version now",
         "tags": [
           "validation"
         ]
@@ -29696,7 +29696,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Folder Rule Sets",
+        "summary": "List the rule sets held at a folder",
         "tags": [
           "validation"
         ]
@@ -29833,7 +29833,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create Rule Set Route",
+        "summary": "Create a rule set",
         "tags": [
           "validation"
         ]
@@ -30046,7 +30046,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Validate On Demand",
+        "summary": "Validate an uploaded contract without saving it",
         "tags": [
           "validation"
         ]
@@ -30158,7 +30158,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Delete Rule Set Route",
+        "summary": "Delete a rule set that was never published",
         "tags": [
           "validation"
         ]
@@ -30265,7 +30265,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Rule Set",
+        "summary": "Get a rule set and its draft",
         "tags": [
           "validation"
         ]
@@ -30450,7 +30450,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Update Rule Set Draft",
+        "summary": "Replace the draft of a rule set",
         "tags": [
           "validation"
         ]
@@ -30559,7 +30559,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Check Rule Set Draft",
+        "summary": "Check the draft of a rule set",
         "tags": [
           "validation"
         ]
@@ -30708,7 +30708,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Delete Draft Rule",
+        "summary": "Remove one rule from a draft",
         "tags": [
           "validation"
         ]
@@ -30901,7 +30901,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Put Draft Rule",
+        "summary": "Create or replace one rule in a draft",
         "tags": [
           "validation"
         ]
@@ -31040,7 +31040,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Set Rule Set Mandatory",
+        "summary": "Make a rule set mandatory or optional",
         "tags": [
           "validation"
         ]
@@ -31189,7 +31189,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Publish Rule Set Route",
+        "summary": "Publish a rule set draft as a new version",
         "tags": [
           "validation"
         ]
@@ -31298,7 +31298,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Rule Set Versions",
+        "summary": "List the published versions of a rule set",
         "tags": [
           "validation"
         ]
@@ -31417,7 +31417,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Rule Set Version",
+        "summary": "Get a rule set version",
         "tags": [
           "validation"
         ]
@@ -31547,7 +31547,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Deprecate Rule Set Version",
+        "summary": "Deprecate a rule set version",
         "tags": [
           "validation"
         ]
@@ -31697,7 +31697,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Reschedule Rule Set Version",
+        "summary": "Change when a rule set version is enforced",
         "tags": [
           "validation"
         ]
@@ -31827,7 +31827,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Enforce Rule Set Version Now",
+        "summary": "Enforce a rule set version now",
         "tags": [
           "validation"
         ]

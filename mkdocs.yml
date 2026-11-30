@@ -1,6 +1,8 @@
 # Contractum docs site, built by Zensical (`uv run --group docs zensical build --strict`, run from
 # the repository root). Pages must read correctly on GitHub too, so no site-only syntax: use GitHub
-# alerts (`> [!NOTE]`, rendered by gh-admonitions) and plain fenced blocks, no snippets, no tabs.
+# alerts (`> [!NOTE]`, rendered by gh-admonitions) and plain fenced blocks, no snippets, no tabs,
+# no plugin directives such as mkdocstrings `:::` blocks. The reference pages are generated as plain
+# Markdown (see docs/user/reference).
 site_name: Contractum
 # The GitHub Pages address. The Pages job sets DOCS_SITE_URL from actions/configure-pages, so a
 # deployed site always has the right URL; local and pull-request builds use this default.
@@ -31,18 +33,6 @@ plugins:
   - search
   # Built into Zensical: "> [!NOTE]" renders on GitHub and as an admonition on the site.
   - gh-admonitions
-  - mkdocstrings:
-      default_handler: python
-      handlers:
-        python:
-          # griffe reads the SDK source statically; the SDK is not installed in the root lock.
-          paths: [clients/python/src]
-          options:
-            show_source: false
-            members_order: source
-            filters: ["!^_"]
-            show_signature_annotations: true
-            separate_signature: true
 
 nav:
   - Home: index.md
@@ -50,6 +40,7 @@ nav:
   - For users:
       - Getting started: user/getting-started.md
       - SDK and CLI: user/sdk-cli.md
+      - Live sources: user/live-sources.md
       - Subscriptions: user/subscriptions.md
       - API guide: user/api-guide.md
       - Writing rules: user/writing-rules.md
@@ -78,3 +69,4 @@ nav:
           - 05 Audit and events: dev/architecture/05-audit-and-events.md
           - 06 Platform and operations: dev/architecture/06-platform-and-operations.md
       - API design decisions: dev/api-design-decisions.md
+      - Route rules: dev/route-rules.md

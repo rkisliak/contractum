@@ -186,6 +186,7 @@ _IF_MATCH_PARAMETER = {
 
 @router.post(
     "/contracts/{contract_id}/drafts",
+    summary="Start a new draft of a contract",
     status_code=201,
     response_model=ContractDraftWriteOut,
     dependencies=[require("contract:update", target=contract_folder)],
@@ -241,6 +242,7 @@ async def create_contract_draft(
 
 @router.delete(
     "/contracts/{contract_id}/drafts/{draft_id}",
+    summary="Discard a draft",
     status_code=204,
     response_class=Response,
     dependencies=[require("contract:update", target=contract_folder)],
@@ -279,6 +281,7 @@ async def delete_contract_draft(
 
 @router.put(
     "/contracts/{contract_id}/drafts/{draft_id}",
+    summary="Replace the document of a draft",
     status_code=200,
     response_model=ContractDraftWriteOut,
     dependencies=[require("contract:update", target=contract_folder)],
@@ -435,6 +438,7 @@ async def _record_refused_publish(
 
 @router.post(
     "/contracts/{contract_id}/drafts/{draft_id}/publish",
+    summary="Publish a draft as a new version",
     status_code=201,
     response_model=ContractVersionPublishedOut,
     dependencies=[require("contract:publish", target=contract_folder)],
@@ -531,6 +535,7 @@ async def publish_contract_draft(
 
 @router.post(
     "/contracts/{contract_id}/drafts/{draft_id}/validate",
+    summary="Validate a stored draft without changing it",
     response_model=ContractDraftValidationOut,
     dependencies=[require("contract:read", target=contract_folder)],
     responses={
@@ -563,6 +568,7 @@ async def validate_contract_draft(
 
 @router.get(
     "/contracts/{contract_id}/drafts",
+    summary="List the drafts of a contract",
     response_model=ContractDraftListOut,
     dependencies=[require("contract:read", target=contract_folder)],
     responses={404: {"description": "Contract not found, or not visible to the caller"}},
@@ -577,6 +583,7 @@ async def list_contract_drafts(
 
 @router.get(
     "/contracts/{contract_id}/drafts/{draft_id}",
+    summary="Get the metadata of a draft",
     response_model=ContractDraftOut,
     dependencies=[require("contract:read", target=contract_folder)],
     responses={404: {"description": "Contract or draft not found, or not visible to the caller"}},
@@ -597,6 +604,7 @@ async def get_contract_draft(
 
 @router.get(
     "/contracts/{contract_id}/drafts/{draft_id}/document",
+    summary="Get the document of a draft",
     response_class=Response,
     dependencies=[require("contract:read", target=contract_folder)],
     responses={

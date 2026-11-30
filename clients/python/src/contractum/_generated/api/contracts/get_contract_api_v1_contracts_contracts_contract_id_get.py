@@ -113,7 +113,7 @@ def sync_detailed(
     client: AuthenticatedClient,
 
 ) -> Response[ContractMetadataOut | Problem]:
-    """ Get Contract
+    """ Get the metadata of a contract
 
      Contract metadata of the head row; content-derived fields are null without ``contract:read``.
 
@@ -151,7 +151,7 @@ def sync(
     client: AuthenticatedClient,
 
 ) -> ContractMetadataOut | Problem | None:
-    """ Get Contract
+    """ Get the metadata of a contract
 
      Contract metadata of the head row; content-derived fields are null without ``contract:read``.
 
@@ -184,7 +184,7 @@ async def asyncio_detailed(
     client: AuthenticatedClient,
 
 ) -> Response[ContractMetadataOut | Problem]:
-    """ Get Contract
+    """ Get the metadata of a contract
 
      Contract metadata of the head row; content-derived fields are null without ``contract:read``.
 
@@ -222,7 +222,7 @@ async def asyncio(
     client: AuthenticatedClient,
 
 ) -> ContractMetadataOut | Problem | None:
-    """ Get Contract
+    """ Get the metadata of a contract
 
      Contract metadata of the head row; content-derived fields are null without ``contract:read``.
 

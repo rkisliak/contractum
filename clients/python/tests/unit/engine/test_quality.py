@@ -17,7 +17,7 @@ from contractum.engine.backend import RunOptions
 from contractum.engine.checks import CheckOutcome, ColumnPresent, QualityMetric, RowCount
 from contractum.engine.nested import NestedColumn
 from contractum.engine.plan import PlanOptions, plan
-from contractum.engine.quality import evaluate_quality
+from contractum.engine.quality import WHOLE_TABLE_REASON, evaluate_quality
 from contractum.odcs import find_object
 from contractum.report.model import CheckResult, ContractInfo, DatasetInfo, ToolInfo, build_report
 
@@ -384,16 +384,26 @@ def test_row_count_of_a_sample_is_skipped() -> None:
     assert outcome.skipped_reason == "row count of a sample is meaningless"
 
 
-def test_a_duplicate_pass_on_a_sample_says_so_and_carries_the_sampled_flag() -> None:
+def test_a_duplicate_check_on_a_clean_sample_is_skipped_never_passed() -> None:
     table = pa.table({"x": pa.array([1, 2, 3, 4], pa.int64())})
 
     outcome = _quality_outcome({"metric": "duplicateValues", "mustBe": 0}, table, sampled=True)
     unique = run_properties([prop("x", "integer", unique=True)], table)["t.x.unique"]
 
-    assert outcome.status == "passed"
+    assert outcome.status == "skipped"
     assert outcome.sampled is True
-    assert outcome.message == "passed on a sample only"
+    assert outcome.skipped_reason == WHOLE_TABLE_REASON
     assert unique.status == "passed"
+
+
+def test_a_duplicate_found_in_a_sample_fails_and_carries_the_sampled_flag() -> None:
+    table = pa.table({"x": pa.array([1, 1, 3, 4], pa.int64())})
+
+    outcome = _quality_outcome({"metric": "duplicateValues", "mustBe": 0}, table, sampled=True)
+
+    assert outcome.status == "failed"
+    assert outcome.sampled is True
+    assert outcome.message == "duplicateValues is 1 in the sample, expected equal to 0"
 
 
 def test_a_null_pass_on_a_sample_carries_no_sample_note() -> None:

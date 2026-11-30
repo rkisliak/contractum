@@ -1,15 +1,15 @@
 # Contributing to Contractum
 
-Thank you for your interest in Contractum. This page explains how the repository works today, so
-you know what to expect before you spend time on a change.
+Thank you for your interest in Contractum. This page explains how the repository works, so you know
+what to expect before you spend time on a change.
 
 Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Who can open issues and pull requests
 
-Issues and pull requests are currently limited to collaborators of this repository. If you are not
-a collaborator, you can still read the code and the docs, run Contractum locally, and report a
-security problem privately (see below).
+Issues and pull requests are limited to collaborators of this repository. If you are not a
+collaborator, you can still read the code and the docs, run Contractum locally, and
+[report a security problem](#reporting-a-security-problem) privately.
 
 ## Reporting a security problem
 
@@ -17,9 +17,9 @@ Do not open a public issue for a vulnerability. Report it privately through GitH
 vulnerability reporting: [open a security advisory](https://github.com/rkisliak/contractum/security/advisories/new).
 [Security](docs/security.md) describes how Contractum is protected and checked.
 
-## Licence
+## License
 
-The Contractum server and the Python SDK and CLI have different licences: see [LICENSE](LICENSE)
+The Contractum server and the Python SDK and CLI have different licenses: see [LICENSE](LICENSE)
 and [clients/python/LICENSE](clients/python/LICENSE). Read them before you contribute.
 
 ## Set up a development environment
@@ -36,7 +36,7 @@ and [clients/python/LICENSE](clients/python/LICENSE). Read them before you contr
 machine.
 
 Run `sh scripts/setup-hooks.sh` once per clone. It turns on the git hooks of the docs gate (see
-below and [The docs gate](docs/dev/ci-and-github.md#the-docs-gate)).
+[The docs gate](docs/dev/ci-and-github.md#the-docs-gate)).
 
 ## What a change must pass
 
@@ -48,21 +48,25 @@ A pull request into `main` merges only when all of these are true:
 - **Code scanning is clean:** no new CodeQL alert of high severity or above.
 - **Every review thread is resolved.**
 
-The project also holds every change to these rules:
+Every change must also follow these rules:
 
 - **Security comes first.** Fix the root cause of a scanner finding. Do not hide it with an
   exclusion, an ignore entry or a suppression comment. A proven false positive goes on the matching
   ignore list only with a written reason, and an expiry date where the format allows one.
-- **Coverage stays at 98% or more** for the whole project, measured from real unit and integration
-  tests together (`scripts/coverage_gate.py`). New code aims for 100%. The SDK in
-  `clients/python/` has its own 98% floors in the `sdk` workflow.
+- **Coverage stays at 98% or more**, measured from real unit and integration tests together. Each
+  service and shared library has its own floor in `[tool.dc-coverage.thresholds]` of
+  `pyproject.toml`, and `scripts/coverage_gate.py` fails the full gate when a package drops below
+  it. New code aims for 100%. The SDK in `clients/python/` has its own 98% floors in the `sdk`
+  workflow.
 - **Docs stay current.** A change a reader could notice updates the matching page under `docs/` or
-  `README.md` in the same pull request. The pull request template asks you to confirm this. The
-  docs checks are the ones in [CI and GitHub](docs/dev/ci-and-github.md): markdownlint, typos,
-  lychee, `zensical build --strict` and the docs gate. The gate fails a change to the API, the SDK
-  and CLI, the UI, the settings, the Helm chart or the release workflow that changes no doc. A
-  change with no reader-visible effect ends its pull request description with
-  `Docs-Impact: none — <reason>`.
+  `README.md` in the same pull request. The pull request template asks you to confirm this.
+  - The docs checks are the ones in [CI and GitHub](docs/dev/ci-and-github.md): markdownlint,
+    typos, lychee, `zensical build --strict` and the docs gate.
+  - The docs gate fails a change to the API, the SDK and CLI, the UI, the settings, the Helm chart
+    or the release workflow that changes no doc. The git hooks run it on every commit. In a pull
+    request, `docs-gate` is not a required check.
+  - A change with no reader-visible effect ends its pull request description with
+    `Docs-Impact: none — <reason>`.
 - **No secrets or personal data** in code, docs, tests or commit messages.
 
 ## Commit messages and pull requests
@@ -91,6 +95,6 @@ How pull requests work:
 - Fill in the pull request template: a summary of what changes and why, the docs status, and the
   checks you ran.
 - Pull requests are merged with **squash merge** only, and `main` keeps a linear history. The pull
-  request title becomes the commit subject on `main`, so it must follow the format above.
+  request title becomes the commit subject on `main`, so it must follow Conventional Commits.
 - The branch is deleted after the merge.
 - Dependency updates come from Dependabot. Nothing merges automatically.

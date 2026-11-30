@@ -90,6 +90,7 @@ _COMMON_RESPONSES: dict[int | str, dict[str, object]] = {
 
 @router.get(
     "/contracts/{contract_id}/rule-sets",
+    summary="List the rule sets attached to a contract",
     response_model=ContractRuleSetAttachmentListOut,
     dependencies=[require("contract:read-metadata", target=contract_folder)],
     responses=_COMMON_RESPONSES,
@@ -106,6 +107,7 @@ async def list_contract_rule_sets(
 
 @router.put(
     "/contracts/{contract_id}/rule-sets/{rule_set_id}",
+    summary="Attach a rule set to a contract or change its pinned version",
     status_code=201,
     response_model=ContractRuleSetAttachResultOut,
     dependencies=[require("contract:update", target=contract_folder)],
@@ -174,6 +176,7 @@ def _result(
 
 @router.delete(
     "/contracts/{contract_id}/rule-sets/{rule_set_id}",
+    summary="Detach a rule set from a contract",
     status_code=204,
     dependencies=[require("contract:update", target=contract_folder)],
     responses={

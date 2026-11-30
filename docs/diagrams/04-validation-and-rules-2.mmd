@@ -1,28 +1,25 @@
 sequenceDiagram
-    autonumber
     actor U as Data engineer
-    participant G as Gateway
     participant C as contracts
     participant V as validation
     participant I as identity PDP
-    participant S as Sandbox workers
+    participant S as sandbox workers
     participant DB as validation DB
-    U->>G: POST /api/v1/contracts/contracts/{id}/drafts/{draft_id}/publish
-    G->>C: forward with the user's bearer
-    C->>C: check contract:publish, local ODCS check
-    C->>V: POST /internal/v1/validation/folders/{folder_id}/runs
-    Note over C,V: mode publish, document bytes, attachments, baseline, ref facts, same bearer
-    V->>I: check contract:validate at folder_id
-    I-->>V: allow plus folder facts and ancestor_ids
-    V->>V: re-parse bytes, ODCS JSON Schema
+    U->>C: POST .../drafts/<br/>{draft_id}/publish<br/>through the gateway
+    Note over U,C: contracts checks contract:publish and runs its local ODCS check
+    C->>V: POST /internal/v1/<br/>validation/folders/<br/>{folder_id}/runs
+    Note over C,V: publish mode, document bytes, attachments, baseline, ref facts, the same bearer
+    V->>I: check<br/>contract:validate<br/>at folder_id
+    I-->>V: allow, folder facts,<br/>ancestor_ids
+    Note over V,I: re-parse the bytes, ODCS JSON Schema
     V->>DB: read now, mandatory sets, attachments
-    V->>V: resolve rule sets, diff against baseline
-    V->>S: evaluate units, no session held
+    Note over V,I: resolve rule sets, diff against the baseline
+    V->>S: evaluate the units, no session held
     S-->>V: pass, fail or error per rule
-    V->>DB: insert validation_run, immutable
+    V->>DB: insert the immutable validation_run
     V-->>C: run_id, pins, report
     alt publishable
-        C-->>U: 201 new version, pins recorded
+        C-->>U: 201 new version,<br/>pins recorded
     else not publishable
-        C-->>U: 422 contract-validation-failed with the report
+        C-->>U: 422<br/>contract-validation-failed<br/>with the report
     end

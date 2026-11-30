@@ -27,12 +27,22 @@ from contractum.engine.checks import CheckOutcome, CheckSpec, Plan, Skipped
 from contractum.engine.lifecycle import lifecycle_outcome
 from contractum.engine.masking import MaskMode
 from contractum.engine.plan import PlanOptions, plan
-from contractum.engine.sampling import apply_sampling
+from contractum.engine.quality import WHOLE_TABLE_REASONS
+from contractum.engine.sampling import apply_sampling, with_source_total
 from contractum.errors import UsageError
 from contractum.odcs import SchemaObject, find_object, load_document
-from contractum.report.model import ContractInfo, DatasetInfo, Report, ToolInfo, build_report
+from contractum.report.model import (
+    FIRST_N_SAMPLING,
+    ContractInfo,
+    DatasetInfo,
+    Report,
+    SourceInfo,
+    ToolInfo,
+    build_report,
+)
 from contractum.sources import LoadedDataset, load_dataset
 from contractum.sources.coerce import coerce_to_contract
+from contractum.sources.live import LiveSource, checked_limits
 
 SCHEMA_ONLY_REASON = "schema-only run"
 _SCHEMA_ONLY_RULES = frozenset({"present", "type", "physical_type", "extra_columns"})
@@ -45,7 +55,12 @@ _SUFFIX_MEDIA = {
 
 
 class TestOptions(BaseModel):
-    """How a test run reads, samples and judges a dataset (frozen and validated)."""
+    """How a test run reads, samples and judges a dataset (frozen and validated).
+
+    For a live source ``limit`` defaults to 10,000 rows (at most 1,000,000) and ``timeout`` is
+    the read's wall-clock limit in seconds (60 by default, at most 600); for a file ``limit``
+    has no ceiling and ``timeout`` is refused.
+    """
 
     __test__: ClassVar[bool] = False
 
@@ -68,6 +83,8 @@ class TestOptions(BaseModel):
     schema_only: bool = False
     format: str | None = None
     dialect: str | None = None
+    table: str | None = None
+    timeout: int | None = None
 
     @field_validator("sample")
     @classmethod
@@ -94,10 +111,19 @@ def run_test(
 
     ``contract`` is a document mapping, YAML or JSON text or bytes, a file path, or any object
     with ``document`` and ``info`` attributes (a fetched ``ContractVersion``). ``data`` is a
-    pandas, polars or pyarrow object, an Arrow stream, or a path to a Parquet, CSV, TSV, JSON,
-    NDJSON file or a Delta table.
+    pandas, polars or pyarrow object, an Arrow stream, a path to a Parquet, CSV, TSV, JSON,
+    NDJSON file or a Delta table, or an open live source (``contractum.sources.live.connect``).
     """
     opts = options or TestOptions()
+    if isinstance(data, LiveSource):
+        if opts.sample is not None:
+            raise UsageError(
+                "random sampling (--sample) is not available for live sources",
+                hint="use --limit to test the first rows of the table",
+            )
+        checked_limits(opts.limit, opts.timeout)
+    elif opts.timeout is not None:
+        raise UsageError("--timeout applies to a live source (--source) only")
     started = datetime.now(UTC)
     clock = time.monotonic()
     document, info = _contract_of(contract, contract_info)
@@ -111,6 +137,8 @@ def run_test(
         schema_only=opts.schema_only,
         dialect=opts.dialect,
         object_name=_object_names(obj),
+        table=opts.table,
+        timeout=opts.timeout,
     )
     run = _schema_run(obj, opts, loaded) if loaded.schema_only else _data_run(obj, opts, loaded)
     lifecycle = lifecycle_outcome(
@@ -123,15 +151,7 @@ def run_test(
     return build_report(
         tool=ToolInfo(version=contractum.__version__),
         contract=info,
-        dataset=DatasetInfo(
-            kind=loaded.kind,
-            location=loaded.location,
-            rows_total=run.rows_total,
-            rows_tested=run.rows_tested,
-            sampled=run.sampled,
-            limit=None if loaded.schema_only else opts.limit,
-            schema_only=loaded.schema_only,
-        ),
+        dataset=_dataset_info(loaded, run, opts),
         plan=run.plan,
         outcomes=run.outcomes,
         lifecycle=lifecycle,
@@ -149,6 +169,59 @@ class _Run:
     rows_total: int | None
     rows_tested: int
     sampled: bool
+    partial: bool = False
+
+
+def _dataset_info(loaded: LoadedDataset, run: _Run, opts: TestOptions) -> DatasetInfo:
+    """The dataset block: what was read, and for a live or partial read which window it was.
+
+    The window fields stay unset (and out of the JSON) for a local run that saw every row and
+    for any schema-only run, which reads no rows.
+    """
+    rows_read = not loaded.schema_only
+    live = loaded.source is not None
+    window = rows_read and (live or run.partial)
+    return DatasetInfo(
+        kind=loaded.kind,
+        location=loaded.location,
+        rows_total=run.rows_total,
+        rows_tested=run.rows_tested,
+        sampled=run.sampled,
+        limit=opts.limit if rows_read else None,
+        schema_only=loaded.schema_only,
+        sampling=FIRST_N_SAMPLING if live and rows_read else None,
+        requested_limit=loaded.requested_limit if rows_read else None,
+        stop_reason=loaded.stop_reason if rows_read else None,
+        partial=run.partial if window else None,
+        whole_table_not_evaluated=_whole_table_not_evaluated(run) if window else None,
+        source=_source_info(loaded),
+    )
+
+
+def _whole_table_not_evaluated(run: _Run) -> int:
+    """How many whole-table checks the window could not judge, at plan time or in the backend."""
+    reasons: dict[str, str | None] = {entry.check_id: entry.reason for entry in run.plan.skipped}
+    for outcome in run.outcomes:
+        reasons[outcome.check_id] = outcome.skipped_reason if outcome.status == "skipped" else None
+    return sum(1 for reason in reasons.values() if reason in WHOLE_TABLE_REASONS)
+
+
+def _source_info(loaded: LoadedDataset) -> SourceInfo | None:
+    """What the report says about a live source: its descriptor and the resolved table."""
+    descriptor = loaded.source
+    if descriptor is None:
+        return None
+    return SourceInfo(
+        kind=descriptor.kind,
+        host=descriptor.host or None,
+        port=descriptor.port,
+        database=descriptor.database,
+        schema_name=descriptor.schema,
+        object=loaded.source_object,
+        auth=descriptor.auth,
+        tls=descriptor.tls,
+        columns_from=descriptor.columns_from,
+    )
 
 
 def _data_run(obj: SchemaObject, opts: TestOptions, loaded: LoadedDataset) -> _Run:
@@ -162,12 +235,15 @@ def _data_run(obj: SchemaObject, opts: TestOptions, loaded: LoadedDataset) -> _R
         ignore_case=opts.ignore_case,
         max_samples=opts.max_failures,
     )
-    if loaded.rows_total is not None:
-        sampling = dataclasses.replace(sampling, rows_total=loaded.rows_total)
-    the_plan = plan(obj, _plan_options(opts, sampled=sampling.sampled))
+    sampling = with_source_total(sampling, loaded.rows_total)
+    if loaded.partial:
+        sampling = dataclasses.replace(sampling, partial=True)
+    the_plan = plan(obj, _plan_options(opts, sampled=sampling.sampled, partial=sampling.partial))
     backend = ArrowBackend.from_sampling(table, sampling, parse_failures=failures)
     outcomes = backend.evaluate(the_plan.checks, _run_options(opts))
-    return _Run(the_plan, outcomes, loaded.rows_total, table.num_rows, sampling.sampled)
+    return _Run(
+        the_plan, outcomes, loaded.rows_total, table.num_rows, sampling.sampled, sampling.partial
+    )
 
 
 def _schema_run(obj: SchemaObject, opts: TestOptions, loaded: LoadedDataset) -> _Run:
@@ -212,22 +288,28 @@ def _run_options(opts: TestOptions) -> RunOptions:
 
 
 def _object_names(obj: SchemaObject) -> tuple[str, ...]:
-    """The names a SQL table may carry to be this schema object: its name and physicalName."""
-    return tuple(name for name in (obj.name, obj.physical_name) if name)
+    """The names a SQL table may carry to be this schema object: physicalName, then its name.
+
+    A live source tries them in this order; a DDL file matches any of them.
+    """
+    return tuple(name for name in (obj.physical_name, obj.name) if name)
 
 
-def _plan_options(opts: TestOptions, *, sampled: bool, schema_only: bool = False) -> PlanOptions:
+def _plan_options(
+    opts: TestOptions, *, sampled: bool, partial: bool = False, schema_only: bool = False
+) -> PlanOptions:
     return PlanOptions(
         extra=opts.extra,
         strict_types=opts.strict_types,
         mask=opts.mask,
         sampled=sampled,
+        partial=partial,
         schema_only=schema_only,
     )
 
 
 def _with_unread_columns(loaded: LoadedDataset, opts: TestOptions) -> pa.Table:
-    """The table, plus an all-null placeholder for each column a reader skipped.
+    """The table, plus an all-null placeholder (with the field metadata) for each skipped column.
 
     Only the extra-columns check looks at a column nobody asked for, and it only needs the name,
     so skipped columns of the file are added as zero-cost null columns unless extras are allowed.
@@ -235,9 +317,12 @@ def _with_unread_columns(loaded: LoadedDataset, opts: TestOptions) -> pa.Table:
     table = loaded.table
     if opts.extra == "allow":
         return table
-    for name in loaded.schema.names:
-        if name not in table.column_names:
-            table = table.append_column(name, pa.nulls(table.num_rows))
+    for field in loaded.schema:
+        if field.name not in table.column_names:
+            # The catalog metadata stays: a live column whose type is not comparable is listed
+            # as such by the extra-columns check.
+            placeholder = pa.field(field.name, pa.null(), metadata=field.metadata)
+            table = table.append_column(placeholder, pa.nulls(table.num_rows))
     return table
 
 

@@ -1,23 +1,22 @@
 sequenceDiagram
-    autonumber
     actor P as Policy Manager
     participant C as contracts
     participant V as validation
     participant I as identity PDP
-    participant S as Sandbox batch pool
-    P->>C: POST /api/v1/contracts/governance/rule-set-dry-runs
-    C->>V: GET /api/v1/validation/rule-sets/{rule_set_id} with the caller's bearer
-    V-->>C: rule set and its folder, or 404
+    participant S as sandbox batch pool
+    P->>C: POST /api/v1/<br/>contracts/governance/<br/>rule-set-dry-runs
+    C->>V: 1. GET the rule set<br/>with the caller's<br/>bearer
+    V-->>C: the rule set and its<br/>folder, or 404
     C->>I: check ruleset:dry-run and the caller's scope
-    C->>C: next keyset page of contracts with a Latest, at most 25
-    C->>V: POST /internal/v1/validation/rule-sets/{rule_set_id}/dry-run
-    V->>I: check ruleset:dry-run at each distinct item folder
-    V->>S: take a batch slot, then one run slot per document
-    loop each document, page clock checked first
+    Note over P,C: 2. next keyset page of contracts with a Latest, at most 25
+    C->>V: POST /internal/v1/<br/>validation/rule-sets/<br/>{rule_set_id}/dry-run
+    V->>I: 3. check<br/>ruleset:dry-run at<br/>every item folder
+    V->>S: 4. one batch slot, then a run slot per document
+    loop each document, the page budget checked first
         S-->>V: pass, fail or error per rule
     end
-    V-->>C: per-contract verdicts, rule keys, at most 20 pointers per rule
-    C->>I: which contracts may the caller read
-    C->>C: hide names without contract:read-metadata, drop pointers without contract:read
-    C->>C: write one counts-only audit event governance.rule_set_dry_run
-    C-->>P: items, summary, next_cursor, total_in_scope
+    V-->>C: 5. verdicts, rule<br/>keys, at most 20<br/>pointers per rule
+    C->>I: which contracts may the caller read?
+    Note over P,C: hide names without contract:read-metadata, pointers without contract:read
+    Note over P,C: 6. one counts-only audit event, nothing stored
+    C-->>P: items, summary,<br/>next_cursor,<br/>total_in_scope

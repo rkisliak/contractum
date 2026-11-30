@@ -7,18 +7,33 @@ nothing), and every recorded request is a GET or a HEAD. Not a single POST is se
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from types import TracebackType
+from typing import Any, Self
 
 import httpx
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+import yaml
 from support.datasets import arrow_table, orders_rows
 from support.flows import Credentials, client_methods, config_flow, read_flow, sign_in_flow
+from support.odcs import contract_doc
 from support.runs import BASE
 from support.session import ME, Session, recording_server
 
 from contractum import Client
+from contractum.sources import live
+from contractum.sources.live import (
+    LiveSource,
+    ProbeResult,
+    ProbeStage,
+    ReadResult,
+    SampleLimits,
+    SourceDescriptor,
+    TableRef,
+)
 
 _READS = frozenset({"GET", "HEAD"})
 
@@ -42,6 +57,43 @@ def session(
     server: Any, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> Session:
     return Session(server, capsys, monkeypatch)
+
+
+class _OrdersSource:
+    """A live source holding the conforming orders rows; no database behind it."""
+
+    descriptor = SourceDescriptor("postgres", "db.example", 5432, "shop", None, "none", "test")
+
+    def __init__(self) -> None:
+        self.table = arrow_table(orders_rows(good=True))
+
+    def probe(self, table: str | None = None, timeout: int | None = None) -> ProbeResult:
+        stages = ("connect", "sign-in", "structure")
+        return ProbeResult(tuple(ProbeStage(name, True, "") for name in stages), ("orders",))
+
+    def resolve(self, candidates: Sequence[str], timeout: int | None = None) -> TableRef:
+        return TableRef(("public", "orders"), "public.orders")
+
+    def schema(self, ref: TableRef, timeout: int | None = None) -> pa.Schema:
+        return self.table.schema
+
+    def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:
+        rows = self.table.select(list(columns)).slice(0, limits.rows)
+        return ReadResult(rows, rows.num_rows, False, None)
+
+    def close(self) -> None:
+        return None
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        return None
 
 
 def _parquet(tmp_path: Path) -> Path:
@@ -75,6 +127,35 @@ def test_every_command_and_client_method_stays_read_only(
     assert client_requests >= 15
     assert violations(server.requests) == []
     assert [r.url.path for r in server.requests if r.method == "POST"] == []
+
+
+def test_the_live_source_commands_stay_read_only(
+    session: Session,
+    server: Any,
+    tmp_path: Path,
+    canary_token: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def connect(source: str) -> LiveSource:
+        return _OrdersSource()
+
+    monkeypatch.setattr(live, "connect", connect)
+    monkeypatch.chdir(tmp_path)
+    url = "postgresql://reader@db.example:5432/shop"
+    document = tmp_path / "orders.yaml"
+    document.write_text(yaml.safe_dump(contract_doc()), encoding="utf-8")
+    with server:
+        session.run("login", "--token", "-", stdin=canary_token)
+        before = len(server.requests)
+        session.run("source", "test", url, backed=False)
+        session.run("test", "--source", url, "--contract-file", str(document), backed=False)
+        local_requests = len(server.requests) - before
+        session.run("test", "--source", url, "--contract", "payments.orders", label="live test")
+
+    assert local_requests == 0
+    assert session.reached["live test"] >= 1
+    assert violations(server.requests) == []
+    assert {request.method for request in server.requests} == {"GET"}
 
 
 @pytest.mark.parametrize("method", ["PUT", "PATCH", "DELETE", "POST"])

@@ -13,6 +13,23 @@ from typing import Any, Protocol, runtime_checkable
 
 from contractum.engine.checks import CheckOutcome, CheckSpec
 
+# Field metadata a live source sets on its catalog columns (``sources.live.typemap`` defines the
+# same keys; the engine may not import the sources, so a unit test keeps both in step).
+NATIVE_TYPE_KEY = b"contractum.native_type"
+DIALECT_KEY = b"contractum.dialect"
+UNSUPPORTED_KEY = b"contractum.unsupported"
+INTEGER_COMPATIBLE_KEY = b"contractum.integer_compatible"
+UNBOUNDED_DECIMAL_KEY = b"contractum.unbounded_decimal"
+ENGINE_METADATA_KEYS = frozenset(
+    {
+        NATIVE_TYPE_KEY,
+        DIALECT_KEY,
+        UNSUPPORTED_KEY,
+        INTEGER_COMPATIBLE_KEY,
+        UNBOUNDED_DECIMAL_KEY,
+    }
+)
+
 
 @dataclass(frozen=True)
 class ColumnInfo:

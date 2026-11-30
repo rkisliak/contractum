@@ -111,6 +111,7 @@ def _out(row: ApiCredential, status: str) -> IdentityPatOut:
 
 @router.post(
     "/pats",
+    summary="Create a personal access token",
     status_code=201,
     response_model=IdentityPatCreatedOut,
     dependencies=[require("pat:manage")],
@@ -153,6 +154,7 @@ async def create_pat_route(
 
 @router.get(
     "/pats",
+    summary="List your personal access tokens",
     response_model=IdentityPatListOut,
     dependencies=[require("pat:list")],
     responses={
@@ -183,6 +185,7 @@ async def list_pats(
 
 @router.delete(
     "/pats/{credential_id}",
+    summary="Revoke one of your personal access tokens",
     status_code=204,
     dependencies=[require("pat:manage")],
     responses={
@@ -202,6 +205,7 @@ async def revoke_pat_route(
 
 @router.get(
     "/admin/pats",
+    summary="List the personal access tokens of every user",
     response_model=IdentityAdminPatListOut,
     dependencies=[require("pat:read-all")],
     responses={
@@ -245,6 +249,7 @@ async def list_all_pats_route(
 
 @router.delete(
     "/admin/pats/{credential_id}",
+    summary="Revoke any user's personal access token",
     status_code=204,
     dependencies=[require("pat:revoke-any")],
     responses={

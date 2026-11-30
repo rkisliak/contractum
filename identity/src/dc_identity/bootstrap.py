@@ -5,7 +5,7 @@ emits exactly one ``system.bootstrapped`` event the first time it creates anythi
 file is validated but its value is never logged, audited or returned.
 
 ``ensure_notifier`` (D-105) then provisions the contracts delivery worker's identity: a ROOT-owned
-service account, one key built from a public id and hash read from a Docker secret file (identity
+service account, one key built from a public id and hash read from a secret file (identity
 never sees the plaintext), and a ROOT grant of the ``notifier`` role. One
 ``system.notifier_provisioned`` event records a change; a restart that changes nothing records
 none. The file content, the public id and the hash are never logged or audited.

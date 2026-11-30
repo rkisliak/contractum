@@ -1,0 +1,25 @@
+flowchart TB
+    API["contracts API<br/>publish, promote, deprecate,<br/>blocked unpublish, pin removed"]:::service
+    OB[("outbox table")]:::datastore
+    R["outbox relay<br/>publishes unsent rows"]:::worker
+    N["NATS stream AUDIT<br/>audit.contracts.&gt;"]:::bus
+    K["notice consumer<br/>durable contracts-notices<br/>dedupe per card and event"]:::worker
+    S["sunset scheduler<br/>lock dc-card-sunset<br/>30 and 7 days before sunset"]:::worker
+    CN[("card_notice table<br/>one per card and event")]:::datastore
+    CD[("card_notice_delivery table<br/>one per enabled channel")]:::datastore
+    W["delivery worker CardNotifier<br/>lock dc-card-notifier<br/>SKIP LOCKED claim and lease<br/>retries with backoff"]:::worker
+    H["Card webhook URL<br/>Standard Webhooks, signed<br/>host allow-list, SSRF check<br/>dev: webhook-sink"]:::external
+    M["mail service<br/>/internal/v1/mail/send"]:::service
+    X["SMTP server or Microsoft Graph<br/>dev: Mailpit or fake-graph"]:::external
+    API -- "1. same transaction" --> OB
+    OB -- "2" --> R
+    R -- "2" --> N
+    N -- "3" --> K
+    K -- "4" --> CN
+    K -- "4" --> CD
+    S -- "writes directly" --> CN
+    CD -- "5" --> W
+    W -- "6" --> H
+    W -- "7" --> M
+    M --> X
+    L["All three tables are in the contracts database"]:::legend

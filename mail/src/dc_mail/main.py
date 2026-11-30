@@ -243,6 +243,7 @@ async def _read_body_capped(request: Request, max_bytes: int) -> bytes:
 
 @router.post(
     "/send",
+    summary="Send an email (internal)",
     dependencies=[require("mail:send")],
     response_model=MailSendOut,
     responses={

@@ -1,4 +1,4 @@
-"""Audit service settings (``DC_`` environment variables plus Docker secret files)."""
+"""Audit service settings (``DC_`` environment variables plus secret files)."""
 
 from typing import Self
 

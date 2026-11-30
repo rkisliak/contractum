@@ -113,7 +113,7 @@ def sync_detailed(
     client: AuthenticatedClient,
 
 ) -> Response[ContractVersionListOut | Problem]:
-    """ List Contract Versions
+    """ List the versions of a contract
 
      Every visible version of the contract, highest SemVer precedence first.
 
@@ -146,7 +146,7 @@ def sync(
     client: AuthenticatedClient,
 
 ) -> ContractVersionListOut | Problem | None:
-    """ List Contract Versions
+    """ List the versions of a contract
 
      Every visible version of the contract, highest SemVer precedence first.
 
@@ -174,7 +174,7 @@ async def asyncio_detailed(
     client: AuthenticatedClient,
 
 ) -> Response[ContractVersionListOut | Problem]:
-    """ List Contract Versions
+    """ List the versions of a contract
 
      Every visible version of the contract, highest SemVer precedence first.
 
@@ -207,7 +207,7 @@ async def asyncio(
     client: AuthenticatedClient,
 
 ) -> ContractVersionListOut | Problem | None:
-    """ List Contract Versions
+    """ List the versions of a contract
 
      Every visible version of the contract, highest SemVer precedence first.
 

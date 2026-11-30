@@ -1,0 +1,17 @@
+flowchart TB
+    C["Client: user, pipeline or SDK<br/>Bearer token"]:::client
+    G["1. Traefik gateway<br/>routes it, no authentication"]:::gateway
+    A["2. The service authenticates<br/>JWT: issuer registry, JWKS<br/>dcp_ token: asks identity"]:::service
+    R["3. The service's require()<br/>permission and target,<br/>declared on every route"]:::service
+    PG["4. identity: PrincipalGate<br/>caller live and admitted?<br/>Entra: Graph via 60 s cache"]:::service
+    LA["5. identity: LocalAuthorizer<br/>roles on the folder and its<br/>ancestors, direct or by group"]:::service
+    D["6. identity: not ALLOW?<br/>one check.denied outbox row,<br/>committed before the answer"]:::service
+    H["7. The service: handler, or a problem<br/>ALLOW 2xx, NOT_FOUND 404<br/>FORBIDDEN 403, no answer 503"]:::service
+    N["NATS stream AUDIT<br/>audit.identity.authz.check.denied"]:::bus
+    AU["audit<br/>category denial"]:::service
+    C --> G --> A --> R
+    R -- "POST /internal/v1/authz/check" --> PG
+    PG --> LA --> D
+    D -- "decision" --> H
+    D -. "relayed after commit" .-> N
+    N -.-> AU

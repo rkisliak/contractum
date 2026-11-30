@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from support.reports import all_statuses, check, make_report, sample
+from support.reports import all_statuses, check, live_report, live_source, make_report, sample
 
 from contractum.report.markdown import report_to_markdown
 
@@ -122,3 +122,67 @@ def test_an_impossible_limit_cuts_the_text_hard() -> None:
     text = report_to_markdown(all_statuses(), max_chars=40)
 
     assert len(text) == 40
+
+
+def test_a_live_sample_names_its_window_source_and_unevaluated_checks() -> None:
+    text = report_to_markdown(live_report(check("a", "passed")))
+
+    assert (
+        "- **Window:** first 10000 rows (not random, not reproducible); "
+        "2 whole-table checks not evaluated"
+    ) in text
+    assert (
+        "- **Source:** postgres: host db.example, port 5432, database shop, schema public, "
+        "table public.orders, sign-in password, TLS verify-full"
+    ) in text
+
+
+def test_a_byte_cap_stop_names_the_rows_read_and_the_limit_asked_for() -> None:
+    report = live_report(
+        check("a", "passed"),
+        rows_tested=274812,
+        requested_limit=1000000,
+        stop_reason="bytes",
+        whole_table_not_evaluated=0,
+    )
+
+    text = report_to_markdown(report)
+
+    assert "- **Window:** stopped at 274812 rows: 256 MiB limit (requested 1000000)\n" in text
+
+
+def test_a_local_full_run_has_no_window_or_source_line() -> None:
+    text = report_to_markdown(make_report(check("a", "passed")))
+
+    assert "**Window:**" not in text
+    assert "**Source:**" not in text
+
+
+def test_a_hostile_source_host_is_escaped() -> None:
+    report = live_report(check("a", "passed"), source=live_source(host="<b>x</b>|`y`&"))
+
+    text = report_to_markdown(report)
+
+    assert "host &lt;b&gt;x&lt;/b&gt;\\|\\`y\\`&amp;," in text
+    assert "<b>" not in text
+
+
+def test_a_long_source_line_keeps_its_last_field_and_stays_bounded() -> None:
+    from contractum.report.markdown import MAX_SOURCE
+
+    long_host = "adb-1234567890123456.7.azuredatabricks.net"
+    source = live_source(
+        kind="databricks", host=long_host, columns_from="information_schema.columns"
+    )
+    shown = report_to_markdown(live_report(check("a", "passed"), source=source))
+
+    assert "columns from information_schema.columns" in shown
+    endless = live_source(host="h" * (MAX_SOURCE * 2))
+    line = next(
+        row
+        for row in report_to_markdown(
+            live_report(check("a", "passed"), source=endless)
+        ).splitlines()
+        if row.startswith("- **Source:**")
+    )
+    assert len(line) < MAX_SOURCE + 20 and line.endswith("...")

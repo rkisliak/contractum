@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.29
 # The ui container (build context = ./ui, dockerfile = this file): the Vite single-page app built
 # in a Node stage and served by an unprivileged nginx that runs read-only (D-UI-08-04, D-UI-08-10).
 # Compose builds it with `context: ./ui`, `dockerfile: ../infra/docker/ui.Dockerfile`, `target: runtime`;
@@ -6,7 +6,7 @@
 #
 # Pinned: Node 26.13.1 (= ui/.nvmrc and engines.node), pnpm 12.23.0 (= packageManager, installed
 # with npm because Node 26 ships no corepack) and nginxinc/nginx-unprivileged 1.31.7-alpine-slim.
-# The install runs under ui/pnpm-workspace.yaml's supply-chain policy (14-day release age, no
+# The install runs under ui/pnpm-workspace.yaml's supply-chain policy (2-hour release age, no
 # exotic subdependencies, strict dependency builds) with a frozen lockfile. Upgrade a pin here,
 # in ui/.nvmrc, in package.json and in ui/CLAUDE.md together.
 #

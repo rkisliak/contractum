@@ -1,0 +1,14 @@
+flowchart TB
+    RD["contract read<br/>200 with content"]:::service
+    REC["3. record<br/>never waits,<br/>never raises"]:::service
+    DQ["deque, maxlen 10,000<br/>oldest ... newest"]:::worker
+    DROP["4. queue full: oldest dropped<br/>reason queue_full<br/>counted, warned every 1,000"]:::refusal
+    FL["5. flusher task<br/>batches of up to 100,<br/>every 1 s or when 100 wait<br/>10 s timeout per publish"]:::worker
+    FAIL["6. publish fails: the rest<br/>of the batch dropped<br/>reason publish_failed<br/>backoff 1 s doubling to 30 s"]:::refusal
+    N["NATS stream ACCESS<br/>access.contracts.contract.read"]:::bus
+    END["7. shutdown: flush for 2 s,<br/>the rest dropped as shutdown"]:::refusal
+    RD --> REC --> DQ
+    DQ -.-> DROP
+    DQ --> FL --> N
+    FL -.-> FAIL
+    FL -.-> END

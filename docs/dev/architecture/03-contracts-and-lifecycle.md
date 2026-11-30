@@ -1,31 +1,31 @@
-# 03 · Contracts and their lifecycle
+# 03. Contracts and their lifecycle
 
-> **In short.** The `contracts` service stores ODCS data contracts inside folders of any kind. It keeps
-> every version exactly as the author sent it. A contract moves from editable **drafts** to
-> immutable **published versions**. One version is the **Latest**; newer ones are **Previews**;
-> lower ones are **older**. A draft can only be published after the `validation` service says
-> it passes every mandatory rule. Consumers fetch versions by `latest` or by SemVer.
-> **Subscriber cards** record which versions a consuming team depends on. The service warns them
-> by webhook or email when those versions change.
+This page explains how the `contracts` service stores data contracts, moves them through their
+lifecycle and tells consuming teams about changes. Read it before you change ingest, publishing,
+fetching, templates or subscriber cards.
 
-![The publish flow: from a draft to an immutable published version](images/03-publish-flow.svg)
+The service stores ODCS documents in folders of any kind and keeps every version exactly as the
+author sent it. A contract moves from editable **drafts** to immutable **published versions**. One
+version is the **Latest**; higher ones are **Previews**; lower ones are **older**. A draft can be
+published only after the `validation` service says that it passes every mandatory rule. Consumers
+fetch a version by `latest` or by SemVer. **Subscriber cards** record which versions a consuming
+team depends on, and the service warns those teams by webhook or email when the versions change.
 
-*Edit these diagrams: [drawio/03-contracts-and-lifecycle.drawio](drawio/03-contracts-and-lifecycle.drawio)
-(pages: lifecycle states, publish flow, notifications).*
+![Publish flow in nine numbered steps: the policy and If-Match check, unlocked reads, the validation run with the caller's token, the locks, the re-checks, the write with the rule pins, the version and outbox row in one transaction, the 201 answer, then the relay to NATS, audit and the notice consumer; the refusals of steps 3 and 5 publish nothing](../../images/diagrams/03-contracts-and-lifecycle-5.png)
 
-Every route on this page starts with the service prefix `/api/v1/contracts`. A contract is
-therefore at `/api/v1/contracts/contracts/{contract_id}`. To keep the text short, the tables
-below leave out the prefix.
+Every route on this page starts with the service prefix `/api/v1/contracts`. For example, a
+contract is at `/api/v1/contracts/contracts/{contract_id}`. The tables on this page leave out the
+prefix.
 
-Related pages: [01 System overview](01-system-overview.md) ·
-[02 Identity and access](02-identity-and-access.md) (permissions and folder scopes) ·
-[04 Validation and rules](04-validation-and-rules.md) (the publish gate and the diff rules) ·
-[05 Audit and events](05-audit-and-events.md) (outbox, NATS, access events) ·
-[06 Platform and operations](06-platform-and-operations.md).
+Related pages:
 
----
+- [01 System overview](01-system-overview.md);
+- [02 Identity and access](02-identity-and-access.md): permissions and folder scopes;
+- [04 Validation and rules](04-validation-and-rules.md): the publish gate and the diff rules;
+- [05 Audit and events](05-audit-and-events.md): outbox, NATS and access events;
+- [06 Platform and operations](06-platform-and-operations.md).
 
-## 1. What a contract is
+## What is a contract?
 
 A **data contract** is a YAML or JSON document in the
 [Open Data Contract Standard (ODCS)](https://bitol-io.github.io/open-data-contract-standard/).
@@ -40,62 +40,60 @@ In the database, a contract has two tables:
 | `contract` | contract | `folder_id`, `ancestor_ids`, `organization_id` (copied from identity's folder facts, never from the client), `odcs_id`, `latest_version_id`, `version_counter`, `deleted_at`, `attachments_revision` |
 | `contract_version` | draft or version | `state` (`draft`, `published`, `unpublished`), `raw_document` (bytes), `media_type`, `content_sha256`, `size_bytes`, `document` (JSONB), search fields, `semver` and its parts, `is_latest`, deprecation fields, and the validation pins |
 
-### Byte-faithful storage
+### Why does the service store the exact bytes?
 
-The service stores the document **byte for byte**:
+The service stores the document **byte for byte**. Consumers get exactly what the author wrote,
+and the ETag stays stable for the life of a version:
 
 - `raw_document` holds exactly the bytes the author sent. YAML comments, key order, quoting and
   line endings all stay. `content_sha256` is the SHA-256 of those bytes.
-- `document` is a **JSONB** copy of the parsed document. It is derived from the bytes and used
-  for search, references, diffs and validation.
+- `document` is a **JSONB** copy of the parsed document. The service derives it from the bytes
+  and uses it for search, references, diffs and validation.
 - The document endpoints return the raw bytes by default. Only when the client asks for the
   other format with `Accept` (YAML ↔ JSON) does the service convert them. A conversion is not
   byte-faithful and gets its own ETag (`"<sha>-json"` or `"<sha>-yaml"`).
 - The service never writes its own metadata into the document.
 
-### Why the lifecycle state lives outside the document
+### Why does the lifecycle state live outside the document?
 
 ODCS has its own `status` field (`proposed`, `draft`, `active`, `deprecated`, `retired`). That
 field belongs to the author and does not map one-to-one to the platform's lifecycle. The
 lifecycle (draft, published, unpublished, Latest, deprecated, sunset date) is stored in
-**columns next to the document**. That way the stored bytes never change when a version is
-promoted, unpublished or deprecated. Consumers can rely on the bytes and the ETag staying the
+**columns next to the document**. The stored bytes never change when a version is promoted,
+unpublished or deprecated. Consumers can rely on the bytes and the ETag staying the
 same.
 
 *Where in the code:* `contracts/src/dc_contracts/models.py` (`Contract`, `ContractVersion`).
 
----
-
-## 2. The ingest pipeline (dc-odcs)
+## How does a document get in?
 
 Every route that accepts document content uses the same pipeline. That covers upload, draft save,
 the template routes, the starter and copies. The pure part lives in the shared library `dc-odcs`
-(`dc_odcs.gate.parse_contract`). The service runs it in a worker thread (`asyncio.to_thread`)
-so that parsing never blocks the event loop.
+(`dc_odcs.gate.parse_contract`). The service runs it in a worker thread (`asyncio.to_thread`), and
+parsing never blocks the event loop.
 
-![Diagram: 2. The ingest pipeline (dc-odcs)](../../images/diagrams/03-contracts-and-lifecycle-1.png)
+![Flowchart: the ten ingest steps from authentication to storage, with the 413, 415 and 422 refusals they can give](../../images/diagrams/03-contracts-and-lifecycle-1.png)
 
 Step by step:
 
-1. **Authenticate and authorise first.** The route's policy runs before any byte of the body
+1. **Check access first.** The route's policy runs before any byte of the body
    is read. An anonymous client cannot make the service buffer or parse anything.
 2. **Capped body read** (`dc_core.body.read_body_capped`). A `Content-Length` above
    `DC_MAX_DOCUMENT_BYTES` (default 1 MiB) is refused at once. A streamed body is cut off as
    soon as it passes the cap. Either way the answer is **413 `payload-too-large`**.
 3. **Media type.** Only `application/yaml`, `application/x-yaml`, `text/yaml` and
    `application/json` are accepted (**415 `unsupported-media-type`**). Parameters such as
-   `; charset=` are dropped and the type is lower-cased. This is the only normalisation done
-   at ingest time.
+   `; charset=` are dropped and the type is lower-cased. Ingest normalizes nothing else.
 4. **Empty body, size and encoding.** An empty body or bytes that are not valid UTF-8 are
-   **400 `malformed-document`**. A leading byte-order mark is skipped for parsing only. The
+   **422 `malformed-document`**. A leading byte-order mark is skipped for parsing only. The
    stored bytes and the hash keep it.
 5. **Strict parse.** JSON uses a strict loader. YAML uses `StrictCLoader`, a safe libyaml loader
    with YAML 1.1 surprises turned off:
    - `yes`, `on`, `0755` and `12:30` stay strings;
    - duplicate keys, merge keys (`<<`), anchors and aliases are refused, so an "alias bomb" is
      never expanded;
-   - nesting deeper than 128 levels is refused before it is parsed.
-   Any parse error is **400 `malformed-document`**, with the line and column when known.
+   - nesting deeper than 128 levels is refused before the parse.
+   Any parse error is **422 `malformed-document`**, with the line and column when known.
 6. **Mapping root.** The document must be an object, not a list or a scalar.
 7. **JSON-native walk.** The service walks the whole tree without recursion. It refuses anything
    PostgreSQL JSONB cannot store faithfully:
@@ -109,13 +107,14 @@ Step by step:
    - `apiVersion` must be a supported version (**422 `unsupported-odcs-version`**).
    - `kind` must be `DataContract`, and `id` must be a non-empty string of at most 255
      characters (**422 `validation-error`**).
-   Only steps 2–8 can block a create or a save.
+   Only steps 2 to 8 can block a create or a save.
 9. **Structural report (advisory).** `dc_odcs.validate.validate_structure` checks the document
    against the **vendored** ODCS JSON Schema for its *own* `apiVersion`. The schemas are
    `shared/dc-odcs/src/dc_odcs/schemas/odcs-json-schema-v3.1.0.json` and `-v3.2.0.json`. The
    service never fetches a moving "latest" URL. The report goes into the response as
    `structural_validation`. Schema errors **do not** block a save. They do block a *publish*,
-   because the validation service runs the same schema check (section 4).
+   because the validation service runs the same schema check (see
+   [How does a publish work?](#how-does-a-publish-work)).
 10. **Store.** The raw bytes, the media type, the hash, the size, the JSONB document and the
     search fields go into `contract_version`. The search fields are `name`, `domain`, `status`,
     `tags`, the description text and the ODCS `version`. One metadata-only audit event is
@@ -132,9 +131,7 @@ is slow or down, the field is just `{"status": "unavailable"}`, and the save sti
 *Where in the code:* `shared/dc-odcs/src/dc_odcs/gate.py`, `loader.py`, `validate.py`;
 `contracts/src/dc_contracts/ingest.py`, `convert.py`.
 
----
-
-## 3. The version lifecycle
+## How does a version move through its lifecycle?
 
 All drafts and versions are rows of the single table `contract_version`. A row has one of three
 stored **states**:
@@ -158,7 +155,7 @@ The labels consumers see are **derived** from those states, not stored
 In the diagram, the paths are short forms of the routes under `/contracts/{contract_id}/`. `ID` is
 a draft id and `REF` is a SemVer string.
 
-![Diagram: 3. The version lifecycle](../../images/diagrams/03-contracts-and-lifecycle-2.png)
+![State diagram: a draft becomes Latest on the first publish and Preview on later ones; promote moves the Latest and shifts the others between Preview and Older; unpublish and republish move a Preview or older version out and back; the Deprecated flag is not a state](../../images/diagrams/03-contracts-and-lifecycle-2.png)
 
 The rules, one by one:
 
@@ -168,9 +165,9 @@ The rules, one by one:
    - `/from-template`;
    - `/starter`, a small server-made skeleton;
    - `/from-version`, a copy of another contract with a new `id`.
-   Contracts live in folders of any kind (ROOT, Organization, Project or Team). An archived
+   Contracts live in folders of any kind (Root, Organization, Project or Team). An archived
    subtree is read-only (409). ODCS ids are unique per Organization scope, with one scope for
-   contracts directly at ROOT.
+   contracts directly at Root.
 2. **Parallel drafts.** `POST /contracts/{id}/drafts` starts another draft from a version
    (`from_version`) or a draft (`from_draft_id`). It can bump the declared version on the way
    (`bump`: `major`, `minor`, `patch` or `none`). The copy keeps the source's bytes; only the
@@ -178,10 +175,11 @@ The rules, one by one:
    A contract may have up to `DC_MAX_DRAFTS_PER_CONTRACT` drafts at the same time (default 25;
    above that, 409 `draft-limit-reached`).
 3. **Saving needs `If-Match`.** `PUT .../drafts/{draft_id}` needs the draft's current ETag
-   (`"r<revision>"`). Without it the answer is 428. With a stale ETag it is 412, so two editors
-   cannot silently overwrite each other.
+   (`"r<revision>"`). Without it the answer is 428. A stale ETag gets 412, and two editors cannot
+   silently overwrite each other.
 4. **Publishing turns the draft into the version in place.** The same row keeps the same id.
-   Its state becomes `published` and it gets its SemVer columns. Details are in section 4.
+   Its state becomes `published`, and it gets its SemVer columns (see
+   [How does a publish work?](#how-does-a-publish-work)).
 5. **SemVer rules** (`lifecycle.validate_publish`).
    - The document's `version` must be a quoted SemVer 2.0.0 **string**, such as `"1.2.0"`.
      Otherwise the answer is 422 `invalid-version`.
@@ -193,7 +191,7 @@ The rules, one by one:
    published twice at once is safe too: the second call finds a row that is no longer a draft
    (409 `draft-already-published`).
 7. **One Latest.** The **first** publish of a contract becomes its Latest automatically. Every
-   later publish is above all existing versions, so it is a **Preview** until someone
+   later publish is above all existing versions and becomes a **Preview** until someone
    **promotes** it. The database enforces "exactly one Latest" in two ways. A partial unique
    index allows only one row with `is_latest = true` per contract. A deferred constraint trigger
    checks that `contract.latest_version_id` and the flag agree.
@@ -201,23 +199,27 @@ The rules, one by one:
    higher or lower. A higher one turns the old Latest into an older version; a lower one turns it
    into a Preview. Promote first clears the old flag, then sets the new one, and it also clears a
    deprecation on the target. Promoting the current Latest changes nothing.
-9. **Unpublish** (`POST .../versions/{ref}/unpublish`) hides a version from consumers. It is
-   refused with 409 when the version is the current Latest (`latest-version-protected`) or when a
+9. **Unpublish** (`POST .../versions/{ref}/unpublish`) hides a version from consumers. The service
+   refuses it with 409 when the version is the current Latest (`latest-version-protected`) or when a
    subscriber card pins it (`version-pinned`). A refusal lists **every** blocker in a `reasons`
-   array, and the pinning cards are named.
+   array and names the pinning cards.
 10. **Republish** (`POST .../versions/{ref}/republish`) brings an unpublished version back with
     the same bytes and the same SemVer. It never becomes Latest automatically.
 11. **Deprecate** (`POST .../versions/{ref}/deprecate` with a `sunset_date` of today or later)
     flags a published version. The version stays fetchable. Every fetch then carries the
-    `Deprecation` (RFC 9745) and `Sunset` (RFC 8594) headers.
-12. **Immutability is the database's job.** The trigger `trg_contract_version_guard` only lets a
-    published row change the few lifecycle columns that are on its allow-list: Latest flag,
-    unpublish and deprecation fields. `trg_contract_version_no_delete` refuses every delete of a
-    version row. The application checks are a second line of defence, not the only one.
+    `Deprecation` (RFC 9745) and `Sunset` (RFC 8594) headers. Unpublish and deprecate take an
+    optional `reason`. When the governance setting that requires a reason is on, a missing reason
+    is 422 `lifecycle-reason-required`.
+12. **Immutability is the database's job.** The trigger `trg_contract_version_guard` lets a
+    published row change only the lifecycle columns on its allow-list. Those are the Latest flag
+    and the unpublish and deprecation fields. `trg_contract_version_no_delete` refuses every delete
+    of a version row. The one exception is a folder purge, and then only for versions of a contract
+    that is already soft-deleted. The application checks are a second line of defense, not the only
+    one.
 13. **Write routes name a version by SemVer only.** The alias `latest` is read-only, because
     under concurrency it could point at a different row by the time the write runs.
 
-### Soft delete, restore and the reference guards
+### What protects a contract from deletion?
 
 - **Delete** (`DELETE /contracts/{contract_id}`, permission `contract:delete`) is a **soft
   delete**. Only `deleted_at` and `deleted_by` are set. Every version row and the ODCS id stay.
@@ -235,24 +237,21 @@ The rules, one by one:
   with 409 `contract-referenced` if a stored link of it now points at a soft-deleted contract. The
   answer gives only a `deleted_target_count`.
 
-### Locks
+### Why do concurrent writes keep the invariants?
 
-Every lifecycle write takes its locks in the same order. That is why concurrent writes cannot
+Every lifecycle write takes its locks in the same order, so concurrent writes cannot deadlock or
 break the invariants:
 
 1. the `contract` row (`FOR NO KEY UPDATE`; `FOR UPDATE` for delete and restore);
 2. the version or draft rows;
 3. any linked contracts (`FOR KEY SHARE`, sorted by id).
 
-Subscribing a card takes the same contract lock. A pin and an unpublish therefore never both
-succeed.
+Subscribing a card takes the same contract lock, so a pin and an unpublish never both succeed.
 
 *Where in the code:* `contracts/src/dc_contracts/versions.py`, `lifecycle.py`, `locks.py`,
 `references.py`, `drafts.py`, `notation.py`; migration `migrations/versions/0005_contract_version_lifecycle.py`.
 
----
-
-## 4. Publishing
+## How does a publish work?
 
 `POST /contracts/{contract_id}/drafts/{draft_id}/publish` needs the permission `contract:publish`
 and an `If-Match` header with the draft's ETag. The numbers below match the picture at the top of
@@ -275,16 +274,20 @@ the page.
    locally. Then it posts the exact stored bytes to validation's internal route
    `POST /internal/v1/validation/folders/{folder_id}/runs` in **publish mode**. The call uses
    the **caller's own bearer token**, so validation checks the caller's permissions itself.
-   Validation runs the ODCS JSON Schema check, every mandatory rule set that applies to the
-   folder, the attached rule sets, and the breaking-change and SemVer check against the baseline
-   (see [04](04-validation-and-rules.md)). The call times out after
-   `DC_VALIDATION_PUBLISH_TIMEOUT_S` (default 12 s).
+   The call times out after `DC_VALIDATION_PUBLISH_TIMEOUT_S` (default 12 s). Validation runs
+   four checks (see [04](04-validation-and-rules.md)):
+   - the ODCS JSON Schema check;
+   - every mandatory rule set that applies to the folder;
+   - the attached rule sets;
+   - the breaking-change and SemVer check against the baseline.
+
+   The gate then has two outcomes:
    - Not publishable → **422 `contract-validation-failed`**. The body carries the full report and
      the `run_id`. The service also records one `contract.version.publish_refused` audit event.
      It holds only rule keys and codes, never document values.
    - Down, slow, 5xx, an unexpected 4xx, or an answer for different bytes (hash mismatch) →
-     **503 `validation-unavailable`**. The gate **fails closed**: no verdict means no publish. If
-     no gate was installed at all, the fallback `FailClosedGate` refuses as well.
+     **503 `validation-unavailable`**. No verdict means no publish. When no gate is installed at
+     all, the fallback `FailClosedGate` refuses as well.
 4. **Locks.** Now the service locks the contract row, and then the draft row.
 5. **Re-checks under the lock.** Each check answers with its own status:
    - The `If-Match` and the content hash must still match what was gated. An edit during the gate
@@ -305,12 +308,12 @@ the page.
      `published_by`.
    - It also stores the **rule pins**: `validation_run_id`, `pinned_rule_sets` (the exact
      versions of every rule set used), `engine_version` and `schema_sha`. The guard trigger
-     freezes them with the rest of the row. You can therefore always tell which rules a version
-     passed: `GET .../versions/{ref}/validation-report` returns that stored report.
+     freezes them with the rest of the row. You can always tell which rules a version passed:
+     `GET .../versions/{ref}/validation-report` returns that stored report.
    - The first publish also sets the Latest pointer.
 7. **One audit event, in the same transaction.** `contract.version_published` goes into the
-   service's **outbox** table together with the row change, so it is committed atomically. It
-   carries metadata only, plus `pinned_rule_sets` and two lists used for notices:
+   service's **outbox** table in the same transaction as the row change. The outbox is the table
+   where each service writes its audit events. The event carries metadata only, plus `pinned_rule_sets` and two lists used for notices:
    - `notify_card_ids`: every card with an active pin on the contract;
    - `notify_pins`: which version each card pins.
    The outbox relay later publishes it to NATS on
@@ -319,20 +322,19 @@ the page.
 8. **Response 201.** The body has `version_id`, `semver`, `status` (`latest` or `preview`),
    `content_sha256`, `etag` and `fetch_url`. The `Location` header points at
    `/api/v1/contracts/contracts/{id}/versions/{semver}`.
-9. **Notices, later and outside the publish.** The contracts notice consumer reads the event
-   back from NATS and records card notices: "a new version was published" and, when the new
-   version breaks a pinned one, "a breaking version was published". The publish itself never
-   calls a webhook or the mail service (section 7).
+9. **Notices, later and outside the publish.** The contracts notice consumer reads the event back
+   from NATS and records card notices. One says that a new version was published. When the new
+   version breaks a pinned one, a second says that a breaking version was published. The publish
+   itself never calls a webhook or the mail service (see
+   [How do consuming teams learn about changes?](#how-do-consuming-teams-learn-about-changes)).
 
-![Diagram: 4. Publishing](../../images/diagrams/03-contracts-and-lifecycle-3.png)
+![Sequence: the publish reads the draft without locks, asks validation in publish mode with the caller's token, then locks, re-checks, writes the version and its outbox event in one transaction, and the relay sends the event to NATS](../../images/diagrams/03-contracts-and-lifecycle-3.png)
 
 *Where in the code:* `contracts/src/dc_contracts/api/drafts.py` (`publish_contract_draft`),
 `versions.py` (`publish_draft`), `validation_client.py`, `compat.py`, `link_facts.py`,
 `attachments.py`.
 
----
-
-## 5. Consumer fetch
+## How do consumers fetch a version?
 
 Consumers fetch versions with a bearer token: a user token, a personal access token (PAT) or a
 service-account key. Reading published versions needs `contract:read-published` on the
@@ -347,7 +349,7 @@ contract's folder.
 | `GET /contracts/{contract_id}/versions/{semver}` | `contract:read-published` | A specific version: an older one or a Preview. |
 | `GET /contracts/{contract_id}/versions/{ref}/metadata` | `contract:read-published` | The metadata of one version (`latest` or SemVer). |
 | `GET /contracts/{contract_id}/versions/{ref}/validation-report` | `contract:read-published` | The report the version was published with (ETag `"run-<id>"`). |
-| `GET /contracts/{contract_id}/diff?from=&to=` | `contract:read-published` | The classified changes between two refs (see section 9). |
+| `GET /contracts/{contract_id}/diff?from=&to=` | `contract:read-published` | The classified changes between two refs (see [How are two versions compared?](#how-are-two-versions-compared)). |
 | `GET /contracts/{contract_id}/document` | `contract:read` | The head row's document (team members). |
 | `GET /contracts/{contract_id}/drafts/{draft_id}/document` | `contract:read` | A draft's document (team members). |
 
@@ -359,7 +361,7 @@ How a fetch works:
    - `latest` is resolved in one SQL statement through `contract.latest_version_id`, so a
      concurrent promote cannot tear the read.
    - Anything else must be a strict SemVer string.
-   - Published rows are visible to every reader. Unpublished rows are visible only to holders of
+   - Every reader sees published rows. Unpublished rows are visible only to holders of
      `contract:publish`. A draft is never returned by a version route.
 3. **Pick the format.** By default the response is the stored bytes in their stored media type.
    An `Accept` for the other format returns a conversion. An `Accept` the service cannot meet is
@@ -369,8 +371,8 @@ How a fetch works:
    the `ETag`, `Vary: Accept`, `Cache-Control: private, no-cache` and, for a deprecated version,
    the `Deprecation` and `Sunset` headers. The ETag check runs *after* the authorization and
    visibility checks, so a 304 never reveals anything a 404 would hide.
-5. **Access event.** Every **200** that returns document content records one access event. A 304
-   records none. The event is published best effort on NATS subject
+5. **Access event.** Every **200** that returns document content records one access event; a 304
+   records none. The service publishes the event best effort on NATS subject
    `access.contracts.contract.read` (stream `ACCESS`). Its detail holds only `contract_id`,
    `version_id` or `draft_id`, `semver`, `ref` (`latest`, the resolved SemVer, `head` or `draft`)
    and `media_type`, never content. It never slows down or breaks the read. Copying another
@@ -379,11 +381,9 @@ How a fetch works:
 *Where in the code:* `contracts/src/dc_contracts/api/versions.py` (`get_contract_version`,
 `_fetch_headers`), `http_cache.py`, `access_events.py`, `search.py`.
 
----
+## What is a template?
 
-## 6. Templates
-
-A **template** is a reusable starting document that an Organization, a Project or the ROOT folder
+A **template** is a reusable starting document that an Organization, a Project or the Root folder
 offers to the teams below it.
 
 - A template has **one editable draft** (last write wins) and **numbered, immutable published
@@ -396,27 +396,25 @@ offers to the teams below it.
   deprecate `POST /templates/{template_id}/versions/{version_no}/deprecate`.
 - **Availability.** `GET /folders/{folder_id}/available-templates` lists the templates published
   in that folder's ancestors. The list is keyed on the target folder's ancestor ids from
-  identity, not on the caller's own grants. A "block inheritance" flag on a grant therefore
-  cannot hide an Organization template.
+  `identity`, not on the caller's own grants. A block-inheritance flag cannot hide an Organization
+  template.
 - **Create from template.** `POST /folders/{folder_id}/contracts/from-template` builds a new
-  draft from a published template version, with a new ODCS id and optional overrides. This is
-  the one place where the stored document is *re-serialised* (as JSON, without YAML comments).
+  draft from a published template version, with a new ODCS id and optional overrides. Only here
+  does the service write a new serialization of the document (as JSON, without YAML comments).
   `apiVersion`, `kind` and `id` cannot be overridden (`template-override-not-allowed`). A
   deprecated version is refused (`template-version-deprecated`). The result passes the same
   ingest gate and size cap.
 
 *Where in the code:* `contracts/src/dc_contracts/templates.py`, `api/templates.py`.
 
----
+## How do consuming teams learn about changes?
 
-## 7. Subscriber cards and subscriptions
-
-![Notices: from a lifecycle event to a webhook or an email](images/03-notifications.svg)
+![Card notices in seven numbered steps: a lifecycle write commits an outbox event, the relay publishes it to NATS, the notice consumer writes card notices and deliveries, and the delivery worker sends a signed webhook to an allowed host or asks the mail service, which sends by SMTP or Microsoft Graph; the sunset scheduler writes notices directly](../../images/diagrams/03-contracts-and-lifecycle-6.png)
 
 A **subscriber card** describes one consuming team or application. It records which contract
 versions that team depends on and how to reach it.
 
-### Cards and members
+### What is a card, and who can see it?
 
 - **A card belongs to one folder of any kind** (Root, Organization, Project or Team). Create one with
   `POST /folders/{folder_id}/cards` (`card:create`). A card has a `name`, a `description`,
@@ -424,13 +422,13 @@ versions that team depends on and how to reach it.
   `webhook_enabled`. Its creator and the folder's admins manage it (`PATCH /cards/{card_id}`,
   `POST /cards/{card_id}/archive`).
 - **Cards are invisible to outsiders.** Anyone who cannot read the card's folder gets the same
-  404 for an existing card as for a missing one, even during an identity outage. Nobody can
+  404 for an existing card as for a missing one, even during an `identity` outage. Nobody can
   probe which card ids exist.
 - **Members.** A manager can link local groups, Entra groups and service accounts
-  (`POST /cards/{card_id}/members`), after identity confirms they exist (422 `invalid-member`).
+  (`POST /cards/{card_id}/members`), after `identity` confirms they exist (422 `invalid-member`).
   Members can read the card and manage its pins, but cannot manage the card itself (403).
 
-### Pinned versions
+### What does a pin record?
 
 - **Subscribe** (`POST /cards/{card_id}/subscriptions` with `contract_id` and `version`) pins
   one concrete **published** version.
@@ -446,7 +444,7 @@ versions that team depends on and how to reach it.
   (see "Folder deletion" under [Roles and inheritance](../api-design-decisions.md#roles-and-inheritance)).
 - Pins are written under the same contract lock as the lifecycle writes.
 
-### The owner view
+### What do contract owners see of their subscribers?
 
 - `GET /contracts/{contract_id}/subscribers` (`contract:read`) shows contract owners who depends
   on each version. For each active pin it gives only the card's name, description, contacts, pin
@@ -455,15 +453,16 @@ versions that team depends on and how to reach it.
 - An owner with `contract:publish` can remove a pin with a reason
   (`POST /contracts/{contract_id}/subscriptions/{subscription_id}/remove`). The card is told.
 
-### The unpublish guard
+### Why can a pinned version not be unpublished?
 
-A pinned version cannot be unpublished (409 `version-pinned`), and a contract with pins cannot be
-deleted (409 `contract-pinned`). The refusal names every pinning card, across organizations, so
+Removing a version that a team depends on would break that team without warning. A pinned version
+cannot be unpublished (409 `version-pinned`), and a contract with pins cannot be deleted (409
+`contract-pinned`). The refusal names every pinning card, across organizations, so
 the owner knows whom to talk to. A refused unpublish is still recorded as
 `contract.version_unpublish_blocked`, so the pinning cards get a notice. These notices are
 throttled to one per card and version per `DC_BLOCKED_NOTICE_COOLDOWN_S` (default one day).
 
-### Notices: from event to webhook or email
+### How does a notice travel from an event to a webhook or an email?
 
 The numbers match the picture above.
 
@@ -487,7 +486,7 @@ The numbers match the picture above.
    runs it, and they share the work. The NATS permissions in `infra/nats/nats.conf.tmpl` let
    contracts create exactly this consumer and nothing else. The consumer hands each event to
    `notices.handle_payload`.
-4. **Materialise.** `handle_payload` writes **one `card_notice` per card and event**. A unique
+4. **Materialize.** `handle_payload` writes **one `card_notice` per card and event**. A unique
    dedupe key such as `event:<event_id>` keeps a redelivered event from creating a second notice.
    It also writes one pending `card_notice_delivery` row per channel the card has enabled.
    - For a publish, the consumer also compares each pinned version with the new one, using the
@@ -505,7 +504,8 @@ The numbers match the picture above.
      transaction.
    - Failures retry on `DC_NOTIFY_RETRY_SCHEDULE_S` (default 1 min, 5 min, 30 min, 2 h, 6 h,
      12 h, with jitter) up to `DC_NOTIFY_MAX_ATTEMPTS` (7), then the delivery is `failed`. A
-     failure never switches off the card's channel.
+     failure never switches off the card's channel. A Global admin can override the retry values
+     as platform settings; the environment values are the defaults.
 6. **Webhook channel.** The worker sends a signed POST in the
    [Standard Webhooks](https://www.standardwebhooks.com/) format:
    - headers `webhook-id: msg_<delivery id>`, `webhook-timestamp` and `webhook-signature`;
@@ -513,16 +513,18 @@ The numbers match the picture above.
      rotation.
    The secret (`whsec_...`) is shown **once**, when the webhook is enabled or the secret is
    rotated with `POST /cards/{card_id}/webhook-secret`. Both need an interactive sign-in; PATs and
-   service-account keys are refused. In the database the secret is Fernet-encrypted with the
-   `webhook_secret_key` Docker secret.
+   service account keys are refused. In the database, the secret is Fernet-encrypted with the
+   `webhook_secret_key` secret.
 7. **Email channel.** The worker renders a plain-text email. It POSTs it to the **mail
    service** at `DC_MAIL_URL` + `/internal/v1/mail/send`, authenticated with the notifier service
-   account's key (the `mail_api_key` Docker secret). The recipients are the card's email
+   account's key (the `mail_api_key` secret). The recipients are the card's email
    contacts, read at send time. The mail service sends over SMTP or Microsoft Graph, as the
    [outgoing mail setup](../../admin/outgoing-mail.md) says, and never retries; the contracts
-   worker owns the retries. In local development the SMTP server is Mailpit.
+   worker owns the retries. In the Compose stack, the SMTP server is Mailpit.
 
-### The sunset scheduler
+![Sequence: a deprecate commits a version change and an outbox event; the relay publishes it to NATS, the notice consumer writes notices and deliveries, and the delivery worker sends a signed webhook to an allowed host and an email through the mail service](../../images/diagrams/03-contracts-and-lifecycle-4.png)
+
+### How are teams warned before a sunset?
 
 `SunsetScheduler` (`scheduler.py`) warns pinned cards before a deprecated version's sunset.
 
@@ -534,11 +536,14 @@ The numbers match the picture above.
 - The notice goes straight into `card_notice`, with no outbox event, and is delivered by the
   same worker.
 
-### SSRF protections for webhooks
+### Why is a webhook URL safe to call?
 
 A webhook URL is chosen by a user, so the service treats it as untrusted. The risk is
 server-side request forgery (SSRF): using the service to reach internal hosts.
 
+- **The host must be on the webhook host allow-list.** The list is a platform setting, and an empty
+  list allows no host (`webhook-host-not-allowed`). At start-up, `contracts` seeds it once with the
+  hosts of the existing webhook channels.
 - **On save** (`PATCH /cards/{card_id}`): the URL must be `https`, must have no user info, and
   its host must resolve only to **globally routable** addresses. Private, loopback, link-local
   and multicast addresses are refused. An IPv6 address that carries an IPv4 address (IPv4-mapped,
@@ -550,19 +555,15 @@ server-side request forgery (SSRF): using the service to reach internal hosts.
   set to the hostname (`pinned_request_parts`). A second DNS lookup cannot redirect it.
   Redirects are not followed.
 - `last_error` holds only a code from a fixed list, never a response body, URL or secret.
-- In local development, `compose.yaml` allows the `webhook-sink` host
-  (`DC_WEBHOOK_ALLOWED_PRIVATE_HOSTS`) and plain HTTP (`DC_WEBHOOK_REQUIRE_HTTPS=false`).
-  Production leaves the allow-list empty and requires HTTPS.
-
-![Diagram: SSRF protections for webhooks](../../images/diagrams/03-contracts-and-lifecycle-4.png)
+- The Compose stack lets the private `webhook-sink` host through
+  (`DC_WEBHOOK_ALLOWED_PRIVATE_HOSTS`) and allows plain HTTP (`DC_WEBHOOK_REQUIRE_HTTPS=false`).
+  The defaults allow no private host and require HTTPS.
 
 *Where in the code:* `contracts/src/dc_contracts/cards.py`, `api/cards.py`, `subscriptions.py`,
 `pins.py`, `notices.py`, `notice_consumer.py`, `delivery.py`, `webhooks.py`, `mailer.py`,
 `scheduler.py`; `infra/nats/nats.conf.tmpl`.
 
----
-
-## 8. Rule-set attachments, in one paragraph
+## How are extra rule sets attached to a contract?
 
 A contract owner can attach extra rule sets to a contract, beyond the mandatory ones its folder
 already enforces:
@@ -571,18 +572,16 @@ already enforces:
 - attach or re-pin one with `PUT /contracts/{contract_id}/rule-sets/{rule_set_id}`;
 - detach one with `DELETE /contracts/{contract_id}/rule-sets/{rule_set_id}`.
 
-Every change bumps `contract.attachments_revision`. That is why a publish that raced with a
-change answers 409 `rules-changed`. Rule sets themselves are explained in
+Every change bumps `contract.attachments_revision`, so a publish that raced with a change answers
+409 `rules-changed`. Rule sets themselves are explained in
 [04](04-validation-and-rules.md).
 
----
-
-## 9. Version diffs and compatibility (overview)
+## How are two versions compared?
 
 The service can compare two documents and classify every change as **breaking**,
 **non-breaking** or **informational**.
 
-- **First normalise.** Lists such as `schema[]` and `properties[]` are keyed by name, so
+- **First normalize.** Lists such as `schema[]` and `properties[]` are keyed by name, so
   reordering them is not a change.
 - **Then walk.** The classifier walks both documents and classifies each difference with a fixed
   rule table (`dc_odcs.diff`, classifier version `odcs-compat-1`).
@@ -591,13 +590,13 @@ The service uses it in three places:
 
 1. **At publish**, validation compares the draft with the baseline. A breaking change without a
    new major version above the stable major floor is a blocking finding
-   (`semver-breaking-change`), so the publish answers 422. There is no override.
+   (`semver-breaking-change`), and the publish answers 422. No override exists.
 2. **On demand**, `GET /contracts/{contract_id}/diff?from=&to=` returns the classified changes
-   between two refs: SemVer, `latest`, or a draft id for team members. The response includes the
-   `required_bump` (`major`, `minor`, `patch` or `none`). It is computed on the fly, never stored,
-   and paged with a cursor.
+   between two refs. A ref is a SemVer string, `latest` or, for team members, a draft id. The response includes the
+   `required_bump` (`major`, `minor`, `patch` or `none`). The service computes it on the fly, never
+   stores it and pages it with a cursor.
 3. **For notices**, the breaking-change notice compares each pinned version with the newly
-   published one (section 7).
+   published one.
 
 The rule table, the floor logic and the report format are described in
 [04 Validation and rules](04-validation-and-rules.md).

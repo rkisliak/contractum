@@ -1,4 +1,4 @@
-"""``CoreSettings``: Docker secret files and the SQLAlchemy URL built from its parts."""
+"""``CoreSettings``: secret files and the SQLAlchemy URL built from its parts."""
 
 from __future__ import annotations
 

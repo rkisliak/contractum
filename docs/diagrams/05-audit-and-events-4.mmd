@@ -1,0 +1,17 @@
+flowchart TB
+    H["Service handler<br/>identity, contracts<br/>or validation"]:::service
+    DB[("1. service database<br/>domain row and outbox row<br/>in one transaction")]:::datastore
+    R["2. outbox relay<br/>SKIP LOCKED, Nats-Msg-Id"]:::worker
+    Q["access log queue<br/>in contracts,<br/>drops the oldest"]:::worker
+    SA["3. NATS stream AUDIT, audit.&gt;<br/>kept, 120 s duplicate window"]:::bus
+    SX["NATS stream ACCESS, access.&gt;<br/>7 days, 1 GiB, discard old"]:::bus
+    AW["4. audit-writer<br/>stores each event once"]:::worker
+    AX["audit-access-writer"]:::worker
+    ADB[("audit database<br/>audit_event, unique event_id<br/>audit_dead_letter")]:::datastore
+    RD["5. reader<br/>GET /api/v1/audit/events<br/>through Traefik"]:::client
+    AQ["audit query<br/>rows trimmed to folders<br/>with audit:query"]:::service
+    H -- "change or denial" --> DB
+    DB --> R --> SA --> AW --> ADB
+    H -. "content read" .-> Q
+    Q -.-> SX -.-> AX -.-> ADB
+    RD --> AQ --> ADB

@@ -1,4 +1,4 @@
-"""The public surface: every exported name imports, the CLI lists its ten commands, types ship."""
+"""The public surface: exported names import, the CLI lists its eleven commands, types ship."""
 
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ COMMAND_NAMES = [
     "logout",
     "pull",
     "show",
+    "source",
     "test",
     "versions",
     "whoami",
@@ -44,12 +45,17 @@ def test_documented_imports_work() -> None:
     from contractum import (
         Client,
         ContractVersion,
+        LiveSource,
         Report,
         assert_conforms,
         compare,
+        connect,
         run_test,
     )
+    from contractum.sources import live
 
+    assert connect is live.connect
+    assert LiveSource is live.LiveSource
     assert callable(compare)
     assert callable(run_test)
     assert callable(assert_conforms)
@@ -69,9 +75,9 @@ def test_compare_is_the_function_even_after_its_module_was_imported() -> None:
     assert done.stdout.strip() == "function"
 
 
-def test_the_cli_lists_exactly_the_ten_commands() -> None:
+def test_the_cli_lists_exactly_the_eleven_commands() -> None:
     assert sorted(COMMANDS) == COMMAND_NAMES
-    assert len(COMMAND_NAMES) == 10
+    assert len(COMMAND_NAMES) == 11
     assert cli.cli.list_commands(click.Context(cli.cli)) == COMMAND_NAMES
 
 

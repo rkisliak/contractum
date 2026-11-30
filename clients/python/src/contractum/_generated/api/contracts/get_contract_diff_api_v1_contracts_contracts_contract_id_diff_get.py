@@ -145,7 +145,7 @@ def sync_detailed(
     cursor: None | str | Unset = UNSET,
 
 ) -> Response[Any | ContractDiffOut | Problem]:
-    """ Get Contract Diff
+    """ Compare two versions of a contract
 
      The classified changelog from ``from`` to ``to`` (either order), paged.
 
@@ -190,7 +190,7 @@ def sync(
     cursor: None | str | Unset = UNSET,
 
 ) -> Any | ContractDiffOut | Problem | None:
-    """ Get Contract Diff
+    """ Compare two versions of a contract
 
      The classified changelog from ``from`` to ``to`` (either order), paged.
 
@@ -230,7 +230,7 @@ async def asyncio_detailed(
     cursor: None | str | Unset = UNSET,
 
 ) -> Response[Any | ContractDiffOut | Problem]:
-    """ Get Contract Diff
+    """ Compare two versions of a contract
 
      The classified changelog from ``from`` to ``to`` (either order), paged.
 
@@ -275,7 +275,7 @@ async def asyncio(
     cursor: None | str | Unset = UNSET,
 
 ) -> Any | ContractDiffOut | Problem | None:
-    """ Get Contract Diff
+    """ Compare two versions of a contract
 
      The classified changelog from ``from`` to ``to`` (either order), paged.
 

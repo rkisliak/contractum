@@ -207,7 +207,7 @@ def sync_detailed(
     sort: ListContractsApiV1ContractsContractsGetSort | Unset = 'id',
 
 ) -> Response[ContractListOut | Problem]:
-    """ List Contracts
+    """ List and search contracts
 
      List and search contracts: filters, ``q`` text match, keyset pagination.
 
@@ -281,7 +281,7 @@ def sync(
     sort: ListContractsApiV1ContractsContractsGetSort | Unset = 'id',
 
 ) -> ContractListOut | Problem | None:
-    """ List Contracts
+    """ List and search contracts
 
      List and search contracts: filters, ``q`` text match, keyset pagination.
 
@@ -350,7 +350,7 @@ async def asyncio_detailed(
     sort: ListContractsApiV1ContractsContractsGetSort | Unset = 'id',
 
 ) -> Response[ContractListOut | Problem]:
-    """ List Contracts
+    """ List and search contracts
 
      List and search contracts: filters, ``q`` text match, keyset pagination.
 
@@ -424,7 +424,7 @@ async def asyncio(
     sort: ListContractsApiV1ContractsContractsGetSort | Unset = 'id',
 
 ) -> ContractListOut | Problem | None:
-    """ List Contracts
+    """ List and search contracts
 
      List and search contracts: filters, ``q`` text match, keyset pagination.
 

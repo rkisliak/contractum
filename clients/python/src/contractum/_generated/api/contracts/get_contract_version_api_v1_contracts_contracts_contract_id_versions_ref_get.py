@@ -122,7 +122,7 @@ def sync_detailed(
     client: AuthenticatedClient,
 
 ) -> Response[Any | Problem]:
-    """ Get Contract Version
+    """ Get the document of a published contract version
 
      One published version of the contract, by ``latest`` or SemVer.
 
@@ -158,7 +158,7 @@ def sync(
     client: AuthenticatedClient,
 
 ) -> Any | Problem | None:
-    """ Get Contract Version
+    """ Get the document of a published contract version
 
      One published version of the contract, by ``latest`` or SemVer.
 
@@ -189,7 +189,7 @@ async def asyncio_detailed(
     client: AuthenticatedClient,
 
 ) -> Response[Any | Problem]:
-    """ Get Contract Version
+    """ Get the document of a published contract version
 
      One published version of the contract, by ``latest`` or SemVer.
 
@@ -225,7 +225,7 @@ async def asyncio(
     client: AuthenticatedClient,
 
 ) -> Any | Problem | None:
-    """ Get Contract Version
+    """ Get the document of a published contract version
 
      One published version of the contract, by ``latest`` or SemVer.
 

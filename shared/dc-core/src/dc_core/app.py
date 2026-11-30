@@ -107,10 +107,20 @@ def _health_router() -> APIRouter:
         return {"status": "ok"}
 
     router.add_api_route(
-        "/healthz", healthz, methods=["GET"], dependencies=[public()], include_in_schema=False
+        "/healthz",
+        healthz,
+        methods=["GET"],
+        summary="Check that the process is up (liveness)",
+        dependencies=[public()],
+        include_in_schema=False,
     )
     router.add_api_route(
-        "/readyz", readyz, methods=["GET"], dependencies=[public()], include_in_schema=False
+        "/readyz",
+        readyz,
+        methods=["GET"],
+        summary="Check that the service can reach its database (readiness)",
+        dependencies=[public()],
+        include_in_schema=False,
     )
     return router
 

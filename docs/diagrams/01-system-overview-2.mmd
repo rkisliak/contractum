@@ -1,0 +1,22 @@
+flowchart TB
+    P["People: browser or CLI<br/>Entra or local JWT, or a PAT"]:::client
+    PL["Pipelines<br/>service account key dcp_"]:::client
+    GW["Traefik gateway<br/>the only published port<br/>no authentication"]:::gateway
+    EDGE["Edge containers<br/>ui, api-docs,<br/>problem-responder"]:::gateway
+    subgraph API["Public API services"]
+        direction LR
+        CO["contracts<br/>contracts, versions,<br/>cards, notices"]:::service
+        VA["validation<br/>rule sets, sandbox,<br/>publish gate"]:::service
+        AU["audit<br/>audit query"]:::service
+    end
+    ID["identity<br/>sign-in, tokens, folders, grants<br/>the access check"]:::service
+    MA["mail<br/>notice email, internal only"]:::service
+    P --> GW
+    PL --> GW
+    GW -- "/ and docs" --> EDGE
+    GW -- "/api/v1/identity/" --> ID
+    GW -- "/api/v1/&lt;module&gt;/" --> API
+    CO -- "validate" --> VA
+    API -- "access check" --> ID
+    CO -- "notice email" --> MA
+    MA -- "access check" --> ID

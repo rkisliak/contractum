@@ -381,6 +381,7 @@ async def _rehash(request: Request, user_id: uuid.UUID, password: str) -> None:
 
 @router.post(
     "/login",
+    summary="Sign in with a local username and password",
     dependencies=[public()],
     response_model_exclude_none=True,
     responses={
@@ -487,6 +488,7 @@ async def login(
 
 @router.post(
     "/refresh",
+    summary="Exchange a refresh token for new tokens",
     dependencies=[public()],
     response_model_exclude_none=True,
     responses={
@@ -567,6 +569,7 @@ async def refresh(
 
 @router.post(
     "/logout",
+    summary="Sign out and revoke the refresh token",
     dependencies=[public()],
     status_code=204,
     responses={
@@ -628,6 +631,7 @@ async def auth_policy(request: Request, response: Response) -> IdentityAuthPolic
 
 @router.post(
     "/password",
+    summary="Change your local password",
     status_code=204,
     responses={
         401: {"description": "Credentials invalid"},

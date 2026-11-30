@@ -14,7 +14,7 @@ import click
 from contractum.cli.context import GlobalOptions
 from contractum.cli.output import stdout_console
 from contractum.report.model import CheckResult, Report
-from contractum.report.text import STATUS_WORDS, failing_text, sample_lines
+from contractum.report.text import STATUS_WORDS, failing_text, sample_lines, window_line
 
 if TYPE_CHECKING:
     from rich.console import Console
@@ -55,7 +55,11 @@ def _row(check: CheckResult, max_failures: int) -> tuple[str, ...]:
 
 
 def footer_lines(report: Report) -> list[str]:
-    """Two lines: the contract version that was tested and the counts."""
+    """The contract version that was tested and the counts, then the window when it matters.
+
+    A live or partial read adds which rows were tested and how many whole-table checks that
+    window could not evaluate, so a green run is not read as a test of every row.
+    """
     contract = report.contract
     label = f"{contract.odcs_id or contract.name or 'contract'}@{contract.semver or '-'}"
     status = f" ({contract.status})" if contract.status else ""
@@ -65,6 +69,9 @@ def footer_lines(report: Report) -> list[str]:
         f"{summary.skipped} skipped, {summary.error} error"
     )
     lines = [f"contract {label}{status}, object {report.object}", counts]
+    window = window_line(report.dataset)
+    if window is not None:
+        lines.append(window)
     if summary.total - summary.skipped == 0:
         lines.append("no checks were evaluated")
     return lines

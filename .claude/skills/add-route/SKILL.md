@@ -5,7 +5,7 @@ description: Add an HTTP route to a service the platform way, with a PolicyRoute
 
 # add-route
 
-Use for any new public or internal route in identity, contracts, validation or audit.
+Use for any new public or internal route in identity, contracts, validation, audit or mail.
 
 1. **Declare it on a `PolicyRouter`** (`from dc_core.policy import PolicyRouter, public`) whose
    prefix is the real public path, for example `PolicyRouter(prefix="/api/v1/contracts")`. A route
@@ -15,7 +15,7 @@ Use for any new public or internal route in identity, contracts, validation or a
    rare route that needs no token. A `target` is a FastAPI dependency returning the folder id the
    permission is checked against (`uuid.UUID | None`), for example `_path_folder_id` or
    `contract_folder` in `contracts/src/dc_contracts/api/contracts.py`. The Authorizer decides
-   404 (target not readable, D-08, D-35) versus 403 (readable but not permitted). Every permission
+   404 (target not readable) versus 403 (readable but not permitted). Every permission
    string must be a key of `dc_auth.roles.PERMISSIONS` (the walker's `known_permissions` enforces
    it), so a new permission is added there first, with its `visible_via`, and mapped to roles in
    `ROLE_PERMISSIONS`. A list or search route declares a principal-level `<resource>:list`
@@ -29,7 +29,11 @@ Use for any new public or internal route in identity, contracts, validation or a
    exactly one `uow.audit(action, aggregate_type, aggregate_id, before=, after=, scope_path=)`
    with snapshots built from the model's allow-listed `__audit_fields__`, and
    `await uow.commit()` before answering. Follow the `audit-events` skill for action names.
-4. **Describe it for OpenAPI**: `response_model` with a module-unique DTO name
+4. **Describe it for OpenAPI**: `summary=` with a short sentence-case description of what the
+   call does, written for the API user (`List your personal access tokens`, not `List Pats`).
+   Internal routes end it with "(internal)". Without it FastAPI derives a Title Case name from the
+   function name, which `tests/repo/test_openapi_completeness.py` and
+   `scripts/gen_http_reference.py` both reject. Also `response_model` with a module-unique DTO name
    (`ContractMetadataOut`, not `Out`; the OpenAPI merge fails loudly on schema-name collisions)
    and `status_code`. `create_app` installs `dc_core.openapi.build_openapi`, which already adds
    the tag (the service name unless the router sets `tags=`), the security requirement
@@ -42,7 +46,7 @@ Use for any new public or internal route in identity, contracts, validation or a
    problem+json). `tests/repo/test_openapi_completeness.py` fails CI for an undocumented,
    untagged or wrongly secured operation.
 5. **Errors** are `raise ProblemError(status, "<slug>", "<Title>", "<detail>")`. Reuse a slug
-   from `docs/user/api-guide.md` ("Errors: RFC 9457 problem details"); add a new
+   from `docs/user/api-guide.md` ("Problem details"); add a new
    `urn:dc:problem:<slug>` row there when you need one
    (`tests/repo/test_problem_slugs_documented.py` fails CI for an undocumented slug).
    Never echo submitted input in a problem body.
@@ -51,11 +55,11 @@ Use for any new public or internal route in identity, contracts, validation or a
    `main.py`. The gateway already forwards `/api/v1/<module>/`, so no gateway change is needed
    for a new route in an existing module. The route list is generated, never hand-written: after
    `uv run python scripts/export_openapi.py` and `pnpm --dir ui gen:api`, run
-   `uv run python scripts/gen_http_reference.py` to refresh `docs/user/reference/http-api.md`. Its
+   `uv run --group docs python scripts/gen_http_reference.py` to refresh `docs/user/reference/http-api.md`. Its
    Permission column comes from `tests/repo/authz_matrix.golden.json`; refresh that file with
    `uv run python tests/repo/test_authz_route_matrix.py --update` (the command documented in that
    test) and review its diff. Route rules worth recording (status codes, limits, headers) go
-   under "Route rules" in `docs/dev/api-design-decisions.md`.
+   into the matching section of `docs/dev/route-rules.md`.
 7. **Update the walker test** `<service>/tests/unit/test_route_policies.py`: raise `min_routes`,
    add a deliberately public route to `ALLOWED_PUBLIC`, and keep `ALLOWED_NON_API` for
    non-API paths only. `assert_all_routes_have_policy` fails when a route has no policy, is

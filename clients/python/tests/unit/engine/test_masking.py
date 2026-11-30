@@ -10,7 +10,13 @@ from support.odcs import contract_doc
 from contractum.engine.arrow_backend import ArrowBackend
 from contractum.engine.backend import RunOptions
 from contractum.engine.checks import CheckOutcome, NotNull
-from contractum.engine.masking import MAX_VALUE_CHARS, is_sensitive, render_value, should_mask
+from contractum.engine.masking import (
+    MAX_VALUE_CHARS,
+    escape_text,
+    is_sensitive,
+    render_value,
+    should_mask,
+)
 from contractum.engine.plan import PlanOptions, plan
 from contractum.odcs import find_object
 from contractum.report.model import ContractInfo, DatasetInfo, Report, ToolInfo, build_report
@@ -82,6 +88,13 @@ def test_long_values_are_cut_to_eighty_characters() -> None:
 )
 def test_control_and_bidirectional_characters_are_escaped(raw: str, expected: str) -> None:
     assert render_value(raw, pa.string(), masked=False) == expected
+
+
+def test_escape_text_escapes_the_same_characters_and_cuts_nothing() -> None:
+    name = "x" * 120 + "\x1b[31m\u202e"
+
+    assert escape_text(name) == "x" * 120 + "\\x1b[31m\\u202e"
+    assert escape_text("café.orders") == "café.orders"
 
 
 def test_escapes_never_split_at_the_cut() -> None:

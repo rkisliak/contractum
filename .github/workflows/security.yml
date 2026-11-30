@@ -283,12 +283,13 @@ jobs:
       - name: Install Python from .python-version
         run: uv python install
       # Two locks: the server workspace and the contractum package (clients/python has its own
-      # uv.lock outside the workspace). Each is audited separately, so pins never clash.
+      # uv.lock outside the workspace). Each is audited separately, so pins never clash. The package
+      # export takes every optional extra too: the database drivers live only in extras.
       - name: Export the locked requirements
         run: |
           set -euo pipefail
           uv export --frozen --all-packages --all-groups --no-hashes --no-emit-workspace -o requirements-audit.txt
-          (cd clients/python && uv export --frozen --all-groups --no-hashes --no-emit-project -o ../../requirements-audit-cli.txt)
+          (cd clients/python && uv export --frozen --all-extras --all-groups --no-hashes --no-emit-project -o ../../requirements-audit-cli.txt)
       - name: Audit the locked requirements
         run: |
           set -euo pipefail
@@ -369,7 +370,7 @@ jobs:
         run: uv run pytest -m "integration and not timing and not performance" -q --cov --cov-append --cov-report=
       - name: Combined Python coverage report (coverage.xml)
         run: uv run coverage xml -o coverage.xml
-      # SDK coverage (clients/python) is also unit plus integration combined (D-48): the integration
+      # SDK coverage (clients/python) is unit, integration and live combined (D-48): the integration
       # run needs the compose stack. `.dev` holds the generated secrets: nothing here prints it, and
       # the stack is torn down with its volumes before the scan.
       - name: Prepare bind-mount directories
@@ -378,6 +379,12 @@ jobs:
         run: docker compose -f compose.yaml -f compose.test.yaml up -d --build --wait --wait-timeout 600
       - name: Stack smoke
         run: bash scripts/skeleton-smoke.sh
+      # The coverage script also runs the live database tests; mssql-python bundles its ODBC
+      # driver but loads these system libraries when it connects.
+      - name: Install the Linux libraries mssql-python needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libltdl7 libkrb5-3 libgssapi-krb5-2
       - name: SDK unit + integration coverage (clients/python/coverage.xml)
         env:
           CONTRACTUM_IT_URL: https://localhost:8443

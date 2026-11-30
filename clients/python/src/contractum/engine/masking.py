@@ -46,6 +46,15 @@ def _shown(char: str) -> str:
     return _escape(char) if unicodedata.category(char) in _ESCAPED_CATEGORIES else char
 
 
+def escape_text(text: str) -> str:
+    """``text`` with control, bidirectional and other invisible characters shown as escapes.
+
+    For names that come from outside (a database catalog), so printing them cannot rewrite a
+    terminal or reorder the text around them. Nothing is cut.
+    """
+    return "".join(_shown(char) for char in text)
+
+
 def render_value(value: Any, arrow_type: Any, *, masked: bool) -> str:
     """The text a failure sample shows for a value of the given Arrow type.
 

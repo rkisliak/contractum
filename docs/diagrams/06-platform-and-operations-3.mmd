@@ -1,0 +1,27 @@
+sequenceDiagram
+    actor A as Global admin
+    participant ID as identity
+    participant W as contracts delivery worker
+    participant M as mail
+    participant S as SMTP server or Microsoft Graph
+    A->>ID: PUT .../settings/mail<br/>If-Match, password<br/>or Microsoft step-up
+    ID->>M: GET /internal/v1/about, cached:<br/>mode and loaded key ids
+    Note over A,ID: seal the secret with the mail public key, store only the envelope
+    ID-->>A: 200 mail section, the<br/>secret never repeated
+    W->>M: POST /internal/v1/<br/>mail/send
+    Note over W,M: notifier key, recipients, subject, text
+    M->>ID: authenticate the key, check mail:send
+    alt open mode
+        M->>ID: GET /internal/v1/settings/mail<br/>same key, If-None-Match
+        ID-->>M: 200 destination and sealed secret, or 304
+        Note over ID,M: identity down: the last answer for at most 15 minutes, then 503 mail-config-unavailable
+        Note over M,S: a saved setup: open the secret with the mail private key, nothing saved: DC_SMTP_* defaults
+        Note over M,S: an admin SMTP host: allowed hosts and ports, fresh DNS, no private address
+    else Helm management or Mailpit evaluation
+        Note over M,S: DC_SMTP_* values, identity not asked
+    end
+    Note over M,S: From name and address from the notifications settings, never from the caller
+    M->>S: SMTP send, or a<br/>Graph token, then<br/>POST /users/MAILBOX/<br/>sendMail
+    S-->>M: accepted, refused<br/>or deferred
+    M-->>W: 200 with counts,<br/>or 503 with a code:<br/>mail-delivery-failed
+    M--)ID: POST /internal/v1/settings/mail/status:<br/>outcome code, in the background

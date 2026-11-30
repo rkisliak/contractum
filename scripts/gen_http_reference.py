@@ -4,18 +4,21 @@ Reads ``ui/openapi/openapi.json`` (the merged platform document, itself drift-ch
 ``scripts/export_openapi.py --check``) and ``tests/repo/authz_matrix.golden.json`` (generated from
 the live route policies), joins them on ``operationId`` and writes one table per tag to
 ``docs/user/reference/http-api.md``. Only operation summaries are used, never descriptions, so the
-page carries no design notes. Standard library only.
+page carries no design notes. Every route sets an explicit ``summary=``: an operation that still
+carries FastAPI's automatic summary (the function name in Title Case, such as "Get Me") fails both
+modes, so a code name never reaches the page. Standard library only.
 
     uv run python scripts/gen_http_reference.py          write the page
     uv run python scripts/gen_http_reference.py --check  exit 1 when the committed page is stale
 
-``--check`` renders in memory and never writes.
+``--check`` renders in memory and never writes. Both modes exit 1 on an automatic summary.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -25,7 +28,6 @@ SPEC = ROOT / "ui" / "openapi" / "openapi.json"
 MATRIX = ROOT / "tests" / "repo" / "authz_matrix.golden.json"
 TARGET = ROOT / "docs" / "user" / "reference" / "http-api.md"
 METHODS = ("get", "put", "post", "delete", "patch")
-ROUTE_SUFFIX = " Route"
 STALE_HINT = (
     "docs/user/reference/http-api.md is stale: run `uv run python scripts/gen_http_reference.py`"
 )
@@ -61,8 +63,34 @@ def _cell(text: str) -> str:
 
 
 def _summary(op: dict[str, Any]) -> str:
-    summary = str(op.get("summary") or "").strip()
-    return summary.removesuffix(ROUTE_SUFFIX)
+    return str(op.get("summary") or "").strip()
+
+
+def is_automatic_summary(op: dict[str, Any]) -> bool:
+    """True when ``op`` has no summary or FastAPI's generated one.
+
+    FastAPI builds the summary as ``name.replace("_", " ").title()`` and the operation id as the
+    function name, then the path and method with every non-word character turned into ``_``. So an
+    automatic summary is exactly the Title Case of a leading run of operation-id words.
+    """
+    summary = _summary(op)
+    if not summary:
+        return True
+    name = re.sub(r"\s+", "_", summary.lower())
+    return (
+        str(op.get("operationId") or "").startswith(name + "_")
+        and summary == name.replace("_", " ").title()
+    )
+
+
+def automatic_summaries(spec: dict[str, Any]) -> list[str]:
+    """``METHOD path`` of every operation whose summary is missing or automatic, sorted."""
+    return sorted(
+        f"{method.upper()} {path}"
+        for path, item in spec["paths"].items()
+        for method, op in item.items()
+        if method in METHODS and is_automatic_summary(op)
+    )
 
 
 def _permission(entry: dict[str, Any] | None) -> str:
@@ -120,7 +148,18 @@ def main(argv: list[str] | None = None) -> int:
         "--check", action="store_true", help="exit 1 when the committed page differs; write nothing"
     )
     args = parser.parse_args(argv)
-    return write_or_check(render(load_spec(), load_matrix()), check=args.check)
+    spec = load_spec()
+    automatic = automatic_summaries(spec)
+    if automatic:
+        print(
+            "these operations have no summary or FastAPI's automatic one; "
+            "set summary= on the route decorator:",
+            file=sys.stderr,
+        )
+        for operation in automatic:
+            print(f"  {operation}", file=sys.stderr)
+        return 1
+    return write_or_check(render(spec, load_matrix()), check=args.check)
 
 
 if __name__ == "__main__":

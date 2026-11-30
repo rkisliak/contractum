@@ -1,26 +1,23 @@
 sequenceDiagram
-    autonumber
     actor Client
     participant Svc as contracts service
     participant DB as contracts database
     participant Relay as outbox relay in contracts
-    participant JS as NATS JetStream AUDIT
+    participant JS as NATS stream AUDIT
     participant Audit as audit service
-    participant ADB as audit database
-
-    Client->>Svc: POST publish a contract version
+    Client->>Svc: POST publish a<br/>contract version
     Svc->>DB: BEGIN
-    Svc->>DB: insert or update domain rows
-    Svc->>DB: insert outbox row with a new event_id
-    Svc->>DB: COMMIT, both rows or neither
+    Svc->>DB: insert or update<br/>the domain rows
+    Svc->>DB: insert an outbox row<br/>with a new event_id
+    Svc->>DB: COMMIT, both rows<br/>or neither
     Svc-->>Client: 201 Created
     loop every 0.5 s while it holds the advisory lock
-        Relay->>DB: SELECT unpublished rows FOR UPDATE SKIP LOCKED
-        Relay->>JS: publish with header Nats-Msg-Id = event_id
-        JS-->>Relay: ack, or duplicate ack
-        Relay->>DB: set published_at = now
+        Relay->>DB: SELECT unpublished<br/>rows FOR UPDATE<br/>SKIP LOCKED
+        Relay->>JS: publish with<br/>Nats-Msg-Id =<br/>event_id
+        JS-->>Relay: ack, or a<br/>duplicate ack
+        Relay->>DB: set published_at<br/>= now
     end
-    Audit->>JS: fetch a batch from consumer audit-writer
+    Audit->>JS: fetch a batch from<br/>consumer audit-writer
     JS-->>Audit: message
-    Audit->>ADB: INSERT ... ON CONFLICT event_id DO NOTHING
+    Note over JS,Audit: stored once: INSERT INTO audit_event ... ON CONFLICT event_id DO NOTHING. An event that still fails at max_deliver goes to audit_dead_letter.
     Audit->>JS: ack

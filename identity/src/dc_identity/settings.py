@@ -1,4 +1,4 @@
-"""Identity service settings (``DC_`` environment variables plus Docker secret files)."""
+"""Identity service settings (``DC_`` environment variables plus secret files)."""
 
 from pathlib import Path
 from typing import Self
@@ -10,8 +10,8 @@ from pydantic import model_validator
 class IdentitySettings(CoreSettings):
     """Adds the bootstrap, signing-key and token settings to the shared core settings.
 
-    The bootstrap secret and the signing key are *paths* to Docker secret files, never values:
-    the secret is never read from an environment variable and never has a default (D-01).
+    The bootstrap secret and the signing key are *paths* to secret files under /run/secrets, never
+    values: the secret is never read from an environment variable and never has a default (D-01).
     """
 
     service: str = "identity"
@@ -42,7 +42,7 @@ class IdentitySettings(CoreSettings):
     throttle_window_s: int = 1800
 
     # Microsoft Graph (D-60 to D-62): the directory behind every Entra decision. The client secret
-    # is a Docker secret file, never an environment value. One multi-tenant Graph application is
+    # is a secret file, never an environment value. One multi-tenant Graph application is
     # consented in each Entra tenant, so a further tenant needs configuration only (AUTH-03).
     graph_base_url: str = "https://graph.microsoft.com/v1.0"
     graph_token_url_template: str = (

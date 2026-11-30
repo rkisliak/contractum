@@ -1,0 +1,12 @@
+flowchart LR
+    ID["identity"]:::service
+    CO["contracts"]:::service
+    MA["mail"]:::service
+    EN["Microsoft Entra ID and Graph<br/>dev: mock-oidc, fake-graph"]:::external
+    SM["SMTP server<br/>dev: mailpit"]:::external
+    WH["Card webhook receivers<br/>dev: webhook-sink"]:::external
+    ID -- "JWKS, Graph lookups" --> EN
+    MA -- "Graph sendMail" --> EN
+    CO -- "notice email" --> MA
+    MA -- "SMTP" --> SM
+    CO -- "signed webhook" --> WH

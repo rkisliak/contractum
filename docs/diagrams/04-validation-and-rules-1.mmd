@@ -1,10 +1,9 @@
 stateDiagram-v2
-    direction LR
+    direction TB
     [*] --> Draft: POST folders/ID/rule-sets
     Draft --> Draft: PUT draft with If-Match
+    Draft --> [*]: DELETE, if never published
     Draft --> Checking: POST publish
-    Checking --> Draft: 422 rule-invalid or ruleset-fixtures-failed
-    Checking --> Version: check ok, frozen as version N
+    Checking --> Draft: 422 rule-invalid or<br/>ruleset-fixtures-failed,<br/>or 412
+    Checking --> Version: check ok, frozen as version N,<br/>the draft stays editable
     Version --> Deprecated: POST versions/N/deprecate
-    Version --> [*]
-    Deprecated --> [*]

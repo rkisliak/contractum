@@ -9,6 +9,7 @@ commands of the whole gate. The workflow tests then pin the jobs to the parts an
 matrix to the projects of ``ui/playwright.config.ts``.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -45,13 +46,16 @@ def tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
     )
     nvmrc = (ROOT / "ui" / ".nvmrc").read_text(encoding="utf-8").strip()
     (root / "ui" / ".nvmrc").write_text(nvmrc + "\n", encoding="utf-8")
+    package = (ROOT / "ui" / "package.json").read_text(encoding="utf-8")
+    (root / "ui" / "package.json").write_text(package, encoding="utf-8")
+    pnpm = json.loads(package)["packageManager"].removeprefix("pnpm@")
     _stub(root / "scripts" / "e2e-ui.sh")
     _stub(root / "scripts" / "e2e.sh")
     (root / "scripts" / "release").mkdir()
     _stub(root / "scripts" / "release" / "tested_images.sh")
     _stub(root / "bin" / "uv")
     _stub(root / "bin" / "docker")
-    _stub(root / "bin" / "pnpm", 'if [ "$1" = "--version" ]; then echo 12.17.0; fi\n')
+    _stub(root / "bin" / "pnpm", f'if [ "$1" = "--version" ]; then echo {pnpm}; fi\n')
     _stub(root / "bin" / "node", f'if [ "$1" = "--version" ]; then echo v{nvmrc}; fi\n')
     return root
 

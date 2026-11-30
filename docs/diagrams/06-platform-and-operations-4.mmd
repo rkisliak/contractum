@@ -1,0 +1,8 @@
+flowchart TB
+    S1["1. need nothing<br/>dev-init, one-shot: writes the secrets<br/>mock-oidc, mailpit,<br/>problem-responder, ui"]:::service
+    S2["2. after dev-init<br/>postgres, nats, fake-graph,<br/>webhook-sink, and traefik, which<br/>also waits for ui and problem-responder"]:::service
+    S3["3. after postgres is healthy<br/>identity-migrate, contracts-migrate,<br/>validation-migrate, audit-migrate"]:::worker
+    S4["4. after its migration, postgres,<br/>nats and fake-graph: identity"]:::service
+    S5["5. after identity is healthy<br/>contracts, validation, audit<br/>mail, which also needs mailpit"]:::service
+    S6["6. after the four public services<br/>api-docs merges their OpenAPI"]:::gateway
+    S1 --> S2 --> S3 --> S4 --> S5 --> S6

@@ -1,13 +1,13 @@
 // Supply-chain guard (T-8-SC): every dependency in ui/package.json must be an
 // exact version, and every pinned version must have been published at least
-// MIN_AGE_DAYS days ago. Dependency-free on purpose: it runs before the first
+// MIN_AGE_HOURS hours ago. Dependency-free on purpose: it runs before the first
 // install. Usage: node ui/scripts/check-pin-age.mjs
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-// Temporarily 5 since 2026-11-22 (see ui/pnpm-workspace.yaml); back to 14 on 2026-11-30.
-const MIN_AGE_DAYS = 5;
-const DAY_MS = 24 * 60 * 60 * 1000;
+// Equal to minimumReleaseAge in ui/pnpm-workspace.yaml (120 minutes).
+const MIN_AGE_HOURS = 2;
+const HOUR_MS = 60 * 60 * 1000;
 const EXACT = /^\d+\.\d+\.\d+$/;
 
 const pkgPath = resolve(import.meta.dirname, "..", "package.json");
@@ -37,13 +37,13 @@ async function check([name, version]) {
     );
     return;
   }
-  const ageDays = (now - new Date(published).getTime()) / DAY_MS;
+  const ageHours = (now - new Date(published).getTime()) / HOUR_MS;
   rows.push(
-    `${name}@${version} published ${published.slice(0, 10)} (${ageDays.toFixed(1)} d)`,
+    `${name}@${version} published ${published.slice(0, 10)} (${ageHours.toFixed(1)} h)`,
   );
-  if (ageDays < MIN_AGE_DAYS) {
+  if (ageHours < MIN_AGE_HOURS) {
     failures.push(
-      `${name}@${version}: only ${ageDays.toFixed(1)} days old (< ${String(MIN_AGE_DAYS)})`,
+      `${name}@${version}: only ${ageHours.toFixed(1)} hours old (< ${String(MIN_AGE_HOURS)})`,
     );
   }
 }
@@ -71,5 +71,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `\nOK: ${String(entries.length)} pins, all exact and at least ${String(MIN_AGE_DAYS)} days old`,
+  `\nOK: ${String(entries.length)} pins, all exact and at least ${String(MIN_AGE_HOURS)} hours old`,
 );

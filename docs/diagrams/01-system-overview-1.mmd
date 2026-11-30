@@ -1,19 +1,20 @@
 sequenceDiagram
-    autonumber
-    actor Client as Client - CLI or pipeline
+    actor Client as Client or pipeline
     participant GW as Traefik gateway
-    participant Svc as contracts - any service
-    participant Id as identity - PDP
-    participant DB as contracts DB
+    participant Svc as contracts
+    participant Id as identity
     participant N as NATS stream AUDIT
     participant Au as audit
-    Client->>GW: HTTPS request with Bearer token - TLS ends here
-    GW->>GW: security headers, CORS, header strip, 2 MiB body limit, rate limit
-    GW->>Svc: route /api/v1/contracts/...
-    Svc->>Svc: verify token - JWKS cached, or dcp_ key looked up at identity
-    Svc->>Id: POST /internal/v1/authz/check - permission and folder
-    Note over Svc,Id: identity answers allow, 404 or 403 and records every denial first
-    Svc->>DB: one transaction - domain row plus outbox row
-    Svc-->>Client: 201 Created or problem+json, through Traefik
-    DB->>N: outbox relay publishes audit.contracts.contract.contract.version_published
-    Note over N,Au: audit-writer stores the event once - unique event_id
+    Client->>GW: 1. HTTPS request<br/>with a Bearer token
+    Note over Client,GW: TLS ends at Traefik
+    Note over GW,Svc: 2. security headers, CORS, header strip, 2 MiB body limit, rate limit
+    GW->>Svc: 3. route<br/>/api/v1/contracts/...
+    Note over Svc,Id: 4. verify the token with the cached JWKS, or look up a dcp_ key at identity
+    Svc->>Id: 5. access check:<br/>permission, folder
+    Id-->>Svc: allow, not_found<br/>or forbidden
+    Note over Id: a denial is recorded before the answer
+    Note over Svc,Id: a publish asks validation first, with the caller's token
+    Note over Svc,Id: 6. one transaction: domain row plus outbox row
+    Svc-->>Client: 7. 201 Created or problem+json,<br/>through Traefik
+    Svc->>N: 8. outbox relay publishes the event
+    N->>Au: audit-writer stores<br/>it once by event_id

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// Offline supply-chain guard (T-8-SC): a loose range or a drifting toolchain
+// Offline supply-chain guard: a loose range or a drifting toolchain
 // version can never slip into ui/package.json unnoticed.
 interface PackageJson {
   packageManager: string;
@@ -39,7 +39,7 @@ describe("pinned toolchain", () => {
     expect(pkg.engines.node).toBe(nvmrc);
   });
 
-  it("pins the editor packages at the versions recorded in ui/CLAUDE.md", () => {
+  it("pins the bundled Monaco editor packages", () => {
     expect(pkg.dependencies["monaco-editor"]).toBe("0.58.0");
     expect(pkg.dependencies["@monaco-editor/react"]).toBe("4.7.0");
   });

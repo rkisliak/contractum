@@ -1,27 +1,35 @@
-# contractum Helm chart
+# Contractum Helm chart
 
-Installs the Contractum platform on Kubernetes: the identity, contracts, validation, audit and
-mail services, the web UI, the API docs, the Traefik gateway with its problem responder, a
-migration Job per install or upgrade, NetworkPolicies, and optionally a bundled PostgreSQL, NATS
-and Mailpit for evaluation.
+This chart installs the Contractum platform on Kubernetes, for operators. It deploys:
 
-Full guide: [docs/admin/deploy-kubernetes.md](../../../docs/admin/deploy-kubernetes.md)
-(prerequisites, Secrets, configuration, ingress, Entra, security, scaling, and a local kind trial).
+- the identity, contracts, validation, audit and mail services;
+- the web UI and the API docs;
+- the Traefik gateway with its problem responder;
+- a migration Job per install or upgrade, and NetworkPolicies;
+- optionally, a bundled PostgreSQL, NATS and Mailpit for evaluation.
+
+[Deploy Contractum on Kubernetes](../../../docs/admin/deploy-kubernetes.md) is the full guide. It
+covers prerequisites, Secrets, configuration, ingress, Entra, security, scaling and a local kind
+trial.
 
 ## Install
 
-Run these from `deploy/helm/contractum`:
+Create the Secrets, then install a released chart. Run the first command from a checkout of the
+repository, or create the Secrets with your secret manager instead:
 
 ```bash
-bash scripts/create-secrets.sh                    # or create the Secrets with your secret manager
-helm install dc . -n contractum -f my-values.yaml
+IMAGE=ghcr.io/rkisliak/contractum/identity:1.4.0 bash deploy/helm/contractum/scripts/create-secrets.sh
+helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.4.0 -n contractum -f my-values.yaml
 ```
 
-The install notes print how to open the gateway and read the one-time admin secret.
+The example pins release `1.4.0`. Every release is listed on the
+[GitHub Releases page](https://github.com/rkisliak/contractum/releases). The install notes print
+how to open the gateway and read the one-time admin secret. The next steps are in
+[First run](../../../docs/admin/first-run.md).
 
 ## Mail values
 
-Release 1.3.0 adds every value below except `mailpit.enabled`. Before you upgrade a release
+Release 1.3.0 added every value in this list except `mailpit.enabled`. Before you upgrade a release
 installed with an older chart, run `scripts/add-mail-keys.sh` (see
 [Upgrade](../../../docs/admin/upgrade-backup.md#add-the-mail-key-pair-to-an-existing-release)).
 
@@ -32,8 +40,8 @@ installed with an older chart, run `scripts/add-mail-keys.sh` (see
 - `mail.secretKeys.check`: makes a real install or upgrade stop when a mail key is missing.
 - `mailpit.enabled`: all mail goes only to Mailpit (evaluation).
 
-The mail key pair is not a value: the public key is `mail_secret_public_key.pem` in the identity
-Secret and the private key is `mail_secret_private_<kid>.pem` in the mail Secret.
+The mail key pair is not a value. The public key is `mail_secret_public_key.pem` in the identity
+Secret, and the private key is `mail_secret_private_<kid>.pem` in the mail Secret.
 
 ## What is in this folder
 
@@ -42,6 +50,7 @@ Secret and the private key is `mail_secret_private_<kid>.pem` in the mail Secret
   It never overwrites a Secret that already exists.
 - `scripts/add-mail-keys.sh`: adds the mail key pair to a release that has none. It never
   overwrites a key.
-- `files/`: copies of the compose gateway configuration, the problem responder and the Postgres
-  init script. `tests/repo/test_helm_chart_sync.py` fails when a copy differs from its source.
+- `files/`: copies of the gateway configuration and the problem responder from `gateway/`, and of
+  the Postgres init script from `infra/postgres/init/`. `tests/repo/test_helm_chart_sync.py` fails
+  when a copy differs from its source.
 - `templates/`: the Kubernetes resources.

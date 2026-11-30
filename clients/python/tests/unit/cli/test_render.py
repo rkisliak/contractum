@@ -6,7 +6,7 @@ import io
 
 import pytest
 from rich.console import Console
-from support.reports import all_statuses, check, make_report, sample
+from support.reports import all_statuses, check, live_report, make_report, sample
 
 from contractum.cli import render
 from contractum.cli.context import GlobalOptions
@@ -131,3 +131,26 @@ def test_footer_handles_an_unknown_contract_name() -> None:
     lines = render.footer_lines(report)
 
     assert lines[0] == "contract payments.orders@1.1.0, object orders"
+
+
+def test_a_live_sample_footer_names_the_window_and_the_unevaluated_checks(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    report = live_report(check("a", "passed"))
+
+    lines = render.footer_lines(report)
+
+    assert lines[2] == (
+        "first 10000 rows (not random, not reproducible); 2 whole-table checks not evaluated"
+    )
+    assert lines[2] in _plain(report, capsys)
+    assert lines[2] in _rich(report)
+
+
+def test_a_local_full_run_footer_is_unchanged() -> None:
+    lines = render.footer_lines(make_report(check("a", "passed")))
+
+    assert lines == [
+        "contract payments.orders@1.1.0 (latest), object orders",
+        "1 passed, 0 failed, 0 warning, 0 skipped, 0 error",
+    ]

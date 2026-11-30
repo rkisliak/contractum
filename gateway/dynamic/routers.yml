@@ -51,7 +51,7 @@ http:
       middlewares: [security-headers, cors, gateway-problems, strip-identity-headers, body-limit, rl-default]
       service: api-docs
 
-    # The web UI (D-UI-08-06). Compound rule at priority 2, above the priority-1 catch-all and below
+    # The web UI. Compound rule at priority 2, above the priority-1 catch-all and below
     # every module router (their rules are longer, so they win without a priority). The explicit
     # exclusions keep /api, /api/..., /internal/..., /.well-known/... and the health paths on the
     # catch-all; POST to an SPA path is not matched and answers the catch-all 404 problem. No cors

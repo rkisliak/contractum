@@ -238,6 +238,31 @@ def test_the_contract_option_is_required(
     assert "--contract" in outcome.stderr
 
 
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--contract", "payments.orders", "--source", "postgresql://u@h/db", "{data}"],
+        ["--source", "postgresql://u@h/db"],
+        ["--contract", "payments.orders", "--table", "public.orders", "{data}"],
+    ],
+    ids=["source-with-data", "source-alone", "table"],
+)
+def test_a_live_source_is_refused_naming_contractum_test(
+    argv: list[str],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data = str(_parquet(tmp_path))
+
+    with orders_server() as server:
+        outcome = _run([part.format(data=data) for part in argv], capsys, monkeypatch)
+
+    assert outcome.code == 2
+    assert "live sources work with `contractum test` only" in outcome.stderr
+    assert server.requests == []
+
+
 def test_help_lists_the_compare_options(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

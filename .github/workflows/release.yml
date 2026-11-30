@@ -557,7 +557,7 @@ jobs:
             echo "| image | digest |"
             echo "|---|---|"
             python3 scripts/release/release_images.py entries --manifest tested/tested-images.json \
-              | while IFS=$'\t' read -r name repository digest; do
+              | while IFS=$'\t' read -r _ repository digest; do
                 echo "| ${repository} | ${digest} |"
               done
           } >> "$GITHUB_STEP_SUMMARY"

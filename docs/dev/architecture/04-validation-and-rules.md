@@ -1,34 +1,22 @@
-# 04 · Validation and rules
+# 04. Validation and rules
 
-> **In short.** The `validation` service decides whether a contract may be published. Policy
-> Managers write **rules** as data: a JSONPath target that picks parts of the contract, plus a CEL
-> condition that must be true for each part. Rules are grouped into versioned **rule sets**. A
-> **mandatory** rule set applies to its folder and to every folder below it. Rules run in separate
-> worker processes with hard limits. If anything goes wrong, the answer is "no", never "yes".
+This page explains how the `validation` service decides whether a contract may be published, and
+why rules are data that run in a sandbox. Read it before you change rules, rule sets, the sandbox,
+the validation report or the breaking-change checks.
 
-![Mandatory rule sets apply down the folder tree](images/04-mandatory-inheritance.svg)
+Policy Managers write **rules** as data: a JSONPath target that picks parts of the contract, plus a
+CEL condition that must be true for each part. Rules are grouped into versioned **rule sets**. A
+**mandatory** rule set applies to its folder and to every folder below it. Rules run in separate
+worker processes with hard limits. When anything goes wrong, the answer is "no", never "yes".
 
-Edit the diagrams on this page: [drawio/04-validation-and-rules.drawio](drawio/04-validation-and-rules.drawio)
-(pages: *Mandatory inheritance*, *Sandbox*, *Dry run*).
+Related pages:
 
-Related pages: [01 System overview](01-system-overview.md) ·
-[02 Identity and access](02-identity-and-access.md) (permissions and the folder tree) ·
-[03 Contracts and lifecycle](03-contracts-and-lifecycle.md) (drafts, publish, versions) ·
-[05 Audit and events](05-audit-and-events.md).
+- [01 System overview](01-system-overview.md);
+- [02 Identity and access](02-identity-and-access.md): permissions and the folder tree;
+- [03 Contracts and lifecycle](03-contracts-and-lifecycle.md): drafts, publish and versions;
+- [05 Audit and events](05-audit-and-events.md).
 
----
-
-## Contents
-
-1. [What a rule is](#1-what-a-rule-is)
-2. [Rule sets](#2-rule-sets)
-3. [Mandatory inheritance](#3-mandatory-inheritance)
-4. [The sandbox](#4-the-sandbox)
-5. [The validation run](#5-the-validation-run)
-6. [Semantic checks](#6-semantic-checks)
-7. [Error codes](#7-error-codes)
-
-Some terms used on this page:
+## Terms used on this page
 
 | Term | Meaning |
 |---|---|
@@ -40,12 +28,10 @@ Some terms used on this page:
 | **Mandatory** | A flag on a rule set: it applies to its folder and to every folder below it. |
 | **Warn / enforce** | The mode of a mandatory version. `warn` reports problems but never blocks. `enforce` blocks a publish. |
 | **Sandbox** | The pool of worker processes that run rules, with time and memory limits. |
-| **Fail closed** | When the system cannot decide, it refuses. An error is never treated as a pass. |
-| **PDP** | Policy decision point: identity's authorization check (`POST /internal/v1/authz/check`). |
+| **Refuse when unsure** | When the system cannot decide, it refuses. An error is never treated as a pass. |
+| **PDP** | Policy decision point: the access check of `identity` (`POST /internal/v1/authz/check`). |
 
----
-
-## 1. What a rule is
+## What is a rule?
 
 A rule is **data, not code**. Nobody can upload a script. Each rule has:
 
@@ -55,19 +41,19 @@ A rule is **data, not code**. Nobody can upload a script. Each rule has:
 | `target` | A JSONPath that selects the nodes to check. The default is `$` (the whole document). |
 | `condition` | A CEL expression. It must be `true` for a node to pass. |
 | `severity` | `error`, `warning` or `info`. Only `error` can block a publish. |
-| `message` | A fixed text that the author writes. It is shown when the rule fails. |
+| `message` | A fixed text that the author writes. The report shows it when the rule fails. |
 | `match` | `each` (every node must pass, the default) or `any` (at least one node must pass). |
 | `on_empty` | What happens when the target matches nothing: `pass` (default) or `fail`. |
 | `fixtures` | Example documents: at least one that must **pass** and one that must **fail**. They prove the rule works before it can be published. |
 | `description` | Optional notes for other authors. |
 
-A rule set also declares `dsl_version`. New drafts are always `cel-2`. The older `cel-1` exists
-only so that old published versions keep working exactly as before.
+A rule set also declares `dsl_version`. New drafts are always `cel-2`. The older `cel-1` exists only
+to keep old published versions working exactly as before.
 
-### Worked example
+### How is a rule evaluated? A worked example
 
-This rule says: "every column (ODCS `property`) must have a description". It is shaped like the
-real API model (`RuleSetContent` and `RuleDef`) and can be sent as the body of
+This rule says: "every column (ODCS `property`) must have a description". It has the shape of the
+API model (`RuleSetContent` and `RuleDef`) and works as the body of
 `PUT /api/v1/validation/rule-sets/{rule_set_id}/draft`:
 
 ```yaml
@@ -124,9 +110,13 @@ How the rule is evaluated:
    `/schema/0/properties/0` (`id`) and `/schema/0/properties/1` (`amount`).
 2. **Bind.** For each node, the engine binds the node to the variable `this`. It also binds
    `contract` (the whole document) and `ctx` (the folder kind, path and organization). `cel-2`
-   rules also see `ctx.operation` (`save` or `publish`) and `previous` (the last published version), `changes` (the classified changes
-   since then) and `refs` (reference facts, see [section 6](#6-semantic-checks)).
-3. **Evaluate.** For `id` the condition is `true`, so it passes. For `amount` there is no
+   rules see four more values:
+   - `ctx.operation` (`save` or `publish`);
+   - `previous` (the last published version);
+   - `changes` (the classified changes since then);
+   - `refs` (reference facts; see
+   [Which semantic checks run besides the rules?](#which-semantic-checks-run-besides-the-rules)).
+3. **Run the condition.** For `id`, the condition is `true`, and the node passes. `amount` has no
    `description`, so `has(this.description)` is `false` and the condition is `false`.
 4. **Report.** The result is one finding. It has `outcome: fail`, the author's `message`, and the
    location `{"pointer": "/schema/0/properties/1", "path": "$['schema'][0]['properties'][1]"}`.
@@ -136,8 +126,7 @@ How the rule is evaluated:
 **Why the guards (`type(this) == map && has(...)`) matter.** In CEL, reading a field that does not
 exist is an **error**, not `false`. For example, `this.description != ''` on `amount` gives
 `no_such_key`. An error is its own outcome (see below), and in a rule that would block, an error
-blocks too. Good rules therefore check `has(...)` and the type first. The platform's own rules all
-do this.
+blocks too. Good rules check `has(...)` and the type first, as every platform rule does.
 
 **Three outcomes, never two.** Every rule ends as `pass`, `fail` or `error`. An error is never
 counted as a pass. One bad node does not stop the others: the engine keeps going and reports each
@@ -146,9 +135,9 @@ node.
 **Safety built into the languages.**
 
 - CEL runs regular expressions with RE2, which has no catastrophic backtracking.
-- CEL has an iteration budget. A huge nested loop stops with `budget_exceeded`.
+- CEL has an iteration budget. A nested loop that runs too long stops with `budget_exceeded`.
 - The JSONPath `match()` and `search()` functions are removed. They use Python regular expressions,
-  which can backtrack for a very long time. Authors use CEL `matches()` instead.
+  which can backtrack without limit. Authors use CEL `matches()` instead.
 - A target may match at most 10,000 nodes (`max_matches`). If the condition reads the whole
   document (`contract` or `previous`), the limit is 100 (`max_matches_with_contract`). More is
   `too_many_matches`.
@@ -160,16 +149,14 @@ Where in the code: `shared/dc-rules/src/dc_rules/model.py` (the rule model),
 `shared/dc-rules/src/dc_rules/cel_engine.py` (CEL), `shared/dc-rules/src/dc_rules/targets.py`
 (JSONPath), `shared/dc-rules/src/dc_rules/functions.py` (`dc.*` helpers).
 
----
+## How do rule sets work?
 
-## 2. Rule sets
-
-A rule set lives in a folder (any level: ROOT, Organization, Project or Team), or in the special
+A rule set lives in a folder of any level (Root, Organization, Project or Team), or in the special
 **platform** scope, which has no folder.
 
-![Diagram: 2. Rule sets](../../images/diagrams/04-validation-and-rules-1.png)
+![State diagram: a rule set draft is saved with If-Match and can be deleted until its first publish; publish checks it, refuses with 422 or 412, or freezes it as version N, and a version can be deprecated](../../images/diagrams/04-validation-and-rules-1.png)
 
-### Draft and versions
+### How does a draft become a version?
 
 1. A Policy Manager creates a rule set in a folder they manage:
    `POST /api/v1/validation/folders/{folder_id}/rule-sets` with `{name, description}`
@@ -188,16 +175,19 @@ A rule set lives in a folder (any level: ROOT, Organization, Project or Team), o
 
 **Versions are immutable.** A database trigger refuses any change to a version's content and any
 delete. A rule set with a published version can never be deleted (409 `rule-set-published`),
-because contract versions may pin it (the only exception: deleting the folder that holds a rule set
-that is not mandatory removes it with all its versions, see
-"Folder deletion" under [Roles and inheritance](../api-design-decisions.md#roles-and-inheritance)). To retire a version, deprecate it
-(`POST .../versions/{n}/deprecate`). A deprecated version stays readable and keeps working
-wherever it is pinned or already enforced. It cannot be newly attached to a contract, and an
-existing `latest` attachment moves on to the newest version that is not deprecated.
+because contract versions may pin it. The one exception is a folder delete. Deleting the folder
+that holds a rule set that is not mandatory removes the set with all its versions. See "Folder
+deletion" under [Roles and inheritance](../api-design-decisions.md#roles-and-inheritance).
 
-### The check before publish
+To retire a version, deprecate it (`POST .../versions/{n}/deprecate`). A deprecated version stays
+readable and keeps working in every pin and every enforcement that already uses it. Nobody can attach it to a
+contract again, and an existing `latest` attachment moves on to the newest version that is not
+deprecated.
 
-The check runs in the sandbox (section 4), with a total budget of `DC_CHECK_BUDGET_S` (15 s).
+### What does the check before a publish test?
+
+The check runs in the sandbox (see [Why do rules run in a sandbox?](#why-do-rules-run-in-a-sandbox)),
+with a total budget of `DC_CHECK_BUDGET_S` (15 s).
 For each rule it runs, in order:
 
 | Step | What is checked | Problem codes |
@@ -215,13 +205,13 @@ fixture document.
 Where in the code: `shared/dc-rules/src/dc_rules/checks.py`,
 `validation/src/dc_validation/rulesets.py`, `validation/src/dc_validation/api/rulesets.py`.
 
-### The platform rule sets
+### Which rule sets ship with the platform?
 
-Four rule sets ship with the platform. They have `platform` scope: no folder holds them, so no
+Four rule sets ship with the platform. They have `platform` scope, and no folder holds them. No
 permission can exist on them, and every authoring route answers 404 for them. Their rules change
-only through a new database migration. At ROOT, a caller with `ruleset:mandate` can still enforce
-a version early, move its `enforce_at` date, or pause the whole set (see
-[Warn first, then enforce](#warn-first-then-enforce)).
+only through a new database migration. At Root, a caller with `ruleset:mandate` can still enforce a
+version early, move its `enforce_at` date or pause the whole set. See
+[How does a mandatory version move from warn to enforce?](#how-does-a-mandatory-version-move-from-warn-to-enforce).
 
 | Rule set | Rules | Mode |
 |---|---|---|
@@ -233,7 +223,7 @@ a version early, move its `enforce_at` date, or pause the whole set (see
 Every run also checks the official ODCS JSON Schema first (the `structural` part of the report).
 A schema violation always makes a contract unpublishable.
 
-### Attaching rule sets to a contract
+### How does a contract owner add rule sets?
 
 Besides mandatory sets, a contract owner can **attach** extra published rule sets to one contract
 (contracts service, `contract:update`):
@@ -247,7 +237,7 @@ An attached set's error-severity findings block, just like an enforced mandatory
 means the newest non-deprecated version. A set that is already mandatory for the folder counts
 once, as mandatory. You can only add rules this way, never remove a mandatory one.
 
-### Visibility: platform and ancestors only
+### Which rule sets can a contract use?
 
 A contract in a folder can only use rule sets held by **the platform, its own folder or one of its
 ancestors**. A rule set in a sibling branch, or below the contract's folder, is invisible.
@@ -258,17 +248,15 @@ ancestors**. A rule set in a sibling branch, or below the contract's folder, is 
   variants (`ruleset:read-published`). This is on purpose: an editor must be able to read the rule
   that blocks them.
 - An attachment that does not resolve (unknown, invisible, never published, missing version) is
-  **never skipped**. In a stored attachment it becomes a blocking finding with `error_code`
-  `unresolvable_rule_set`. In an ad-hoc `?rule_set=` on the validate route it is 422
+  **never skipped**. In a stored attachment, it becomes a blocking finding with `error_code`
+  `unresolvable_rule_set`. An ad-hoc `?rule_set=` on the on-demand route gets 422
   `rule-set-not-attachable`.
 
----
+## How do mandatory rule sets flow down the tree?
 
-## 3. Mandatory inheritance
+![Mandatory inheritance: the four platform sets apply to every contract, a set made mandatory at the Organization applies to both Projects and all Teams, a set at Project A applies only under Project A with version 1 enforced and version 2 in warn, Project B does not see it, and Team A2 adds an attached set](../../images/diagrams/04-validation-and-rules-4.png)
 
-![Mandatory rule sets apply down the folder tree](images/04-mandatory-inheritance.svg)
-
-The picture shows one ROOT, one Organization, two Projects and three Teams.
+The picture shows one Root, one Organization, two Projects and three Teams.
 
 1. **Platform sets apply everywhere.** `odcs-structural` is enforced for every folder.
    `odcs-consistency`, `odcs-references` and `odcs-publication` are in warn grace.
@@ -279,16 +267,17 @@ The picture shows one ROOT, one Organization, two Projects and three Teams.
 4. **A Team can only add.** Team A2 attaches `team-extra`. Nothing at a lower level can remove,
    pause or weaken a mandatory set from above.
 
-### How the flag works
+### What does the mandatory flag do?
 
 - A Policy Manager at the rule set's folder or above sets the flag with
   `PUT /api/v1/validation/rule-sets/{rule_set_id}/mandatory` (`ruleset:mandate`). The set must
   already have a published version (otherwise 422 `rule-set-not-published`).
-- The set is found through the folder's `ancestor_ids`, which identity's PDP reports. A
-  "block inheritance" flag on a folder cuts access grants only. It **never** stops a mandatory set.
-- There is no override, exemption or per-contract bypass.
+- Validation finds the set through the folder's `ancestor_ids`, which the PDP of `identity`
+  reports. A block-inheritance flag on a folder cuts access grants only. It **never** stops a
+  mandatory set.
+- No override, exemption or per-contract bypass exists.
 
-### Warn first, then enforce
+### How does a mandatory version move from warn to enforce?
 
 Each published version of a mandatory set has an `enforce_at` time.
 
@@ -296,64 +285,68 @@ Each published version of a mandatory set has an `enforce_at` time.
    (default 14 days; `0` enforces at once).
 2. **Publishing a new version** of a mandatory set stamps that version the same way.
 3. **Mode is computed, never scheduled.** At each run, validation reads the database clock once.
-   A version whose `enforce_at` has passed is `enforce`; one in the future is `warn`.
+   A version whose `enforce_at` has passed is `enforce`; a version with a later `enforce_at` is
+   `warn`.
 4. **`enforce_at` can move to any date.**
    `POST /api/v1/validation/rule-sets/{rule_set_id}/versions/{n}/enforce-now` moves a warning
    version to now. On an already enforced version it does nothing.
-   `PUT /api/v1/validation/rule-sets/{rule_set_id}/versions/{n}/enforce-at` (body
-   `{"enforce_at": "<timestamp with a timezone>"}`) moves it to any time: a future date makes the
-   version warn until then (postponing an enforced version is allowed), and now or a past date
-   enforces it at once. Both need `ruleset:mandate` and are audited
+   `PUT /api/v1/validation/rule-sets/{rule_set_id}/versions/{n}/enforce-at` moves it to any time;
+   the body is `{"enforce_at": "<timestamp with a timezone>"}`. A later date makes the version warn
+   until then, even when the version is already enforced. Now or a past date enforces it at once.
+   Both routes need `ruleset:mandate` and are audited
    (`ruleset.enforced_early`, `ruleset.enforcement_rescheduled`). Platform sets use the same two
-   routes at ROOT, under
+   routes at Root, under
    `/api/v1/validation/folders/{root_folder_id}/platform-rule-sets/{rule_set_id}/versions/{n}/`.
    A platform set can also be paused with
    `PUT /api/v1/validation/folders/{root_folder_id}/platform-rule-sets/{rule_set_id}/paused`
-   (body `{"paused": true}`): its rules still run and report, but never block, until it is
-   resumed (audited as `ruleset.paused` and `ruleset.resumed`).
+   (body `{"paused": true}`). Its rules still run and report but never block until someone resumes
+   it (audited as `ruleset.paused` and `ruleset.resumed`).
 5. **Clearing the flag** is the audited break-glass. It records which version was enforced
    (`cleared_enforced_version_no`). **Setting it again** restores that version as enforced at once
    and gives only newer versions a new grace period. Clear-then-set never weakens what was
    enforced.
 
-### Which rules apply to a contract
+### Which rules apply to a contract?
 
-For each mandatory set reachable from the contract's folder (platform, ROOT, …, the folder
-itself):
+For each mandatory set reachable from the contract's folder (platform, Root, and so on down to the
+folder itself):
 
 - the **enforced** version is the newest one with `enforce_at <= now`. It can block;
-- every **newer** version still in grace is added as its own `warn` entry. It is reported, but
-  never blocks. No step of a rollout is skipped;
+- every **newer** version still in grace is added as its own `warn` entry. The report shows it,
+  but it never blocks, so no step of a rollout is skipped;
 - older versions drop out once a newer one is enforced;
 - the same set reached twice counts once.
 
 Then explicit attachments and ad-hoc sets are added (always `enforce`). Everything is evaluated in
-a fixed order: holder depth (platform first, then ROOT down to the folder), rule-set name, then
+a fixed order: holder depth (platform first, then Root down to the folder), rule-set name, then
 rule key. The same input always gives the same report.
 
-**When a finding blocks.** `blocking` is true only for a `severity: error` finding (fail **or**
-error outcome) from an enforced mandatory version, an explicit attachment, an ad-hoc set, or a
-native finding (section 6). Warnings, info findings and anything from a `warn` version never
-block. `publishable = structural.valid and blocking_count == 0`.
+**When a finding blocks.** `blocking` is true only for a `severity: error` finding, with a fail
+**or** an error outcome, from one of these sources:
+
+- an enforced mandatory version;
+- an explicit attachment or an ad-hoc set;
+- a native finding (see
+  [Which semantic checks run besides the rules?](#which-semantic-checks-run-besides-the-rules)).
+
+Warnings, info findings and anything from a `warn` version never block. `publishable = structural.valid and blocking_count == 0`.
 
 Where in the code: `validation/src/dc_validation/resolution.py` (pure, with an injected clock),
 `validation/src/dc_validation/rulesets.py` (`set_mandatory`, `enforce_now`, `load_mandatory`).
 
----
+## Why do rules run in a sandbox?
 
-## 4. The sandbox
+![Rule sandbox in five numbered steps: a run waits at most 2 seconds for one of 4 run slots or gets 503, a worker process evaluates the rules over JSON lines, the parent watches the CPU time per rule and the run budget, kills and respawns a worker that runs too long, and the report builder returns pass, fail or error for every rule](../../images/diagrams/04-validation-and-rules-5.png)
 
-![Rule sandbox: queue, workers, kill and respawn](images/04-sandbox.svg)
+### Why separate processes?
 
-### Why rules run in separate processes
-
-The CEL engine cannot be interrupted once it starts an evaluation, and its memory use is not
-bounded. So the **web process never loads the engine at all**. An import-linter contract ("The
+Nothing can interrupt the CEL engine once it starts an evaluation, and its memory use has no
+bound. For that reason, the **web process never loads the engine at all**. An import-linter contract ("The
 validation web process never loads the rule engine") and a subprocess test enforce this. Rules run
 in long-lived worker processes (`python -m dc_rules.worker`) that talk to the web process with one
 JSON line per message over stdin and stdout. Workers never touch the network or a database.
 
-### How a request flows through the sandbox
+### How does a request flow through the sandbox?
 
 The numbers match the picture.
 
@@ -361,7 +354,7 @@ The numbers match the picture.
    sandbox at once. A run waits up to `DC_QUEUE_WAIT_S` (2 s) for a slot and a worker. If none
    frees up, the answer is **503 `validation-unavailable`** with `Retry-After: 1`. A busy sandbox
    is never a pass.
-2. **Evaluate.** The run sends its rules (units) to one of `DC_EVAL_WORKERS` (2) workers. The
+2. **Run the rules.** The run sends its rules (units) to one of `DC_EVAL_WORKERS` (2) workers. The
    worker writes a `start` marker before each unit and a result after it.
 3. **Watch the clock.** Each unit has a deadline of `DC_RULE_TIMEOUT_MS` (500 ms), measured in the
    worker's own CPU time where Linux reports it (`/proc/<pid>/stat`). A worker that is only slow
@@ -374,7 +367,7 @@ The numbers match the picture.
    spent, every unit that has not run yet becomes `run_budget_exceeded`. A rule is never silently
    skipped.
 
-### Limits on a worker
+### Which limits apply to a worker?
 
 | Limit | Setting (default) | What happens |
 |---|---|---|
@@ -395,9 +388,7 @@ Where in the code: `validation/src/dc_validation/sandbox.py`,
 `shared/dc-rules/src/dc_rules/worker.py`, `shared/dc-rules/src/dc_rules/protocol.py`,
 `validation/src/dc_validation/settings.py`.
 
----
-
-## 5. The validation run
+## What happens in a validation run?
 
 A **run** checks one document at one folder and returns a report. The same pipeline serves three
 callers:
@@ -408,18 +399,18 @@ callers:
 | `publish` | contracts, at the publish gate | **Yes, forever and immutable** |
 | on demand | `POST /api/v1/validation/folders/{folder_id}/validate` (raw YAML or JSON upload) | No |
 
-![Diagram: 5. The validation run](../../images/diagrams/04-validation-and-rules-2.png)
+![Sequence: a publish reaches contracts, which forwards the user's bearer to validation; validation checks the permission at identity, runs the rules in the sandbox, stores the publish run and returns the report](../../images/diagrams/04-validation-and-rules-2.png)
 
-1. **The caller's own bearer.** contracts forwards the end user's token. Validation checks
-   `contract:validate` itself through identity's PDP. contracts never acts with its own
+1. **The caller's own bearer.** `contracts` forwards the end user's token. Validation checks
+   `contract:validate` itself through the PDP of `identity`. `contracts` never acts with its own
    authority.
-2. **Ancestry comes from identity, never from the body.** The PDP's answer carries the folder's
+2. **Ancestry comes from `identity`, never from the body.** The PDP's answer carries the folder's
    kind, path and `ancestor_ids`. A caller cannot weaken governance by sending a shorter ancestor
    list.
 3. **A pure function of the request.** Validation re-parses the bytes itself, and it never calls
    contracts. Everything it needs (the document, the previous version, link facts) is in the
-   request. The internal routes are on the compose network only: they are not in OpenAPI and the
-   gateway does not route them.
+   request. The internal routes are reachable only on the internal network: they are not in the
+   OpenAPI document, and the gateway does not route them.
 4. **Value-free reports.** Every text in a report is either the rule author's static message or a
    fixed text per error code or schema keyword. Locations are JSON Pointers. No document value is
    ever copied in. The one addition is the unknown-property structural sentence, which names the
@@ -431,26 +422,25 @@ callers:
    database trigger refuses any `UPDATE` or `DELETE`. Later,
    `GET /api/v1/contracts/contracts/{contract_id}/versions/{ref}/validation-report` returns the
    report a version was published with.
-6. **Fail closed.** If validation is down, slow or busy, publish is 503 `validation-unavailable`.
+6. **No verdict, no publish.** When validation is down, slow or busy, a publish gets 503
+   `validation-unavailable`.
    A draft save still succeeds and shows `validation: {"status": "unavailable"}`.
 
 Where in the code: `validation/src/dc_validation/runs.py`, `validation/src/dc_validation/api/runs.py`,
 `validation/src/dc_validation/report.py`, `contracts/src/dc_contracts/validation_client.py`.
 
----
-
-## 6. Semantic checks
+## Which semantic checks run besides the rules?
 
 Structure is not enough. A contract can be valid ODCS and still break every consumer. Validation
 adds four kinds of semantic checks.
 
-### 6.1 Breaking changes and semver
+### How are breaking changes and SemVer checked?
 
 On publish, contracts sends the previous published version as the `baseline`, and the highest
 stable major version published so far as `stable_major_floor`. Validation compares the two
 documents with the classifier in `dc_odcs.diff` (`classifier_version` `odcs-compat-1`):
 
-1. **Normalise.** Lists such as `schema[]` and `properties[]` are keyed by `name`, so reordering
+1. **Normalize.** Lists such as `schema[]` and `properties[]` are keyed by `name`, so reordering
    is not a change.
 2. **Walk** both documents and collect every difference.
 3. **Classify** each difference with an explicit rule table as `breaking`, `warning` or `info`.
@@ -483,8 +473,8 @@ Main rows of the table:
 | Descriptions, tags, examples, team and support details and other documentation | info (`metadata-changed`) |
 
 **The semver rule.** The only enforced rule is: **a breaking change needs a new major version.**
-The declared major must be above `stable_major_floor`. If it is not, validation adds the **native
-finding** `semver-breaking-change` (location `/version`), which tells you the smallest passing
+The declared major must be above `stable_major_floor`. Otherwise, validation adds the **native
+finding** `semver-breaking-change` (location `/version`). The finding names the smallest passing
 version, for example `2.0.0`. While only prereleases exist (`floor` is `null`), any version
 passes and the changes are still listed. Warning changes suggest a minor bump and info changes a
 patch bump, but these are advice only.
@@ -492,30 +482,35 @@ patch bump, but these are advice only.
 Native findings belong to the platform, not to a rule set (`source: "native"`, `rule_set` all
 null). They always block, are listed first, and nothing can switch them off. In publish mode, a
 baseline that cannot be compared gives the native finding `compatibility-unavailable`, so the gate
-fails closed.
+refuses the publish.
 
-The report's `compatibility` section lists up to 200 changes with name-keyed paths
-(`schema.orders.properties.amount`), JSON Pointers into both documents, and `before` / `after`
-values only for a short allow-list of structural attributes. Descriptions and other free text never
+The report's `compatibility` section lists up to 200 changes. Each change has a name-keyed path
+(`schema.orders.properties.amount`) and JSON Pointers into both documents. `before` and `after`
+values appear only for a short allow-list of structural attributes. Descriptions and other free text never
 appear.
 
-### 6.2 Cross-field and reference-integrity checks
+### How do cross-field and reference checks work?
 
 `cel-2` rules can read three extra bindings:
 
 - `previous`: the baseline document (or `null`);
 - `changes`: the full classified change list;
-- `refs`: **reference facts** that validation builds once per run, before any rule runs. There are
-  five maps: `elements` and `servers` (resolved inside the document), `contracts` (link facts sent
-  by contracts), and `principals` and `teams` (asked of identity with the caller's token, cached
-  for `DC_PRINCIPAL_CACHE_TTL_S`, 45 s). Each value is `found`, `not_found` or `unverifiable`.
+- `refs`: **reference facts** that validation builds once per run, before any rule runs. `refs`
+  holds five maps:
+  - `elements` and `servers`, resolved inside the document;
+  - `contracts`, the link facts that `contracts` sends;
+  - `principals` and `teams`, asked of `identity` with the caller's token and cached for
+    `DC_PRINCIPAL_CACHE_TTL_S` (45 s).
+
+   Each value is `found`, `not_found` or `unverifiable`.
   **Only `not_found` can fail a rule.** At most `DC_MAX_REFS_PER_KIND` (200) are resolved per kind;
   the rest are `unverifiable`.
 
-`cel-2` rules also read `ctx.operation`, `"publish"` in the publish gate (and in the batch dry-run
-and drift evaluations, which judge stored versions as the gate would) and `"save"` in a draft save
-and every on-demand validation. It is the run's server-side mode, never a caller value, and
-`cel-1` rules never see it. The seeded set `odcs-publication` uses it: its rules fire only in
+`cel-2` rules also read `ctx.operation`. The value is `"publish"` in the publish gate and in the
+batch dry-run and drift evaluations, which judge stored versions as the gate would. The value is
+`"save"` in a
+draft save and in every on-demand validation. The value is the run's server-side mode, never a
+caller value, and `cel-1` rules never see it. The seeded set `odcs-publication` uses it: its rules fire only in
 publish runs. Version 2 also reads the document's own ODCS `version`, which is the SemVer contracts
 publishes. A released version without `status: active` is the error `released-status-active`. A
 prerelease one gets the warning `published-status-active`.
@@ -523,19 +518,17 @@ prerelease one gets the warning `published-status-active`.
 The seeded sets `odcs-consistency` (cross-field: keys, PII, type coherence, element references)
 and `odcs-references` (links, teams, members, servers) use these bindings.
 
-### 6.3 Version diffs
+### How are two versions compared on demand?
 
 `GET /api/v1/contracts/contracts/{contract_id}/diff?from={ref}&to={ref}` runs the same classifier
-between any two versions (or drafts) the caller can read. It is computed on the fly, never stored,
-and paged (`limit`, `cursor`). It returns `required_bump`, `counts` and the `changes`.
+between any two versions (or drafts) the caller can read. The service computes the diff on the fly,
+never stores it and pages it (`limit`, `cursor`). It returns `required_bump`, `counts` and the `changes`.
 
-### 6.4 Rule dry-run and drift
+### What would a rule set block? Dry run and drift
 
 Before a Policy Manager makes a rule set mandatory, they want to know: *"Which published contracts
 would this block?"* After rules change, they want to know: *"Which contracts no longer pass the
 rules now in force?"*
-
-![Dry run: pages of contracts evaluated as if the rule set were enforced](images/04-dry-run-impact.svg)
 
 - **Dry-run**: `POST /api/v1/contracts/governance/rule-set-dry-runs` with
   `{rule_set_id, version: n | "draft", folder_id?, cursor?}` (`ruleset:dry-run` at the rule set's
@@ -547,32 +540,30 @@ rules now in force?"*
   warn versions fail) or `compliant` (counted, not listed). Items show `pinned_rule_sets` next to
   `current_versions`, so you can see which set moved.
 
-![Diagram: 6.4 Rule dry-run and drift](../../images/diagrams/04-validation-and-rules-3.png)
+![Sequence: a Policy Manager starts a dry run at contracts, which finds the rule set's folder at validation, lists a page of in-scope contracts and sends it to validation; validation checks access per folder and runs the page in the batch pool](../../images/diagrams/04-validation-and-rules-3.png)
 
-1. contracts learns the rule set's folder from validation, with the caller's token. An unknown
+1. `contracts` learns the rule set's folder from `validation`, with the caller's token. An unknown
    set, an unreadable one and a platform set all give the same 404.
-2. contracts lists the next **keyset page** of in-scope contracts that have a Latest version
+2. `contracts` lists the next **keyset page** of in-scope contracts that have a Latest version
    (`DC_IMPACT_PAGE_SIZE` 25, at most 20 folders, at most 4 MiB of documents). Walking every
    `next_cursor` visits each contract exactly once.
-3. validation re-checks the permission at **every** item folder and requires it to be inside the
+3. `validation` checks the permission again at **every** item folder and requires it to be inside the
    scope. It checks the batch caps (`DC_MAX_BATCH_ITEMS`, `DC_MAX_BATCH_BYTES`,
    `DC_MAX_BATCH_FOLDERS`) before anything else.
 4. A page holds one slot of the smaller batch pool, and a run slot only while one document is
    evaluated. Before each document it checks the page budget (`DC_BATCH_PAGE_BUDGET_S`, 25 s) and
-   whether the caller is still connected. So publishes are never starved.
+   whether the caller is still connected. Publishes always find a free worker.
 5. Results are value-free: ids, counts, rule keys, messages and at most 20 JSON Pointers per rule.
-   contracts removes pointers for callers without `contract:read`, and names for callers without
+   `contracts` removes pointers for callers without `contract:read`, and names for callers without
    `contract:read-metadata` (counted in `summary.hidden`).
-6. Nothing is stored and no notice is sent. contracts writes one counts-only audit event per page
+6. Nothing is stored and no notice is sent. `contracts` writes one counts-only audit event per page
    (`governance.rule_set_dry_run` or `governance.drift_read`).
 
 Where in the code: `shared/dc-odcs/src/dc_odcs/diff/` (`table.py` is the rule table),
 `validation/src/dc_validation/compat.py`, `validation/src/dc_validation/facts.py`,
 `validation/src/dc_validation/batch.py`, `validation/src/dc_validation/api/impact.py`.
 
----
-
-## 7. Error codes
+## Which error codes can a run or a route return?
 
 ### Rule outcomes and `error_code`
 
@@ -602,14 +593,14 @@ All errors use RFC 9457 problem details. The `type` ends with the slug.
 |---|---|---|---|
 | 422 | `contract-validation-failed` | Publish refused: the report is not publishable. The body carries the report and the run id. | Fix the blocking findings, or bump the major version for `semver-breaking-change`. |
 | 503 | `validation-unavailable` | The sandbox is busy (`Retry-After: 1`), or validation cannot be reached. | Retry after the given time. |
-| 503 | `service-unavailable` | Identity could not be reached. | Retry later. |
+| 503 | `service-unavailable` | `identity` could not be reached. | Retry later. |
 | 409 | `rules-changed` | The contract's attachments changed during the publish. | Retry the publish. |
 | 409 | `baseline-changed` | The previous version or link facts changed during the publish. | Retry the publish. |
-| 413 | `payload-too-large` | Document over `DC_MAX_DOCUMENT_BYTES` (1 MiB), or draft over `DC_MAX_DRAFT_BYTES`. | Make it smaller. |
+| 413 | `payload-too-large` | Document over `DC_MAX_DOCUMENT_BYTES` (1 MiB), or rule-set draft over `DC_MAX_DRAFT_BYTES` (2,000,000 bytes). | Make it smaller. |
 | 415 | `unsupported-media-type` | Not `application/yaml` or `application/json`. | Fix the `Content-Type`. |
 | 422 | `malformed-document` | Not valid YAML or JSON. | Fix the syntax. |
 | 422 | `unsupported-odcs-version` | `apiVersion` is not a supported ODCS version. | Use a supported version. |
-| 422 | `validation-error` | The body does not have the expected shape. | Read the JSON pointers in the problem. |
+| 422 | `validation-error` | The body does not have the expected shape. | Read the JSON Pointers in the problem. |
 | 422 | `rule-invalid` | Rule-set publish refused: compile, size or scale problems. | Read the `check` report and fix the rules. |
 | 422 | `ruleset-fixtures-failed` | Rule-set publish refused: only fixture problems. | Fix the fixtures or the condition. |
 | 422 | `rule-set-not-attachable` | An attached or ad-hoc rule set is not published and visible at this folder. | Use a set from this folder, an ancestor or the platform. |
@@ -623,5 +614,5 @@ All errors use RFC 9457 problem details. The `type` ends with the slug.
 | 404 | `not-found` | Unknown, invisible, or a platform rule set on an authoring route. | Check the id and your access. |
 
 Where in the code: `shared/dc-rules/src/dc_rules/ports.py` (`ErrorCode`, `ERROR_MESSAGES`); the problem
-types are in the [API guide](../../user/api-guide.md#errors-rfc-9457-problem-details), every route in the
+types are in the [API guide](../../user/api-guide.md#problem-details), every route in the
 [HTTP API reference](../../user/reference/http-api.md).

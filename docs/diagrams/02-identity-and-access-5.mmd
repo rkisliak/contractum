@@ -1,33 +1,16 @@
 flowchart TD
-    A["Check: principal, permission, folder"] --> G{"PrincipalGate: live and admitted?"}
-    G -- "no: 401 or 403 principal-not-registered" --> RG["Record denial: gate_refused"]
-    G -- "Graph down" --> U["503: nothing recorded"]
-    G -- yes --> P1{"password:rotate?"}
-    P1 -- yes --> P2{"local user signed in with a JWT?"}
-    P2 -- yes --> ALLOW
-    P2 -- no --> FORB
-    P1 -- no --> R{"restricted bootstrap session?"}
-    R -- yes --> FORB
-    R -- no --> AC{"authz:check?"}
-    AC -- yes --> ALLOW
-    AC -- no --> K{"known permission?"}
-    K -- no --> FORB
-    K -- yes --> T{"permission target"}
-    T -- principal --> PL{"read-only PAT asking for a write?"}
-    PL -- yes --> FORB
-    PL -- no --> ALLOW
-    T -- root --> RT{"held at ROOT?"}
-    RT -- yes --> IO
-    RT -- no --> FORB
-    T -- folder --> F{"folder exists?"}
-    F -- no --> NF
-    F -- yes --> E["Effective roles: grants on folder and ancestors, own, local groups, Entra groups, minus block cut"]
-    E --> H{"permission held? read-only PAT keeps reads only"}
-    H -- yes --> IO{"interactive-only and not a JWT?"}
-    IO -- yes --> RI["Record denial: interactive_required, then 403 interactive-session-required"]
-    IO -- no --> ALLOW["ALLOW"]
-    H -- no --> VV{"visible_via permission held here?"}
-    VV -- yes --> FORB["FORBIDDEN"]
-    VV -- no --> NF["NOT_FOUND"]
-    FORB --> RD["Record denial, commit, then answer 403"]
-    NF --> RN["Record denial, commit, then answer 404"]
+    A["Check: principal, permission, folder"]:::service --> G["PrincipalGate:<br/>live and admitted?"]:::decision
+    G -- yes --> P1["password:rotate?"]:::decision
+    P1 -- no --> R["restricted<br/>bootstrap session?"]:::decision
+    R -- no --> AC["authz:check?"]:::decision
+    AC -- no --> K["known, non-special<br/>permission?"]:::decision
+    K -- yes --> T["Permission target,<br/>next picture"]:::service
+    G -- "no" --> RG["Record denial gate_refused,<br/>then 401, or 403<br/>principal-not-registered or<br/>sign-in-method-disabled"]:::refusal
+    G -- "Graph down" --> U["503, nothing recorded"]:::refusal
+    P1 -- yes --> P2["local user signed<br/>in with a JWT?"]:::decision
+    P2 -- yes --> AL1["ALLOW"]:::allow
+    P2 -- no --> F1["FORBIDDEN"]:::refusal
+    R -- yes --> F2["FORBIDDEN"]:::refusal
+    AC -- yes --> AL2["ALLOW"]:::allow
+    K -- no --> F3["FORBIDDEN"]:::refusal
+    L["FORBIDDEN: record the denial,<br/>commit, then answer 403"]:::legend

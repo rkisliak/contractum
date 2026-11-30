@@ -1,0 +1,20 @@
+flowchart TD
+    A["Author or CI pipeline<br/>POST .../drafts/ID/publish<br/>through the Traefik gateway"]:::client
+    S1["1. contracts: policy<br/>contract:publish and If-Match"]:::service
+    S2["2. contracts: unlocked reads<br/>bytes, rules, baseline, link facts"]:::service
+    V["3. validation: publish-mode run<br/>with the caller's token<br/>ODCS schema, mandatory and<br/>attached rules, breaking changes"]:::service
+    S4["4. contracts: lock the<br/>contract row, then the draft row"]:::service
+    S5["5. contracts: re-check ETag, hash,<br/>rules, SemVer, baseline, link facts"]:::service
+    S6["6. contracts: the draft becomes<br/>published, with the rule pins"]:::service
+    DB[("7. contracts DB: version row<br/>and outbox row, one transaction")]:::datastore
+    R["8. 201 Created and ETag<br/>to the caller"]:::allow
+    F["Refused, nothing published<br/>step 3: 422<br/>contract-validation-failed or<br/>503 validation-unavailable<br/>step 5: 412, 409 or 422"]:::refusal
+    N["NATS stream AUDIT<br/>audit.contracts.&gt;"]:::bus
+    AU["audit<br/>stores the event"]:::service
+    K["9. notice consumer<br/>contracts-notices"]:::worker
+    A --> S1 --> S2 --> V --> S4 --> S5 --> S6 --> DB --> R
+    V -.-> F
+    S5 -.-> F
+    DB -. "outbox relay" .-> N
+    N -.-> AU
+    N -.-> K

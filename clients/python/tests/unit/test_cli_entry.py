@@ -316,6 +316,7 @@ def test_command_names_cover_the_documented_set() -> None:
             "pull",
             "test",
             "compare",
+            "source",
         ]
     )
 
@@ -509,9 +510,10 @@ def test_error_messages_never_include_more_than_their_fields() -> None:
     ambiguous = AmbiguousReferenceError("two matches", ["a", "b"])
     assert ambiguous.candidates == ("a", "b")
     extra = ExtraNotInstalledError("pandas", "testing a DataFrame")
-    assert str(extra) == (
-        "testing a DataFrame needs the optional extra: pip install 'contractum[pandas]'"
-    )
+    assert str(extra) == "testing a DataFrame needs the optional extra contractum[pandas]"
+    assert extra.hint is not None
+    assert 'uv tool install "contractum[pandas] @ $WHEEL"' in extra.hint
+    assert "not on PyPI" in extra.hint
     assert (extra.extra, extra.feature) == ("pandas", "testing a DataFrame")
 
 
@@ -523,7 +525,7 @@ def test_every_error_class_exits_2() -> None:
         for value in vars(errors).values()
         if isinstance(value, type) and issubclass(value, ContractumError)
     ]
-    assert len(classes) == 18
+    assert len(classes) == 19
     assert {cls.exit_code for cls in classes} == {2}
 
 

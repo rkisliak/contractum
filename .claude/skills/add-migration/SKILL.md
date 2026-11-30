@@ -5,14 +5,15 @@ description: Add a database migration to one service with Alembic by autogenerat
 
 # add-migration
 
-Use when a service's models change. Every service owns its own database, `alembic.ini`,
-`migrations/` directory and version table; never edit another service's database.
+Use when a service's models change. Every service with a database (identity, contracts,
+validation, audit; `mail` has none) owns its own database, `alembic.ini`, `migrations/`
+directory and version table. Never edit another service's database.
 
 1. **Change the model** in `<service>/src/dc_<service>/models.py`. Use the service's declarative
    base (its metadata comes from `dc_core.db.new_metadata()`, which sets the constraint naming
    convention, so keep it). Audited tables use `AuditColumnsMixin`; add `__audit_fields__` for
    every audited model.
-2. **Start a scratch database** the service can reach, for example
+2. **Start a scratch database** the service can reach, for example the local test stack's
    `docker compose up -d postgres`, and export its URL (the services' own roles are created by
    `infra/postgres/init`; any reachable empty database works for autogenerate).
 3. **Autogenerate** with the module's `alembic.ini`:
@@ -35,9 +36,14 @@ Use when a service's models change. Every service owns its own database, `alembi
    migrations disagree). Use the service's settings (`DC_DB_*` variables or `DC_DATABASE_URL`).
    The integration tests build a fresh Postgres 18 database from these migrations, so
    `uv run pytest -m integration <service>` is the proof.
-7. **Deployment path.** In compose, `<service>-migrate` runs `python -m dc_<service>.migrate
-   upgrade head` as a one-shot job and the service `depends_on` it with
-   `service_completed_successfully`; do not run migrations from the app process. Check it with
-   `docker compose up -d --build --wait` and `bash scripts/e2e.sh tests/e2e/test_stack_up.py`.
+7. **Deployment path.** Never run migrations from the app process.
+   - Helm (the deployment): the Job in `deploy/helm/contractum/templates/migrations-job.yaml`
+     runs `python -m dc_<service>.migrate upgrade head` for each database on every install or
+     upgrade. Each service pod waits in its `wait-for-migrations` initContainer
+     (`templates/services.yaml`) until `migrate check` passes. A new service with a database
+     goes into the `list "identity" "contracts" "validation" "audit"` of the Job.
+   - Compose (the local test stack): `<service>-migrate` runs the same command as a one-shot
+     job, and the service `depends_on` it with `service_completed_successfully`. Check it with
+     `docker compose up -d --build --wait` and `bash scripts/e2e.sh tests/e2e/test_stack_up.py`.
 8. **Never rewrite a released migration.** Add a new revision. Downgrades are for development
    (`python -m dc_<service>.migrate downgrade <revision>`).

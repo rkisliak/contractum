@@ -113,3 +113,22 @@ def test_the_profiles_file_never_holds_a_secret(
     text = Path(os.environ["CONTRACTUM_CONFIG"]).read_text()
     assert canary_token not in text
     assert "token" not in text.lower()
+
+
+def test_list_is_unchanged_by_a_sources_table_and_writes_keep_it(
+    run: Callable[..., Outcome], tmp_path: Path
+) -> None:
+    run("--profile", "prod", "config", "set", "url", "https://prod.example")
+    run("config", "use", "prod")
+    without = run("config", "list")
+    config_file = tmp_path / "config"
+    sources = '\n[sources.prod-pg]\nkind = "postgres"\nhost = "db.example"\nport = 6543\n'
+    config_file.write_text(config_file.read_text(encoding="utf-8") + sources, encoding="utf-8")
+
+    with_sources = run("config", "list")
+
+    assert with_sources.code == without.code == 0
+    assert with_sources.stdout == without.stdout
+    assert with_sources.stderr == without.stderr
+    assert run("config", "set", "ca_bundle", "/etc/ca.pem").code == 0
+    assert sources.strip() in config_file.read_text(encoding="utf-8")

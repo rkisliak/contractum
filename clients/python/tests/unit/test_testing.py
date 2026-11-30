@@ -297,6 +297,121 @@ def test_a_csv_limit_without_a_known_total_reports_none(tmp_path: Path) -> None:
     assert report.dataset.rows_total is None
 
 
+def _unique_contract() -> dict[str, Any]:
+    return contract_doc(
+        schema=[
+            {
+                "name": "t",
+                "properties": [{"name": "n", "logicalType": "integer", "unique": True}],
+                "quality": [{"type": "library", "metric": "rowCount", "mustBeGreaterThan": 0}],
+            }
+        ]
+    )
+
+
+def _statuses(report: Any) -> dict[str, tuple[str, str | None]]:
+    return {check.rule: (check.status, check.skipped_reason) for check in report.checks}
+
+
+_WHOLE = "whole-table check: not evaluable on a sample"
+
+
+@pytest.mark.parametrize(
+    ("limit", "unique", "row_count"),
+    [
+        (3, ("skipped", _WHOLE), ("skipped", _WHOLE)),
+        (20, ("passed", None), ("passed", None)),
+        (10, ("passed", None), ("passed", None)),
+    ],
+    ids=["limit-cuts-rows", "limit-above-the-file", "limit-equals-the-file"],
+)
+@pytest.mark.parametrize("kind", ["csv", "parquet", "frame"])
+def test_a_local_limit_is_a_partial_window_only_when_it_cuts_rows(
+    tmp_path: Path,
+    kind: str,
+    limit: int,
+    unique: tuple[str, str | None],
+    row_count: tuple[str, str | None],
+) -> None:
+    rows = [{"n": n} for n in range(10)]
+    data: object = pa.table({"n": pa.array(range(10), pa.int64())})
+    if kind == "csv":
+        data = write_csv(tmp_path / "t.csv", [{"n": str(n)} for n in range(10)])
+    elif kind == "parquet":
+        data = tmp_path / "t.parquet"
+        pq.write_table(pa.Table.from_pylist(rows), data)
+
+    report = run_test(_unique_contract(), data, options=TestOptions(limit=limit))
+
+    statuses = _statuses(report)
+    assert statuses["unique"] == unique
+    assert statuses["quality"] == row_count
+
+
+def test_a_duplicate_inside_a_cutting_limit_still_fails() -> None:
+    table = pa.table({"n": pa.array([1, 1, 2, 3, 4, 5], pa.int64())})
+
+    report = run_test(_unique_contract(), table, options=TestOptions(limit=3))
+
+    unique = {check.rule: check for check in report.checks}["unique"]
+    assert unique.status == "failed"
+    assert str(unique.message).endswith("in the first 3 rows")
+    assert report.dataset.rows_tested == 3
+
+
+def test_a_random_sample_never_passes_a_whole_table_check() -> None:
+    table = pa.table({"n": pa.array(range(10), pa.int64())})
+
+    report = run_test(_unique_contract(), table, options=TestOptions(sample=0.5, seed=1))
+
+    statuses = _statuses(report)
+    assert statuses["unique"] == ("skipped", _WHOLE)
+    assert statuses["quality"] == ("skipped", "row count of a sample is meaningless")
+    assert report.exit_code() == 0
+    assert report.exit_code(fail_on_skipped=True) == 1
+
+
+_WINDOW_FIELDS = ("sampling", "requested_limit", "stop_reason", "source")
+
+
+def test_a_local_run_that_sees_every_row_sets_no_window_field() -> None:
+    table = pa.table({"n": pa.array(range(10), pa.int64())})
+
+    for options in (TestOptions(), TestOptions(limit=10)):
+        dataset = run_test(_unique_contract(), table, options=options).dataset
+        assert dataset.partial is None
+        assert dataset.whole_table_not_evaluated is None
+        assert all(getattr(dataset, name) is None for name in _WINDOW_FIELDS)
+
+
+def test_a_cutting_local_limit_reports_partial_and_counts_the_unevaluated_checks() -> None:
+    table = pa.table({"n": pa.array(range(10), pa.int64())})
+
+    dataset = run_test(_unique_contract(), table, options=TestOptions(limit=3)).dataset
+
+    assert (dataset.partial, dataset.whole_table_not_evaluated) == (True, 2)
+    assert all(getattr(dataset, name) is None for name in _WINDOW_FIELDS)
+
+
+def test_a_random_sample_counts_its_row_count_as_not_evaluated() -> None:
+    table = pa.table({"n": pa.array(range(10), pa.int64())})
+
+    report = run_test(_unique_contract(), table, options=TestOptions(sample=0.5, seed=1))
+
+    assert report.dataset.partial is True
+    assert report.dataset.whole_table_not_evaluated == 2
+
+
+def test_a_schema_only_local_run_sets_no_window_field() -> None:
+    contract, table = _numbers()
+
+    dataset = run_test(contract, table, options=TestOptions(schema_only=True, limit=3)).dataset
+
+    assert dataset.partial is None
+    assert dataset.whole_table_not_evaluated is None
+    assert dataset.limit is None
+
+
 def test_schema_only_runs_only_the_schema_checks() -> None:
     contract, table = _numbers()
 

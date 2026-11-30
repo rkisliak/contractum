@@ -25,8 +25,9 @@ security.
    here. Then **ask the human first**. Once they agree, add the narrowest possible entry, with a
    written reason (and an expiry where the format allows one).
 3. **Maximum coverage from real tests.** Whole-project coverage stays at **98% or more** (the
-   "Contractum release" SonarQube gate and `scripts/coverage_gate.py`), from tests that check
-   behaviour. New code aims for 100%. When you report coverage, say what it was measured from
+   "Contractum release" SonarQube gate), and `scripts/coverage_gate.py` holds every workspace
+   member at its floor in `[tool.dc-coverage.thresholds]` of `pyproject.toml`. Coverage comes from
+   tests that check behaviour. New code aims for 100%. When you report coverage, say what it was measured from
    (unit only, or unit plus integration combined).
 4. **Zero open issues.** No new SonarQube issues or hotspots, no known vulnerabilities in any
    lock file or image that a fix exists for, no secrets in the code or the git history.
@@ -57,7 +58,7 @@ security.
 
 The exact commands, versions and the ignore-list formats are in
 [`docs/dev/ci-and-github.md`](../../../docs/dev/ci-and-github.md), sections "Security scanners",
-"Ignore lists" and "Running the scanners locally". CI runs the same tools in
+"Ignore lists" and "Run the scanners locally". CI runs the same tools in
 `.github/workflows/security.yml`, `ci.yml`, `sdk.yml` and `dast-nightly.yml`.
 
 ## 3. SonarQube

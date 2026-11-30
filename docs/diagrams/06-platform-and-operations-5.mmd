@@ -1,0 +1,18 @@
+flowchart TB
+    HOST["your machine<br/>https://localhost:8443"]:::client
+    TR["traefik, 172.28.0.10, :443<br/>edge network 172.28.0.0/24"]:::gateway
+    EU["edge network only<br/>ui :8080<br/>problem-responder :8080"]:::gateway
+    BOTH["on both networks<br/>identity, contracts, validation,<br/>audit :8000, api-docs :8080<br/>mock-oidc, the mock IdP"]:::service
+    subgraph BACK["backend network, internal: true, no route to the outside"]
+        direction LR
+        PG[("postgres, 4 databases<br/>volume pgdata")]:::datastore
+        NA["nats JetStream<br/>volume natsdata"]:::bus
+        MA["mail<br/>internal only"]:::service
+        ONE["one-shot jobs<br/>dev-init, 4 x *-migrate"]:::worker
+        SI["stand-ins<br/>fake-graph, mailpit,<br/>webhook-sink"]:::external
+    end
+    L["volume dev-secrets: written by dev-init,<br/>each container mounts its own<br/>subpath at /run/secrets"]:::legend
+    HOST -- "8443 to 443, the only<br/>published host port" --> TR
+    TR --> EU
+    TR -- "/api/v1/..." --> BOTH
+    BOTH -- "databases, NATS, mail" --> BACK

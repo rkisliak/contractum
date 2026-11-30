@@ -39,8 +39,18 @@ dependencies = [
 pandas = ["pandas>=2.2,<4"]
 polars = ["polars>=1.3,<3"]
 delta = ["deltalake>=1.0,<2"]
-sql = ["sqlglot>=28.4,<31"]
+sql = ["sqlglot>=30.35,<31"]
 all = ["contractum[pandas,polars,delta,sql]"]
+# Live database sources. They stay out of `all` (D-18): `live` installs all four drivers.
+postgres = ["psycopg[binary]>=3.3.9,<4", "sqlglot>=30.35,<31"]
+databricks = [
+  "databricks-sql-connector[pyarrow]>=4.10,<5",
+  "databricks-sdk>=0.171,<1",
+  "sqlglot>=30.35,<31",
+]
+snowflake = ["snowflake-connector-python[pyarrow]>=5.2,<6", "sqlglot>=30.35,<31"]
+sqlserver = ["mssql-python[pyarrow]>=1.18,<2", "sqlglot>=30.35,<31"]
+live = ["contractum[postgres,databricks,snowflake,sqlserver]"]
 
 [project.scripts]
 contractum = "contractum.cli:main"
@@ -57,6 +67,7 @@ dev = [
   "import-linter>=2.1",
   "mypy>=1.13",
   "ruff==0.17.6",
+  "testcontainers>=4.15,<5",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -92,6 +103,11 @@ module = [
 ]
 ignore_missing_imports = true
 
+# pyspark ships no type information; the database drivers ship py.typed.
+[[tool.mypy.overrides]]
+module = ["pyspark", "pyspark.*"]
+ignore_missing_imports = true
+
 [[tool.mypy.overrides]]
 module = ["contractum._generated.*"]
 ignore_errors = true
@@ -104,6 +120,7 @@ addopts = "--strict-markers --import-mode=importlib"
 markers = [
   "unit: fast tests, no network and no server",
   "integration: needs a running Contractum stack or a container",
+  "live: needs Docker, starts its own database containers",
 ]
 
 [tool.coverage.run]
@@ -162,4 +179,41 @@ forbidden_modules = [
   "contractum._generated",
   "contractum.auth",
   "contractum.client",
+  "contractum.sources.live",
+  "psycopg",
+  "mssql_python",
+  "snowflake",
+  "databricks",
+  "pyspark",
+  "azure",
+]
+
+[[tool.importlinter.contracts]]
+name = "live sources stay out of the CLI and network layers"
+type = "forbidden"
+source_modules = ["contractum.sources.live"]
+forbidden_modules = [
+  "click",
+  "rich",
+  "httpx",
+  "contractum.cli",
+  "contractum._transport",
+  "contractum._api",
+  "contractum.auth",
+  "contractum.client",
+]
+
+# Each database driver is imported only by its own adapter module.
+[[tool.importlinter.contracts]]
+name = "database drivers only in their adapter"
+type = "forbidden"
+source_modules = ["contractum"]
+forbidden_modules = ["psycopg", "mssql_python", "azure", "snowflake", "databricks", "pyspark"]
+ignore_imports = [
+  "contractum.sources.live.postgres -> psycopg",
+  "contractum.sources.live.sqlserver -> mssql_python",
+  "contractum.sources.live.sqlserver -> azure",
+  "contractum.sources.live.snowflake -> snowflake",
+  "contractum.sources.live.databricks -> databricks",
+  "contractum.sources.live.databricks_spark -> pyspark",
 ]

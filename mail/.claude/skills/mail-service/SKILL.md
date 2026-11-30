@@ -10,12 +10,13 @@ Use when changing `mail/src/dc_mail/` or `dc_core.mail`, or when wiring a new ca
 
 1. **Request contract.** `dc_core.mail.MailSendIn` is `to` (1..20 addresses), `subject` and plain
    `text`, with `extra="forbid"`. There is no sender, Bcc or header field and there must not be
-   one: From comes from the stored sender, else `MailSettings.smtp_from`. Address, subject and text validators raise fixed
-   messages so a 422 never echoes what was submitted. The response is `MailSendOut(accepted,
-   refused, deferred)`. A change to either model is a change for every caller; update both sides together.
+   one: From comes from the stored sender, else `MailSettings.smtp_from`. Address, subject and text
+   validators raise fixed messages so a 422 never echoes what was submitted. The response is `MailSendOut(accepted,
+   refused, deferred)`. A change to either model is a change for every caller; update both sides
+   together.
 2. **Refusals are counts, not errors.** A partially or fully refused recipient list
-   (`SMTPRecipientsRefused` or a non-empty refused map) is still `200` with the counts. `deferred` is the
-   temporary (SMTP 4xx) part of `refused`. The caller decides what a refusal means; the contracts
+   (`SMTPRecipientsRefused` or a non-empty refused map) is still `200` with the counts. `deferred` is
+   the temporary (SMTP 4xx) part of `refused`. The caller decides what a refusal means; the contracts
    worker retries when anything is deferred.
 3. **503 mapping.** Every failed send is `503 mail-delivery-failed` with a `code` from the closed
    `dc_core.mail.MailOutcome` set (`connection-failed`, `tls-failed`, `tls-required`,
@@ -24,8 +25,8 @@ Use when changing `mail/src/dc_mail/` or `dc_core.mail`, or when wiring a new ca
    case there and in `test_outcome_codes.py`, never format a server reply into a code. All of them are
    `DeliveryFailed` and leave through `transport.deliver`, the one dispatch (SMTP, and `GraphTransport`;
    `graph.classify_graph` is the only Graph status-to-code mapping, and Graph retries only a 429, a
-   connection that never started and one 401 after a forced token refresh). When identity cannot answer the config pull and no
-   answer younger than the stale bound exists, or identity refuses it, the answer is
+   connection that never started and one 401 after a forced token refresh). When identity cannot
+   answer the config pull and no answer younger than the stale bound exists, or identity refuses it, the answer is
    `503 mail-config-unavailable`. The service retries only a rotated credential (once) and the Graph
    cases above; the contracts delivery worker retries the rest.
 4. **TLS and credentials.** `DC_SMTP_TLS` is `none`, `starttls` (default, runs before login) or
@@ -35,15 +36,16 @@ Use when changing `mail/src/dc_mail/` or `dc_core.mail`, or when wiring a new ca
    `is_internal_smtp_host(host)` (loopback, a single-label name such as `mailpit`, `.svc` or
    `.svc.cluster.local`) and refuses it together with a username (no credentials without TLS).
    The check is on the name syntax, not on what the name resolves to: a single-label name relies on
-   the resolver search list, so a host with a corporate search domain could resolve it externally;
-   an explicit allow-list (for example `DC_SMTP_PLAINTEXT_HOSTS`) is a possible follow-up.
+   the resolver search list, so a host with a corporate search domain could resolve it externally.
+   No explicit allow-list of plaintext hosts exists.
    `tests/repo/test_mail_plaintext_hosts.py` proves compose.yaml and the Helm mailpit branch pass
-   the validator. `DC_SMTP_USERNAME` plus the password log in only when both are set; one without the other fails settings
-   validation at startup. The password is
-   read only from `/run/secrets/smtp_password` (Docker secret); the environment source drops it, and
-   it must never be added to compose `environment:`.
+   the validator. `DC_SMTP_USERNAME` plus the password log in only when both are set; one without
+   the other fails settings validation at startup. The password is read only from the secret file
+   `/run/secrets/smtp_password` (the `smtp_password` key of the mail Kubernetes Secret); the
+   environment source drops it, and it must never be added to a Helm env value or to compose
+   `environment:`.
 5. **Guard and pin an admin-set SMTP host.** Only `source == "admin"` is guarded; the env, Helm and
-   Mailpit default is operator-controlled and keeps today's validation. `transport.deliver` calls
+   Mailpit default is operator-controlled and has only its startup validation. `transport.deliver` calls
    `guards.resolve_destination` on every send: the port allow-list always applies, the host
    allow-list only when `DC_MAIL_ALLOWED_HOSTS` is set (the pure checks `smtp_port_allowed`,
    `smtp_host_allowed` and `denied_address` live in `dc_core.mail` so identity reuses them at save
@@ -78,9 +80,9 @@ Use when changing `mail/src/dc_mail/` or `dc_core.mail`, or when wiring a new ca
 8. **Authorization.** The route is `require("mail:send")` on the internal `PolicyRouter`; the body
    is read only after the policy dependency ran. Any new route gets a policy and a walker entry in
    `mail/tests/unit/test_route_policies.py`, and any new problem slug a row in
-   `docs/user/api-guide.md` ("Errors: RFC 9457 problem details").
+   `docs/user/api-guide.md` ("Problem details").
 9. **Operator settings and About.** The `DC_MAIL_*` settings (mode flags, allowed hosts and ports,
-   stale bound with a 900 s ceiling, Helm-only Graph URLs) are validated in `MailSettings` and stop the
+   stale bound with a 900 s ceiling, operator-only Graph URLs) are validated in `MailSettings` and stop the
    service at startup with a message that names the setting. An empty host list means any host. The About
    (`setting_defaults.mail`) is built per request by `mail_about_defaults`; keep it free of secrets and
    keep lists sorted.

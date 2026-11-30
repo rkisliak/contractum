@@ -11,9 +11,17 @@ import re
 from collections import defaultdict
 
 from contractum.report.model import CheckResult, Report
-from contractum.report.text import STATUS_WORDS, failing_text, sample_lines
+from contractum.report.text import (
+    STATUS_WORDS,
+    failing_text,
+    sample_lines,
+    source_text,
+    window_line,
+)
 
 MAX_CELL = 200
+# The source line holds a host, a three-part table name and the TLS mode: it gets more room.
+MAX_SOURCE = 600
 MAX_SAMPLES = 5
 SKIPPED_IDS_SHOWN = 5
 _ORDER = {"failed": 0, "error": 1, "warning": 2}
@@ -21,11 +29,11 @@ _BACKTICKS = re.compile("`+")
 _NOTE = "\n_Output shortened to fit the size limit._\n"
 
 
-def _cell(value: object) -> str:
+def _cell(value: object, limit: int = MAX_CELL) -> str:
     """Text for one table cell: one line, bounded, with markup and table characters escaped."""
     text = " ".join(str(value).split())
-    if len(text) > MAX_CELL:
-        text = text[: MAX_CELL - 1] + "..."
+    if len(text) > limit:
+        text = text[: limit - 1] + "..."
     return (
         text.replace("&", "&amp;")
         .replace("<", "&lt;")
@@ -53,16 +61,26 @@ def _header(report: Report) -> list[str]:
         if dataset.sampled:
             rows += " (a sample, not every row)"
     summary = report.summary
-    return [
+    lines = [
         f"## Contractum: {_verdict(report)}",
         "",
         f"- **Contract:** `{_cell(label)}`{status}",
         f"- **Object:** `{_cell(report.object)}`",
         f"- **Dataset:** {_cell(dataset.kind)}, {rows}",
-        f"- **Checks:** {summary.passed} passed, {summary.failed} failed, "
-        f"{summary.warning} warning, {summary.skipped} skipped, {summary.error} error",
-        "",
     ]
+    if dataset.source is not None:
+        lines.append(f"- **Source:** {_cell(source_text(dataset.source), MAX_SOURCE)}")
+    window = window_line(dataset)
+    if window is not None:
+        lines.append(f"- **Window:** {_cell(window)}")
+    lines.extend(
+        [
+            f"- **Checks:** {summary.passed} passed, {summary.failed} failed, "
+            f"{summary.warning} warning, {summary.skipped} skipped, {summary.error} error",
+            "",
+        ]
+    )
+    return lines
 
 
 def _table(checks: list[CheckResult], max_rows: int) -> list[str]:

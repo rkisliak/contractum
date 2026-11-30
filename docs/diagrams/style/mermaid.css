@@ -1,0 +1,36 @@
+/*
+ * Shared CSS for every diagram, passed to the Mermaid CLI by scripts/render-diagrams.sh.
+ * A halo in the color behind the text keeps a sequence label readable where it crosses a
+ * lifeline or a frame line. Halo colors are tokens: neutral-primary #FFFFFF on the canvas,
+ * neutral-tertiary #F3F4F6 in a frame label box, warning-soft #FFF7ED in a note.
+ */
+.messageText,
+.loopText,
+.loopText > tspan {
+  paint-order: stroke fill !important;
+  stroke: #FFFFFF !important;
+  stroke-width: 8px !important;
+  stroke-linejoin: round;
+}
+
+.labelText,
+.labelText > tspan {
+  paint-order: stroke fill !important;
+  stroke: #F3F4F6 !important;
+  stroke-width: 8px !important;
+  stroke-linejoin: round;
+}
+
+.noteText,
+.noteText > tspan {
+  paint-order: stroke fill !important;
+  stroke: #FFF7ED !important;
+  stroke-width: 8px !important;
+  stroke-linejoin: round;
+}
+
+/* Subgraph frames: a thin border-control line, so a frame never looks like a service box. */
+.cluster rect {
+  stroke: #6B7280 !important;
+  stroke-width: 1px !important;
+}

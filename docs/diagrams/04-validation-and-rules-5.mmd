@@ -1,0 +1,18 @@
+flowchart TD
+    C["Callers: publish run, save run,<br/>validate on demand, rule-set check"]:::client
+    Q["1. web process: run slots<br/>at most 4 runs at once, waits<br/>at most DC_QUEUE_WAIT_S, 2 s"]:::service
+    BUSY["No slot in time:<br/>503 validation-unavailable<br/>Retry-After: 1"]:::refusal
+    W1["2. one of 2 worker processes<br/>python -m dc_rules.worker<br/>CEL engine and JSONPath<br/>RLIMIT_AS 1 GiB, RLIMIT_CPU<br/>no network, no database<br/>recycled after 200 jobs"]:::worker
+    CW["3. web process: clock watcher<br/>per rule DC_RULE_TIMEOUT_MS 500<br/>of worker CPU time, hard<br/>wall-clock cap 8 x the timeout"]:::service
+    W2["4. a rule out of time:<br/>the worker is killed, that rule<br/>is timeout, a fresh worker<br/>takes the rest"]:::refusal
+    RB["5. results back to the run<br/>pass, fail or error for every rule<br/>after DC_RUN_BUDGET_S, the rest<br/>is run_budget_exceeded"]:::service
+    OUT["The report goes back<br/>to the caller"]:::client
+    C --> Q
+    Q -. "no slot" .-> BUSY
+    Q -- "JSON lines over<br/>stdin and stdout" --> W1
+    CW -- "watches" --> W1
+    W1 -. "too slow" .-> W2
+    W1 -- "results" --> RB
+    W2 -- "results" --> RB
+    RB -- "report: fixed text per<br/>error code, no document values" --> OUT
+    L["The web process never loads<br/>the CEL engine. A worker that<br/>dies before its first rule<br/>is retried once."]:::legend

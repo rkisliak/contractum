@@ -10,7 +10,7 @@ import pytest
 from contractum.engine.arrow_backend import ArrowBackend
 from contractum.engine.backend import RunOptions
 from contractum.engine.checks import NotNull
-from contractum.engine.sampling import SamplingInfo, apply_sampling
+from contractum.engine.sampling import SamplingInfo, apply_sampling, with_source_total
 from contractum.errors import UsageError
 
 
@@ -115,7 +115,9 @@ def test_limit_keeps_the_first_rows_and_reports_that_it_cut() -> None:
     picked, info = apply_sampling(_table(10), limit=4)
 
     assert _positions(picked) == [0, 1, 2, 3]
-    assert info == SamplingInfo(rows_total=10, rows_tested=4, sampled=False, limited=True)
+    assert info == SamplingInfo(
+        rows_total=10, rows_tested=4, sampled=False, limited=True, partial=True
+    )
 
 
 @pytest.mark.parametrize("limit", [10, 11])
@@ -124,18 +126,41 @@ def test_a_limit_at_or_above_the_row_count_cuts_nothing(limit: int) -> None:
 
     assert picked.num_rows == 10
     assert info.limited is False
+    assert info.partial is False
 
 
 def test_limit_applies_before_the_sample() -> None:
     picked, info = apply_sampling(_table(1000), sample=10, limit=100, seed=5)
 
     assert max(_positions(picked)) < 100
-    assert (info.rows_total, info.rows_tested, info.sampled, info.limited) == (
+    assert (info.rows_total, info.rows_tested, info.sampled, info.limited, info.partial) == (
         1000,
         10,
         True,
         True,
+        True,
     )
+
+
+def test_a_random_sample_is_a_partial_window() -> None:
+    _, info = apply_sampling(_table(10), sample=0.5)
+
+    assert (info.sampled, info.partial) == (True, True)
+
+
+@pytest.mark.parametrize(
+    ("reported", "rows_total", "partial"),
+    [(None, 4, True), (10, 10, True), (4, 4, False)],
+    ids=["reader-stopped-early", "reader-cut-rows", "reader-read-everything"],
+)
+def test_the_source_total_a_reader_reports_decides_whether_the_window_is_partial(
+    reported: int | None, rows_total: int, partial: bool
+) -> None:
+    _, info = apply_sampling(_table(4), limit=4)
+
+    judged = with_source_total(info, reported)
+
+    assert (judged.rows_total, judged.partial) == (rows_total, partial)
 
 
 def test_an_empty_table_is_never_sampled() -> None:

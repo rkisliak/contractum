@@ -1,0 +1,20 @@
+flowchart TB
+    P["People in a browser,<br/>the CLI and pipelines"]:::client
+    GW["Traefik gateway<br/>HTTPS, one port"]:::gateway
+    UI["Web UI"]:::gateway
+    subgraph SV["Services"]
+        direction LR
+        ID["identity<br/>sign-in, folders,<br/>access"]:::service
+        CO["contracts<br/>contracts, versions,<br/>notices"]:::service
+        VA["validation<br/>rule sets,<br/>publish gate"]:::service
+        AU["audit<br/>audit trail"]:::service
+    end
+    DB[("PostgreSQL<br/>one database per service")]:::datastore
+    N["NATS<br/>carries the audit events<br/>to the audit service"]:::bus
+    MA["mail<br/>notice email, internal"]:::service
+    P --> GW
+    GW -- "/" --> UI
+    GW -- "/api/v1/..." --> SV
+    SV --> DB
+    SV -. "events" .-> N
+    CO -- "notice email" --> MA

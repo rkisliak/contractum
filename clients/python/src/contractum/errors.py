@@ -106,15 +106,58 @@ class DataLoadError(ContractumError):
     """The dataset could not be read."""
 
 
+class SourceError(ContractumError):
+    """A live database source failed; ``code`` names the step that failed.
+
+    The codes are ``connect``, ``sign-in``, ``not-found``, ``ambiguous-name``,
+    ``refused-statement``, ``read-access``, ``truncated-catalog``, ``timeout`` and
+    ``driver-libraries``. The message
+    never holds a password, a token or a connection string: driver text is redacted before it
+    gets here.
+    """
+
+    CODES = frozenset(
+        {
+            "connect",
+            "sign-in",
+            "not-found",
+            "ambiguous-name",
+            "refused-statement",
+            "read-access",
+            "truncated-catalog",
+            "timeout",
+            "driver-libraries",
+        }
+    )
+
+    def __init__(self, code: str, message: str = "", *, hint: str | None = None) -> None:
+        if code not in self.CODES:
+            raise ValueError(f"unknown source error code {code!r}")
+        super().__init__(message, hint=hint)
+        self.code = code
+
+
 class UnsupportedDatasetError(ContractumError):
     """The dataset type or format is not supported."""
 
 
 class ExtraNotInstalledError(ContractumError):
-    """A feature needs an optional extra that is not installed."""
+    """A feature needs an optional extra that is not installed.
+
+    The hint installs the extra from the release wheel: Contractum is not on a package index, so
+    a bare ``pip install 'contractum[...]'`` would fail, or install someone else's package of the
+    same name.
+    """
 
     def __init__(self, extra: str, feature: str) -> None:
-        super().__init__(f"{feature} needs the optional extra: pip install 'contractum[{extra}]'")
+        super().__init__(
+            f"{feature} needs the optional extra contractum[{extra}]",
+            hint=(
+                f"reinstall from the release wheel with the extra: uv tool install "
+                f'"contractum[{extra}] @ $WHEEL" (pip install for a library), with WHEEL the '
+                "release wheel URL; Contractum is not on PyPI"
+            ),
+        )
         self.extra = extra
         self.feature = feature
 

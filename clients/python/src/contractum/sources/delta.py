@@ -26,7 +26,7 @@ def read_delta(
 ) -> FileRead:
     """Read the current version of a Delta table, only the wanted columns and the first rows.
 
-    Needs ``deltalake`` (``pip install 'contractum[delta]'``); it is imported here and nowhere
+    Needs ``deltalake`` (the ``delta`` extra); it is imported here and nowhere
     else, so a plain install never loads it.
     """
     table_class = _delta_table_class()

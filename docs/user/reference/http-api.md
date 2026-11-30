@@ -22,137 +22,137 @@ OpenAPI document at `/api/v1/openapi.json`.
 
 | Method | Path | Summary | Permission | Sign-in |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/v1/contracts/cards` | List All Cards | `card:read` | yes |
-| `GET` | `/api/v1/contracts/cards/{card_id}` | Get Card | `card:read` | yes |
-| `PATCH` | `/api/v1/contracts/cards/{card_id}` | Update Card | `card:write` | yes |
-| `POST` | `/api/v1/contracts/cards/{card_id}/archive` | Archive Card | `card:write` | yes |
-| `POST` | `/api/v1/contracts/cards/{card_id}/members` | Add Card Member | `card:write` | yes |
-| `DELETE` | `/api/v1/contracts/cards/{card_id}/members/{member_type}/{member_id}` | Remove Card Member | `card:write` | yes |
-| `GET` | `/api/v1/contracts/cards/{card_id}/notices` | List Card Notices | `card:read` | yes |
-| `GET` | `/api/v1/contracts/cards/{card_id}/subscriptions` | List Card Subscriptions | `card:read` | yes |
-| `POST` | `/api/v1/contracts/cards/{card_id}/subscriptions` | Subscribe Card | `card:write` | yes |
-| `POST` | `/api/v1/contracts/cards/{card_id}/subscriptions/{subscription_id}/move` | Move Subscription | `card:write` | yes |
-| `POST` | `/api/v1/contracts/cards/{card_id}/subscriptions/{subscription_id}/unsubscribe` | Unsubscribe | `card:write` | yes |
-| `POST` | `/api/v1/contracts/cards/{card_id}/webhook-secret` | Rotate Webhook Secret | `card:manage-secret` | yes |
-| `GET` | `/api/v1/contracts/contracts` | List Contracts | `contract:list` | yes |
-| `GET` | `/api/v1/contracts/contracts/{contract_id}` | Get Contract | `contract:view` | yes |
-| `DELETE` | `/api/v1/contracts/contracts/{contract_id}` | Delete Contract | `contract:delete` | yes |
-| `GET` | `/api/v1/contracts/contracts/{contract_id}/diff` | Get Contract Diff | `contract:read-published` | yes |
-| `GET` | `/api/v1/contracts/contracts/{contract_id}/document` | Get Contract Document | `contract:read` | yes |
-| `GET` | `/api/v1/contracts/contracts/{contract_id}/drafts` | List Contract Drafts | `contract:read` | yes |
-| `POST` | `/api/v1/contracts/contracts/{contract_id}/drafts` | Create Contract Draft | `contract:update` | yes |
-| `GET` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}` | Get Contract Draft | `contract:read` | yes |
-| `PUT` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}` | Update Contract Draft | `contract:update` | yes |
-| `DELETE` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}` | Delete Contract Draft | `contract:update` | yes |
-| `GET` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}/document` | Get Contract Draft Document | `contract:read` | yes |
-| `POST` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}/publish` | Publish Contract Draft | `contract:publish` | yes |
-| `POST` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}/validate` | Validate Contract Draft | `contract:read` | yes |
-| `POST` | `/api/v1/contracts/contracts/{contract_id}/restore` | Restore Contract | `contract:restore` | yes |
-| `GET` | `/api/v1/contracts/contracts/{contract_id}/rule-sets` | List Contract Rule Sets | `contract:read-metadata` | yes |
-| `PUT` | `/api/v1/contracts/contracts/{contract_id}/rule-sets/{rule_set_id}` | Attach Contract Rule Set | `contract:update` | yes |
-| `DELETE` | `/api/v1/contracts/contracts/{contract_id}/rule-sets/{rule_set_id}` | Detach Contract Rule Set | `contract:update` | yes |
-| `GET` | `/api/v1/contracts/contracts/{contract_id}/subscribers` | List Contract Subscribers | `contract:read` | yes |
-| `POST` | `/api/v1/contracts/contracts/{contract_id}/subscriptions/{subscription_id}/remove` | Remove Contract Subscription | `contract:publish` | yes |
-| `GET` | `/api/v1/contracts/contracts/{contract_id}/versions` | List Contract Versions | `contract:read-published` | yes |
-| `GET` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}` | Get Contract Version | `contract:read-published` | yes |
-| `POST` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/deprecate` | Deprecate Contract Version | `contract:publish` | yes |
-| `GET` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/metadata` | Get Contract Version Metadata | `contract:read-published` | yes |
-| `POST` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/promote` | Promote Contract Version | `contract:publish` | yes |
-| `POST` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/republish` | Republish Contract Version | `contract:publish` | yes |
-| `POST` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/unpublish` | Unpublish Contract Version | `contract:publish` | yes |
-| `GET` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/validation-report` | Get Contract Version Validation Report | `contract:read-published` | yes |
-| `GET` | `/api/v1/contracts/folders/{folder_id}/available-templates` | List Available Templates | `contract:create` | yes |
-| `GET` | `/api/v1/contracts/folders/{folder_id}/available-templates/{template_id}/versions/{version_no}/document` | Preview Available Template Version | `contract:create` | yes |
-| `GET` | `/api/v1/contracts/folders/{folder_id}/cards` | List Cards | `folder:read` | yes |
-| `POST` | `/api/v1/contracts/folders/{folder_id}/cards` | Create Card | `card:create` | yes |
-| `POST` | `/api/v1/contracts/folders/{folder_id}/contracts` | Create Contract | `contract:create` | yes |
-| `POST` | `/api/v1/contracts/folders/{folder_id}/contracts/from-template` | Create Contract From Template | `contract:create` | yes |
-| `POST` | `/api/v1/contracts/folders/{folder_id}/contracts/from-version` | Create Contract From Version | `contract:create` | yes |
-| `POST` | `/api/v1/contracts/folders/{folder_id}/contracts/starter` | Create Contract From Starter | `contract:create` | yes |
-| `POST` | `/api/v1/contracts/folders/{folder_id}/templates` | Create Template | `template:create` | yes |
-| `GET` | `/api/v1/contracts/governance/drift` | Compliance Drift | `governance:drift-read` | yes |
-| `POST` | `/api/v1/contracts/governance/rule-set-dry-runs` | Rule Set Dry Run | `ruleset:dry-run` | yes |
-| `POST` | `/api/v1/contracts/settings/test-email` | Send a test email through the mail service | `settings:write` | yes |
-| `GET` | `/api/v1/contracts/templates` | List Templates | `template:list` | yes |
-| `GET` | `/api/v1/contracts/templates/{template_id}` | Get Template | `template:read-published` | yes |
-| `GET` | `/api/v1/contracts/templates/{template_id}/document` | Get Template Draft Document | `template:read` | yes |
-| `PUT` | `/api/v1/contracts/templates/{template_id}/draft` | Update Template Draft | `template:update` | yes |
-| `POST` | `/api/v1/contracts/templates/{template_id}/publish` | Publish Template | `template:publish` | yes |
-| `GET` | `/api/v1/contracts/templates/{template_id}/versions` | List Template Versions | `template:read-published` | yes |
-| `POST` | `/api/v1/contracts/templates/{template_id}/versions/{version_no}/deprecate` | Deprecate Template Version | `template:deprecate` | yes |
-| `GET` | `/api/v1/contracts/templates/{template_id}/versions/{version_no}/document` | Get Template Version Document | `template:read-published` | yes |
+| `GET` | `/api/v1/contracts/cards` | List every subscriber card you can read | `card:read` | yes |
+| `GET` | `/api/v1/contracts/cards/{card_id}` | Get a subscriber card | `card:read` | yes |
+| `PATCH` | `/api/v1/contracts/cards/{card_id}` | Edit a subscriber card | `card:write` | yes |
+| `POST` | `/api/v1/contracts/cards/{card_id}/archive` | Archive a subscriber card | `card:write` | yes |
+| `POST` | `/api/v1/contracts/cards/{card_id}/members` | Add a member to a subscriber card | `card:write` | yes |
+| `DELETE` | `/api/v1/contracts/cards/{card_id}/members/{member_type}/{member_id}` | Remove a member from a subscriber card | `card:write` | yes |
+| `GET` | `/api/v1/contracts/cards/{card_id}/notices` | List the notices recorded for a card | `card:read` | yes |
+| `GET` | `/api/v1/contracts/cards/{card_id}/subscriptions` | List the current and ended subscriptions of a card | `card:read` | yes |
+| `POST` | `/api/v1/contracts/cards/{card_id}/subscriptions` | Subscribe a card to a published contract version | `card:write` | yes |
+| `POST` | `/api/v1/contracts/cards/{card_id}/subscriptions/{subscription_id}/move` | Move a subscription to another version of the contract | `card:write` | yes |
+| `POST` | `/api/v1/contracts/cards/{card_id}/subscriptions/{subscription_id}/unsubscribe` | End a subscription of a card | `card:write` | yes |
+| `POST` | `/api/v1/contracts/cards/{card_id}/webhook-secret` | Rotate the webhook signing secret of a card | `card:manage-secret` | yes |
+| `GET` | `/api/v1/contracts/contracts` | List and search contracts | `contract:list` | yes |
+| `GET` | `/api/v1/contracts/contracts/{contract_id}` | Get the metadata of a contract | `contract:view` | yes |
+| `DELETE` | `/api/v1/contracts/contracts/{contract_id}` | Delete a contract (soft delete) | `contract:delete` | yes |
+| `GET` | `/api/v1/contracts/contracts/{contract_id}/diff` | Compare two versions of a contract | `contract:read-published` | yes |
+| `GET` | `/api/v1/contracts/contracts/{contract_id}/document` | Get the current document of a contract (Latest, else newest draft) | `contract:read` | yes |
+| `GET` | `/api/v1/contracts/contracts/{contract_id}/drafts` | List the drafts of a contract | `contract:read` | yes |
+| `POST` | `/api/v1/contracts/contracts/{contract_id}/drafts` | Start a new draft of a contract | `contract:update` | yes |
+| `GET` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}` | Get the metadata of a draft | `contract:read` | yes |
+| `PUT` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}` | Replace the document of a draft | `contract:update` | yes |
+| `DELETE` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}` | Discard a draft | `contract:update` | yes |
+| `GET` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}/document` | Get the document of a draft | `contract:read` | yes |
+| `POST` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}/publish` | Publish a draft as a new version | `contract:publish` | yes |
+| `POST` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}/validate` | Validate a stored draft without changing it | `contract:read` | yes |
+| `POST` | `/api/v1/contracts/contracts/{contract_id}/restore` | Restore a deleted contract | `contract:restore` | yes |
+| `GET` | `/api/v1/contracts/contracts/{contract_id}/rule-sets` | List the rule sets attached to a contract | `contract:read-metadata` | yes |
+| `PUT` | `/api/v1/contracts/contracts/{contract_id}/rule-sets/{rule_set_id}` | Attach a rule set to a contract or change its pinned version | `contract:update` | yes |
+| `DELETE` | `/api/v1/contracts/contracts/{contract_id}/rule-sets/{rule_set_id}` | Detach a rule set from a contract | `contract:update` | yes |
+| `GET` | `/api/v1/contracts/contracts/{contract_id}/subscribers` | List the cards subscribed to each version of a contract | `contract:read` | yes |
+| `POST` | `/api/v1/contracts/contracts/{contract_id}/subscriptions/{subscription_id}/remove` | End a card's subscription to a contract | `contract:publish` | yes |
+| `GET` | `/api/v1/contracts/contracts/{contract_id}/versions` | List the versions of a contract | `contract:read-published` | yes |
+| `GET` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}` | Get the document of a published contract version | `contract:read-published` | yes |
+| `POST` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/deprecate` | Deprecate a contract version with a sunset date | `contract:publish` | yes |
+| `GET` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/metadata` | Get the metadata of a contract version | `contract:read-published` | yes |
+| `POST` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/promote` | Make a published version the Latest | `contract:publish` | yes |
+| `POST` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/republish` | Republish an unpublished contract version | `contract:publish` | yes |
+| `POST` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/unpublish` | Unpublish a contract version | `contract:publish` | yes |
+| `GET` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/validation-report` | Get the validation report a version was published with | `contract:read-published` | yes |
+| `GET` | `/api/v1/contracts/folders/{folder_id}/available-templates` | List the templates available at a folder | `contract:create` | yes |
+| `GET` | `/api/v1/contracts/folders/{folder_id}/available-templates/{template_id}/versions/{version_no}/document` | Preview the document of an available template version | `contract:create` | yes |
+| `GET` | `/api/v1/contracts/folders/{folder_id}/cards` | List the subscriber cards in a folder | `folder:read` | yes |
+| `POST` | `/api/v1/contracts/folders/{folder_id}/cards` | Create a subscriber card | `card:create` | yes |
+| `POST` | `/api/v1/contracts/folders/{folder_id}/contracts` | Create a contract from an ODCS document | `contract:create` | yes |
+| `POST` | `/api/v1/contracts/folders/{folder_id}/contracts/from-template` | Create a contract from a template version | `contract:create` | yes |
+| `POST` | `/api/v1/contracts/folders/{folder_id}/contracts/from-version` | Create a contract from a version or draft of another contract | `contract:create` | yes |
+| `POST` | `/api/v1/contracts/folders/{folder_id}/contracts/starter` | Create a contract from a generated starter document | `contract:create` | yes |
+| `POST` | `/api/v1/contracts/folders/{folder_id}/templates` | Create a template | `template:create` | yes |
+| `GET` | `/api/v1/contracts/governance/drift` | List the published contracts that no longer pass the rules in force | `governance:drift-read` | yes |
+| `POST` | `/api/v1/contracts/governance/rule-set-dry-runs` | Dry-run a rule set version against published contracts | `ruleset:dry-run` | yes |
+| `POST` | `/api/v1/contracts/settings/test-email` | Send a test email to an address you choose | `settings:write` | yes |
+| `GET` | `/api/v1/contracts/templates` | List the templates you can see | `template:list` | yes |
+| `GET` | `/api/v1/contracts/templates/{template_id}` | Get a template | `template:read-published` | yes |
+| `GET` | `/api/v1/contracts/templates/{template_id}/document` | Get the draft document of a template | `template:read` | yes |
+| `PUT` | `/api/v1/contracts/templates/{template_id}/draft` | Replace the draft of a template | `template:update` | yes |
+| `POST` | `/api/v1/contracts/templates/{template_id}/publish` | Publish a template draft as a new version | `template:publish` | yes |
+| `GET` | `/api/v1/contracts/templates/{template_id}/versions` | List the versions of a template | `template:read-published` | yes |
+| `POST` | `/api/v1/contracts/templates/{template_id}/versions/{version_no}/deprecate` | Deprecate a template version | `template:deprecate` | yes |
+| `GET` | `/api/v1/contracts/templates/{template_id}/versions/{version_no}/document` | Get the document of a template version | `template:read-published` | yes |
 | `GET` | `/api/v1/contracts/version` | Service build version | public | no |
 
 ## Identity
 
 | Method | Path | Summary | Permission | Sign-in |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/v1/identity/admin/pats` | List All Pats | `pat:read-all` | yes |
-| `DELETE` | `/api/v1/identity/admin/pats/{credential_id}` | Revoke Any Pat | `pat:revoke-any` | yes |
-| `POST` | `/api/v1/identity/auth/login` | Login | public | no |
-| `POST` | `/api/v1/identity/auth/logout` | Logout | public | no |
-| `POST` | `/api/v1/identity/auth/password` | Rotate Password | `password:rotate` | yes |
+| `GET` | `/api/v1/identity/admin/pats` | List the personal access tokens of every user | `pat:read-all` | yes |
+| `DELETE` | `/api/v1/identity/admin/pats/{credential_id}` | Revoke any user's personal access token | `pat:revoke-any` | yes |
+| `POST` | `/api/v1/identity/auth/login` | Sign in with a local username and password | public | no |
+| `POST` | `/api/v1/identity/auth/logout` | Sign out and revoke the refresh token | public | no |
+| `POST` | `/api/v1/identity/auth/password` | Change your local password | `password:rotate` | yes |
 | `GET` | `/api/v1/identity/auth/policy` | Sign-in methods and password rules (public) | public | no |
-| `POST` | `/api/v1/identity/auth/refresh` | Refresh | public | no |
-| `GET` | `/api/v1/identity/entra/directory/search` | Search Entra Directory | `entra:manage` | yes |
-| `GET` | `/api/v1/identity/entra/groups` | List Group Registrations | `entra:list` | yes |
-| `POST` | `/api/v1/identity/entra/groups` | Register Group | `entra:manage` | yes |
-| `GET` | `/api/v1/identity/entra/groups/{registration_id}` | Get Group Registration | `entra:read` | yes |
-| `DELETE` | `/api/v1/identity/entra/groups/{registration_id}` | Delete Group Registration | `entra:manage` | yes |
-| `GET` | `/api/v1/identity/entra/groups/{registration_id}/members` | List Group Members | `entra:read` | yes |
-| `GET` | `/api/v1/identity/entra/service-principals` | List Service Principal Registrations | `entra:list` | yes |
-| `POST` | `/api/v1/identity/entra/service-principals` | Register Service Principal | `entra:manage` | yes |
-| `GET` | `/api/v1/identity/entra/service-principals/{registration_id}` | Get Service Principal Registration | `entra:read` | yes |
-| `POST` | `/api/v1/identity/entra/service-principals/{registration_id}/deactivate` | Deactivate Service Principal | `entra:manage` | yes |
-| `POST` | `/api/v1/identity/entra/service-principals/{registration_id}/reactivate` | Reactivate Service Principal | `entra:manage` | yes |
-| `GET` | `/api/v1/identity/entra/users` | List Entra User Records | `user:read` | yes |
-| `POST` | `/api/v1/identity/entra/users` | Register User | `user:create` | yes |
-| `GET` | `/api/v1/identity/entra/users/{entra_user_id}` | Get Entra User Record | `user:read` | yes |
-| `POST` | `/api/v1/identity/entra/users/{entra_user_id}/deactivate` | Deactivate Entra User | `user:deactivate` | yes |
-| `POST` | `/api/v1/identity/entra/users/{entra_user_id}/reactivate` | Reactivate Entra User | `user:deactivate` | yes |
-| `GET` | `/api/v1/identity/folders` | List Folders | `folder:list` | yes |
-| `POST` | `/api/v1/identity/folders` | Create Folder | `folder:create` | yes |
-| `GET` | `/api/v1/identity/folders/{folder_id}` | Get Folder | `folder:read` | yes |
-| `DELETE` | `/api/v1/identity/folders/{folder_id}` | Delete Folder | `folder:delete` | yes |
-| `PATCH` | `/api/v1/identity/folders/{folder_id}` | Rename Folder | `folder:update` | yes |
-| `POST` | `/api/v1/identity/folders/{folder_id}/archive` | Archive Folder | `folder:archive` | yes |
-| `PUT` | `/api/v1/identity/folders/{folder_id}/block-inheritance` | Set Block Inheritance | `folder:set-block` | yes |
-| `GET` | `/api/v1/identity/folders/{folder_id}/deletion-check` | Check Folder Deletion | `folder:delete` | yes |
-| `GET` | `/api/v1/identity/folders/{folder_id}/effective-access` | Get Effective Access | `folder:read` | yes |
-| `GET` | `/api/v1/identity/folders/{folder_id}/grantable-groups` | Grantable Groups | `grant:manage` | yes |
-| `GET` | `/api/v1/identity/folders/{folder_id}/grants` | List Grants | `grant:read` | yes |
-| `POST` | `/api/v1/identity/folders/{folder_id}/grants` | Create Grant | `grant:manage` | yes |
-| `POST` | `/api/v1/identity/folders/{folder_id}/unarchive` | Unarchive Folder | `folder:unarchive` | yes |
-| `GET` | `/api/v1/identity/grants/{grant_id}` | Get Grant | `grant:read` | yes |
-| `DELETE` | `/api/v1/identity/grants/{grant_id}` | Revoke Grant | `grant:manage` | yes |
-| `GET` | `/api/v1/identity/groups` | List Groups | `group:list` | yes |
-| `POST` | `/api/v1/identity/groups` | Create Group | `group:create` | yes |
-| `GET` | `/api/v1/identity/groups/{group_id}` | Get Group | `group:read` | yes |
-| `DELETE` | `/api/v1/identity/groups/{group_id}` | Delete Group | `group:manage` | yes |
-| `PATCH` | `/api/v1/identity/groups/{group_id}` | Rename Group | `group:manage` | yes |
-| `GET` | `/api/v1/identity/groups/{group_id}/members` | List Members | `group:read` | yes |
-| `POST` | `/api/v1/identity/groups/{group_id}/members` | Add Member | `group:manage` | yes |
-| `DELETE` | `/api/v1/identity/groups/{group_id}/members/{member_id}` | Remove Member | `group:manage` | yes |
-| `GET` | `/api/v1/identity/me` | Get Me | `me:read` | yes |
-| `PATCH` | `/api/v1/identity/me` | Update Me | `me:update` | yes |
-| `GET` | `/api/v1/identity/me/capabilities` | Get Capabilities | `me:read` | yes |
-| `PUT` | `/api/v1/identity/me/email` | Set or clear the caller's own email | `me:update` | yes |
-| `GET` | `/api/v1/identity/me/sessions` | List the caller's active sessions | `me:read` | yes |
+| `POST` | `/api/v1/identity/auth/refresh` | Exchange a refresh token for new tokens | public | no |
+| `GET` | `/api/v1/identity/entra/directory/search` | Search the Microsoft Entra directory | `entra:manage` | yes |
+| `GET` | `/api/v1/identity/entra/groups` | List the registered Entra groups | `entra:list` | yes |
+| `POST` | `/api/v1/identity/entra/groups` | Register an Entra group | `entra:manage` | yes |
+| `GET` | `/api/v1/identity/entra/groups/{registration_id}` | Get a registered Entra group | `entra:read` | yes |
+| `DELETE` | `/api/v1/identity/entra/groups/{registration_id}` | Remove the registration of an Entra group | `entra:manage` | yes |
+| `GET` | `/api/v1/identity/entra/groups/{registration_id}/members` | List the current members of a registered Entra group | `entra:read` | yes |
+| `GET` | `/api/v1/identity/entra/service-principals` | List the registered Entra service principals | `entra:list` | yes |
+| `POST` | `/api/v1/identity/entra/service-principals` | Register an Entra service principal | `entra:manage` | yes |
+| `GET` | `/api/v1/identity/entra/service-principals/{registration_id}` | Get a registered Entra service principal | `entra:read` | yes |
+| `POST` | `/api/v1/identity/entra/service-principals/{registration_id}/deactivate` | Deactivate a registered Entra service principal | `entra:manage` | yes |
+| `POST` | `/api/v1/identity/entra/service-principals/{registration_id}/reactivate` | Reactivate a registered Entra service principal | `entra:manage` | yes |
+| `GET` | `/api/v1/identity/entra/users` | List the registered Entra users | `user:read` | yes |
+| `POST` | `/api/v1/identity/entra/users` | Register an Entra user | `user:create` | yes |
+| `GET` | `/api/v1/identity/entra/users/{entra_user_id}` | Get a registered Entra user | `user:read` | yes |
+| `POST` | `/api/v1/identity/entra/users/{entra_user_id}/deactivate` | Deactivate a registered Entra user | `user:deactivate` | yes |
+| `POST` | `/api/v1/identity/entra/users/{entra_user_id}/reactivate` | Reactivate a registered Entra user | `user:deactivate` | yes |
+| `GET` | `/api/v1/identity/folders` | List the folders you can see | `folder:list` | yes |
+| `POST` | `/api/v1/identity/folders` | Create a folder | `folder:create` | yes |
+| `GET` | `/api/v1/identity/folders/{folder_id}` | Get a folder | `folder:read` | yes |
+| `DELETE` | `/api/v1/identity/folders/{folder_id}` | Delete an empty folder | `folder:delete` | yes |
+| `PATCH` | `/api/v1/identity/folders/{folder_id}` | Rename a folder | `folder:update` | yes |
+| `POST` | `/api/v1/identity/folders/{folder_id}/archive` | Archive a folder | `folder:archive` | yes |
+| `PUT` | `/api/v1/identity/folders/{folder_id}/block-inheritance` | Block or allow access inherited from parent folders | `folder:set-block` | yes |
+| `GET` | `/api/v1/identity/folders/{folder_id}/deletion-check` | Check what blocks deleting a folder | `folder:delete` | yes |
+| `GET` | `/api/v1/identity/folders/{folder_id}/effective-access` | Get your roles and permissions at a folder | `folder:read` | yes |
+| `GET` | `/api/v1/identity/folders/{folder_id}/grantable-groups` | List the groups you may grant a role to at a folder | `grant:manage` | yes |
+| `GET` | `/api/v1/identity/folders/{folder_id}/grants` | List the role grants at a folder | `grant:read` | yes |
+| `POST` | `/api/v1/identity/folders/{folder_id}/grants` | Grant a role at a folder | `grant:manage` | yes |
+| `POST` | `/api/v1/identity/folders/{folder_id}/unarchive` | Unarchive a folder | `folder:unarchive` | yes |
+| `GET` | `/api/v1/identity/grants/{grant_id}` | Get a role grant | `grant:read` | yes |
+| `DELETE` | `/api/v1/identity/grants/{grant_id}` | Revoke a role grant | `grant:manage` | yes |
+| `GET` | `/api/v1/identity/groups` | List the groups you can see | `group:list` | yes |
+| `POST` | `/api/v1/identity/groups` | Create a group | `group:create` | yes |
+| `GET` | `/api/v1/identity/groups/{group_id}` | Get a group | `group:read` | yes |
+| `DELETE` | `/api/v1/identity/groups/{group_id}` | Delete a group | `group:manage` | yes |
+| `PATCH` | `/api/v1/identity/groups/{group_id}` | Rename a group | `group:manage` | yes |
+| `GET` | `/api/v1/identity/groups/{group_id}/members` | List the members of a group | `group:read` | yes |
+| `POST` | `/api/v1/identity/groups/{group_id}/members` | Add a member to a group | `group:manage` | yes |
+| `DELETE` | `/api/v1/identity/groups/{group_id}/members/{member_id}` | Remove a member from a group | `group:manage` | yes |
+| `GET` | `/api/v1/identity/me` | Get your identity, groups, roles and permissions | `me:read` | yes |
+| `PATCH` | `/api/v1/identity/me` | Change your display name | `me:update` | yes |
+| `GET` | `/api/v1/identity/me/capabilities` | Get what you may do at a folder or globally | `me:read` | yes |
+| `PUT` | `/api/v1/identity/me/email` | Set or clear your email address | `me:update` | yes |
+| `GET` | `/api/v1/identity/me/sessions` | List your active sessions | `me:read` | yes |
 | `POST` | `/api/v1/identity/me/sessions/revoke-others` | Sign out every session except the current one | `me:update` | yes |
-| `DELETE` | `/api/v1/identity/me/sessions/{session_id}` | Sign one of the caller's sessions out | `me:update` | yes |
-| `GET` | `/api/v1/identity/pats` | List Pats | `pat:list` | yes |
-| `POST` | `/api/v1/identity/pats` | Create Pat | `pat:manage` | yes |
-| `DELETE` | `/api/v1/identity/pats/{credential_id}` | Revoke Pat | `pat:manage` | yes |
-| `POST` | `/api/v1/identity/principals/names` | Display names for principal ids | `principal:read-names` | yes |
-| `GET` | `/api/v1/identity/service-accounts` | List Service Accounts | `service-account:list` | yes |
-| `POST` | `/api/v1/identity/service-accounts` | Create Service Account | `service-account:create` | yes |
-| `GET` | `/api/v1/identity/service-accounts/{service_account_id}` | Get Service Account | `service-account:read` | yes |
-| `PATCH` | `/api/v1/identity/service-accounts/{service_account_id}` | Rename Service Account | `service-account:manage` | yes |
-| `POST` | `/api/v1/identity/service-accounts/{service_account_id}/deactivate` | Deactivate Service Account | `service-account:deactivate` | yes |
-| `GET` | `/api/v1/identity/service-accounts/{service_account_id}/keys` | List Keys | `service-account:read` | yes |
-| `POST` | `/api/v1/identity/service-accounts/{service_account_id}/keys` | Create Key | `service-account:manage-keys` | yes |
-| `DELETE` | `/api/v1/identity/service-accounts/{service_account_id}/keys/{key_id}` | Revoke Key | `service-account:manage-keys` | yes |
-| `POST` | `/api/v1/identity/service-accounts/{service_account_id}/reactivate` | Reactivate Service Account | `service-account:deactivate` | yes |
+| `DELETE` | `/api/v1/identity/me/sessions/{session_id}` | Sign out one of your sessions | `me:update` | yes |
+| `GET` | `/api/v1/identity/pats` | List your personal access tokens | `pat:list` | yes |
+| `POST` | `/api/v1/identity/pats` | Create a personal access token | `pat:manage` | yes |
+| `DELETE` | `/api/v1/identity/pats/{credential_id}` | Revoke one of your personal access tokens | `pat:manage` | yes |
+| `POST` | `/api/v1/identity/principals/names` | Look up the display names of principal IDs | `principal:read-names` | yes |
+| `GET` | `/api/v1/identity/service-accounts` | List the service accounts you can see | `service-account:list` | yes |
+| `POST` | `/api/v1/identity/service-accounts` | Create a service account | `service-account:create` | yes |
+| `GET` | `/api/v1/identity/service-accounts/{service_account_id}` | Get a service account | `service-account:read` | yes |
+| `PATCH` | `/api/v1/identity/service-accounts/{service_account_id}` | Rename a service account | `service-account:manage` | yes |
+| `POST` | `/api/v1/identity/service-accounts/{service_account_id}/deactivate` | Deactivate a service account | `service-account:deactivate` | yes |
+| `GET` | `/api/v1/identity/service-accounts/{service_account_id}/keys` | List the keys of a service account | `service-account:read` | yes |
+| `POST` | `/api/v1/identity/service-accounts/{service_account_id}/keys` | Create a service-account key | `service-account:manage-keys` | yes |
+| `DELETE` | `/api/v1/identity/service-accounts/{service_account_id}/keys/{key_id}` | Revoke a service-account key | `service-account:manage-keys` | yes |
+| `POST` | `/api/v1/identity/service-accounts/{service_account_id}/reactivate` | Reactivate a service account | `service-account:deactivate` | yes |
 | `GET` | `/api/v1/identity/settings` | List the settings sections | `settings:read` | yes |
 | `GET` | `/api/v1/identity/settings/about` | Version, build and migration state of every service | `settings:read` | yes |
 | `GET` | `/api/v1/identity/settings/entra/overview` | Entra sign-in and Graph overview (view only) | `settings:read` | yes |
@@ -167,41 +167,41 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `POST` | `/api/v1/identity/settings/notifications/preview` | Preview an email template with sample values | `settings:read` | yes |
 | `GET` | `/api/v1/identity/settings/public` | Settings every signed-in user may see | `settings:read-public` | yes |
 | `PUT` | `/api/v1/identity/settings/{section}` | Replace one settings section | `settings:write` | yes |
-| `GET` | `/api/v1/identity/users` | List Users | `user:read` | yes |
-| `POST` | `/api/v1/identity/users` | Create User | `user:create` | yes |
-| `GET` | `/api/v1/identity/users/{user_id}` | Get User | `user:read` | yes |
-| `PATCH` | `/api/v1/identity/users/{user_id}` | Update User Display Name | `user:update` | yes |
-| `POST` | `/api/v1/identity/users/{user_id}/deactivate` | Deactivate User | `user:deactivate` | yes |
-| `POST` | `/api/v1/identity/users/{user_id}/reactivate` | Reactivate User | `user:deactivate` | yes |
+| `GET` | `/api/v1/identity/users` | List the local users | `user:read` | yes |
+| `POST` | `/api/v1/identity/users` | Create a local user | `user:create` | yes |
+| `GET` | `/api/v1/identity/users/{user_id}` | Get a local user | `user:read` | yes |
+| `PATCH` | `/api/v1/identity/users/{user_id}` | Change a local user's display name | `user:update` | yes |
+| `POST` | `/api/v1/identity/users/{user_id}/deactivate` | Deactivate a local user | `user:deactivate` | yes |
+| `POST` | `/api/v1/identity/users/{user_id}/reactivate` | Reactivate a local user | `user:deactivate` | yes |
 | `GET` | `/api/v1/identity/users/{user_id}/sessions` | List a local user's active sessions | `user:read` | yes |
 | `POST` | `/api/v1/identity/users/{user_id}/sessions/revoke-all` | Sign out every session of a local user | `user:deactivate` | yes |
-| `DELETE` | `/api/v1/identity/users/{user_id}/sessions/{session_id}` | Sign one of a local user's sessions out | `user:deactivate` | yes |
+| `DELETE` | `/api/v1/identity/users/{user_id}/sessions/{session_id}` | Sign out one session of a local user | `user:deactivate` | yes |
 | `GET` | `/api/v1/identity/version` | Service build version | public | no |
 
 ## Validation
 
 | Method | Path | Summary | Permission | Sign-in |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/v1/validation/folders/{folder_id}/available-rule-sets` | List Available Rule Sets | `ruleset:read-published` | yes |
-| `GET` | `/api/v1/validation/folders/{folder_id}/available-rule-sets/{rule_set_id}` | Get Available Rule Set | `ruleset:read-published` | yes |
-| `GET` | `/api/v1/validation/folders/{folder_id}/available-rule-sets/{rule_set_id}/versions/{version_no}` | Get Available Rule Set Version | `ruleset:read-published` | yes |
-| `PUT` | `/api/v1/validation/folders/{folder_id}/platform-rule-sets/{rule_set_id}/paused` | Set Platform Rule Set Paused | `ruleset:mandate` | yes |
-| `PUT` | `/api/v1/validation/folders/{folder_id}/platform-rule-sets/{rule_set_id}/versions/{version_no}/enforce-at` | Reschedule Platform Rule Set Version | `ruleset:mandate` | yes |
-| `POST` | `/api/v1/validation/folders/{folder_id}/platform-rule-sets/{rule_set_id}/versions/{version_no}/enforce-now` | Enforce Platform Rule Set Version Now | `ruleset:mandate` | yes |
-| `GET` | `/api/v1/validation/folders/{folder_id}/rule-sets` | List Folder Rule Sets | `ruleset:read` | yes |
-| `POST` | `/api/v1/validation/folders/{folder_id}/rule-sets` | Create Rule Set | `ruleset:create` | yes |
-| `POST` | `/api/v1/validation/folders/{folder_id}/validate` | Validate On Demand | `contract:validate` | yes |
-| `GET` | `/api/v1/validation/rule-sets/{rule_set_id}` | Get Rule Set | `ruleset:read` | yes |
-| `DELETE` | `/api/v1/validation/rule-sets/{rule_set_id}` | Delete Rule Set | `ruleset:update` | yes |
-| `PUT` | `/api/v1/validation/rule-sets/{rule_set_id}/draft` | Update Rule Set Draft | `ruleset:update` | yes |
-| `POST` | `/api/v1/validation/rule-sets/{rule_set_id}/draft/check` | Check Rule Set Draft | `ruleset:read` | yes |
-| `PUT` | `/api/v1/validation/rule-sets/{rule_set_id}/draft/rules/{rule_key}` | Put Draft Rule | `ruleset:update` | yes |
-| `DELETE` | `/api/v1/validation/rule-sets/{rule_set_id}/draft/rules/{rule_key}` | Delete Draft Rule | `ruleset:update` | yes |
-| `PUT` | `/api/v1/validation/rule-sets/{rule_set_id}/mandatory` | Set Rule Set Mandatory | `ruleset:mandate` | yes |
-| `POST` | `/api/v1/validation/rule-sets/{rule_set_id}/publish` | Publish Rule Set | `ruleset:publish` | yes |
-| `GET` | `/api/v1/validation/rule-sets/{rule_set_id}/versions` | List Rule Set Versions | `ruleset:read` | yes |
-| `GET` | `/api/v1/validation/rule-sets/{rule_set_id}/versions/{version_no}` | Get Rule Set Version | `ruleset:read` | yes |
-| `POST` | `/api/v1/validation/rule-sets/{rule_set_id}/versions/{version_no}/deprecate` | Deprecate Rule Set Version | `ruleset:deprecate` | yes |
-| `PUT` | `/api/v1/validation/rule-sets/{rule_set_id}/versions/{version_no}/enforce-at` | Reschedule Rule Set Version | `ruleset:mandate` | yes |
-| `POST` | `/api/v1/validation/rule-sets/{rule_set_id}/versions/{version_no}/enforce-now` | Enforce Rule Set Version Now | `ruleset:mandate` | yes |
+| `GET` | `/api/v1/validation/folders/{folder_id}/available-rule-sets` | List the rule sets that apply at a folder | `ruleset:read-published` | yes |
+| `GET` | `/api/v1/validation/folders/{folder_id}/available-rule-sets/{rule_set_id}` | Get a rule set that applies at a folder | `ruleset:read-published` | yes |
+| `GET` | `/api/v1/validation/folders/{folder_id}/available-rule-sets/{rule_set_id}/versions/{version_no}` | Get a version of a rule set that applies at a folder | `ruleset:read-published` | yes |
+| `PUT` | `/api/v1/validation/folders/{folder_id}/platform-rule-sets/{rule_set_id}/paused` | Pause or resume a platform rule set | `ruleset:mandate` | yes |
+| `PUT` | `/api/v1/validation/folders/{folder_id}/platform-rule-sets/{rule_set_id}/versions/{version_no}/enforce-at` | Change when a platform rule set version is enforced | `ruleset:mandate` | yes |
+| `POST` | `/api/v1/validation/folders/{folder_id}/platform-rule-sets/{rule_set_id}/versions/{version_no}/enforce-now` | Enforce a platform rule set version now | `ruleset:mandate` | yes |
+| `GET` | `/api/v1/validation/folders/{folder_id}/rule-sets` | List the rule sets held at a folder | `ruleset:read` | yes |
+| `POST` | `/api/v1/validation/folders/{folder_id}/rule-sets` | Create a rule set | `ruleset:create` | yes |
+| `POST` | `/api/v1/validation/folders/{folder_id}/validate` | Validate an uploaded contract without saving it | `contract:validate` | yes |
+| `GET` | `/api/v1/validation/rule-sets/{rule_set_id}` | Get a rule set and its draft | `ruleset:read` | yes |
+| `DELETE` | `/api/v1/validation/rule-sets/{rule_set_id}` | Delete a rule set that was never published | `ruleset:update` | yes |
+| `PUT` | `/api/v1/validation/rule-sets/{rule_set_id}/draft` | Replace the draft of a rule set | `ruleset:update` | yes |
+| `POST` | `/api/v1/validation/rule-sets/{rule_set_id}/draft/check` | Check the draft of a rule set | `ruleset:read` | yes |
+| `PUT` | `/api/v1/validation/rule-sets/{rule_set_id}/draft/rules/{rule_key}` | Create or replace one rule in a draft | `ruleset:update` | yes |
+| `DELETE` | `/api/v1/validation/rule-sets/{rule_set_id}/draft/rules/{rule_key}` | Remove one rule from a draft | `ruleset:update` | yes |
+| `PUT` | `/api/v1/validation/rule-sets/{rule_set_id}/mandatory` | Make a rule set mandatory or optional | `ruleset:mandate` | yes |
+| `POST` | `/api/v1/validation/rule-sets/{rule_set_id}/publish` | Publish a rule set draft as a new version | `ruleset:publish` | yes |
+| `GET` | `/api/v1/validation/rule-sets/{rule_set_id}/versions` | List the published versions of a rule set | `ruleset:read` | yes |
+| `GET` | `/api/v1/validation/rule-sets/{rule_set_id}/versions/{version_no}` | Get a rule set version | `ruleset:read` | yes |
+| `POST` | `/api/v1/validation/rule-sets/{rule_set_id}/versions/{version_no}/deprecate` | Deprecate a rule set version | `ruleset:deprecate` | yes |
+| `PUT` | `/api/v1/validation/rule-sets/{rule_set_id}/versions/{version_no}/enforce-at` | Change when a rule set version is enforced | `ruleset:mandate` | yes |
+| `POST` | `/api/v1/validation/rule-sets/{rule_set_id}/versions/{version_no}/enforce-now` | Enforce a rule set version now | `ruleset:mandate` | yes |
 | `GET` | `/api/v1/validation/version` | Service build version | public | no |

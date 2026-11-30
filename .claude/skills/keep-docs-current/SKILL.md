@@ -45,11 +45,11 @@ Pages must read correctly on GitHub and on the Zensical site.
 | `README.md` | everyone | pitch, screenshots, "Pick your path" links, try it locally, licence |
 | `docs/index.md` | everyone | site home page |
 | `docs/security.md` | everyone | security overview (an overview: no details, no deep links) |
-| `docs/user/` | users, data engineers, Policy Managers | getting started, SDK and CLI, subscriptions, API guide, writing rules, UI guide |
+| `docs/user/` | users, data engineers, Policy Managers | getting started, SDK and CLI, live table checks, subscriptions, API guide, writing rules, UI guide |
 | `docs/user/reference/` | users | **generated**: `cli.md`, `sdk-api.md`, `http-api.md` (never edit by hand) |
-| `docs/admin/` | operators | Kubernetes deploy, first run and roles, Entra setup, settings, upgrade and backup, troubleshooting, security standard |
+| `docs/admin/` | operators | Kubernetes deploy, first run and roles, Entra setup, outgoing mail, settings, upgrade and backup, troubleshooting, security standard |
 | `docs/admin/security/` | auditors | the ASVS review (an audit record: cites files and commits on purpose) |
-| `docs/dev/` | contributors | local stack, CI and GitHub, architecture, API design decisions |
+| `docs/dev/` | contributors | local stack, CI and GitHub, architecture, API design decisions, route rules |
 | `clients/python/README.md` | SDK users | install and quickstart of the `contractum` package |
 | `deploy/helm/contractum/README.md` | operators | chart values summary |
 | `mkdocs.yml` | site | navigation by audience: every new page needs a `nav:` entry |
@@ -59,9 +59,9 @@ Pages must read correctly on GitHub and on the Zensical site.
 
 | You changed | Update |
 |-------------|--------|
-| A route, request or response shape | regenerate the HTTP reference (section 8); `docs/user/api-guide.md` if callers work differently; the module's `CLAUDE.md` |
+| A route, request or response shape | regenerate the HTTP reference (section 8); `docs/dev/route-rules.md` for its status codes, limits, headers and audit events; `docs/user/api-guide.md` if callers work differently; the module's `CLAUDE.md` |
 | A problem slug | the slug list in `docs/user/api-guide.md`; `docs/admin/troubleshooting.md` if an operator may meet it |
-| A role or permission | the roles table in `docs/admin/first-run.md` **and** the one in `docs/user/api-guide.md` (keep both equal); `docs/user/ui-guide.md` if what a role sees changes |
+| A role or permission | the roles table in `docs/admin/first-run.md` (the one reader-facing copy; `docs/user/api-guide.md` links to it) and the full permission matrix in `docs/dev/architecture/02-identity-and-access.md` (both checked against `roles.py`); `docs/user/ui-guide.md` if what a role sees changes |
 | Subscriber cards, notices, webhooks, email | `docs/user/subscriptions.md` |
 | Rules, rule sets, CEL functions | `docs/user/writing-rules.md` |
 | A UI screen, tab, button or label | `docs/user/ui-guide.md`; replace a screenshot in `docs/images/ui/` only if it is now wrong |
@@ -69,6 +69,8 @@ Pages must read correctly on GitHub and on the Zensical site.
 | Helm chart or deploy steps | `docs/admin/deploy-kubernetes.md`, `docs/admin/upgrade-backup.md`, `deploy/helm/contractum/README.md` |
 | Entra sign-in or Graph | `docs/admin/entra-setup.md` |
 | CLI command, option or SDK function | regenerate the CLI and SDK reference (section 8); `docs/user/sdk-cli.md`; `clients/python/README.md` if the quickstart changes |
+| An SDK database extra or the live table check | `docs/user/live-sources.md`; `docs/dev/ci-and-github.md` ("SDK database extras") if the CI jobs change |
+| The mail service, a mail setup, SMTP or Microsoft Graph sending | `docs/admin/outgoing-mail.md`; `docs/admin/settings.md` for its settings |
 | The release workflow or what a release ships | `docs/dev/ci-and-github.md`; every page that says how to install (`docs/user/sdk-cli.md`, `clients/python/README.md`, `docs/admin/deploy-kubernetes.md`) |
 | A CI workflow or repository setting | `docs/dev/ci-and-github.md` |
 | Compose stack, `run.sh` or `run.ps1` | `docs/dev/local-stack.md`, and the "Try it locally" part of `README.md` |
@@ -191,7 +193,9 @@ From the repository root:
 - **HTTP API:** after any route change, run `uv run python scripts/export_openapi.py`, then
   `uv run --group docs python scripts/gen_http_reference.py`, and the UI client with
   `pnpm --dir ui gen:api`.
-- **CLI and SDK:** `cd clients/python && uv run python scripts/gen_reference.py`.
+- **CLI and SDK:** `cd clients/python && uv run python scripts/gen_reference.py`. The SDK page
+  is plain Markdown rendered from the public API's signatures and docstrings, so a docstring
+  change to a public name needs a regenerated page too.
 
 Each generator has a `--check` mode that CI runs; a stale page fails the build. To change the
 text of a generated page, change its source (docstrings, OpenAPI descriptions) and regenerate.
@@ -203,10 +207,13 @@ text of a generated page, change its source (docstrings, OpenAPI descriptions) a
 - Plain fenced code blocks with a language (`bash`, `yaml`, `python`, `json`). One command per
   line; no shell prompt (`$`) so the block copies cleanly.
 - Diagrams are PNG images: source in `docs/diagrams/<name>.mmd`, rendered with
-  `scripts/render-diagrams.sh` into `docs/images/diagrams/<name>.png`. Never a live ` ```mermaid `
-  block (it clipped labels in some browsers). Every image has alt text that states what the image
-  shows.
-- No snippets, tabs or site-only macros.
+  `scripts/render-diagrams.sh` into `docs/images/diagrams/<name>.png` in one shared style with the
+  Contractum logo. Never a live ` ```mermaid ` block (it clipped labels in some browsers). Every
+  image has alt text that states what the image shows. Follow
+  [rules/diagrams.md](rules/diagrams.md) for every diagram you add or change, and look at every
+  PNG you render before you commit it.
+- No snippets, tabs, plugin blocks (such as a mkdocstrings `:::` block) or other site-only
+  macros: GitHub shows them as raw text. Generated pages are plain Markdown too.
 - Links are relative (`../admin/first-run.md#grant-access`); headings give GitHub-style anchors.
   Renaming a heading breaks its anchor: grep for `#old-anchor` and fix the links.
 
@@ -288,7 +295,10 @@ For a new page, or a change that rewrites more than one section:
 
 ## 13. Checks before committing
 
-Run these from the repository root. They match `.github/workflows/docs.yml`:
+Run these from the repository root. They run the same checks as `.github/workflows/docs.yml`,
+with three differences: CI installs lychee as the SHA-256 verified release binary (the same version as
+the image below), runs typos with `--frozen --only-group docs`, and runs the CLI reference check in
+`.github/workflows/sdk.yml`:
 
 ```bash
 python3 scripts/docs_gate.py --staged          # or --all for every doc (the release pass)

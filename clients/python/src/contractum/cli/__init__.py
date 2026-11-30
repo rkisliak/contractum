@@ -27,6 +27,7 @@ COMMANDS: dict[str, str] = {
     "pull": "contractum.cli.fetch:pull",
     "test": "contractum.cli.run:test_cmd",
     "compare": "contractum.cli.compare:compare",
+    "source": "contractum.cli.live:source",
 }
 
 EXIT_USAGE = 2
@@ -192,17 +193,30 @@ def _silence_stdout() -> None:
         sys.stdout = open(os.devnull, "w")  # held open for the rest of the process
 
 
+def _redacted(text: str) -> str:
+    """``text`` passed through the redactor of every live source still in use.
+
+    The redaction module is loaded only by a live source, so when it is not loaded there is no
+    source secret to remove and nothing is imported here.
+    """
+    redact = sys.modules.get("contractum.sources.live.redact")
+    if redact is None:
+        return text
+    cleaned: str = redact.clean_all(text)
+    return cleaned
+
+
 def _report_contractum_error(exc: ContractumError) -> int:
-    output.error(str(exc))
+    output.error(_redacted(str(exc)))
     if exc.hint:
-        click.echo(f"hint: {exc.hint}", err=True)
+        click.echo(f"hint: {_redacted(exc.hint)}", err=True)
     return exc.exit_code
 
 
 def _report_internal_error(exc: Exception) -> int:
     click.echo(f"internal error: {type(exc).__name__}", err=True)
     if os.environ.get("CONTRACTUM_DEBUG") == "1":
-        traceback.print_exc()
+        click.echo(_redacted(traceback.format_exc()), err=True, nl=False)
     else:
         click.echo("set CONTRACTUM_DEBUG=1 for a traceback", err=True)
     return EXIT_USAGE

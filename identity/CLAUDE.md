@@ -18,7 +18,7 @@ platform.
 - Entra and machine identities: the `PrincipalGate`, the Microsoft Graph directory port,
   registrations of Entra groups, users and service principals, personal access tokens (optionally
   read-only), service accounts with at most two keys, and deactivation and reactivation.
-- The contracts notifier service account (see the identity-auth skill, item 2).
+- The contracts notifier service account (see "Contracts notifier" in the identity-auth skill).
 - Platform settings (`/api/v1/identity/settings`), including the outgoing mail setup and its
   sealed secrets.
 - Database `identity` (role `identity`), version table `alembic_version_identity`.
@@ -70,7 +70,7 @@ Identity depends on `dc-odcs` only for the depth-capped `load_json` of the setti
     JSONB column (migration `0009_outbox_detail`, identity's outbox only).
   - `request_id` is the caller's own `X-Request-ID`, forwarded by `RemoteAuthorizer` with the
     asking `service` and route template (`dc_auth.authz_wire.CheckContext`).
-  - Full rules: the identity-auth skill, item 13.
+  - Full rules: "Denial recording" in the identity-auth skill.
 - `gate.py` (`PrincipalGate`: liveness and Entra admission before every decision),
   `directory/` (the directory port, the Graph client `graph.py`, the TTL cache `cache.py` and the
   test fake), `entra.py` (registration services plus just-in-time `entra_users` and
@@ -90,7 +90,7 @@ Identity depends on `dc-odcs` only for the depth-capped `load_json` of the setti
 - Browser session cookie (`api/auth.py`): opt-in `X-Token-Delivery: cookie` delivers the refresh
   token as the HttpOnly `__Secure-dc_refresh` cookie. Cross-site use is refused inside identity
   (`csrf-check-failed`). Clients that do not send the header keep the body form. Rules: the
-  identity-auth skill, item 3.
+  identity-auth skill, "Browser session cookie".
 - `security_policy.py` merges the stored `security` section over the `IdentitySettings` env
   values into one frozen `SecurityPolicy` per request (`request_policy`):
   - Sign-in methods: local is on unless stored off, and forced on by

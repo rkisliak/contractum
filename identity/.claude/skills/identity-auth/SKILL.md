@@ -78,7 +78,7 @@ service-account, deactivation and `/me` routes.
 
 ## Decisions
 
-6. **Never read authority from claims.** Decisions come from `LocalAuthorizer` (`authz.py`) over
+1. **Never read authority from claims.** Decisions come from `LocalAuthorizer` (`authz.py`) over
    the `role_assignments` and `group_members` tables, mapped through `dc_auth.roles`.
    - `access.effective_roles` collects the roles a principal holds at a folder from grants on the
      folder and its `ltree` ancestors: held directly, through local groups, or through the Entra
@@ -106,7 +106,7 @@ service-account, deactivation and `/me` routes.
      non-restricted principal.
    - Every check is live (no decision cache), and an unknown permission string is `FORBIDDEN`,
      even for a Global admin.
-7. **Escalation guards** (`guards.py`). `grants.py`, `groups.py` and `folders.py` call them in
+2. **Escalation guards** (`guards.py`). `grants.py`, `groups.py` and `folders.py` call them in
    this order:
    1. `lock_authz_writes`: one transaction-scoped advisory lock, so a block-flag write cannot
       interleave with a grant write.
@@ -124,7 +124,7 @@ service-account, deactivation and `/me` routes.
    registration's tenant; an unregistered GUID is 404 with no Graph call. Owned grantees are
    confined to their owner's Organization: `group-scope-mismatch` 422 for a caller who can read
    the registration, else 404. New users (`users.py`) hold no role until granted.
-8. **PrincipalGate** (`gate.py`). `PrincipalGate.resolve` runs first in every `LocalAuthorizer`
+3. **PrincipalGate** (`gate.py`). `PrincipalGate.resolve` runs first in every `LocalAuthorizer`
    decision: `check` for every permission (`authz:check` and `password:rotate` included) and
    `accessible_folders`. So a refused principal never gets ALLOW or a scope from the internal PDP
    API, and `/internal/v1/authz/principal` resolves a forwarded `dcp_` token through it too.
@@ -157,10 +157,10 @@ service-account, deactivation and `/me` routes.
    PAT or API-key principal the gate has not resolved in the request. So a principal without a
    gate answer can never silently get a group-less identity. Generic OIDC principals (`fake:`,
    `mock:`) pass unchanged.
-9. **Principal ids.** `principal_ids.py` is the only parser of `local:<uuid>`,
+4. **Principal ids.** `principal_ids.py` is the only parser of `local:<uuid>`,
    `entra:<tid>:<oid>` and `sa:<uuid>` (canonical lowercase only). Never split an id elsewhere,
    and never key anything on an email or UPN (`username_hint` is display only).
-10. **Credentials** (`credentials.py`, `service_accounts.py`). A PAT or key is
+5. **Credentials** (`credentials.py`, `service_accounts.py`). A PAT or key is
     `dcp_<public_id>_<secret>`.
     - Only the SHA-256 of the secret is stored, looked up by public id and compared with
       `hmac.compare_digest`. No event, log line or response after creation carries the token,
@@ -175,13 +175,13 @@ service-account, deactivation and `/me` routes.
       limit are never touched.
     - `last_used_at` is batched in memory and flushed, never written per request. Nothing about a
       credential is cached, so a revocation applies on the next request.
-11. **`interactive_only`.** A permission with `PermissionSpec.interactive_only` is refused for a
+6. **`interactive_only`.** A permission with `PermissionSpec.interactive_only` is refused for a
     principal that is not interactive (`authz.is_interactive`: `via == "jwt"` and
     `type == "user"`, so a PAT, a key and an Entra service principal's app token are refused).
     The refusal comes only after the normal decision would have allowed it, so an invisible target
     is still 404 and a denial is never turned into `interactive-session-required`.
     `password:rotate` also needs `via == "jwt"`.
-12. **Deactivation** (`deactivation.py`). One transaction per deactivation: the row turns
+7. **Deactivation** (`deactivation.py`). One transaction per deactivation: the row turns
     inactive, every refresh token, PAT and key it owns is revoked, and one event carries the
     complete `revoked` listing (row ids only). Grants and memberships stay and become inert,
     because the gate refuses the principal. Reactivation flips `is_active` and sets
@@ -189,7 +189,7 @@ service-account, deactivation and `/me` routes.
     rows. The gate compares it with the verified `iat` of a JWT, and refresh rotation compares it
     with the token's `created_at`. Revoked secrets are never restored, and the cutoff only
     narrows, never grants.
-13. **Denial recording** (`denials.py`). Every `LocalAuthorizer.check` whose outcome is not ALLOW
+8. **Denial recording** (`denials.py`). Every `LocalAuthorizer.check` whose outcome is not ALLOW
     writes exactly one identity outbox row: `aggregate_type` `authz`, action `check.denied`
     (subject `audit.identity.authz.check.denied`, stored by audit as category `denial`).
     - The row is written in its own short transaction, committed before the decision is returned
@@ -225,7 +225,7 @@ service-account, deactivation and `/me` routes.
       `folder:read` check of a non-member. Contracts answers a linked card member without a
       folder role from membership and `accessible_folders` (never recorded), without the
       `folder:read` check, so a member's successful read records no false denial.
-14. **Self-description** (`api/me.py`). `GET /api/v1/identity/me` and
+9. **Self-description** (`api/me.py`). `GET /api/v1/identity/me` and
     `GET /api/v1/identity/me/capabilities` are gated by the principal-level `me:read` (every
     non-restricted principal; a restricted bootstrap token gets 403 `password-rotation-required`)
     and are not audited.
@@ -252,10 +252,10 @@ service-account, deactivation and `/me` routes.
 
 ## Sessions and throttling
 
-15. **Refresh tokens** are opaque (`secrets.token_urlsafe(32)`), stored as SHA-256 digests and
+1. **Refresh tokens** are opaque (`secrets.token_urlsafe(32)`), stored as SHA-256 digests and
     rotated on use. Presenting a rotated token revokes the whole family and answers 401. Routine
     issuance writes no event; every revocation writes exactly one.
-16. **Sessions list, sign-out and cap.** A session is a refresh-token family.
+2. **Sessions list, sign-out and cap.** A session is a refresh-token family.
     - Rows also store `client_summary` (a fixed vocabulary from `summarize_user_agent`, never the
       raw User-Agent) and `access_jti`. Login and refresh pre-generate the access token's jti and
       store it, so `Principal.credential_id` finds the caller's family without a new claim.
@@ -271,13 +271,13 @@ service-account, deactivation and `/me` routes.
       locks the user row, counts live families by the list's rule and ends the oldest beyond the
       limit in the same unit of work. Sign-in is never refused, and the restricted bootstrap
       login never evicts.
-17. **Throttle** (`throttle.py`) is enforced inside identity: per account and per client IP,
+3. **Throttle** (`throttle.py`) is enforced inside identity: per account and per client IP,
     exponential lock, `Retry-After`. The gateway's rate limit is an extra layer only; through the
     gateway a throttled login surfaces as the generic `too-many-requests` 429.
 
 ## Principal resolve
 
-18. **Principal resolve** (`principal_resolve.py`, `POST /internal/v1/authz/principals/resolve`).
+1. **Principal resolve** (`principal_resolve.py`, `POST /internal/v1/authz/principals/resolve`).
     Validation asks whether the owners, team members and teams a contract names exist.
     - The answer per submitted name is exactly `found`, `not_found` or `unverifiable`, keyed by
       the name as submitted. It never carries a display name, id, email, membership or activity.
@@ -300,7 +300,7 @@ service-account, deactivation and `/me` routes.
 
 ## Verify
 
-19. After any change, run `uv run pytest -m unit identity`, then
+1. After any change, run `uv run pytest -m unit identity`, then
     `uv run pytest -m integration identity`, then `bash scripts/e2e.sh tests/e2e/test_bypass.py
     tests/e2e/test_phase_goal_journey.py tests/e2e/test_phase4_entra_machine_journey.py` (the last
     one takes about two minutes: it waits out the directory cache).

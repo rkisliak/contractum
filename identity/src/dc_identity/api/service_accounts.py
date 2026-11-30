@@ -149,6 +149,7 @@ async def _service_account_target(
 
 @router.post(
     "/service-accounts",
+    summary="Create a service account",
     status_code=201,
     response_model=IdentityServiceAccountOut,
     dependencies=[require("service-account:create", target=_create_owner_id)],
@@ -178,6 +179,7 @@ async def create_service_account_route(
 
 @router.get(
     "/service-accounts",
+    summary="List the service accounts you can see",
     response_model=IdentityServiceAccountListOut,
     dependencies=[require("service-account:list")],
     responses={
@@ -206,6 +208,7 @@ async def list_service_accounts_route(
 
 @router.get(
     "/service-accounts/{service_account_id}",
+    summary="Get a service account",
     response_model=IdentityServiceAccountOut,
     dependencies=[require("service-account:read", target=_service_account_target)],
     responses={
@@ -226,6 +229,7 @@ async def get_service_account(
 
 @router.patch(
     "/service-accounts/{service_account_id}",
+    summary="Rename a service account",
     response_model=IdentityServiceAccountOut,
     dependencies=[require("service-account:manage", target=_service_account_target)],
     responses={
@@ -250,6 +254,7 @@ async def rename_service_account_route(
 
 @router.post(
     "/service-accounts/{service_account_id}/keys",
+    summary="Create a service-account key",
     status_code=201,
     response_model=IdentityServiceAccountKeyCreatedOut,
     dependencies=[require("service-account:manage-keys", target=_service_account_target)],
@@ -297,6 +302,7 @@ async def create_key_route(
 
 @router.get(
     "/service-accounts/{service_account_id}/keys",
+    summary="List the keys of a service account",
     response_model=IdentityServiceAccountKeyListOut,
     dependencies=[require("service-account:read", target=_service_account_target)],
     responses={
@@ -316,6 +322,7 @@ async def list_keys_route(
 
 @router.delete(
     "/service-accounts/{service_account_id}/keys/{key_id}",
+    summary="Revoke a service-account key",
     status_code=204,
     dependencies=[require("service-account:manage-keys", target=_service_account_target)],
     responses={
@@ -350,6 +357,7 @@ _STATE_RESPONSES: dict[int | str, dict[str, str]] = {
 
 @router.post(
     "/service-accounts/{service_account_id}/deactivate",
+    summary="Deactivate a service account",
     response_model=IdentityServiceAccountOut,
     dependencies=[require("service-account:deactivate", target=_service_account_target)],
     responses=_STATE_RESPONSES,
@@ -364,6 +372,7 @@ async def deactivate_service_account_route(
 
 @router.post(
     "/service-accounts/{service_account_id}/reactivate",
+    summary="Reactivate a service account",
     response_model=IdentityServiceAccountOut,
     dependencies=[require("service-account:deactivate", target=_service_account_target)],
     responses=_STATE_RESPONSES,

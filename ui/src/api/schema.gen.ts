@@ -72,7 +72,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List All Cards Route
+         * List every subscriber card you can read
          * @description Every subscriber card the caller may read, across folders, in id order (keyset cursor).
          *
          *     ``card:read`` admits every authenticated caller; the rows are trimmed to the cards the caller
@@ -97,7 +97,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Card Route */
+        /** Get a subscriber card */
         get: operations["get_card_route_api_v1_contracts_cards__card_id__get"];
         put?: never;
         post?: never;
@@ -105,7 +105,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Update Card Route
+         * Edit a subscriber card
          * @description Edit a card; enabling the webhook channel returns the new signing secret once.
          */
         patch: operations["update_card_route_api_v1_contracts_cards__card_id__patch"];
@@ -120,7 +120,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Archive Card Route */
+        /** Archive a subscriber card */
         post: operations["archive_card_route_api_v1_contracts_cards__card_id__archive_post"];
         delete?: never;
         options?: never;
@@ -138,7 +138,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Add Card Member Route
+         * Add a member to a subscriber card
          * @description Link a local group, a directory group or a service account; identity decides eligibility.
          */
         post: operations["add_card_member_route_api_v1_contracts_cards__card_id__members_post"];
@@ -159,7 +159,7 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Remove Card Member Route
+         * Remove a member from a subscriber card
          * @description Unlink a member; unlinking one that is not linked is a 204 no-op without an event.
          */
         delete: operations["remove_card_member_route_api_v1_contracts_cards__card_id__members__member_type___member_id__delete"];
@@ -176,7 +176,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Card Notices Route
+         * List the notices recorded for a card
          * @description The card's recorded notices, newest first, keyset-paged with no total.
          *
          *     There is no ``since`` filter, read position or acknowledgement: the list is the record.
@@ -198,13 +198,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Card Subscriptions Route
+         * List the current and ended subscriptions of a card
          * @description The card's complete pin record, newest first, with a keyset cursor and no total.
          */
         get: operations["list_card_subscriptions_route_api_v1_contracts_cards__card_id__subscriptions_get"];
         put?: never;
         /**
-         * Subscribe Card Route
+         * Subscribe a card to a published contract version
          * @description Pin a published version to the card; the acting principal's own read access decides.
          */
         post: operations["subscribe_card_route_api_v1_contracts_cards__card_id__subscriptions_post"];
@@ -224,7 +224,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Move Subscription Route
+         * Move a subscription to another version of the contract
          * @description End the pin as ``moved`` and pin another version of the contract, atomically.
          */
         post: operations["move_subscription_route_api_v1_contracts_cards__card_id__subscriptions__subscription_id__move_post"];
@@ -244,7 +244,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Unsubscribe Route
+         * End a subscription of a card
          * @description End the pin as ``unsubscribed``; the row and its history stay.
          */
         post: operations["unsubscribe_route_api_v1_contracts_cards__card_id__subscriptions__subscription_id__unsubscribe_post"];
@@ -264,7 +264,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Rotate Webhook Secret Route
+         * Rotate the webhook signing secret of a card
          * @description Rotate the signing secret; the previous one stays valid for the overlap window.
          */
         post: operations["rotate_webhook_secret_route_api_v1_contracts_cards__card_id__webhook_secret_post"];
@@ -282,7 +282,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Contracts
+         * List and search contracts
          * @description List and search contracts: filters, ``q`` text match, keyset pagination.
          *
          *     ``sort`` is ``id`` (the default, creation order) or ``name`` (lower-cased name, an empty name
@@ -313,7 +313,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Contract
+         * Get the metadata of a contract
          * @description Contract metadata of the head row; content-derived fields are null without ``contract:read``.
          *
          *     The head row is the Latest once the contract has one, else the newest draft.
@@ -325,7 +325,7 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete Contract Route
+         * Delete a contract (soft delete)
          * @description Soft-delete a contract: hidden from everyone, history and ODCS id kept.
          *
          *     Every route then answers the unknown-contract 404 for it and it leaves every list. The ODCS
@@ -346,7 +346,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Contract Diff
+         * Compare two versions of a contract
          * @description The classified changelog from ``from`` to ``to`` (either order), paged.
          */
         get: operations["get_contract_diff_api_v1_contracts_contracts__contract_id__diff_get"];
@@ -365,7 +365,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Contract Document */
+        /** Get the current document of a contract (Latest, else newest draft) */
         get: operations["get_contract_document_api_v1_contracts_contracts__contract_id__document_get"];
         put?: never;
         post?: never;
@@ -383,13 +383,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Contract Drafts
+         * List the drafts of a contract
          * @description The contract's drafts with their declared version, revision and ETag.
          */
         get: operations["list_contract_drafts_api_v1_contracts_contracts__contract_id__drafts_get"];
         put?: never;
         /**
-         * Create Contract Draft
+         * Start a new draft of a contract
          * @description Start a new draft from a version or draft; the copy keeps the source bytes except version.
          */
         post: operations["create_contract_draft_api_v1_contracts_contracts__contract_id__drafts_post"];
@@ -407,18 +407,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Contract Draft
+         * Get the metadata of a draft
          * @description One draft's metadata; the ``ETag`` header carries its current revision tag.
          */
         get: operations["get_contract_draft_api_v1_contracts_contracts__contract_id__drafts__draft_id__get"];
         /**
-         * Update Contract Draft
+         * Replace the document of a draft
          * @description Replace the draft with a new raw document; stale or missing ``If-Match`` is refused.
          */
         put: operations["update_contract_draft_api_v1_contracts_contracts__contract_id__drafts__draft_id__put"];
         post?: never;
         /**
-         * Delete Contract Draft
+         * Discard a draft
          * @description Discard a draft under ``If-Match``.
          */
         delete: operations["delete_contract_draft_api_v1_contracts_contracts__contract_id__drafts__draft_id__delete"];
@@ -434,7 +434,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Contract Draft Document */
+        /** Get the document of a draft */
         get: operations["get_contract_draft_document_api_v1_contracts_contracts__contract_id__drafts__draft_id__document_get"];
         put?: never;
         post?: never;
@@ -454,7 +454,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Publish Contract Draft
+         * Publish a draft as a new version
          * @description Publish the draft under ``If-Match``; the first publish of a contract becomes its Latest.
          */
         post: operations["publish_contract_draft_api_v1_contracts_contracts__contract_id__drafts__draft_id__publish_post"];
@@ -474,7 +474,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Validate Contract Draft
+         * Validate a stored draft without changing it
          * @description Validate a stored draft on demand (save mode): the draft is neither changed nor stored.
          *
          *     Needs ``contract:read``, so a Policy Manager (no contract role) cannot use it.
@@ -496,7 +496,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Restore Contract Route
+         * Restore a deleted contract
          * @description Restore a soft-deleted contract: Organization and Global admins only.
          *
          *     Everything is visible again as it was. Restoring a contract that is not deleted is a 200 no-op
@@ -518,7 +518,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Contract Rule Sets
+         * List the rule sets attached to a contract
          * @description The rule sets attached to the contract, ordered by name, with the attachments revision.
          */
         get: operations["list_contract_rule_sets_api_v1_contracts_contracts__contract_id__rule_sets_get"];
@@ -539,13 +539,13 @@ export interface paths {
         };
         get?: never;
         /**
-         * Attach Contract Rule Set
+         * Attach a rule set to a contract or change its pinned version
          * @description Attach a published rule set (latest by default) or re-pin it to another version.
          */
         put: operations["attach_contract_rule_set_api_v1_contracts_contracts__contract_id__rule_sets__rule_set_id__put"];
         post?: never;
         /**
-         * Detach Contract Rule Set
+         * Detach a rule set from a contract
          * @description Detach a rule set; 404 when it is not attached. Mandatory sets are never attachments.
          */
         delete: operations["detach_contract_rule_set_api_v1_contracts_contracts__contract_id__rule_sets__rule_set_id__delete"];
@@ -562,7 +562,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Contract Subscribers
+         * List the cards subscribed to each version of a contract
          * @description Who consumes each version: the cards with active pins, keyset-paged, grouped per page.
          *
          *     The page follows subscription-id order, so walking every page visits each active pin exactly
@@ -589,7 +589,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Remove Contract Subscription
+         * End a card's subscription to a contract
          * @description End a card's pin with a reason the card is told about; ending an ended pin is a no-op.
          */
         post: operations["remove_contract_subscription_api_v1_contracts_contracts__contract_id__subscriptions__subscription_id__remove_post"];
@@ -607,7 +607,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Contract Versions
+         * List the versions of a contract
          * @description Every visible version of the contract, highest SemVer precedence first.
          */
         get: operations["list_contract_versions_api_v1_contracts_contracts__contract_id__versions_get"];
@@ -627,7 +627,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Contract Version
+         * Get the document of a published contract version
          * @description One published version of the contract, by ``latest`` or SemVer.
          */
         get: operations["get_contract_version_api_v1_contracts_contracts__contract_id__versions__ref__get"];
@@ -649,7 +649,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Deprecate Contract Version
+         * Deprecate a contract version with a sunset date
          * @description Flag a published version as deprecated with a sunset date; it stays fetchable.
          */
         post: operations["deprecate_contract_version_api_v1_contracts_contracts__contract_id__versions__ref__deprecate_post"];
@@ -667,7 +667,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Contract Version Metadata
+         * Get the metadata of a contract version
          * @description The metadata of one visible version, by ``latest`` or SemVer.
          */
         get: operations["get_contract_version_metadata_api_v1_contracts_contracts__contract_id__versions__ref__metadata_get"];
@@ -689,7 +689,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Promote Contract Version
+         * Make a published version the Latest
          * @description Make a published version (a Preview or an older one) the Latest; the Latest is a no-op.
          */
         post: operations["promote_contract_version_api_v1_contracts_contracts__contract_id__versions__ref__promote_post"];
@@ -709,7 +709,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Republish Contract Version
+         * Republish an unpublished contract version
          * @description Restore an unpublished version as a Preview or an older one, never as the Latest.
          */
         post: operations["republish_contract_version_api_v1_contracts_contracts__contract_id__versions__ref__republish_post"];
@@ -729,7 +729,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Unpublish Contract Version
+         * Unpublish a contract version
          * @description Hide a non-Latest version from consumers; the row and its bytes stay.
          *
          *     The body is optional (`{reason}`); it is required while the governance setting "require a
@@ -750,7 +750,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Contract Version Validation Report
+         * Get the validation report a version was published with
          * @description The stored report a visible version was published with, by ``latest`` or SemVer.
          */
         get: operations["get_contract_version_validation_report_api_v1_contracts_contracts__contract_id__versions__ref__validation_report_get"];
@@ -770,7 +770,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Available Templates
+         * List the templates available at a folder
          * @description Published, non-deprecated templates of this folder and every ancestor.
          *
          *     Computed from the folder's ancestors, so block-inheritance flags never hide a template from a
@@ -794,7 +794,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Preview Available Template Version
+         * Preview the document of an available template version
          * @description Preview a version a caller could start a contract from (hidden once deprecated).
          */
         get: operations["preview_available_template_version_api_v1_contracts_folders__folder_id__available_templates__template_id__versions__version_no__document_get"];
@@ -814,12 +814,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Cards Route
+         * List the subscriber cards in a folder
          * @description The folder's cards in id order (uuidv7, so creation order) with a keyset cursor, no total.
          */
         get: operations["list_cards_route_api_v1_contracts_folders__folder_id__cards_get"];
         put?: never;
-        /** Create Card Route */
+        /** Create a subscriber card */
         post: operations["create_card_route_api_v1_contracts_folders__folder_id__cards_post"];
         delete?: never;
         options?: never;
@@ -836,7 +836,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create Contract */
+        /** Create a contract from an ODCS document */
         post: operations["create_contract_api_v1_contracts_folders__folder_id__contracts_post"];
         delete?: never;
         options?: never;
@@ -854,7 +854,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create Contract From Template
+         * Create a contract from a template version
          * @description Start a contract from a template version: the content is copied, the origin recorded.
          *
          *     Later template edits, publishes or deprecations never change the contract. The resulting
@@ -879,7 +879,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create Contract From Version
+         * Create a contract from a version or draft of another contract
          * @description Start a contract from a version or draft of another contract the caller can read.
          *
          *     Readable means ``contract:read-published`` at the source folder for a published version,
@@ -904,7 +904,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create Contract From Starter
+         * Create a contract from a generated starter document
          * @description Start a contract from a generated ODCS starter document.
          *
          *     The document is built on the server from a dictionary and serialised with ``yaml.safe_dump``
@@ -929,7 +929,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create Template Route
+         * Create a template
          * @description Create a template draft in a folder of any kind from a raw ODCS 3.1/3.2 document.
          */
         post: operations["create_template_route_api_v1_contracts_folders__folder_id__templates_post"];
@@ -947,7 +947,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Compliance Drift
+         * List the published contracts that no longer pass the rules in force
          * @description List the published contracts under the folder that no longer pass the rules in force.
          */
         get: operations["compliance_drift_api_v1_contracts_governance_drift_get"];
@@ -969,7 +969,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Rule Set Dry Run
+         * Dry-run a rule set version against published contracts
          * @description Evaluate one rule-set version, as if enforced, against the next page of contracts.
          */
         post: operations["rule_set_dry_run_api_v1_contracts_governance_rule_set_dry_runs_post"];
@@ -988,7 +988,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Send a test email through the mail service */
+        /** Send a test email to an address you choose */
         post: operations["send_test_email_api_v1_contracts_settings_test_email_post"];
         delete?: never;
         options?: never;
@@ -1004,7 +1004,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Templates
+         * List the templates you can see
          * @description List the templates the caller may see, in id order with a keyset cursor.
          *
          *     Managers (template:read) see every template in their scope; a published-only reader
@@ -1026,7 +1026,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Template */
+        /** Get a template */
         get: operations["get_template_api_v1_contracts_templates__template_id__get"];
         put?: never;
         post?: never;
@@ -1043,7 +1043,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Template Draft Document */
+        /** Get the draft document of a template */
         get: operations["get_template_draft_document_api_v1_contracts_templates__template_id__document_get"];
         put?: never;
         post?: never;
@@ -1062,7 +1062,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Update Template Draft
+         * Replace the draft of a template
          * @description Replace the draft with a new raw document; unchanged bytes and name record nothing.
          */
         put: operations["update_template_draft_api_v1_contracts_templates__template_id__draft_put"];
@@ -1083,7 +1083,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Publish Template Route
+         * Publish a template draft as a new version
          * @description Publish the draft as the next immutable version (201), or 200 when nothing changed.
          */
         post: operations["publish_template_route_api_v1_contracts_templates__template_id__publish_post"];
@@ -1100,7 +1100,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Template Versions */
+        /** List the versions of a template */
         get: operations["list_template_versions_api_v1_contracts_templates__template_id__versions_get"];
         put?: never;
         post?: never;
@@ -1120,7 +1120,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Deprecate Template Version
+         * Deprecate a template version
          * @description Hide a version from new use (200); an already deprecated version is a no-op (200).
          */
         post: operations["deprecate_template_version_api_v1_contracts_templates__template_id__versions__version_no__deprecate_post"];
@@ -1137,7 +1137,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Template Version Document */
+        /** Get the document of a template version */
         get: operations["get_template_version_document_api_v1_contracts_templates__template_id__versions__version_no__document_get"];
         put?: never;
         post?: never;
@@ -1174,7 +1174,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List All Pats Route */
+        /** List the personal access tokens of every user */
         get: operations["list_all_pats_route_api_v1_identity_admin_pats_get"];
         put?: never;
         post?: never;
@@ -1194,7 +1194,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke Any Pat Route */
+        /** Revoke any user's personal access token */
         delete: operations["revoke_any_pat_route_api_v1_identity_admin_pats__credential_id__delete"];
         options?: never;
         head?: never;
@@ -1210,7 +1210,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Login */
+        /** Sign in with a local username and password */
         post: operations["login_api_v1_identity_auth_login_post"];
         delete?: never;
         options?: never;
@@ -1228,7 +1228,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Logout
+         * Sign out and revoke the refresh token
          * @description Revoke the refresh-token family; answers 204 whether or not the token was known.
          */
         post: operations["logout_api_v1_identity_auth_logout_post"];
@@ -1247,7 +1247,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rotate Password */
+        /** Change your local password */
         post: operations["rotate_password_api_v1_identity_auth_password_post"];
         delete?: never;
         options?: never;
@@ -1288,7 +1288,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Refresh
+         * Exchange a refresh token for new tokens
          * @description Exchange a refresh token for a new access token and the next refresh token.
          *
          *     The refresh token is the credential, so the route is public. It comes from the body or, for a
@@ -1310,7 +1310,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search Entra Directory
+         * Search the Microsoft Entra directory
          * @description Up to 20 directory objects matching the query, each flagged when already registered.
          */
         get: operations["search_entra_directory_api_v1_identity_entra_directory_search_get"];
@@ -1329,10 +1329,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Group Registrations */
+        /** List the registered Entra groups */
         get: operations["list_group_registrations_api_v1_identity_entra_groups_get"];
         put?: never;
-        /** Register Group Route */
+        /** Register an Entra group */
         post: operations["register_group_route_api_v1_identity_entra_groups_post"];
         delete?: never;
         options?: never;
@@ -1347,11 +1347,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Group Registration */
+        /** Get a registered Entra group */
         get: operations["get_group_registration_api_v1_identity_entra_groups__registration_id__get"];
         put?: never;
         post?: never;
-        /** Delete Group Registration */
+        /** Remove the registration of an Entra group */
         delete: operations["delete_group_registration_api_v1_identity_entra_groups__registration_id__delete"];
         options?: never;
         head?: never;
@@ -1366,7 +1366,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Group Members
+         * List the current members of a registered Entra group
          * @description The group's members as Microsoft Entra ID reports them now (at most 200, nested included).
          */
         get: operations["list_group_members_api_v1_identity_entra_groups__registration_id__members_get"];
@@ -1385,10 +1385,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Service Principal Registrations */
+        /** List the registered Entra service principals */
         get: operations["list_service_principal_registrations_api_v1_identity_entra_service_principals_get"];
         put?: never;
-        /** Register Service Principal Route */
+        /** Register an Entra service principal */
         post: operations["register_service_principal_route_api_v1_identity_entra_service_principals_post"];
         delete?: never;
         options?: never;
@@ -1403,7 +1403,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Service Principal Registration */
+        /** Get a registered Entra service principal */
         get: operations["get_service_principal_registration_api_v1_identity_entra_service_principals__registration_id__get"];
         put?: never;
         post?: never;
@@ -1422,7 +1422,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Deactivate Service Principal Route */
+        /** Deactivate a registered Entra service principal */
         post: operations["deactivate_service_principal_route_api_v1_identity_entra_service_principals__registration_id__deactivate_post"];
         delete?: never;
         options?: never;
@@ -1439,7 +1439,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reactivate Service Principal Route */
+        /** Reactivate a registered Entra service principal */
         post: operations["reactivate_service_principal_route_api_v1_identity_entra_service_principals__registration_id__reactivate_post"];
         delete?: never;
         options?: never;
@@ -1454,10 +1454,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Entra User Records */
+        /** List the registered Entra users */
         get: operations["list_entra_user_records_api_v1_identity_entra_users_get"];
         put?: never;
-        /** Register User Route */
+        /** Register an Entra user */
         post: operations["register_user_route_api_v1_identity_entra_users_post"];
         delete?: never;
         options?: never;
@@ -1472,7 +1472,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Entra User Record */
+        /** Get a registered Entra user */
         get: operations["get_entra_user_record_api_v1_identity_entra_users__entra_user_id__get"];
         put?: never;
         post?: never;
@@ -1491,7 +1491,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Deactivate Entra User Route */
+        /** Deactivate a registered Entra user */
         post: operations["deactivate_entra_user_route_api_v1_identity_entra_users__entra_user_id__deactivate_post"];
         delete?: never;
         options?: never;
@@ -1508,7 +1508,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reactivate Entra User Route */
+        /** Reactivate a registered Entra user */
         post: operations["reactivate_entra_user_route_api_v1_identity_entra_users__entra_user_id__reactivate_post"];
         delete?: never;
         options?: never;
@@ -1523,10 +1523,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Folders */
+        /** List the folders you can see */
         get: operations["list_folders_api_v1_identity_folders_get"];
         put?: never;
-        /** Create Folder Route */
+        /** Create a folder */
         post: operations["create_folder_route_api_v1_identity_folders_post"];
         delete?: never;
         options?: never;
@@ -1541,12 +1541,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Folder */
+        /** Get a folder */
         get: operations["get_folder_api_v1_identity_folders__folder_id__get"];
         put?: never;
         post?: never;
         /**
-         * Delete Folder Route
+         * Delete an empty folder
          * @description Delete an empty folder. Contracts and validation are asked first, with the caller's bearer.
          *
          *     Order: usage counts (no lock held), identity-owned blockers, then the purge of leftovers
@@ -1557,7 +1557,7 @@ export interface paths {
         delete: operations["delete_folder_route_api_v1_identity_folders__folder_id__delete"];
         options?: never;
         head?: never;
-        /** Rename Folder Route */
+        /** Rename a folder */
         patch: operations["rename_folder_route_api_v1_identity_folders__folder_id__patch"];
         trace?: never;
     };
@@ -1570,7 +1570,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Archive Folder */
+        /** Archive a folder */
         post: operations["archive_folder_api_v1_identity_folders__folder_id__archive_post"];
         delete?: never;
         options?: never;
@@ -1587,7 +1587,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set Block Inheritance Route
+         * Block or allow access inherited from parent folders
          * @description Set the flag. The full folder goes only to a caller who could ``GET`` it.
          */
         put: operations["set_block_inheritance_route_api_v1_identity_folders__folder_id__block_inheritance_put"];
@@ -1606,7 +1606,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Check Folder Deletion
+         * Check what blocks deleting a folder
          * @description What still blocks deleting the folder, and what would be removed with it. Writes nothing.
          */
         get: operations["check_folder_deletion_api_v1_identity_folders__folder_id__deletion_check_get"];
@@ -1625,7 +1625,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Effective Access */
+        /** Get your roles and permissions at a folder */
         get: operations["get_effective_access_api_v1_identity_folders__folder_id__effective_access_get"];
         put?: never;
         post?: never;
@@ -1643,7 +1643,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Grantable Groups
+         * List the groups you may grant a role to at a folder
          * @description Groups an admin may grant at this folder: ROOT-owned and its Organization's.
          *
          *     Accepted exposure: a grant manager without ``group:read`` at the owner (a Team admin) still
@@ -1666,10 +1666,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Grants */
+        /** List the role grants at a folder */
         get: operations["list_grants_api_v1_identity_folders__folder_id__grants_get"];
         put?: never;
-        /** Create Grant Route */
+        /** Grant a role at a folder */
         post: operations["create_grant_route_api_v1_identity_folders__folder_id__grants_post"];
         delete?: never;
         options?: never;
@@ -1686,7 +1686,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Unarchive Folder */
+        /** Unarchive a folder */
         post: operations["unarchive_folder_api_v1_identity_folders__folder_id__unarchive_post"];
         delete?: never;
         options?: never;
@@ -1701,11 +1701,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Grant */
+        /** Get a role grant */
         get: operations["get_grant_api_v1_identity_grants__grant_id__get"];
         put?: never;
         post?: never;
-        /** Revoke Grant Route */
+        /** Revoke a role grant */
         delete: operations["revoke_grant_route_api_v1_identity_grants__grant_id__delete"];
         options?: never;
         head?: never;
@@ -1719,10 +1719,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Groups */
+        /** List the groups you can see */
         get: operations["list_groups_api_v1_identity_groups_get"];
         put?: never;
-        /** Create Group Route */
+        /** Create a group */
         post: operations["create_group_route_api_v1_identity_groups_post"];
         delete?: never;
         options?: never;
@@ -1737,15 +1737,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Group */
+        /** Get a group */
         get: operations["get_group_api_v1_identity_groups__group_id__get"];
         put?: never;
         post?: never;
-        /** Delete Group Route */
+        /** Delete a group */
         delete: operations["delete_group_route_api_v1_identity_groups__group_id__delete"];
         options?: never;
         head?: never;
-        /** Rename Group Route */
+        /** Rename a group */
         patch: operations["rename_group_route_api_v1_identity_groups__group_id__patch"];
         trace?: never;
     };
@@ -1756,10 +1756,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Members */
+        /** List the members of a group */
         get: operations["list_members_api_v1_identity_groups__group_id__members_get"];
         put?: never;
-        /** Add Member Route */
+        /** Add a member to a group */
         post: operations["add_member_route_api_v1_identity_groups__group_id__members_post"];
         delete?: never;
         options?: never;
@@ -1777,7 +1777,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove Member Route */
+        /** Remove a member from a group */
         delete: operations["remove_member_route_api_v1_identity_groups__group_id__members__member_id__delete"];
         options?: never;
         head?: never;
@@ -1792,7 +1792,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Me
+         * Get your identity, groups, roles and permissions
          * @description Who the caller is, its groups, its role assignments and its global permissions.
          */
         get: operations["get_me_api_v1_identity_me_get"];
@@ -1802,7 +1802,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Update Me
+         * Change your display name
          * @description Change the caller's own display name (local users only); one audited write.
          */
         patch: operations["update_me_api_v1_identity_me_patch"];
@@ -1816,7 +1816,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Capabilities
+         * Get what you may do at a folder or globally
          * @description What the caller may do at one folder, or globally without ``folder_id``.
          */
         get: operations["get_capabilities_api_v1_identity_me_capabilities_get"];
@@ -1837,7 +1837,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set or clear the caller's own email
+         * Set or clear your email address
          * @description Set or clear the caller's own email (local users only); one audited write.
          *
          *     The address is the destination of the test email an admin sends from the Mail settings. It is
@@ -1859,7 +1859,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the caller's active sessions
+         * List your active sessions
          * @description The caller's live sessions, newest activity first, with the current one marked.
          *
          *     Not audited. A session ends at its idle timeout, at the absolute session length or when it is
@@ -1909,7 +1909,7 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Sign one of the caller's sessions out
+         * Sign out one of your sessions
          * @description End one session of the caller (``me:update``, interactive only). One ``session.revoked``
          *     event; an already ended session is 204 with none. It takes effect at the next refresh.
          */
@@ -1926,10 +1926,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Pats */
+        /** List your personal access tokens */
         get: operations["list_pats_api_v1_identity_pats_get"];
         put?: never;
-        /** Create Pat Route */
+        /** Create a personal access token */
         post: operations["create_pat_route_api_v1_identity_pats_post"];
         delete?: never;
         options?: never;
@@ -1947,7 +1947,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke Pat Route */
+        /** Revoke one of your personal access tokens */
         delete: operations["revoke_pat_route_api_v1_identity_pats__credential_id__delete"];
         options?: never;
         head?: never;
@@ -1963,7 +1963,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Display names for principal ids */
+        /** Look up the display names of principal IDs */
         post: operations["principal_names_api_v1_identity_principals_names_post"];
         delete?: never;
         options?: never;
@@ -1978,10 +1978,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Service Accounts Route */
+        /** List the service accounts you can see */
         get: operations["list_service_accounts_route_api_v1_identity_service_accounts_get"];
         put?: never;
-        /** Create Service Account Route */
+        /** Create a service account */
         post: operations["create_service_account_route_api_v1_identity_service_accounts_post"];
         delete?: never;
         options?: never;
@@ -1996,14 +1996,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Service Account */
+        /** Get a service account */
         get: operations["get_service_account_api_v1_identity_service_accounts__service_account_id__get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Rename Service Account Route */
+        /** Rename a service account */
         patch: operations["rename_service_account_route_api_v1_identity_service_accounts__service_account_id__patch"];
         trace?: never;
     };
@@ -2016,7 +2016,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Deactivate Service Account Route */
+        /** Deactivate a service account */
         post: operations["deactivate_service_account_route_api_v1_identity_service_accounts__service_account_id__deactivate_post"];
         delete?: never;
         options?: never;
@@ -2031,10 +2031,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Keys Route */
+        /** List the keys of a service account */
         get: operations["list_keys_route_api_v1_identity_service_accounts__service_account_id__keys_get"];
         put?: never;
-        /** Create Key Route */
+        /** Create a service-account key */
         post: operations["create_key_route_api_v1_identity_service_accounts__service_account_id__keys_post"];
         delete?: never;
         options?: never;
@@ -2052,7 +2052,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke Key Route */
+        /** Revoke a service-account key */
         delete: operations["revoke_key_route_api_v1_identity_service_accounts__service_account_id__keys__key_id__delete"];
         options?: never;
         head?: never;
@@ -2068,7 +2068,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reactivate Service Account Route */
+        /** Reactivate a service account */
         post: operations["reactivate_service_account_route_api_v1_identity_service_accounts__service_account_id__reactivate_post"];
         delete?: never;
         options?: never;
@@ -2319,10 +2319,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Users */
+        /** List the local users */
         get: operations["list_users_api_v1_identity_users_get"];
         put?: never;
-        /** Create User Route */
+        /** Create a local user */
         post: operations["create_user_route_api_v1_identity_users_post"];
         delete?: never;
         options?: never;
@@ -2337,14 +2337,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get User */
+        /** Get a local user */
         get: operations["get_user_api_v1_identity_users__user_id__get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Update User Display Name */
+        /** Change a local user's display name */
         patch: operations["update_user_display_name_api_v1_identity_users__user_id__patch"];
         trace?: never;
     };
@@ -2357,7 +2357,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Deactivate User */
+        /** Deactivate a local user */
         post: operations["deactivate_user_api_v1_identity_users__user_id__deactivate_post"];
         delete?: never;
         options?: never;
@@ -2374,7 +2374,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reactivate User */
+        /** Reactivate a local user */
         post: operations["reactivate_user_api_v1_identity_users__user_id__reactivate_post"];
         delete?: never;
         options?: never;
@@ -2435,7 +2435,7 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Sign one of a local user's sessions out
+         * Sign out one session of a local user
          * @description End one session of a local user (Global admin, interactive only). One ``session.revoked``
          *     event with reason ``admin_revoked``; takes effect at the user's next refresh.
          */
@@ -2473,7 +2473,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Available Rule Sets
+         * List the rule sets that apply at a folder
          * @description Published rule sets that apply at this folder: its own, its ancestors' and the platform's.
          *
          *     The permission is checked at this folder, so anyone who can read it reads the rules that apply
@@ -2495,7 +2495,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Available Rule Set */
+        /** Get a rule set that applies at a folder */
         get: operations["get_available_rule_set_api_v1_validation_folders__folder_id__available_rule_sets__rule_set_id__get"];
         put?: never;
         post?: never;
@@ -2513,7 +2513,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Available Rule Set Version
+         * Get a version of a rule set that applies at a folder
          * @description A published version with its rules and fixtures; a deprecated one stays readable.
          */
         get: operations["get_available_rule_set_version_api_v1_validation_folders__folder_id__available_rule_sets__rule_set_id__versions__version_no__get"];
@@ -2534,7 +2534,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set Platform Rule Set Paused
+         * Pause or resume a platform rule set
          * @description Pause or resume a built-in platform rule set.
          *
          *     A paused set is warn only: its rules still run and report findings on every save, validation
@@ -2562,7 +2562,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Reschedule Platform Rule Set Version
+         * Change when a platform rule set version is enforced
          * @description Move a platform rule set version's enforcement date to any timestamp.
          *
          *     Like ``enforce-now`` for platform sets: the caller names the ROOT folder in the path and
@@ -2589,7 +2589,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Enforce Platform Rule Set Version Now
+         * Enforce a platform rule set version now
          * @description Switch a seeded platform rule set's warning version to enforce now.
          *
          *     Platform rule sets hold no folder, so the folder-scoped route cannot reach them and validation
@@ -2613,13 +2613,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Folder Rule Sets
+         * List the rule sets held at a folder
          * @description The rule sets held at this folder, for authors, with their draft state.
          */
         get: operations["list_folder_rule_sets_api_v1_validation_folders__folder_id__rule_sets_get"];
         put?: never;
         /**
-         * Create Rule Set Route
+         * Create a rule set
          * @description Create a rule set with an empty draft in a folder of any kind.
          */
         post: operations["create_rule_set_route_api_v1_validation_folders__folder_id__rule_sets_post"];
@@ -2639,7 +2639,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Validate On Demand
+         * Validate an uploaded contract without saving it
          * @description Validate an uploaded contract at the folder without saving it.
          */
         post: operations["validate_on_demand_api_v1_validation_folders__folder_id__validate_post"];
@@ -2657,14 +2657,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Rule Set
+         * Get a rule set and its draft
          * @description The draft and its ETag (for ``If-Match``); no check is run.
          */
         get: operations["get_rule_set_api_v1_validation_rule_sets__rule_set_id__get"];
         put?: never;
         post?: never;
         /**
-         * Delete Rule Set Route
+         * Delete a rule set that was never published
          * @description Delete a rule set that was never published (204); a published one is kept (409).
          */
         delete: operations["delete_rule_set_route_api_v1_validation_rule_sets__rule_set_id__delete"];
@@ -2682,7 +2682,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Update Rule Set Draft
+         * Replace the draft of a rule set
          * @description Replace the draft under ``If-Match``; the advisory check report rides on the answer.
          */
         put: operations["update_rule_set_draft_api_v1_validation_rule_sets__rule_set_id__draft_put"];
@@ -2703,7 +2703,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Check Rule Set Draft
+         * Check the draft of a rule set
          * @description Run the full check on the stored draft: read only, no write and no event.
          */
         post: operations["check_rule_set_draft_api_v1_validation_rule_sets__rule_set_id__draft_check_post"];
@@ -2722,13 +2722,13 @@ export interface paths {
         };
         get?: never;
         /**
-         * Put Draft Rule
+         * Create or replace one rule in a draft
          * @description Create or replace one rule in the draft under the draft's ``If-Match`` (path key wins).
          */
         put: operations["put_draft_rule_api_v1_validation_rule_sets__rule_set_id__draft_rules__rule_key__put"];
         post?: never;
         /**
-         * Delete Draft Rule
+         * Remove one rule from a draft
          * @description Remove one rule from the draft under ``If-Match``; 404 when the draft has no such key.
          */
         delete: operations["delete_draft_rule_api_v1_validation_rule_sets__rule_set_id__draft_rules__rule_key__delete"];
@@ -2746,7 +2746,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set Rule Set Mandatory
+         * Make a rule set mandatory or optional
          * @description Set or clear the mandatory flag; repeating the current state is a 200 no-op.
          *
          *     Setting applies the set to its folder and everything below, whatever block flags say. Clearing
@@ -2770,7 +2770,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Publish Rule Set Route
+         * Publish a rule set draft as a new version
          * @description Check the draft and publish it as the next immutable version (201), or 200 if unchanged.
          *
          *     No unit of work is open here: ``publish_rule_set`` holds no session or lock while the sandbox
@@ -2791,7 +2791,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Rule Set Versions
+         * List the published versions of a rule set
          * @description Published versions, newest first; a rule set that was never published has none.
          */
         get: operations["list_rule_set_versions_api_v1_validation_rule_sets__rule_set_id__versions_get"];
@@ -2810,7 +2810,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Rule Set Version */
+        /** Get a rule set version */
         get: operations["get_rule_set_version_api_v1_validation_rule_sets__rule_set_id__versions__version_no__get"];
         put?: never;
         post?: never;
@@ -2830,7 +2830,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Deprecate Rule Set Version
+         * Deprecate a rule set version
          * @description Mark a version deprecated (200); an already deprecated version is a no-op (200).
          */
         post: operations["deprecate_rule_set_version_api_v1_validation_rule_sets__rule_set_id__versions__version_no__deprecate_post"];
@@ -2849,7 +2849,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Reschedule Rule Set Version
+         * Change when a rule set version is enforced
          * @description Move a mandatory version's enforcement date to any timestamp.
          *
          *     A future date warns until then, now or a past date enforces at once (a past date is stored as
@@ -2874,7 +2874,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Enforce Rule Set Version Now
+         * Enforce a rule set version now
          * @description Switch a warning version to enforce now; an already enforced one is a no-op.
          */
         post: operations["enforce_rule_set_version_now_api_v1_validation_rule_sets__rule_set_id__versions__version_no__enforce_now_post"];

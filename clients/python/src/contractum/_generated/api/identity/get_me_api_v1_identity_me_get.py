@@ -96,7 +96,7 @@ def sync_detailed(
     client: AuthenticatedClient,
 
 ) -> Response[IdentityMeOut | Problem]:
-    """ Get Me
+    """ Get your identity, groups, roles and permissions
 
      Who the caller is, its groups, its role assignments and its global permissions.
 
@@ -124,7 +124,7 @@ def sync(
     client: AuthenticatedClient,
 
 ) -> IdentityMeOut | Problem | None:
-    """ Get Me
+    """ Get your identity, groups, roles and permissions
 
      Who the caller is, its groups, its role assignments and its global permissions.
 
@@ -147,7 +147,7 @@ async def asyncio_detailed(
     client: AuthenticatedClient,
 
 ) -> Response[IdentityMeOut | Problem]:
-    """ Get Me
+    """ Get your identity, groups, roles and permissions
 
      Who the caller is, its groups, its role assignments and its global permissions.
 
@@ -175,7 +175,7 @@ async def asyncio(
     client: AuthenticatedClient,
 
 ) -> IdentityMeOut | Problem | None:
-    """ Get Me
+    """ Get your identity, groups, roles and permissions
 
      Who the caller is, its groups, its role assignments and its global permissions.
 

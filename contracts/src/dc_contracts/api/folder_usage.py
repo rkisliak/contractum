@@ -54,6 +54,7 @@ async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
 
 @internal_router.get(
     "/folders/{folder_id}/usage",
+    summary="Count what blocks or goes with a folder delete (internal)",
     response_model=ContractsFolderUsageOut,
     dependencies=[require("folder:delete", target=_path_folder_id)],
 )
@@ -65,6 +66,7 @@ async def contracts_folder_usage(
 
 @internal_router.post(
     "/folders/{folder_id}/purge",
+    summary="Purge the deleted contracts and archived cards of a folder (internal)",
     response_model=ContractsFolderPurgeOut,
     dependencies=[require("folder:delete", target=_path_folder_id)],
 )

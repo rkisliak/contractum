@@ -29,7 +29,11 @@ Use for any new public or internal route in identity, contracts, validation or a
    exactly one `uow.audit(action, aggregate_type, aggregate_id, before=, after=, scope_path=)`
    with snapshots built from the model's allow-listed `__audit_fields__`, and
    `await uow.commit()` before answering. Follow the `audit-events` skill for action names.
-4. **Describe it for OpenAPI**: `response_model` with a module-unique DTO name
+4. **Describe it for OpenAPI**: `summary=` with a short sentence-case description of what the
+   call does, written for the API user (`List your personal access tokens`, not `List Pats`).
+   Internal routes end it with "(internal)". Without it FastAPI derives a Title Case name from the
+   function name, which `tests/repo/test_openapi_completeness.py` and
+   `scripts/gen_http_reference.py` both reject. Also `response_model` with a module-unique DTO name
    (`ContractMetadataOut`, not `Out`; the OpenAPI merge fails loudly on schema-name collisions)
    and `status_code`. `create_app` installs `dc_core.openapi.build_openapi`, which already adds
    the tag (the service name unless the router sets `tags=`), the security requirement

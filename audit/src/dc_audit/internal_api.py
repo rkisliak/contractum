@@ -24,7 +24,11 @@ from dc_audit.models import AuditEvent
 router = PolicyRouter(prefix="/internal/v1")
 
 
-@router.get("/events", dependencies=[require("audit:read")])
+@router.get(
+    "/events",
+    summary="List audit events by filter (internal)",
+    dependencies=[require("audit:read")],
+)
 async def list_events(
     session: Annotated[AsyncSession, Depends(read_session)],
     aggregate_id: Annotated[str | None, Query()] = None,

@@ -112,6 +112,7 @@ def about_router(
         "/about",
         get_about,
         methods=["GET"],
+        summary="Version, build and migration state of this service (internal)",
         dependencies=[require("settings:read")],
         response_model=ServiceAboutOut,
         include_in_schema=False,

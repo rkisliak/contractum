@@ -61,7 +61,7 @@ class IdentityPrincipalNamesOut(BaseModel):
     dependencies=[require("principal:read-names")],
     response_model=IdentityPrincipalNamesOut,
     status_code=200,
-    summary="Display names for principal ids",
+    summary="Look up the display names of principal IDs",
 )
 async def principal_names(
     body: IdentityPrincipalNamesIn,

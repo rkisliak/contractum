@@ -138,6 +138,7 @@ async def _group_registration_target(
 
 @router.post(
     "/entra/groups",
+    summary="Register an Entra group",
     status_code=201,
     response_model=IdentityEntraGroupOut,
     dependencies=[require("entra:manage", target=_create_group_owner)],
@@ -188,6 +189,7 @@ async def register_group_route(
 
 @router.get(
     "/entra/groups",
+    summary="List the registered Entra groups",
     response_model=IdentityEntraGroupListOut,
     dependencies=[require("entra:list")],
     responses={
@@ -210,6 +212,7 @@ async def list_group_registrations(
 
 @router.get(
     "/entra/groups/{registration_id}",
+    summary="Get a registered Entra group",
     response_model=IdentityEntraGroupOut,
     dependencies=[require("entra:read", target=_group_registration_target)],
     responses={
@@ -228,6 +231,7 @@ async def get_group_registration(
 
 @router.delete(
     "/entra/groups/{registration_id}",
+    summary="Remove the registration of an Entra group",
     status_code=204,
     dependencies=[require("entra:manage", target=_group_registration_target)],
     responses={
@@ -311,6 +315,7 @@ async def _confirm_in_directory(
 
 @router.post(
     "/entra/service-principals",
+    summary="Register an Entra service principal",
     status_code=201,
     response_model=IdentityEntraServicePrincipalOut,
     dependencies=[require("entra:manage", target=_create_sp_owner)],
@@ -359,6 +364,7 @@ async def register_service_principal_route(
 
 @router.get(
     "/entra/service-principals",
+    summary="List the registered Entra service principals",
     response_model=IdentityEntraServicePrincipalListOut,
     dependencies=[require("entra:list")],
     responses={
@@ -385,6 +391,7 @@ async def list_service_principal_registrations(
 
 @router.get(
     "/entra/service-principals/{registration_id}",
+    summary="Get a registered Entra service principal",
     response_model=IdentityEntraServicePrincipalOut,
     dependencies=[require("entra:read", target=_sp_registration_target)],
     responses={
@@ -413,6 +420,7 @@ _SP_STATE_RESPONSES: dict[int | str, dict[str, str]] = {
 
 @router.post(
     "/entra/service-principals/{registration_id}/deactivate",
+    summary="Deactivate a registered Entra service principal",
     response_model=IdentityEntraServicePrincipalOut,
     dependencies=[require("entra:manage", target=_sp_registration_target)],
     responses=_SP_STATE_RESPONSES,
@@ -427,6 +435,7 @@ async def deactivate_service_principal_route(
 
 @router.post(
     "/entra/service-principals/{registration_id}/reactivate",
+    summary="Reactivate a registered Entra service principal",
     response_model=IdentityEntraServicePrincipalOut,
     dependencies=[require("entra:manage", target=_sp_registration_target)],
     responses=_SP_STATE_RESPONSES,
@@ -488,6 +497,7 @@ def _user_out(user: EntraUser, registered_directly: bool) -> IdentityEntraUserOu
 
 @router.post(
     "/entra/users",
+    summary="Register an Entra user",
     status_code=201,
     response_model=IdentityEntraUserOut,
     dependencies=[require("user:create")],
@@ -520,6 +530,7 @@ async def register_user_route(
 
 @router.get(
     "/entra/users",
+    summary="List the registered Entra users",
     response_model=IdentityEntraUserListOut,
     dependencies=[require("user:read")],
     responses={
@@ -544,6 +555,7 @@ async def list_entra_user_records(
 
 @router.get(
     "/entra/users/{entra_user_id}",
+    summary="Get a registered Entra user",
     response_model=IdentityEntraUserOut,
     dependencies=[require("user:read")],
     responses={
@@ -580,6 +592,7 @@ async def _user_after_state_change(session: AsyncSession, user: EntraUser) -> Id
 
 @router.post(
     "/entra/users/{entra_user_id}/deactivate",
+    summary="Deactivate a registered Entra user",
     response_model=IdentityEntraUserOut,
     dependencies=[require("user:deactivate")],
     responses=_USER_STATE_RESPONSES,
@@ -596,6 +609,7 @@ async def deactivate_entra_user_route(
 
 @router.post(
     "/entra/users/{entra_user_id}/reactivate",
+    summary="Reactivate a registered Entra user",
     response_model=IdentityEntraUserOut,
     dependencies=[require("user:deactivate")],
     responses=_USER_STATE_RESPONSES,
@@ -673,6 +687,7 @@ async def _directory_search_target(
 
 @router.get(
     "/entra/directory/search",
+    summary="Search the Microsoft Entra directory",
     response_model=IdentityEntraDirectorySearchOut,
     dependencies=[require("entra:manage", target=_directory_search_target)],
     responses={
@@ -783,6 +798,7 @@ class IdentityEntraGroupMembersOut(BaseModel):
 
 @router.get(
     "/entra/groups/{registration_id}/members",
+    summary="List the current members of a registered Entra group",
     response_model=IdentityEntraGroupMembersOut,
     dependencies=[require("entra:read", target=_group_registration_target)],
     responses={

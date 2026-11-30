@@ -147,7 +147,7 @@ async def _parse(request: Request) -> ContractsTestEmailIn:
     "/test-email",
     response_model=ContractsTestEmailOut,
     dependencies=[require("settings:write")],
-    summary="Send a test email through the mail service",
+    summary="Send a test email to an address you choose",
     openapi_extra={
         "requestBody": {
             "required": True,

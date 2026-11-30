@@ -44,7 +44,11 @@ def _authorizer(request: Request, context: CheckContext | None = None) -> LocalA
     )
 
 
-@router.post("/check", dependencies=[require("authz:check")])
+@router.post(
+    "/check",
+    summary="Check a permission at a folder (internal)",
+    dependencies=[require("authz:check")],
+)
 async def check(
     body: AuthzCheckIn,
     request: Request,
@@ -65,7 +69,11 @@ async def check(
     )
 
 
-@router.post("/accessible-folders", dependencies=[require("authz:check")])
+@router.post(
+    "/accessible-folders",
+    summary="List the folders where a permission is held (internal)",
+    dependencies=[require("authz:check")],
+)
 async def accessible_folders(
     body: AccessibleFoldersIn,
     request: Request,
@@ -79,7 +87,11 @@ async def accessible_folders(
     )
 
 
-@router.post("/principal", dependencies=[require("authz:check")])
+@router.post(
+    "/principal",
+    summary="Resolve a bearer token to its principal (internal)",
+    dependencies=[require("authz:check")],
+)
 async def principal_of_token(
     request: Request,
     principal: Annotated[Principal, Depends(authenticate)],
@@ -102,7 +114,11 @@ async def principal_of_token(
     )
 
 
-@router.post("/grantees", dependencies=[require("authz:check")])
+@router.post(
+    "/grantees",
+    summary="List the identities the caller acts as (internal)",
+    dependencies=[require("authz:check")],
+)
 async def grantees(
     request: Request,
     principal: Annotated[Principal, Depends(authenticate)],
@@ -118,7 +134,11 @@ async def grantees(
     return AuthzGranteesOut(grantees=[GranteeRef(type=t, id=i) for t, i in sorted(found)])
 
 
-@router.post("/members/check", dependencies=[require("authz:check")])
+@router.post(
+    "/members/check",
+    summary="Check which members may be linked at a folder (internal)",
+    dependencies=[require("authz:check")],
+)
 async def check_members(
     body: MemberCheckIn,
     request: Request,
@@ -148,7 +168,11 @@ async def check_members(
     return MemberCheckOut(results=results)
 
 
-@router.post("/principals/resolve", dependencies=[require("authz:check")])
+@router.post(
+    "/principals/resolve",
+    summary="Check whether user and group names exist (internal)",
+    dependencies=[require("authz:check")],
+)
 async def resolve_principal_names(
     body: PrincipalResolveIn,
     request: Request,

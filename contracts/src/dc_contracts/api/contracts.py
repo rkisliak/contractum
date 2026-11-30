@@ -403,6 +403,7 @@ async def contract_folder_any(
 
 @router.post(
     "/folders/{folder_id}/contracts",
+    summary="Create a contract from an ODCS document",
     status_code=201,
     response_model=ContractCreatedOut,
     dependencies=[require("contract:create", target=_path_folder_id)],
@@ -542,6 +543,7 @@ def require_writable_folder(facts: FolderFacts) -> None:
 
 @router.post(
     "/folders/{folder_id}/contracts/from-template",
+    summary="Create a contract from a template version",
     status_code=201,
     response_model=ContractCreatedOut,
     dependencies=[require("contract:create", target=_path_folder_id)],
@@ -613,6 +615,7 @@ async def create_contract_from_template(
 
 @router.post(
     "/folders/{folder_id}/contracts/starter",
+    summary="Create a contract from a generated starter document",
     status_code=201,
     response_model=ContractCreatedOut,
     dependencies=[require("contract:create", target=_path_folder_id)],
@@ -686,6 +689,7 @@ async def _check_source(
 
 @router.post(
     "/folders/{folder_id}/contracts/from-version",
+    summary="Create a contract from a version or draft of another contract",
     status_code=201,
     response_model=ContractCreatedOut,
     dependencies=[require("contract:create", target=_path_folder_id)],
@@ -840,6 +844,7 @@ async def _load(session: AsyncSession, contract_id: uuid.UUID) -> tuple[Contract
 
 @router.get(
     "/contracts",
+    summary="List and search contracts",
     response_model=ContractListOut,
     dependencies=[require("contract:list")],
     responses={
@@ -937,6 +942,7 @@ async def list_contracts(
 
 @router.delete(
     "/contracts/{contract_id}",
+    summary="Delete a contract (soft delete)",
     status_code=204,
     response_class=Response,
     dependencies=[require("contract:delete", target=contract_folder)],
@@ -1006,6 +1012,7 @@ async def delete_contract_route(
 
 @router.post(
     "/contracts/{contract_id}/restore",
+    summary="Restore a deleted contract",
     response_model=ContractMetadataOut,
     dependencies=[require("contract:restore", target=contract_folder_any)],
     responses={
@@ -1054,6 +1061,7 @@ async def restore_contract_route(
 
 @router.get(
     "/contracts/{contract_id}",
+    summary="Get the metadata of a contract",
     response_model=ContractMetadataOut,
     dependencies=[require("contract:view", target=contract_folder)],
     responses={
@@ -1089,6 +1097,7 @@ async def get_contract(
 
 @router.get(
     "/contracts/{contract_id}/document",
+    summary="Get the current document of a contract (Latest, else newest draft)",
     response_class=Response,
     dependencies=[require("contract:read", target=contract_folder)],
     responses={

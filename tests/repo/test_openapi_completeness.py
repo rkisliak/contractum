@@ -104,6 +104,23 @@ def test_every_operation_has_a_summary_a_tag_and_its_policy_security(
 
 
 @pytest.mark.parametrize("service", SERVICES)
+def test_every_route_sets_an_explicit_summary(
+    service: str, service_apps: dict[str, FastAPI]
+) -> None:
+    """``summary=`` on every route decorator, internal and hidden routes included.
+
+    Without it FastAPI derives the summary from the function name ("List All Pats Route"), and
+    that code name reaches the OpenAPI document and the HTTP API reference page.
+    """
+    missing = [
+        f"{service} {sorted(rc.methods or ())} {rc.path_format}"
+        for rc in iter_route_contexts(service_apps[service].routes)
+        if isinstance(rc.original_route, APIRoute) and not rc.original_route.summary
+    ]
+    assert missing == []
+
+
+@pytest.mark.parametrize("service", SERVICES)
 def test_every_error_response_is_a_problem_and_guarded_routes_declare_401(
     service: str, service_apps: dict[str, FastAPI], documents: dict[str, dict[str, Any]]
 ) -> None:

@@ -119,7 +119,7 @@ def sync_detailed(
     client: AuthenticatedClient,
 
 ) -> Response[Any | ContractValidationReportOut | Problem]:
-    """ Get Contract Version Validation Report
+    """ Get the validation report a version was published with
 
      The stored report a visible version was published with, by ``latest`` or SemVer.
 
@@ -155,7 +155,7 @@ def sync(
     client: AuthenticatedClient,
 
 ) -> Any | ContractValidationReportOut | Problem | None:
-    """ Get Contract Version Validation Report
+    """ Get the validation report a version was published with
 
      The stored report a visible version was published with, by ``latest`` or SemVer.
 
@@ -186,7 +186,7 @@ async def asyncio_detailed(
     client: AuthenticatedClient,
 
 ) -> Response[Any | ContractValidationReportOut | Problem]:
-    """ Get Contract Version Validation Report
+    """ Get the validation report a version was published with
 
      The stored report a visible version was published with, by ``latest`` or SemVer.
 
@@ -222,7 +222,7 @@ async def asyncio(
     client: AuthenticatedClient,
 
 ) -> Any | ContractValidationReportOut | Problem | None:
-    """ Get Contract Version Validation Report
+    """ Get the validation report a version was published with
 
      The stored report a visible version was published with, by ``latest`` or SemVer.
 

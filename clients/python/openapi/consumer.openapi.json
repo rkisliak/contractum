@@ -1405,7 +1405,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Contracts",
+        "summary": "List and search contracts",
         "tags": [
           "contracts"
         ]
@@ -1514,7 +1514,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Contract",
+        "summary": "Get the metadata of a contract",
         "tags": [
           "contracts"
         ]
@@ -1681,7 +1681,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Contract Diff",
+        "summary": "Compare two versions of a contract",
         "tags": [
           "contracts"
         ]
@@ -1790,7 +1790,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Contract Versions",
+        "summary": "List the versions of a contract",
         "tags": [
           "contracts"
         ]
@@ -1920,7 +1920,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Contract Version",
+        "summary": "Get the document of a published contract version",
         "tags": [
           "contracts"
         ]
@@ -2038,7 +2038,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Contract Version Metadata",
+        "summary": "Get the metadata of a contract version",
         "tags": [
           "contracts"
         ]
@@ -2159,7 +2159,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Contract Version Validation Report",
+        "summary": "Get the validation report a version was published with",
         "tags": [
           "contracts"
         ]
@@ -2361,7 +2361,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List Folders",
+        "summary": "List the folders you can see",
         "tags": [
           "identity"
         ]
@@ -2438,7 +2438,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get Me",
+        "summary": "Get your identity, groups, roles and permissions",
         "tags": [
           "identity"
         ]

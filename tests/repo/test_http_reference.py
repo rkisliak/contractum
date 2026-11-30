@@ -117,13 +117,13 @@ def test_no_description_text_and_no_internal_ids(
             assert first_line not in page
 
 
-def test_permission_sign_in_and_route_suffix(gen: ModuleType) -> None:
+def test_permission_and_sign_in_columns(gen: ModuleType) -> None:
     doc = {
         "paths": {
             "/api/v1/x/open": {
                 "get": {
                     "operationId": "open_get",
-                    "summary": "Open Route",
+                    "summary": "Open Route",  # rendered as written: no suffix is stripped
                     "tags": ["x"],
                     "security": [],
                 }
@@ -144,10 +144,48 @@ def test_permission_sign_in_and_route_suffix(gen: ModuleType) -> None:
         "guarded_post": {"permission": "thing:write", "target": "folder"},
     }
     page = gen.render(doc, matrix)
-    assert "| `GET` | `/api/v1/x/open` | Open | public | no |" in page
+    assert "| `GET` | `/api/v1/x/open` | Open Route | public | no |" in page
     assert "| `POST` | `/api/v1/x/guarded` | Guard \\| pipe | `thing:write` | yes |" in page
     assert "| `GET` | `/api/v1/x/guarded` | Other | - | yes |" in page
     # Rows sorted by path, then method.
     assert page.index("/api/v1/x/guarded` | Other") < page.index("Guard \\| pipe")
     assert page.index("Guard \\| pipe") < page.index("/api/v1/x/open")
     assert page.endswith("|\n")
+
+
+def test_committed_spec_has_no_automatic_summary(gen: ModuleType, spec_doc: dict[str, Any]) -> None:
+    assert gen.automatic_summaries(spec_doc) == []
+
+
+@pytest.mark.parametrize(
+    ("summary", "operation_id", "automatic"),
+    [
+        ("Get Me", "get_me_api_v1_identity_me_get", True),
+        ("List All Pats Route", "list_all_pats_route_api_v1_identity_admin_pats_get", True),
+        ("Login", "login_api_v1_identity_auth_login_post", True),
+        ("", "login_api_v1_identity_auth_login_post", True),
+        ("Get your identity", "get_me_api_v1_identity_me_get", False),
+        ("Get me", "get_me_api_v1_identity_me_get", False),
+        ("Service build version", "get_service_version_api_v1_audit_version_get", False),
+    ],
+)
+def test_automatic_summary_detection(
+    gen: ModuleType, summary: str, operation_id: str, automatic: bool
+) -> None:
+    assert gen.is_automatic_summary({"summary": summary, "operationId": operation_id}) is automatic
+
+
+def test_main_refuses_an_automatic_summary(
+    gen: ModuleType,
+    spec_doc: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    changed = copy.deepcopy(spec_doc)
+    _, path, op = _operations(changed)[0]
+    op["summary"] = str(op["operationId"]).split("_api_")[0].replace("_", " ").title()
+    monkeypatch.setattr(gen, "load_spec", lambda: changed)
+    monkeypatch.setattr(gen, "write_or_check", lambda *a, **k: pytest.fail("must not render"))
+    assert gen.main(["--check"]) == 1
+    assert gen.main([]) == 1
+    assert path in capsys.readouterr().err

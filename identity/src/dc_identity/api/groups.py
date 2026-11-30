@@ -194,6 +194,7 @@ async def _group_target(
 
 @router.post(
     "/groups",
+    summary="Create a group",
     status_code=201,
     response_model=IdentityGroupOut,
     dependencies=[require("group:create", target=_create_owner_id)],
@@ -223,6 +224,7 @@ async def create_group_route(
 
 @router.post(
     "/groups/{group_id}/members",
+    summary="Add a member to a group",
     status_code=201,
     response_model=IdentityGroupMemberOut,
     dependencies=[require("group:manage", target=_group_target)],
@@ -276,6 +278,7 @@ def _decode_member_cursor(cursor: str) -> tuple[str, str]:
 
 @router.get(
     "/groups",
+    summary="List the groups you can see",
     response_model=IdentityGroupListOut,
     dependencies=[require("group:list")],
     responses={
@@ -310,6 +313,7 @@ async def list_groups(
 
 @router.get(
     "/groups/{group_id}",
+    summary="Get a group",
     response_model=IdentityGroupOut,
     dependencies=[require("group:read", target=_group_target)],
     responses={
@@ -330,6 +334,7 @@ async def get_group(
 
 @router.patch(
     "/groups/{group_id}",
+    summary="Rename a group",
     response_model=IdentityGroupOut,
     dependencies=[require("group:manage", target=_group_target)],
     responses={
@@ -351,6 +356,7 @@ async def rename_group_route(
 
 @router.delete(
     "/groups/{group_id}",
+    summary="Delete a group",
     status_code=204,
     dependencies=[require("group:manage", target=_group_target)],
     responses={
@@ -371,6 +377,7 @@ async def delete_group_route(
 
 @router.get(
     "/groups/{group_id}/members",
+    summary="List the members of a group",
     response_model=IdentityGroupMemberListOut,
     dependencies=[require("group:read", target=_group_target)],
     responses={
@@ -426,6 +433,7 @@ async def list_members(
 
 @router.delete(
     "/groups/{group_id}/members/{member_id}",
+    summary="Remove a member from a group",
     status_code=204,
     dependencies=[require("group:manage", target=_group_target)],
     responses={
@@ -448,6 +456,7 @@ async def remove_member_route(
 
 @router.get(
     "/folders/{folder_id}/grantable-groups",
+    summary="List the groups you may grant a role to at a folder",
     response_model=IdentityGrantableGroupListOut,
     dependencies=[require("grant:manage", target=_path_folder_id)],
     responses={

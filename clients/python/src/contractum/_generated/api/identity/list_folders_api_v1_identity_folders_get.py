@@ -148,7 +148,7 @@ def sync_detailed(
     cursor: None | str | Unset = UNSET,
 
 ) -> Response[IdentityFolderListOut | Problem]:
-    """ List Folders
+    """ List the folders you can see
 
     Args:
         parent_id (None | Unset | UUID):
@@ -191,7 +191,7 @@ def sync(
     cursor: None | str | Unset = UNSET,
 
 ) -> IdentityFolderListOut | Problem | None:
-    """ List Folders
+    """ List the folders you can see
 
     Args:
         parent_id (None | Unset | UUID):
@@ -229,7 +229,7 @@ async def asyncio_detailed(
     cursor: None | str | Unset = UNSET,
 
 ) -> Response[IdentityFolderListOut | Problem]:
-    """ List Folders
+    """ List the folders you can see
 
     Args:
         parent_id (None | Unset | UUID):
@@ -272,7 +272,7 @@ async def asyncio(
     cursor: None | str | Unset = UNSET,
 
 ) -> IdentityFolderListOut | Problem | None:
-    """ List Folders
+    """ List the folders you can see
 
     Args:
         parent_id (None | Unset | UUID):

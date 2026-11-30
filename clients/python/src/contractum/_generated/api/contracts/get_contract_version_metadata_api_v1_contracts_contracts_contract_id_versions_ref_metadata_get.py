@@ -115,7 +115,7 @@ def sync_detailed(
     client: AuthenticatedClient,
 
 ) -> Response[ContractVersionMetadataOut | Problem]:
-    """ Get Contract Version Metadata
+    """ Get the metadata of a contract version
 
      The metadata of one visible version, by ``latest`` or SemVer.
 
@@ -151,7 +151,7 @@ def sync(
     client: AuthenticatedClient,
 
 ) -> ContractVersionMetadataOut | Problem | None:
-    """ Get Contract Version Metadata
+    """ Get the metadata of a contract version
 
      The metadata of one visible version, by ``latest`` or SemVer.
 
@@ -182,7 +182,7 @@ async def asyncio_detailed(
     client: AuthenticatedClient,
 
 ) -> Response[ContractVersionMetadataOut | Problem]:
-    """ Get Contract Version Metadata
+    """ Get the metadata of a contract version
 
      The metadata of one visible version, by ``latest`` or SemVer.
 
@@ -218,7 +218,7 @@ async def asyncio(
     client: AuthenticatedClient,
 
 ) -> ContractVersionMetadataOut | Problem | None:
-    """ Get Contract Version Metadata
+    """ Get the metadata of a contract version
 
      The metadata of one visible version, by ``latest`` or SemVer.
 

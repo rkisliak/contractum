@@ -114,7 +114,7 @@ async def local_user_id(request: Request, principal: Principal) -> uuid.UUID | N
 @me_router.get(
     "",
     response_model=IdentitySessionListOut,
-    summary="List the caller's active sessions",
+    summary="List your active sessions",
 )
 async def list_my_sessions(
     request: Request,
@@ -155,7 +155,7 @@ _SIGN_OUT_RESPONSES: dict[int | str, dict[str, str]] = {
 @me_router.delete(
     "/{session_id}",
     status_code=204,
-    summary="Sign one of the caller's sessions out",
+    summary="Sign out one of your sessions",
     responses={
         **_SIGN_OUT_RESPONSES,
         204: {"description": "Signed out, or already ended"},
@@ -259,7 +259,7 @@ async def list_user_sessions(
     "/{user_id}/sessions/{session_id}",
     dependencies=[require("user:deactivate")],
     status_code=204,
-    summary="Sign one of a local user's sessions out",
+    summary="Sign out one session of a local user",
     responses={
         **_SIGN_OUT_RESPONSES,
         204: {"description": "Signed out, or already ended"},

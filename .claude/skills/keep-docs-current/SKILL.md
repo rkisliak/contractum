@@ -45,9 +45,9 @@ Pages must read correctly on GitHub and on the Zensical site.
 | `README.md` | everyone | pitch, screenshots, "Pick your path" links, try it locally, licence |
 | `docs/index.md` | everyone | site home page |
 | `docs/security.md` | everyone | security overview (an overview: no details, no deep links) |
-| `docs/user/` | users, data engineers, Policy Managers | getting started, SDK and CLI, subscriptions, API guide, writing rules, UI guide |
+| `docs/user/` | users, data engineers, Policy Managers | getting started, SDK and CLI, live table checks, subscriptions, API guide, writing rules, UI guide |
 | `docs/user/reference/` | users | **generated**: `cli.md`, `sdk-api.md`, `http-api.md` (never edit by hand) |
-| `docs/admin/` | operators | Kubernetes deploy, first run and roles, Entra setup, settings, upgrade and backup, troubleshooting, security standard |
+| `docs/admin/` | operators | Kubernetes deploy, first run and roles, Entra setup, outgoing mail, settings, upgrade and backup, troubleshooting, security standard |
 | `docs/admin/security/` | auditors | the ASVS review (an audit record: cites files and commits on purpose) |
 | `docs/dev/` | contributors | local stack, CI and GitHub, architecture, API design decisions |
 | `clients/python/README.md` | SDK users | install and quickstart of the `contractum` package |
@@ -69,6 +69,8 @@ Pages must read correctly on GitHub and on the Zensical site.
 | Helm chart or deploy steps | `docs/admin/deploy-kubernetes.md`, `docs/admin/upgrade-backup.md`, `deploy/helm/contractum/README.md` |
 | Entra sign-in or Graph | `docs/admin/entra-setup.md` |
 | CLI command, option or SDK function | regenerate the CLI and SDK reference (section 8); `docs/user/sdk-cli.md`; `clients/python/README.md` if the quickstart changes |
+| An SDK database extra or the live table check | `docs/user/live-sources.md`; `docs/dev/ci-and-github.md` ("SDK database extras") if the CI jobs change |
+| The mail service, a mail setup, SMTP or Microsoft Graph sending | `docs/admin/outgoing-mail.md`; `docs/admin/settings.md` for its settings |
 | The release workflow or what a release ships | `docs/dev/ci-and-github.md`; every page that says how to install (`docs/user/sdk-cli.md`, `clients/python/README.md`, `docs/admin/deploy-kubernetes.md`) |
 | A CI workflow or repository setting | `docs/dev/ci-and-github.md` |
 | Compose stack, `run.sh` or `run.ps1` | `docs/dev/local-stack.md`, and the "Try it locally" part of `README.md` |
@@ -291,7 +293,10 @@ For a new page, or a change that rewrites more than one section:
 
 ## 13. Checks before committing
 
-Run these from the repository root. They match `.github/workflows/docs.yml`:
+Run these from the repository root. They run the same checks as `.github/workflows/docs.yml`,
+with three differences: CI installs lychee as the SHA-256 verified release binary (the same version as
+the image below), runs typos with `--frozen --only-group docs`, and runs the CLI reference check in
+`.github/workflows/sdk.yml`:
 
 ```bash
 python3 scripts/docs_gate.py --staged          # or --all for every doc (the release pass)

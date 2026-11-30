@@ -17,8 +17,8 @@ table that grows instructions), move that part to the right page and link to it.
 
 | Folder | Mostly | Also |
 |--------|--------|------|
-| `docs/user/` | how-to guides (`subscriptions.md`, `writing-rules.md`, `api-guide.md`, `ui-guide.md`) | one tutorial (`getting-started.md`); the generated reference in `reference/` |
-| `docs/admin/` | how-to guides (`deploy-kubernetes.md`, `entra-setup.md`, `upgrade-backup.md`, `troubleshooting.md`, `first-run.md`) | reference (`settings.md`, the roles table in `first-run.md`) |
+| `docs/user/` | how-to guides (`sdk-cli.md`, `live-sources.md`, `subscriptions.md`, `writing-rules.md`, `api-guide.md`, `ui-guide.md`) | one tutorial (`getting-started.md`); the generated reference in `reference/` |
+| `docs/admin/` | how-to guides (`deploy-kubernetes.md`, `entra-setup.md`, `outgoing-mail.md`, `upgrade-backup.md`, `troubleshooting.md`, `first-run.md`) | reference (`settings.md`, the roles table in `first-run.md`) |
 | `docs/dev/` | explanation (`architecture/`, `api-design-decisions.md`) | how-to (`local-stack.md`, `ci-and-github.md`) |
 | `README.md` | an overview and links ("Pick your path") | a short "Try it locally" tutorial |
 | `docs/security.md` | explanation (overview only) | |

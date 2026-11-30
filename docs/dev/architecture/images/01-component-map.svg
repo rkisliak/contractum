@@ -165,7 +165,7 @@
 <path d="M754,926 h46" stroke="#334155" stroke-width="1.8" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
 <text x="810" y="931" text-anchor="start" font-size="13" font-weight="400" fill="#0F172A">asynchronous event (NATS); from a DB = outbox relay</text>
 <rect x="754" y="942" width="46" height="18" rx="5" fill="none" stroke="#6B7280" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="810" y="956" text-anchor="start" font-size="13" font-weight="400" fill="#0F172A">dev-only stand-in (compose only, never in production)</text>
+<text x="810" y="956" text-anchor="start" font-size="13" font-weight="400" fill="#0F172A">development stand-in, not for production use</text>
 <rect x="754" y="974" width="16" height="16" rx="4" fill="#4F46E5" fill-opacity="0.15" stroke="#4F46E5" stroke-width="2"/>
 <text x="778" y="987" text-anchor="start" font-size="13" font-weight="400" fill="#0F172A">clients</text>
 <rect x="904" y="974" width="16" height="16" rx="4" fill="#0891B2" fill-opacity="0.15" stroke="#0891B2" stroke-width="2"/>

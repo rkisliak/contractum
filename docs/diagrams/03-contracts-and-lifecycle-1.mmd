@@ -1,5 +1,5 @@
 flowchart LR
-    A["1 Authenticate and authorise"] --> B["2 Read body with size cap"]
+    A["1 Authenticate and authorize"] --> B["2 Read body with size cap"]
     B --> C["3 Media type check"]
     C --> D["4 Empty, size, strict UTF-8"]
     D --> E["5 Strict parse YAML or JSON"]
@@ -9,7 +9,8 @@ flowchart LR
     H --> I["9 Structural report against vendored schema"]
     I --> J["10 Store raw bytes plus JSONB plus search fields"]
     C -.->|415| X(("refused"))
-    D -.->|400 or 413| X
-    E -.->|400| X
-    G -.->|400| X
+    D -.->|422 or 413| X
+    E -.->|422| X
+    F -.->|422| X
+    G -.->|422| X
     H -.->|422| X

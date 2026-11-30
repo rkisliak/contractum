@@ -148,13 +148,13 @@ pinned SHA-256. The server uses only the Python standard library and runs as an 
 The Compose stack (`compose.yaml`) is the topology for development, trials and tests. Deployments
 use the Kubernetes topology of the next section.
 
-![Network topology: only Traefik publishes a port, 8443 to 443. The edge network holds Traefik, the problem responder, api-docs and the four public services. The internal backend network holds Postgres, NATS, mail, the migrate jobs, dev-init and the dev stand-ins; the four services and api-docs sit on both networks. Volumes dev-secrets, pgdata and natsdata are shown at the bottom.](images/06-network-topology.svg)
+![Network topology: only Traefik publishes a port, 8443 to 443. The edge network holds Traefik, the problem responder, ui, api-docs and the four public services. The internal backend network holds Postgres, NATS, mail, the migrate jobs, dev-init and the dev stand-ins; the four services, api-docs and the mock sign-in server sit on both networks. Volumes dev-secrets, pgdata and natsdata are shown at the bottom.](images/06-network-topology.svg)
 
 The stack has two networks:
 
 - **`edge`** (subnet `172.28.0.0/24`): where Traefik talks to the services. Traefik has the fixed
-  address `172.28.0.10`. The picture leaves out two things: `ui` sits on edge only, and `mock-oidc`
-  sits on both edge and backend.
+  address `172.28.0.10`. `ui` sits on edge only. `mock-oidc` sits on both networks, so the browser
+  can reach it through Traefik.
 - **`backend`** (`internal: true`): the private network for databases, NATS and service-to-service
   calls. "Internal" means Docker gives it no route to the outside world.
 

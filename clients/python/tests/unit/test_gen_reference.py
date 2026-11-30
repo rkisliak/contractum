@@ -114,7 +114,7 @@ def test_classes_list_their_methods_properties_and_fields(sdk_page: str) -> None
     options = _block_after(sdk_page, "### `TestOptions`")
     assert options[1] == "class TestOptions(pydantic.BaseModel):"
     # An alias imported only for type checking is expanded to the values it accepts.
-    assert "    mask: Literal['auto', 'all', 'none'] = 'auto'" in options
+    assert '    mask: Literal["auto", "all", "none"] = "auto"' in options
     assert "    seed: int = 0  # >= 0" in options
     version = _block_after(sdk_page, "### `ContractVersion`")
     assert version[1] == "@dataclass(frozen=True)"
@@ -143,7 +143,7 @@ def test_type_text_does_not_depend_on_repr(gen: ModuleType) -> None:
     assert gen._type_text(Annotated[int, "meta"]) == "int"
     assert gen._type_text(Optional[str]) == "str | None"  # noqa: UP045
     assert gen._type_text(Union[int, str]) == "int | str"  # noqa: UP007
-    assert gen._type_text(Literal["a", 1, False]) == "Literal['a', 1, False]"
+    assert gen._type_text(Literal["a", 1, False]) == 'Literal["a", 1, False]'
     assert gen._type_text(dict[str, list[Any]]) == "dict[str, list[Any]]"
     assert gen._type_text(collections.abc.Callable[[float], None]) == "Callable[[float], None]"
     assert gen._type_text(tuple[int, ...]) == "tuple[int, ...]"
@@ -154,16 +154,18 @@ def test_annotation_expands_only_aliases(gen: ModuleType) -> None:
     from typing import Literal
 
     namespace = {"Mode": Literal["x", "y"], "Thing": Path}
-    assert gen._annotation("Mode | None", namespace) == "Literal['x', 'y'] | None"
-    assert gen._annotation("Thing | Mode", namespace) == "Thing | Literal['x', 'y']"
+    assert gen._annotation("Mode | None", namespace) == 'Literal["x", "y"] | None'
+    assert gen._annotation("Thing | Mode", namespace) == 'Thing | Literal["x", "y"]'
     # Quoted literals and dotted names are left alone.
-    assert gen._annotation("Literal['Mode'] | x.Mode", namespace) == "Literal['Mode'] | x.Mode"
+    assert gen._annotation("Literal['Mode'] | x.Mode", namespace) == 'Literal["Mode"] | x.Mode'
 
 
 def test_values_are_rendered_without_addresses(gen: ModuleType) -> None:
     import time
 
-    assert gen._value("a") == "'a'"
+    assert gen._value("a") == '"a"'
+    assert gen._value("it's") == '"it\'s"'
+    assert gen._value('say "hi"') == "'say \"hi\"'"
     assert gen._value(()) == "()"
     assert gen._value(time.sleep) == "time.sleep"
     assert gen._value(len) == "len"

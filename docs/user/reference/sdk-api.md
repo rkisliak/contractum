@@ -48,8 +48,8 @@ def compare(
     ref: str,
     data: object,
     *,
-    from_version: str = 'latest',
-    to_version: str = 'preview',
+    from_version: str = "latest",
+    to_version: str = "preview",
     options: TestOptions | None = None,
 ) -> CompareResult
 ```
@@ -67,7 +67,7 @@ def assert_conforms(
     *,
     object: str | None = None,
     max_failures: int = 5,
-    mask: Literal['auto', 'all', 'none'] = 'auto',
+    mask: Literal["auto", "all", "none"] = "auto",
     strict: bool = False,
     table: str | None = None,
     timeout: int | None = None,
@@ -196,7 +196,7 @@ def list_contracts(
     q: str | None = None,
     limit: int = 50,
     cursor: str | None = None,
-    sort: Literal['id', 'name'] = 'id',
+    sort: Literal["id", "name"] = "id",
 ) -> ContractPage
 ```
 
@@ -219,7 +219,7 @@ def iter_contracts(
     tags: list[str] | None = None,
     q: str | None = None,
     page_size: int = 100,
-    sort: Literal['id', 'name'] = 'id',
+    sort: Literal["id", "name"] = "id",
 ) -> Iterator[ContractSummary]
 ```
 
@@ -244,7 +244,7 @@ Return every visible version in the server's order (highest SemVer first).
 #### `Client.version_metadata`
 
 ```python
-def version_metadata(self, contract_id: UUID | str, ref: str = 'latest') -> VersionInfo
+def version_metadata(self, contract_id: UUID | str, ref: str = "latest") -> VersionInfo
 ```
 
 Return the metadata of `latest` or an exact SemVer version.
@@ -255,7 +255,7 @@ Return the metadata of `latest` or an exact SemVer version.
 def fetch_document(
     self,
     contract_id: UUID | str,
-    ref: str = 'latest',
+    ref: str = "latest",
     *,
     if_none_match: str | None = None,
 ) -> FetchResult
@@ -269,7 +269,7 @@ Fetch the byte-faithful document of a version; `content` is None on a 304.
 def validation_report(
     self,
     contract_id: UUID | str,
-    ref: str = 'latest',
+    ref: str = "latest",
 ) -> StoredValidationReport
 ```
 
@@ -370,7 +370,7 @@ class ContractVersion:
     deprecated_at: datetime | None = None
     sunset_date: date | None = None
     published_at: datetime | None = None
-    source: Literal['server', 'lock', 'file', 'cache'] = 'server'
+    source: Literal["server", "lock", "file", "cache"] = "server"
 ```
 
 A contract version as served: the exact bytes plus what the server said about them.
@@ -410,7 +410,7 @@ The Arrow schema of one schema object (the only one, or the one named).
 #### `ContractVersion.render`
 
 ```python
-def render(self, fmt: Literal['original', 'yaml', 'json'] = 'original') -> str
+def render(self, fmt: Literal["original", "yaml", "json"] = "original") -> str
 ```
 
 The document as text: the original bytes, or a local YAML or JSON conversion.
@@ -511,14 +511,14 @@ A pydantic model: frozen (the fields are read-only), unknown fields are ignored.
 ```python
 class TestOptions(pydantic.BaseModel):
     object_name: str | None = None
-    extra: Literal['allow', 'warn', 'fail'] = 'warn'
+    extra: Literal["allow", "warn", "fail"] = "warn"
     ignore_case: bool = False
     strict_types: bool = False
     sample: int | float | None = None
     seed: int = 0  # >= 0
     limit: int | None = None  # >= 1
     max_failures: int = 5  # >= 0
-    mask: Literal['auto', 'all', 'none'] = 'auto'
+    mask: Literal["auto", "all", "none"] = "auto"
     samples: bool = True
     strict: bool = False
     fail_on_skipped: bool = False
@@ -541,7 +541,7 @@ A pydantic model: frozen (the fields are read-only), unknown fields are refused,
 
 ```python
 class Report(pydantic.BaseModel):
-    schema_version: Literal['1'] = '1'
+    schema_version: Literal["1"] = "1"
     tool: ToolInfo
     contract: ContractInfo
     dataset: DatasetInfo
@@ -674,7 +674,7 @@ class ContractumError(Exception):
     exit_code: int = 2
     hint: str | None
 
-    def __init__(self, message: str = '', *, hint: str | None = None) -> None
+    def __init__(self, message: str = "", *, hint: str | None = None) -> None
 ```
 
 Base class of every error the SDK raises on purpose.
@@ -798,7 +798,7 @@ class RateLimitedError(ContractumError):
 
     def __init__(
         self,
-        message: str = '',
+        message: str = "",
         *,
         retry_after: float | None = None,
         hint: str | None = None,
@@ -836,7 +836,7 @@ class SourceError(ContractumError):
     CODES: frozenset[str]
     code: str
 
-    def __init__(self, code: str, message: str = '', *, hint: str | None = None) -> None
+    def __init__(self, code: str, message: str = "", *, hint: str | None = None) -> None
 ```
 
 A live database source failed; `code` names the step that failed.

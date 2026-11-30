@@ -279,7 +279,7 @@ def _type_text(value: object) -> str:
     if origin is Annotated:
         return _type_text(args[0])
     if origin is Literal:
-        return "Literal[" + ", ".join(repr(arg) for arg in args) + "]"
+        return "Literal[" + ", ".join(_py_repr(arg) for arg in args) + "]"
     if origin is Union or origin is types.UnionType:
         return " | ".join(_type_text(arg) for arg in args)
     if origin is not None:
@@ -311,16 +311,33 @@ def _annotation(annotation: object, namespace: Mapping[str, object]) -> str:
 
     parts = _QUOTED.split(annotation)
     return "".join(
-        part if index % 2 else _IDENTIFIER.sub(expand, part) for index, part in enumerate(parts)
+        _double_quoted(part) if index % 2 else _IDENTIFIER.sub(expand, part)
+        for index, part in enumerate(parts)
     )
+
+
+def _double_quoted(literal: str) -> str:
+    """A quoted string from an annotation, in the double quotes ruff format uses."""
+    if literal.startswith("'") and '"' not in literal:
+        return '"' + literal[1:-1] + '"'
+    return literal
+
+
+def _py_repr(value: object) -> str:
+    """``repr`` in the double quotes ruff format uses, so the page's code blocks stay formatted."""
+    text = repr(value)
+    if isinstance(value, str) and text.startswith("'") and '"' not in value:
+        return '"' + text[1:-1].replace("\\'", "'") + '"'
+    return text
 
 
 def _value(value: object) -> str:
     """Render a default value deterministically (never an object address or a set order)."""
     if isinstance(value, _SIMPLE):
-        return repr(value)
+        return _py_repr(value)
     if isinstance(value, tuple) and all(isinstance(item, _SIMPLE) for item in value):
-        return repr(value)
+        items = ", ".join(_py_repr(item) for item in value)
+        return f"({items},)" if len(value) == 1 else f"({items})"
     if callable(value) and hasattr(value, "__qualname__"):
         module = getattr(value, "__module__", None)
         qualname = str(value.__qualname__)

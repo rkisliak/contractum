@@ -1,8 +1,8 @@
 # Troubleshooting
 
-Each entry lists a symptom, what to check and how to fix it. The commands assume the namespace
-`contractum`. For problems with the docker compose development stack, see
-[the local stack guide](../dev/local-stack.md).
+This page helps operators fix a Contractum release on Kubernetes. Each entry lists a symptom, what
+to check and how to fix it. The commands assume the namespace `contractum`. For problems with the
+docker compose development stack, see [the local stack guide](../dev/local-stack.md).
 
 ## Where the logs are
 
@@ -19,7 +19,7 @@ Every API answer carries an `X-Request-ID` header. Search the logs for it to fol
 through the services. Logs never contain passwords, tokens or the `Authorization` and `Cookie`
 headers.
 
-## Pods stay Pending
+## Pods stay `Pending`
 
 **Check:** `kubectl -n contractum describe pod <pod name>` and read the events at the end.
 
@@ -57,22 +57,29 @@ headers.
 **Symptom:** the **Versions** dialog or **About** (in **Administration > Settings > Platform**)
 marks a component "Different version".
 
-**Check:** every image of one release reports the same platform version. Compare the versions
-in the dialog, or run `kubectl -n contractum get pods -o jsonpath='{range .items[*]}{.spec.containers[0].image}{"\n"}{end}'`.
+**Check:** the chart gives every component the same version: `global.imageTag`, or else the
+chart's app version. Compare the versions in the dialog, and list what each pod runs:
+
+```bash
+kubectl -n contractum get pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.containers[0].image}{"\n"}{end}'
+helm history dc -n contractum
+```
 
 **Fix:**
 
 - An upgrade that is still rolling out shows old and new versions side by side. Wait for the
-  rollout to finish and reload the page (the browser may keep the old web app until then).
-- A `--set <component>.image...` or a mirrored image with another tag pins one component to
-  another version. Use one `global.imageTag` for every component.
-- Images you built yourself without the `VERSION` build argument report `dev`. Build every image
-  with the same `VERSION` (see [Build and push the images yourself](deploy-kubernetes.md#build-and-push-the-images-yourself)).
+  rollout to finish, then reload the page. The browser may keep the old web app until then.
+- A failed upgrade can leave pods of the previous revision running. Check the newest revision in
+  `helm history` and the migration Job, then finish the upgrade or roll back (see
+  [Roll back](upgrade-backup.md#roll-back)).
+- Images you built yourself report the version the chart gives them. To show the commit and build
+  time as well, build every image with the same `GIT_SHA` and `BUILD_TIME` (see
+  [Build and push the images yourself](deploy-kubernetes.md#build-and-push-the-images-yourself)).
 
 ## The migration Job failed or pods wait in `wait-for-migrations`
 
-Every service pod waits in its `wait-for-migrations` init container until the migration Job has
-brought its database to the current schema.
+The `identity`, `contracts`, `validation` and `audit` pods wait in their `wait-for-migrations`
+init container until the migration Job has brought their database to the current schema.
 
 **Check:**
 
@@ -82,7 +89,8 @@ kubectl -n contractum logs job/migrate-r<revision> --all-containers
 ```
 
 The Job has one init container per database (`identity`, `contracts`, `validation`, `audit`).
-`database not ready (attempt N)` lines mean it cannot reach or log in to the database yet.
+Each retries every 5 seconds, up to 60 times. A `database not ready (attempt N)` line means it
+cannot reach or log in to the database.
 
 **Fix:**
 
@@ -138,16 +146,16 @@ kubectl -n contractum logs deployment/gateway
   Secret or shorter than 32 characters. Fix the Secret and restart identity
   (`kubectl -n contractum rollout restart deployment/identity`).
 - `bootstrap-consumed`: the secret was already used to set a password. Sign in as `admin` with
-  that password. If nobody knows it, another Global admin can help; the bootstrap secret cannot be
-  used again.
-- Too many failed attempts lock the account or the client address for a while (see the lockout
+  that password. The bootstrap secret cannot be used again. If nobody knows the password, ask
+  another Global admin.
+- Repeated failed attempts lock the account or the client address for a while (see the lockout
   settings in [Runtime settings](settings.md)). Wait, then try again.
 
 **Every call answers 403 `password-rotation-required`.** The session is the restricted bootstrap
 session. Set a new password first (see [First run](first-run.md)).
 
 **403 `sign-in-method-disabled`.** An admin turned that sign-in method off. If nobody can sign in
-any more, follow [Locked out of sign-in](settings.md#locked-out-of-sign-in).
+any more, follow [Locked out of sign-in](#locked-out-of-sign-in).
 
 **Microsoft sign-in fails.** Check the Entra entry in `auth.issuers`, the `ui.entra` values and
 the app registrations against [Microsoft Entra ID setup](entra-setup.md). Make sure the identity
@@ -158,6 +166,30 @@ expiry.
 **Every token is refused after a key change.** The tokens were signed with the old signing key.
 Follow [Signing key size and rotation](deploy-kubernetes.md#signing-key-size-and-rotation), which
 keeps the old public key published while old tokens expire.
+
+## Locked out of sign-in
+
+Use this when a mistaken settings change leaves nobody able to sign in. You need access to the Helm
+release and the password of a local Global admin.
+
+1. Force local sign-in on and restart identity:
+
+   ```bash
+   helm upgrade dc oci://ghcr.io/rkisliak/charts/contractum --version X.Y.Z -n contractum \
+     --reuse-values --set identity.extraEnv.DC_SIGNIN_LOCAL_FORCE_ENABLED=true
+   ```
+
+   Use the version you run in place of `X.Y.Z`. From a source checkout, use the chart folder
+   `deploy/helm/contractum` instead of the registry address.
+2. Sign in with a local Global admin: the bootstrap admin, or any other local Global admin.
+3. Open **Administration > Settings > Sign-in & security**. Turn local sign-in back on, or fix
+   whatever else is wrong, and save. While the force switch is on, a method that is already off
+   may stay off in a save.
+4. Remove the variable again: run `helm upgrade` with your values file and without
+   `DC_SIGNIN_LOCAL_FORCE_ENABLED`.
+
+The rules that prevent most lock-outs are in
+[Sign-in lockout safety](settings.md#sign-in-lockout-safety).
 
 ## Publish answers 503 `validation-unavailable`
 
@@ -183,8 +215,8 @@ kubectl -n contractum logs deployment/contracts | grep -E 'validation_(unreachab
 
 ## Mail is not delivered
 
-Notices are asynchronous: contracts records a notice, its delivery worker sends it to the mail
-service, and the mail service passes it to your SMTP server or to Microsoft Graph. The mail
+Notices are asynchronous. Contracts records a notice, and its delivery worker sends the notice to
+the mail service. The mail service passes it to your SMTP server or to Microsoft Graph. The mail
 service never retries; contracts retries on its retry schedule. To see which setup is in use,
 open **Administration > Settings > Mail**. How to choose and set up a method is on
 [Outgoing mail](outgoing-mail.md).
@@ -199,8 +231,8 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
 **Fix:**
 
 - The mail pod does not start: check `smtp.tls`. `none` is only allowed for an in-cluster or
-  loopback host and never together with `smtp.username`. A malformed mail setting also stops it;
-  the log names the setting.
+  loopback host, and never together with `smtp.username`. A malformed mail setting also stops the
+  pod, and the log names the setting.
 - Every failed send is logged as `mail_send_failed` with one code. The caller sees 503
   `mail-delivery-failed` with the same `code`. The mail service never logs a host name, an
   address or a server reply, so the code is the whole clue:
@@ -248,7 +280,7 @@ kubectl -n contractum logs deployment/mail --previous      # if the pod restarts
     `Mail.Send` permission, through admin consent or an Exchange assignment, and that any mailbox
     restriction includes this mailbox. A new restriction can take 30 minutes to 2 hours to apply.
     The steps are in
-    [Restrict Graph Mail.Send to one mailbox](outgoing-mail.md#restrict-graph-mailsend-to-one-mailbox).
+    [Restrict the mail app to one mailbox](outgoing-mail.md#restrict-graph-mailsend-to-one-mailbox).
   - `graph-throttled`: the service was asked to slow down for longer than the mail service
     waits. Contracts tries again later. `graph-unreachable`: no answer came in time or the
     connection failed. Check that the pod can reach `login.microsoftonline.com` and

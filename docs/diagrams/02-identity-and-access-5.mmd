@@ -1,6 +1,6 @@
 flowchart TD
     A["Check: principal, permission, folder"] --> G{"PrincipalGate: live and admitted?"}
-    G -- "no: 401 or 403 principal-not-registered" --> RG["Record denial: gate_refused"]
+    G -- "no: 401, or 403 principal-not-registered or sign-in-method-disabled" --> RG["Record denial: gate_refused, then answer the 401 or 403"]
     G -- "Graph down" --> U["503: nothing recorded"]
     G -- yes --> P1{"password:rotate?"}
     P1 -- yes --> P2{"local user signed in with a JWT?"}
@@ -10,20 +10,21 @@ flowchart TD
     R -- yes --> FORB
     R -- no --> AC{"authz:check?"}
     AC -- yes --> ALLOW
-    AC -- no --> K{"known permission?"}
+    AC -- no --> K{"known, non-special permission?"}
     K -- no --> FORB
     K -- yes --> T{"permission target"}
     T -- principal --> PL{"read-only PAT asking for a write?"}
     PL -- yes --> FORB
-    PL -- no --> ALLOW
+    PL -- no --> IO
     T -- root --> RT{"held at ROOT?"}
     RT -- yes --> IO
     RT -- no --> FORB
-    T -- folder --> F{"folder exists?"}
-    F -- no --> NF
-    F -- yes --> E["Effective roles: grants on folder and ancestors, own, local groups, Entra groups, minus block cut"]
+    T -- folder --> F{"folder given and exists?"}
+    F -- "no folder id" --> FORB
+    F -- "unknown folder" --> NF
+    F -- yes --> E["Effective roles: grants on folder and ancestors, own, local groups, Entra groups, minus block cut - folder:set-block is judged at the parent"]
     E --> H{"permission held? read-only PAT keeps reads only"}
-    H -- yes --> IO{"interactive-only and not a JWT?"}
+    H -- yes --> IO{"interactive-only and not a person signed in with a JWT?"}
     IO -- yes --> RI["Record denial: interactive_required, then 403 interactive-session-required"]
     IO -- no --> ALLOW["ALLOW"]
     H -- no --> VV{"visible_via permission held here?"}

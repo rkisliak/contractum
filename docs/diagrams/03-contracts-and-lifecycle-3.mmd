@@ -7,7 +7,7 @@ sequenceDiagram
     participant N as NATS AUDIT stream
     A->>C: POST .../drafts/{draft_id}/publish with If-Match
     C->>C: policy contract:publish, folder writable, If-Match present
-    C->>DB: unlocked read of bytes, attachments, baseline, floor, link facts
+    C->>DB: unlocked read of bytes, attachments, baseline, floor, link facts - identity down is 503
     C->>V: POST /internal/v1/validation/folders/{folder_id}/runs, publish mode, caller bearer
     alt validation down, slow, 5xx or hash mismatch
         V-->>C: no clean answer
@@ -20,7 +20,7 @@ sequenceDiagram
         V-->>C: report, run_id, pins, engine_version, schema_sha
         C->>DB: lock contract, then draft
         alt state changed during the gate
-            C-->>A: 412 precondition-failed, or 409 rules-changed, semver-conflict, baseline-changed
+            C-->>A: 412 precondition-failed, 409 rules-changed, semver-conflict or baseline-changed, 422 odcs-id-mismatch or invalid-version
         else all re-checks pass
             C->>DB: draft becomes published with pins, plus outbox event, one commit
             C-->>A: 201 version_id, semver, status, ETag, Location

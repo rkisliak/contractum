@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 660" width="1200" height="660" role="img" aria-labelledby="t d">
 <title id="t">Card notifications</title>
-<desc id="d">A lifecycle event travels from the contracts outbox through NATS to the notice consumer, becomes card notices and deliveries, and the delivery worker sends a signed webhook or asks the mail service to send an email. The sunset scheduler adds notices directly.</desc>
+<desc id="d">A lifecycle event travels from the contracts outbox through NATS to the notice consumer, becomes card notices and deliveries, and the delivery worker sends a signed webhook or asks the mail service to send an email, which goes out by SMTP or Microsoft Graph sendMail. The sunset scheduler adds notices directly.</desc>
 <defs>
   <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
   <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#DC2626"/></marker>
@@ -49,13 +49,13 @@
 <rect x="940" y="330" width="230" height="100" rx="12" fill="#4F46E5" fill-opacity="0.10" stroke="#4F46E5" stroke-width="2"/>
 <text class="t" x="954" y="354">Card webhook URL</text>
 <text class="s" x="954" y="375">Standard Webhooks, signed</text>
-<text class="s" x="954" y="394">SSRF check on every try</text>
+<text class="s" x="954" y="394">host allow-list, SSRF check</text>
 <rect x="940" y="470" width="230" height="80" rx="12" fill="#DB2777" fill-opacity="0.10" stroke="#DB2777" stroke-width="2"/>
 <text class="t" x="954" y="494">mail service</text>
 <text class="s" x="954" y="515">/internal/v1/mail/send</text>
 <rect x="940" y="580" width="230" height="60" rx="12" fill="#94A3B8" fill-opacity="0.10" stroke="#94A3B8" stroke-width="2" stroke-dasharray="7 5"/>
-<text class="t" x="954" y="604">SMTP server</text>
-<text class="s" x="954" y="625">dev: Mailpit</text>
+<text class="t" x="954" y="604">SMTP server or Graph</text>
+<text class="s" x="954" y="625">dev: Mailpit or fake-graph</text>
 <text class="s" x="1170" y="450" text-anchor="end" style="fill:#64748B">dev: webhook-sink</text>
 <path id="n1" class="edge" d="M155,150 L155,248" marker-end="url(#arr)"/>
 <path id="n2" class="edge" d="M280,292 C320,292 320,105 358,105" marker-end="url(#arr)"/>

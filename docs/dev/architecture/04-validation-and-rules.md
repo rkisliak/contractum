@@ -160,7 +160,7 @@ Where in the code: `shared/dc-rules/src/dc_rules/model.py` (the rule model),
 A rule set lives in a folder of any level (Root, Organization, Project or Team), or in the special
 **platform** scope, which has no folder.
 
-![State diagram: a rule set draft is saved with If-Match, checked on publish, refused with 422 or frozen as version N, and a version can be deprecated](../../images/diagrams/04-validation-and-rules-1.png)
+![State diagram: a rule set draft is saved with If-Match and can be deleted until its first publish; publish checks it, refuses with 422 or 412, or freezes it as version N, and a version can be deprecated](../../images/diagrams/04-validation-and-rules-1.png)
 
 ### How does a draft become a version?
 

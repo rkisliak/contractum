@@ -17,13 +17,17 @@ sequenceDiagram
     N->>K: deliver event, filter audit.contracts.>
     K->>DB: one card_notice per card plus pending card_notice_delivery per channel
     K->>N: ack
+    W->>W: read the notifications settings from identity with the notifier key, cached 30 s
     W->>DB: claim due deliveries, FOR UPDATE SKIP LOCKED, lease
     alt webhook channel
+        W->>W: host on the allowed webhook hosts list, else failed with no request
         W->>W: resolve host again, refuse non-global address
         W->>H: signed POST, webhook-id, webhook-timestamp, webhook-signature
         H-->>W: 2xx
     else email channel
+        W->>W: render subject and text from the email templates
         W->>M: POST /internal/v1/mail/send with mail_api_key
-        M-->>W: accepted, mail goes out by SMTP
+        M-->>W: 200 with counts, or 503 mail-delivery-failed with a code
+        Note over W,M: mail sends by SMTP or Microsoft Graph - see 06, outgoing mail
     end
     W->>DB: record delivered, or schedule a retry

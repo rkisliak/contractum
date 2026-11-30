@@ -10,7 +10,7 @@ and NATS start. Each service migrates its own database, the services start and T
 on **one** host port, 8443. In both topologies, the gateway does only TLS, CORS, limits and routing.
 Every security check lives in the services.
 
-![Startup order: dev-init first; then Postgres, NATS and the dev stand-ins; then the four migrate jobs; then identity; then contracts, validation, audit and mail; then api-docs. Traefik and the problem responder start early and route to services as they become healthy.](images/06-startup-order.svg)
+![Startup order: dev-init, the problem responder, ui, the mock sign-in server and mailpit first; then Postgres, NATS, the other dev stand-ins and Traefik; then the four migrate jobs; then identity; then contracts, validation, audit and mail; then api-docs. Traefik routes to each service as it becomes healthy.](images/06-startup-order.svg)
 
 *Edit this diagram: [drawio/06-platform.drawio](drawio/06-platform.drawio), pages "Startup order",
 "Network topology" and "Gateway routing".*
@@ -22,7 +22,7 @@ The picture shows the Compose stack. The numbers match the start-up stages in th
 2. **Postgres, NATS** and the development stand-ins (`fake-graph`, `webhook-sink`) start once
    `dev-init` has finished. `mock-oidc`, `mailpit`, `problem-responder` and `ui` need nothing and
    start straight away. **Traefik** also starts here: it waits for `dev-init` to finish and for
-   `problem-responder` and `ui` to be healthy. (The picture does not show the `ui` container.)
+   `problem-responder` and `ui` to be healthy.
 3. The four **migrate jobs** (`identity-migrate`, `contracts-migrate`, `validation-migrate`,
    `audit-migrate`) run `upgrade head` once Postgres is healthy, then exit.
 4. **identity** starts after its migration, Postgres, NATS and `fake-graph` are ready.
@@ -37,7 +37,7 @@ and `scripts/e2e.sh` wait for the whole stack (`docker compose up --wait`).
 
 ## How does the gateway route and limit requests?
 
-![Flowchart: a client reaches the Traefik entry point on port 443; the path prefix picks the router, each router runs its middleware chain and ends at its service, and everything else goes to the catch-all 404](../../images/diagrams/06-platform-and-operations-1.png)
+![Flowchart: a client reaches the Traefik entry point on port 443; the matching router runs its middleware chain and ends at its service: the four modules, api-docs, the development-only Entra route to the mock sign-in server and the ui for GET and HEAD; everything else goes to the catch-all 404](../../images/diagrams/06-platform-and-operations-1.png)
 
 Traefik v3.8 is configured by files only: `gateway/traefik.yml` (static) and
 `gateway/dynamic/*.yml` (routers, middlewares, TLS).
@@ -203,7 +203,7 @@ Deployments run the same images on Kubernetes with the Helm chart in `deploy/hel
 the install, configuration and upgrade steps, see
 [Deploy on Kubernetes](../../admin/deploy-kubernetes.md).
 
-![Flowchart: users reach the gateway Service and the Traefik Deployment, which routes to the edge pods and the app pods; the app pods use Postgres and NATS, and the migration Job prepares the databases](../../images/diagrams/06-platform-and-operations-2.png)
+![Flowchart: users reach the gateway Service and the Traefik Deployment, which routes to the edge pods and four app pods; those four use Postgres and NATS, the migration Job prepares the databases, and mail sends through an SMTP server or Microsoft Graph, or the optional Mailpit](../../images/diagrams/06-platform-and-operations-2.png)
 
 | Piece | What the chart creates |
 |---|---|

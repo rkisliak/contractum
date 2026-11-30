@@ -1,6 +1,6 @@
 stateDiagram-v2
     direction LR
-    [*] --> Draft: create, upload, from-template, starter or from-version
+    [*] --> Draft: upload, from-template, starter or from-version
     Draft --> Draft: PUT drafts/ID saves, revision plus 1
     Draft --> [*]: DELETE drafts/ID
     Draft --> Latest: POST drafts/ID/publish, first publish
@@ -10,6 +10,7 @@ stateDiagram-v2
     Preview --> Latest: POST versions/REF/promote
     Older --> Latest: POST versions/REF/promote
     Preview --> Older: a higher version is promoted
+    Older --> Preview: a lower version is promoted
     Preview --> Unpublished: POST versions/REF/unpublish
     Older --> Unpublished: POST versions/REF/unpublish
     Unpublished --> Preview: POST versions/REF/republish, higher than Latest

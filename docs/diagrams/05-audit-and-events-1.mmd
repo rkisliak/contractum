@@ -22,5 +22,9 @@ sequenceDiagram
     end
     Audit->>JS: fetch a batch from consumer audit-writer
     JS-->>Audit: message
-    Audit->>ADB: INSERT ... ON CONFLICT event_id DO NOTHING
+    alt the event can be stored
+        Audit->>ADB: INSERT ... ON CONFLICT event_id DO NOTHING
+    else it keeps failing until max_deliver
+        Audit->>ADB: write it to audit_dead_letter
+    end
     Audit->>JS: ack

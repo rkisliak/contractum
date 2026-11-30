@@ -525,7 +525,7 @@ The numbers match the picture above.
    [outgoing mail setup](../../admin/outgoing-mail.md) says, and never retries; the contracts
    worker owns the retries. In the Compose stack, the SMTP server is Mailpit.
 
-![Sequence: a deprecate commits a version change and an outbox event; the relay publishes it to NATS, the notice consumer writes notices and deliveries, and the delivery worker sends a signed webhook and an email through the mail service](../../images/diagrams/03-contracts-and-lifecycle-4.png)
+![Sequence: a deprecate commits a version change and an outbox event; the relay publishes it to NATS, the notice consumer writes notices and deliveries, and the delivery worker sends a signed webhook to an allowed host and an email through the mail service](../../images/diagrams/03-contracts-and-lifecycle-4.png)
 
 ### How are teams warned before a sunset?
 

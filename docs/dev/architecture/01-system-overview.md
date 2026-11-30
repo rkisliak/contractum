@@ -183,7 +183,7 @@ call from flow 2.
 
 The same journey as a sequence diagram:
 
-![Diagram: The life of one API request](../../images/diagrams/01-system-overview-1.png)
+![Sequence: the request passes Traefik, contracts verifies the token and asks identity, a publish asks validation first, the change and its outbox row commit in one transaction, the client gets 201, and the relay sends the event through NATS to audit](../../images/diagrams/01-system-overview-1.png)
 
 ## How are the networks separated?
 

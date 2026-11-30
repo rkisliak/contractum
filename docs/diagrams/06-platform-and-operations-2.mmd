@@ -16,6 +16,11 @@ flowchart LR
     subgraph BACK["Backing services, bundled or external"]
         PG[("postgres StatefulSet or managed server")]
         NA[("nats StatefulSet or external server")]
+        MP["mailpit Deployment, evaluation only"]
+    end
+    subgraph OUT["Outside the namespace"]
+        SMTP["SMTP server"]
+        MS["Microsoft Entra ID and Graph"]
     end
     MJ["Job migrate-r revision"] --> PG
     GW --> EDGE
@@ -23,6 +28,20 @@ flowchart LR
     GW --> CO
     GW --> VA
     GW --> AU
-    AD --> APP
-    APP --> PG
-    APP --> NA
+    AD -- "OpenAPI at start" --> ID
+    AD --> CO
+    AD --> VA
+    AD --> AU
+    CO -- "notice email" --> MA
+    ID --> PG
+    CO --> PG
+    VA --> PG
+    AU --> PG
+    ID --> NA
+    CO --> NA
+    VA --> NA
+    AU --> NA
+    MA --> SMTP
+    MA --> MS
+    MA -.-> MP
+    ID --> MS

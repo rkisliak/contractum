@@ -359,7 +359,7 @@ the same fields with `before`, `after` and a non-empty `changes`, and no `detail
 
 ## How does a reader query the audit trail?
 
-![Sequence: a reader asks for events through the gateway; audit verifies the token, asks identity for the folders where the reader holds audit:query and runs one filtered SQL query](../../images/diagrams/05-audit-and-events-3.png)
+![Sequence: a reader asks for events through the gateway; audit verifies the token, checks audit:list at identity, validates the filters, asks identity for the folders where the reader holds audit:query and runs one filtered SQL query](../../images/diagrams/05-audit-and-events-3.png)
 
 ### Which routes exist?
 

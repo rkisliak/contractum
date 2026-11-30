@@ -8,7 +8,8 @@ flowchart LR
     G --> H["8 apiVersion, kind, id gate"]
     H --> I["9 Structural report against vendored schema"]
     I --> J["10 Store raw bytes plus JSONB plus search fields"]
-    C -.->|415| X(("refused"))
+    B -.->|413| X(("refused"))
+    C -.->|415| X
     D -.->|422 or 413| X
     E -.->|422| X
     F -.->|422| X

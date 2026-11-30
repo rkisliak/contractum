@@ -260,6 +260,60 @@ async def test_grants_outside_the_subtree_or_without_manage_are_refused(
         assert grant_rows(sql, env, tree.team2) == []
 
 
+async def test_admins_grant_the_data_steward_inside_their_subtree_and_the_steward_grants_nothing(
+    make_identity: Callable[..., Any],
+    asgi_client: Any,
+    admin_token: AdminFlow,
+    fake_issuer: FakeIssuer,
+    sql: Sql,
+    folder_chain: FolderChain,
+    create_user: CreateUser,
+    grant: Grant,
+    grant_sql: GrantSql,
+) -> None:
+    env = make_identity()
+    async with asgi_client(env.app) as client:
+        admin = await admin_token(client, env)
+        tree = await build_tree(client, admin, env, sql, folder_chain)
+        other_org, _other_project, other_team = await folder_chain(
+            client, admin, tree.root, "other"
+        )
+        grantee = await create_user(client, admin, "steward-grantee")
+        grant_sql(env.db_url, "fake:oa", "org_admin", tree.org)
+        grant_sql(env.db_url, "fake:ta", "team_admin", tree.team)
+        grant_sql(env.db_url, "fake:ds", "data_steward", tree.project)
+        org_admin = fake_issuer.mint("oa")
+        team_admin = fake_issuer.mint("ta")
+        steward = fake_issuer.mint("ds")
+
+        for folder in (tree.project, tree.team2):
+            resp = await grant(client, org_admin, folder, grantee.principal_id, "data_steward")
+            assert resp.status_code == 201, resp.text
+        # Another Organization is outside the Org admin's subtree: 404, nothing written.
+        for folder in (other_org, other_team):
+            resp = await grant(client, org_admin, folder, grantee.principal_id, "data_steward")
+            assert resp.status_code == 404, resp.text
+            assert grant_rows(sql, env, folder) == []
+        resp = await grant(client, team_admin, tree.team, grantee.principal_id, "data_steward")
+        assert resp.status_code == 201, resp.text
+        # Only the Global admin grants at ROOT.
+        resp = await grant(client, org_admin, tree.root, grantee.principal_id, "data_steward")
+        assert resp.status_code == 404
+        resp = await grant(client, admin, tree.root, grantee.principal_id, "data_steward")
+        assert resp.status_code == 201, resp.text
+
+        # A Data Steward grants nothing: 403 where it reads the folder, 404 elsewhere.
+        before = len(outbox(sql, env, "grant.created"))
+        for role in Role:
+            resp = await grant(client, steward, tree.team, grantee.principal_id, role.value)
+            # The route gate refuses before the body is looked at (no grant:manage).
+            assert resp.status_code == 403, (role, resp.text)
+            assert slug_of(resp) == "forbidden", role
+        resp = await grant(client, steward, tree.team2, grantee.principal_id, "team_reader")
+        assert resp.status_code == 404
+        assert len(outbox(sql, env, "grant.created")) == before
+
+
 async def test_the_ceiling_is_evaluated_with_block_flags_applied(
     make_identity: Callable[..., Any],
     asgi_client: Any,

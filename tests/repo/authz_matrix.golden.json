@@ -9,6 +9,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -34,6 +35,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -59,6 +61,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -84,6 +87,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -109,6 +113,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -134,6 +139,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -166,6 +172,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -191,6 +198,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -216,6 +224,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -241,6 +250,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "200/200/200",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -266,6 +276,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -291,6 +302,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -316,6 +328,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -341,6 +354,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -366,6 +380,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -391,6 +406,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -416,6 +432,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -441,6 +458,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -466,6 +484,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -491,6 +510,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -516,6 +536,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -541,6 +562,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -566,6 +588,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -591,6 +614,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -616,6 +640,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -641,6 +666,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -666,6 +692,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -691,6 +718,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -716,6 +744,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -741,6 +770,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -766,6 +796,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -791,6 +822,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -816,6 +848,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -841,6 +874,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -866,6 +900,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -891,6 +926,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -916,6 +952,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -941,6 +978,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -966,6 +1004,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -991,6 +1030,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -1016,6 +1056,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -1041,6 +1082,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -1066,6 +1108,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -1091,6 +1134,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -1116,6 +1160,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -1141,6 +1186,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -1166,6 +1212,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "200/200/200",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -1191,6 +1238,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "200/200/200",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -1216,6 +1264,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -1241,6 +1290,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -1266,6 +1316,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "200/200/200",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -1291,6 +1342,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "200/200/200",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -1316,6 +1368,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -1341,6 +1394,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -1366,6 +1420,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -1391,6 +1446,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "200/200/200",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -1416,6 +1472,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "200/200/200",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -1441,6 +1498,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "200/200/200",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -1466,6 +1524,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "200/200/200",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -1491,6 +1550,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -1516,6 +1576,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "200/200/200",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -1541,6 +1602,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -1566,6 +1628,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -1591,6 +1654,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -1616,6 +1680,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -1641,6 +1706,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -1666,6 +1732,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -1691,6 +1758,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -1716,6 +1784,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -1769,6 +1838,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -1794,6 +1864,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -1819,6 +1890,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -1844,6 +1916,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -1869,6 +1942,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -1894,6 +1968,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -1919,6 +1994,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -1944,6 +2020,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -1969,6 +2046,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -1994,6 +2072,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "200/200/200",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -2019,6 +2098,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -2044,6 +2124,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -2069,6 +2150,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -2094,6 +2176,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "200/200/200",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -2119,6 +2202,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -2144,6 +2228,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -2169,6 +2254,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -2194,6 +2280,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "200/200/200",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -2219,6 +2306,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -2244,6 +2332,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -2269,6 +2358,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -2294,6 +2384,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -2319,6 +2410,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -2344,6 +2436,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -2369,6 +2462,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -2394,6 +2488,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -2419,6 +2514,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -2444,6 +2540,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -2469,6 +2566,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -2494,6 +2592,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -2519,6 +2618,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -2544,6 +2644,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -2569,6 +2670,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -2594,6 +2696,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -2619,6 +2722,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -2644,6 +2748,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -2669,6 +2774,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -2694,6 +2800,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -2733,6 +2840,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -2758,6 +2866,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -2783,6 +2892,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -2808,6 +2918,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -2833,6 +2944,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -2858,6 +2970,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -2883,6 +2996,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -2908,6 +3022,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -2933,6 +3048,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -2958,6 +3074,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -2983,6 +3100,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3008,6 +3126,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3033,6 +3152,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3058,6 +3178,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -3083,6 +3204,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -3108,6 +3230,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -3133,6 +3256,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3158,6 +3282,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3183,6 +3308,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -3215,6 +3341,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3240,6 +3367,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3265,6 +3393,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -3290,6 +3419,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -3315,6 +3445,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -3340,6 +3471,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3365,6 +3497,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -3390,6 +3523,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3415,6 +3549,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3440,6 +3575,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -3465,6 +3601,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3490,6 +3627,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3515,6 +3653,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3540,6 +3679,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -3565,6 +3705,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -3590,6 +3731,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -3615,6 +3757,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3640,6 +3783,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -3665,6 +3809,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -3690,6 +3835,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -3715,6 +3861,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -3748,6 +3895,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -3773,6 +3921,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3798,6 +3947,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3823,6 +3973,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -3848,6 +3999,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -3873,6 +4025,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3898,6 +4051,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -3923,6 +4077,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -3948,6 +4103,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "403/403/403",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -3973,6 +4129,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -3998,6 +4155,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -4023,6 +4181,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -4048,6 +4207,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "403/403/403",
    "global_admin": "200/200/200",
    "global_reader": "403/403/403",
    "notifier": "404/404/404",
@@ -4073,6 +4233,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -4098,6 +4259,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",
+   "data_steward": "200",
    "global_admin": "200",
    "global_reader": "200",
    "notifier": "200",
@@ -4123,6 +4285,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -4148,6 +4311,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "404/404/404",
    "global_admin": "200/200/200",
    "global_reader": "404/404/404",
    "notifier": "404/404/404",
@@ -4173,6 +4337,7 @@
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "403",
+   "data_steward": "403",
    "global_admin": "200",
    "global_reader": "403",
    "notifier": "403",
@@ -4198,6 +4363,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",
@@ -4223,6 +4389,7 @@
   "restricted_global_admin": "403/403/403",
   "roles": {
    "consumer": "404/404/404",
+   "data_steward": "200/200/200",
    "global_admin": "200/200/200",
    "global_reader": "200/200/200",
    "notifier": "404/404/404",

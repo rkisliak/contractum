@@ -5874,7 +5874,7 @@ export interface components {
          * Role
          * @enum {string}
          */
-        Role: "global_admin" | "global_reader" | "org_admin" | "org_reader" | "project_admin" | "project_editor" | "team_admin" | "team_editor" | "team_reader" | "policy_manager" | "consumer" | "notifier";
+        Role: "global_admin" | "global_reader" | "org_admin" | "org_reader" | "project_admin" | "project_editor" | "team_admin" | "team_editor" | "team_reader" | "policy_manager" | "data_steward" | "consumer" | "notifier";
         /** RuleDef */
         RuleDef: {
             /** Condition */

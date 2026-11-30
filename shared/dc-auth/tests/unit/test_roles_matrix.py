@@ -41,7 +41,7 @@ def test_there_are_exactly_thirteen_roles_with_the_decided_names() -> None:
         "consumer",
         "notifier",
     }
-    assert Role.DATA_STEWARD == "data_steward"
+    assert Role.DATA_STEWARD.value == "data_steward"
     assert list(Role).index(Role.DATA_STEWARD) == list(Role).index(Role.POLICY_MANAGER) + 1
 
 

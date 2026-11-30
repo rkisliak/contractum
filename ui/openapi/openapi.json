@@ -7524,6 +7524,7 @@
           "team_editor",
           "team_reader",
           "policy_manager",
+          "data_steward",
           "consumer",
           "notifier"
         ],

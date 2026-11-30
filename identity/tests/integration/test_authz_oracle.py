@@ -98,9 +98,16 @@ PERMISSIONS_UNDER_TEST = (
     "contract:read-metadata",
     "contract:create",
     "folder:set-block",
+    "glossary:read",
+    "glossary:approve-own",
 )
 # interactive_only permissions (D-79): a folder one with a visibility fallback, one root-evaluated.
-INTERACTIVE_PERMISSIONS_UNDER_TEST = ("grant:manage", "service-account:deactivate", "user:create")
+INTERACTIVE_PERMISSIONS_UNDER_TEST = (
+    "grant:manage",
+    "service-account:deactivate",
+    "user:create",
+    "glossary:approve",
+)
 
 
 def grantee_type_of(identity: str) -> str:
@@ -540,6 +547,7 @@ SCOPE_PERMISSIONS = (
     "contract:read-metadata",
     "template:read",
     "group:read",
+    "glossary:read-approved",
 )
 
 
@@ -809,3 +817,33 @@ def test_a_pat_or_key_is_refused_what_its_owner_may_do_interactively_and_only_th
         "local user PAT": "interactive-session-required",
         "entra user PAT": "interactive-session-required",
     }
+
+
+def test_data_steward_grants_at_every_folder_kind_equal_the_oracle(rbac_db: str) -> None:
+    # A steward at each kind, and a user who is Policy Manager at the Organization and Data
+    # Steward at the Team: content is readable only where the steward grant applies.
+    scenario = _chain_scenario(
+        grants=[
+            GrantSpec(0, ("user", "fake:u1"), "data_steward"),
+            GrantSpec(1, ("user", "fake:u2"), "policy_manager"),
+            GrantSpec(3, ("user", "fake:u2"), "data_steward"),
+            GrantSpec(2, ("user", "fake:u3"), "data_steward"),
+            GrantSpec(1, ("local_group", "0"), "data_steward"),
+        ],
+    )
+    scenario = Scenario(
+        scenario.shape, scenario.blocks, frozenset({(0, LOCAL_ID)}), (), scenario.grants
+    )
+    loaded = load_scenario(rbac_db, scenario)
+    asyncio.run(assert_matches_oracle(rbac_db, loaded))
+    asyncio.run(assert_scope_matches_oracle(rbac_db, loaded))
+
+    ids = loaded.folder_ids
+    combined = _scope_for(rbac_db, loaded, "fake:u2", "contract:read")
+    assert not combined.all and combined.folder_ids == {ids[3]}
+    metadata = _scope_for(rbac_db, loaded, "fake:u2", "contract:read-metadata")
+    assert metadata.folder_ids == set(ids[1:])
+    steward_at_root = _scope_for(rbac_db, loaded, "fake:u1", "glossary:approve")
+    assert steward_at_root.all and steward_at_root.excluded_subtrees == frozenset()
+    own = _scope_for(rbac_db, loaded, "fake:u1", "glossary:approve-own")
+    assert own.is_empty  # only the Global admin approves its own proposals

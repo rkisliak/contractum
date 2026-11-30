@@ -396,9 +396,13 @@ def test_an_org_admin_sees_its_organization_but_no_root_only_event(dbs: Database
     assert got["fake:u1"] == _at(loaded, 1, 2, 3)
 
 
-@pytest.mark.parametrize("role", ["policy_manager", "org_reader", "consumer", "team_reader"])
+@pytest.mark.parametrize(
+    "role", ["policy_manager", "data_steward", "org_reader", "consumer", "team_reader"]
+)
 def test_roles_without_audit_query_see_nothing(dbs: Databases, role: str) -> None:
-    folder = 0 if role in ("policy_manager", "consumer") else (1 if role == "org_reader" else 3)
+    # A Data Steward reads a term's history through the glossary, never the audit query.
+    at_root = ("policy_manager", "data_steward", "consumer")
+    folder = 0 if role in at_root else (1 if role == "org_reader" else 3)
     got, _ = _event_ids(dbs, _scenario(grants=[GrantSpec(folder, "fake:u1", role)]))
     assert got["fake:u1"] == frozenset()
 

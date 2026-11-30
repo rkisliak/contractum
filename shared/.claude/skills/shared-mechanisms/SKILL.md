@@ -14,17 +14,17 @@ Use before changing anything under `shared/`.
      problem handlers, routers, internal routers (excluded from OpenAPI), `/healthz`, `/readyz`,
      and the outbox relay when NATS and an outbox model are configured.
    - `dc_core.openapi.build_openapi(app, service=)` is installed by `create_app` as a cached
-     `app.openapi` (PLAT-06, D-179). Per operation it defaults `tags` to the service name, sets
+     `app.openapi`. Per operation it defaults `tags` to the service name, sets
      `security` from `find_policy(route.dependant)` (`[]` for `public()`, `[{"bearerAuth": []}]`
      otherwise), adds the common statuses (400, 429; 401, 403, 503 when guarded; 404 with a
      path parameter; 422 with parameters or a body; 413 with a body) and rewrites every 4xx/5xx
      to `application/problem+json` with `$ref` `Problem`, keeping the route's description; it
      removes FastAPI's `HTTPValidationError`/`ValidationError`. `PROBLEM_SCHEMA` and
      `BEARER_SCHEME` are module data and must stay byte-identical across services, so the
-     gateway merge de-duplicates them (D-177): any change to them is a change to every service
+     gateway merge de-duplicates them: any change to them is a change to every service
      document and to the merged one. `tests/repo/test_openapi_completeness.py` (fixture
      `service_apps` in `tests/repo/conftest.py`) checks every service document.
-   - `dc_core.nul_guard` (Phase 7 post-fix): `PolicyRouter`'s default route class is `NulGuardRoute`,
+   - `dc_core.nul_guard`: `PolicyRouter`'s default route class is `NulGuardRoute`,
      which answers 422 `validation-error` (`errors[{pointer, detail}]`, never the value) for a NUL
      (U+0000) or a lone UTF-16 surrogate (U+D800 to U+DFFF, e.g. JSON `"\ud800"`) in any query
      parameter or in a JSON body FastAPI parses, before authentication and the database
@@ -39,16 +39,16 @@ Use before changing anything under `shared/`.
      `dc_odcs` gate (`malformed-document`).
    - `PolicyRouter` refuses a route without `require()` or `public()` at definition time;
      `assert_all_routes_have_policy` is the walker backstop and refuses a vacuous walk
-     (`min_routes`). `assert_all_routes_have_policy(known_permissions=frozenset(PERMISSIONS))` also fails
-     on a `require()` permission string that is not a registered key.
+     (`min_routes`). `assert_all_routes_have_policy(known_permissions=frozenset(PERMISSIONS))` also
+     fails on a `require()` permission string that is not a registered key.
    - `ProblemError(status, slug, title, detail, **extensions)` renders
      `application/problem+json` with `type` `urn:dc:problem:<slug>`; 422 bodies carry
      `errors[{pointer, detail}]` and never echo input.
    - `UnitOfWork` (`audit()`, `commit()`) plus `AuditColumnsMixin` and `OutboxMixin`: audit
-     columns come from the actor, snapshots from `__audit_fields__`, and the tripwire raises on an
-     audited write without an event.
+     columns come from the actor, snapshots from `__audit_fields__`, and a `before_commit` check
+     raises on an audited write without an event.
    - `EventPublisher`, `build_envelope`, `subject_for`, `OutboxRelay`, `migration_cli`.
-   - Access events (Phase 7, AUD-04, D-171, D-185): `dc_core.events.build_access_envelope(*,
+   - Access events: `dc_core.events.build_access_envelope(*,
      service, aggregate_type, aggregate_id, action, actor, scope_path, request_id, detail)` builds a
      JSON-safe envelope (UUIDv7 `event_id`, UTC `occurred_at`, `category` `access`, `before` and
      `after` always None, `schema_version` 1); `detail` must already be flat and allow-listed by the
@@ -78,8 +78,8 @@ Use before changing anything under `shared/`.
      (different 422 semantics).
 2. **dc-auth public contracts**
    - `IssuerRegistry`/`IssuerConfig` (issuer, JWKS URI, audiences, algorithms, namespace,
-     `kind`, `tenant_id`, required claims) and `TokenVerifier` produce a `Principal(id, type, ...)`; algorithm allow-list, required claims
-     and a generic 401 for every failure. Claims never grant authority. A generic `oidc` issuer
+     `kind`, `tenant_id`, required claims) and `TokenVerifier` produce a
+     `Principal(id, type, ...)`; algorithm allow-list, required claims and a generic 401 for every failure. Claims never grant authority. A generic `oidc` issuer
      yields `<namespace>:<sub>`; the `entra` kind (strict v2 mapper, one issuer entry per tenant)
      yields `entra:<tenant guid>:<oid>` and its type (`user` or `service_principal`) comes from
      `idtyp`/`scp`, never from a `ptype`, `roles` or `groups` claim. The `entra` and `sa`
@@ -89,7 +89,7 @@ Use before changing anything under `shared/`.
      `dc_identity.principal_ids.parse_principal_id` is the one parser of `local:`, `entra:` and
      `sa:` ids (canonical lowercase only); identity's `PrincipalGate` admits Entra principals by
      registration before any decision.
-   - `dc_auth.roles` is the Phase 2 authorization model as frozen data: `Role`, `ROLE_LEVELS`
+   - `dc_auth.roles` is the authorization model as frozen data: `Role`, `ROLE_LEVELS`
      (folder kinds a role may be granted at), `PERMISSIONS` (the registry, each a `PermissionSpec`
      with `target`, `access` (required, `read` or `write`), `evaluated_at`, `visible_via` and
      `interactive_only`), `READ_PERMISSIONS` (derived from `access`; all a read-only PAT holds),
@@ -98,12 +98,12 @@ Use before changing anything under `shared/`.
      `interactive_only` ones. No code branches on a role name; a model change is a diff to this file.
      `dc_auth.oracle` is the brute-force reference implementation (pure Python) that identity's SQL
      evaluator and the Hypothesis tests are proven against; keep it a literal reading of the rules.
-   - Phase 5 adds `ruleset:read`, `ruleset:read-published`, `ruleset:create`, `ruleset:update`,
+   - The rule-set permissions are `ruleset:read`, `ruleset:read-published`, `ruleset:create`, `ruleset:update`,
      `ruleset:publish`, `ruleset:deprecate`, `ruleset:mandate` and `contract:validate` (read-class). The
      constant `_FOLDER_READ` pairs `folder:read` with `ruleset:read-published` so no role gets one
      without the other; use it wherever a role lists `folder:read`.
    - `Decision.permissions` is the set of permissions the caller holds at the target folder
-     (empty unless allowed); handlers use it for redaction (D-36). `FolderScope` is
+     (empty unless allowed); handlers use it for redaction. `FolderScope` is
      `all` minus `excluded_subtrees` plus exact `folder_ids`; `covers(folder_id, ancestor_ids)`
      answers whether a folder is visible (ancestor ids root-first, including the folder itself).
    - `Authorizer` protocol (`check`, `accessible_folders`), `RemoteAuthorizer` (forwards the
@@ -113,7 +113,7 @@ Use before changing anything under `shared/`.
      become 503, and nothing ever becomes ALLOW. `remote_authorizer_factory` builds each
      `RemoteAuthorizer` with `check_context(request)` (`app.state.service` and the matched route
      template, `unknown` when absent), sent as `service`/`route` in the check body so identity can
-     record who asked on a denial (D-173); every call also forwards the caller's `X-Request-ID`
+     record who asked on a denial; every call also forwards the caller's `X-Request-ID`
      (the correlation id) so the denial row carries the originating request id. `AuthzCheckIn`
      turns a malformed `service`/`route` into None, never a 422. `require(permission, target=,
      allow_restricted=)`, `unit_of_work`, `auth_lifespan`.
@@ -130,21 +130,20 @@ Use before changing anything under `shared/`.
 3. **dc-odcs public contracts** (`dc_odcs.__all__`): `parse_contract`, `ParsedContract`,
    `ContractRejected`, `validate_structure`, `StructuralReport`, `extract_search_fields`,
    `load_yaml`, `load_json`, `SUPPORTED_API_VERSIONS`, `ALLOWED_MEDIA_TYPES`, `MAX_ODCS_ID_LENGTH`
-   (255, the one bound on an ODCS id: the gate and every contracts API model use it, quick
-   261120-lbz). Schemas are vendored
-   per version under `schemas/` with `MANIFEST.json`; never fetch a "latest" schema.
-   **`dc_odcs.diff` (Phase 6)** is the one breaking-change classifier; contracts and validation
+   (255, the one bound on an ODCS id: the gate and every contracts API model use it). Schemas are
+   vendored per version under `schemas/` with `MANIFEST.json`; never fetch a "latest" schema.
+   **`dc_odcs.diff`** is the one breaking-change classifier; contracts and validation
    both import it, never a second implementation. Public names: `compare(before, after, *,
    max_changes)` -> `DiffResult` (`changes`, `counts`, `changes_total`, `truncated`,
    `classifier_version`, `as_binding()`), `Change`, `required_bump(result, *, declared,
    stable_major_floor)` -> `BumpVerdict`, `CLASSIFIER_VERSION` (`odcs-compat-1`) and
    `ALLOWED_VALUE_ATTRIBUTES`. Rules for changing it:
-   - The package is stdlib-only (an acceptance grep enforces it): no `jsonschema_rs`, no
-     `deepdiff`, no `jsonpatch`. Never compare documents with deepdiff or jsonpatch: they key
+   - The package is stdlib-only (no test enforces it, so check the imports in review): no
+     `jsonschema_rs`, no `deepdiff`, no `jsonpatch`. Never compare documents with deepdiff or jsonpatch: they key
      arrays by index, so a reorder is noise and a rename is invisible; use `compare`.
    - Editing any row of `diff/table.py` (or the pairing in `diff/normalise.py`) changes stored
      report semantics: bump `CLASSIFIER_VERSION` in the same commit. Unmatched differences are
-     `unclassified` warnings by design (D-145).
+     `unclassified` warnings by design.
    - Pairing is tiered, never keyed per side: equal `id` (a different name is a rename), equal
      natural key (different ids are `id-changed`), equal content, then quality check fields.
      Duplicate natural keys get `name`, `name~2`, `name~3`; a removed or added subtree is one
@@ -160,11 +159,12 @@ Use before changing anything under `shared/`.
      must exercise every table code). `tests/oracle/` compares the table with datacontract-cli
      (`uv run pytest -m oracle shared/dc-odcs`, dev-only, network, never in CI or the lock); an
      intentional difference is an `allowlist.yaml` row with a reason.
-   - `required_bump` enforces only breaking-needs-major above the stable major floor (D-146;
-     `0.x` is not special, a floor of `None` means no stable release yet).
+   - `required_bump` enforces only breaking-needs-major above the stable major floor
+     (`0.x` is not special, a floor of `None` means no stable release yet).
 4. **Changing a contract.** Search for every caller (`grep -rn "<symbol>" identity contracts
-   validation audit`), change callers in the same commit, keep the import direction (`dc_*`
+   validation audit mail`), change callers in the same commit, keep the import direction (`dc_*`
    never import services), and run `bash scripts/ci.sh`, which also runs `lint-imports`.
 5. **Adding a dependency** to a shared library changes `uv.lock`; the lock is the approved set.
-   Do not add a package without review. Both Dockerfiles copy every member's `pyproject.toml`
+   Do not add a package without review. `infra/docker/service.Dockerfile` and
+   `infra/docker/e2e.Dockerfile` copy every member's `pyproject.toml`
    (`tests/repo/test_dockerfile_members.py` fails otherwise).

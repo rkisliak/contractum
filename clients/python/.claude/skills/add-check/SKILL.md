@@ -1,12 +1,12 @@
 ---
 name: add-check
-description: Teach the contractum test engine a new ODCS check by mapping a contract field to a CheckSpec in engine/plan.py and a kernel in engine/kernels.py, or to a Skipped reason, never reporting an unevaluated rule as passed.
+description: Teach the contractum test engine a new ODCS check by mapping a contract field to a CheckSpec in engine/checks.py, planned in engine/plan.py, and a kernel in engine/kernels.py, or to a Skipped reason, never reporting an unevaluated rule as passed.
 ---
 
 # add-check
 
 Use when `contractum test` must judge one more ODCS field (a property or quality-rule setting) or
-when a field that is skipped today becomes evaluable. Work from `clients/python`. The engine
+when a field the engine skips becomes evaluable. Work from `clients/python`. The engine
 (`src/contractum/engine/`) is pure: it imports no `click`, `rich` or network code, and never imports
 server code.
 
@@ -47,8 +47,8 @@ server code.
    `uv run python -m contractum.report.json_out --write-schema` and commit it.
 9. **Docs.** Update "Test data" and "Limits" in `docs/user/sdk-cli.md`; the docs-to-CLI test
    (`tests/unit/test_readme_quickstart.py`) keeps the commands and flags honest.
-10. **Gates (D-48).** The coverage floor is 98 percent, measured on unit plus integration runs
-    combined (never quote a unit-only figure as the SDK figure). Run, from `clients/python`:
+10. **Gates.** The coverage floor is 98 percent, measured on the unit, integration and live runs
+    combined (`scripts/combined_coverage.sh`) (never quote a unit-only figure as the SDK figure). Run, from `clients/python`:
     `uv run pytest -m unit -q`, `uv run mypy`, `uv run ruff check . && uv run ruff format --check .`,
     `uv run lint-imports --config pyproject.toml`. Python 3.11 is the floor: nothing newer
     than 3.11 (no `type` statements or PEP 695 generics).

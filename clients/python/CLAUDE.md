@@ -20,7 +20,7 @@ workspace and root ruff, so the server gates (lock, lint, coverage) never see th
 
 - No server code: `dc_core`, `dc_auth`, `dc_odcs`, `dc_rules`, `dc_identity`, `dc_contracts`,
   `dc_validation`, `dc_audit`, `dc_mail`, nor `fastapi`, `sqlalchemy`, `alembic`. Enforced by
-  import-linter (D-05) with a planted-violation test.
+  import-linter with a planted-violation test.
 - The engine and report modules stay free of `click`, `rich` and any network code; only the CLI
   layer touches click and rich, only the transport and auth layer touches the network.
 - `_generated/` is imported only by `_api.py`.
@@ -38,25 +38,25 @@ workspace and root ruff, so the server gates (lock, lint, coverage) never see th
 ## Rules
 
 - Licence: Apache-2.0 (`LICENSE` is the unmodified official text, the copyright line is in
-  `NOTICE`; D-46). Never copy the repository's noncommercial server licence into this package.
-- Dependencies use version ranges, never exact pins (D-03). `ruff` is the one dev exception and
+  `NOTICE`). Never copy the repository's noncommercial server licence into this package.
+- Dependencies use version ranges, never exact pins. `ruff` is the one dev exception and
   stays pinned so formatting is stable.
 - Read-only towards Contractum: GET (and HEAD) only, no POST at all. Enforced in `_transport.py`
   and by tests (`tests/unit/test_write_fence_cli.py` asserts zero POSTs across every command).
-- Sign-in is a token only (D-36): `contractum login --token -` (or a hidden prompt on a terminal)
+- Sign-in is a token only: `contractum login --token -` (or a hidden prompt on a terminal)
   verifies the token with `GET /api/v1/identity/me` and stores it; `CONTRACTUM_TOKEN` is used as
   is. No password, browser, device-code or client-credentials sign-in, no Entra public client.
-- `_generated/` is vendored generator output pinned to openapi-python-client 0.30.0 (D-45). Its
+- `_generated/` is vendored generator output pinned to openapi-python-client 0.30.0. Its
   `httpx2` references are rewritten to `httpx` by the generator script (the SDK keeps one HTTP
   stack). Never edit it by hand; regenerate it and commit the result.
 - Secrets are never printed, logged or written into reports. Token examples use only the shape
   `dcp_<public_id>_<secret>`, never a value. Tests use the canary token and `assert_no_secret`.
 - Exit codes are 0 (success), 1 (data does not match the contract) and 2 (usage or internal
   error, every `ContractumError`). Unexpected exceptions exit 2 and print only the type name.
-- Python 3.11 floor (D-37): stdlib `tomllib`, `datetime.UTC` and `typing.Self` are fine; nothing
+- Python 3.11 floor: stdlib `tomllib`, `datetime.UTC` and `typing.Self` are fine; nothing
   newer than 3.11 (no `type` statements, no PEP 695 generics). CI runs 3.11 to 3.14, plus Windows,
   macOS, lowest-direct dependencies on 3.11 and the newest allowed releases on 3.14.
-- Coverage floor is 98 percent, measured on the unit, integration and live runs combined (D-48):
+- Coverage floor is 98 percent, measured on the unit, integration and live runs combined:
   `scripts/combined_coverage.sh` labels its figure `unit+integration+live` (or `unit+integration`,
   `unit+live`, `unit only` when the stack or Docker is missing; `--require-integration` refuses
   to measure without both). The unit-only CI job is an extra next to it; never present a
@@ -92,7 +92,7 @@ workspace and root ruff, so the server gates (lock, lint, coverage) never see th
 ## Module skills
 
 - `.claude/skills/add-check/SKILL.md`: teach the test engine a new ODCS check (a `CheckSpec` in
-  `engine/plan.py` plus a kernel in `engine/kernels.py`, or a `Skipped` reason; never report an
+  `engine/checks.py`, planned in `engine/plan.py`, plus a kernel in `engine/kernels.py`, or a `Skipped` reason; never report an
   unevaluated rule as passed).
 - `.claude/skills/regenerate-client/SKILL.md`: regenerate the vendored API client after an API change
   (`openapi/operations.txt`, `scripts/generate_client.py`, the fence test; never edit `_generated/`).
@@ -104,7 +104,7 @@ Run from `clients/python`:
 ```bash
 uv sync --all-extras                                   # install with the lock
 uv run pytest -m unit -q                               # unit tests
-bash scripts/combined_coverage.sh                      # coverage, labelled (unit+integration+live for D-48)
+bash scripts/combined_coverage.sh                      # coverage, labelled unit+integration+live
 CONTRACTUM_REQUIRE_DOCKER=1 uv run pytest -m live -q   # live database tests (needs Docker)
 CONTRACTUM_REQUIRE_DOCKER=1 CONTRACTUM_REQUIRE_ALL_EXTRAS=1 uv run pytest -m live -q  # fail, not skip
 uv run pytest -m unit -q tests/unit/test_live_docs.py  # live-source docs equal the code

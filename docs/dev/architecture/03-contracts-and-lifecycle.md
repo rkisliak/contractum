@@ -75,7 +75,7 @@ the template routes, the starter and copies. The pure part lives in the shared l
 (`dc_odcs.gate.parse_contract`). The service runs it in a worker thread (`asyncio.to_thread`), and
 parsing never blocks the event loop.
 
-![Flowchart: the ten ingest steps from authentication to storage, with the 413, 415, 400 and 422 refusals they can give](../../images/diagrams/03-contracts-and-lifecycle-1.png)
+![Flowchart: the ten ingest steps from authentication to storage, with the 413, 415 and 422 refusals they can give](../../images/diagrams/03-contracts-and-lifecycle-1.png)
 
 Step by step:
 
@@ -88,7 +88,7 @@ Step by step:
    `application/json` are accepted (**415 `unsupported-media-type`**). Parameters such as
    `; charset=` are dropped and the type is lower-cased. Ingest normalizes nothing else.
 4. **Empty body, size and encoding.** An empty body or bytes that are not valid UTF-8 are
-   **400 `malformed-document`**. A leading byte-order mark is skipped for parsing only. The
+   **422 `malformed-document`**. A leading byte-order mark is skipped for parsing only. The
    stored bytes and the hash keep it.
 5. **Strict parse.** JSON uses a strict loader. YAML uses `StrictCLoader`, a safe libyaml loader
    with YAML 1.1 surprises turned off:
@@ -96,7 +96,7 @@ Step by step:
    - duplicate keys, merge keys (`<<`), anchors and aliases are refused, so an "alias bomb" is
      never expanded;
    - nesting deeper than 128 levels is refused before the parse.
-   Any parse error is **400 `malformed-document`**, with the line and column when known.
+   Any parse error is **422 `malformed-document`**, with the line and column when known.
 6. **Mapping root.** The document must be an object, not a list or a scalar.
 7. **JSON-native walk.** The service walks the whole tree without recursion. It refuses anything
    PostgreSQL JSONB cannot store faithfully:

@@ -8,7 +8,9 @@ a range is a ``UsageError``, never clamped. Connecting is bounded by ``CONNECT_T
 Server statement timeouts do not bound a streamed read (each fetch is its own statement), so the
 deadline is kept here, on the client: ``Deadline.watchdog(cancel)`` runs one timer thread for the
 read and calls the engine's cancel when the time is up. The timer is always stopped when the
-read ends, cancels at most once, and nothing is retried after a timeout. The cancel runs outside
+read ends, cancels at most once, and nothing is retried after a timeout. A read that leaves the
+block after the time is up, before the timer claimed the cancel, has the cancel run by the block
+end instead, so the statement still running on the server is stopped. The cancel runs outside
 the deadline's lock, and the read waits at most ``CANCEL_GRACE`` seconds for a cancel that is
 still running when the read ends; a cancel that takes longer is ``cancel_stalled`` and the read
 goes on without it.
@@ -110,22 +112,34 @@ class Deadline:
         One timer thread per block; it is stopped when the block ends, and ``cancel`` is never
         started after that. A ``cancel`` that fails is not raised in the timer thread (nothing
         would see it there): the read then ends when the running statement returns, and the
-        deadline still reports expired. A ``cancel`` still running when the block ends gets at
-        most ``CANCEL_GRACE`` seconds; after that the block ends anyway and ``cancel_stalled``
-        tells the caller that the connection may be unusable.
+        deadline still reports expired. A block that ends after the time is up (not by Ctrl-C)
+        while the timer has not claimed the cancel yet claims it itself: the statement may still
+        run on the server. A ``cancel`` still running when the block ends gets at most
+        ``CANCEL_GRACE`` seconds; after that the block ends anyway and ``cancel_stalled`` tells
+        the caller that the connection may be unusable.
         """
         timer = threading.Timer(self.remaining(), self._fire, args=(cancel,))
         timer.daemon = True
         with self._lock:
             self._open = True
         timer.start()
+        interrupted = False
         try:
             yield
+        except BaseException as exc:
+            interrupted = not isinstance(exc, Exception)
+            raise
         finally:
             timer.cancel()
             with self._lock:
                 self._open = False
+                late = not self._fired and not interrupted and time.monotonic() >= self._ends
+                if late:
+                    self._fired = True
                 firing = self._fired
+            if late:
+                # Run where a hang cannot hold the reader: the grace below bounds the wait.
+                threading.Thread(target=self._run, args=(cancel,), daemon=True).start()
             if firing and not self._cancel_done.wait(CANCEL_GRACE):
                 self.cancel_stalled = True
 
@@ -134,6 +148,10 @@ class Deadline:
             if not self._open or self._fired:
                 return
             self._fired = True
+        self._run(cancel)
+
+    def _run(self, cancel: Callable[[], None]) -> None:
+        """Call the claimed ``cancel`` outside the lock and record how it ended."""
         try:
             cancel()
         except Exception:

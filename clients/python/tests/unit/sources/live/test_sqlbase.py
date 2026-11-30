@@ -237,7 +237,7 @@ def test_the_deadline_after_three_rows_cancels_once_and_keeps_the_rows() -> None
     assert (result.partial, result.stop_reason) == (True, "timeout")
 
 
-def test_a_deadline_noticed_between_batches_stops_with_timeout_without_cancel() -> None:
+def test_a_deadline_noticed_between_batches_stops_with_timeout_and_cancels_once() -> None:
     def slow() -> Iterator[pa.Table]:
         yield pa.table({"id": pa.array([1], pa.int64())})
         time.sleep(1.2)
@@ -251,6 +251,7 @@ def test_a_deadline_noticed_between_batches_stops_with_timeout_without_cancel() 
 
     assert result.rows_read in (1, 2)
     assert result.stop_reason == "timeout"
+    assert calls == [1]
 
 
 def test_the_deadline_before_the_first_row_is_a_timeout_error() -> None:

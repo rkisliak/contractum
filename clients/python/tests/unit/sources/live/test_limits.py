@@ -211,3 +211,114 @@ def test_a_timer_racing_the_block_end_never_starts_a_cancel_after_it() -> None:
         assert deadline.fired == fired and not deadline.cancel_stalled
         late.extend(1 for called_after in calls if called_after)
     assert late == []
+
+
+class _SilentTimer:
+    """A timer that never fires: the block end alone decides about the cancel."""
+
+    def __init__(self, interval: float, function: object, args: object = ()) -> None:
+        self.daemon = False
+
+    def start(self) -> None:
+        pass
+
+    def cancel(self) -> None:
+        pass
+
+
+def _no_timer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(limits.threading, "Timer", _SilentTimer)
+
+
+def test_a_block_that_ends_after_the_time_is_up_cancels_once_itself(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _no_timer(monkeypatch)
+    calls: list[str] = []
+    deadline = Deadline(0.01)
+
+    with deadline.watchdog(lambda: calls.append(threading.current_thread().name)):
+        time.sleep(0.02)
+        assert deadline.expired and not deadline.fired
+
+    assert len(calls) == 1
+    assert calls[0] != threading.current_thread().name
+    assert deadline.fired and not deadline.cancel_stalled and not deadline.cancel_failed
+    deadline._fire(lambda: calls.append("late timer"))
+    assert len(calls) == 1
+
+
+def test_a_block_that_ends_before_the_time_is_up_never_cancels(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _no_timer(monkeypatch)
+    calls: list[int] = []
+    deadline = Deadline(30)
+
+    with pytest.raises(ValueError), deadline.watchdog(lambda: calls.append(1)):
+        raise ValueError("driver error")
+
+    assert calls == []
+    assert not deadline.fired
+
+
+def test_a_block_that_fails_after_the_time_is_up_still_cancels(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _no_timer(monkeypatch)
+    calls: list[int] = []
+    deadline = Deadline(0.01)
+
+    with pytest.raises(ValueError), deadline.watchdog(lambda: calls.append(1)):
+        time.sleep(0.02)
+        raise ValueError("driver error")
+
+    assert calls == [1]
+    assert deadline.fired
+
+
+def test_ctrl_c_after_the_time_is_up_leaves_the_cancel_to_the_caller(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _no_timer(monkeypatch)
+    calls: list[int] = []
+    deadline = Deadline(0.01)
+
+    with pytest.raises(KeyboardInterrupt), deadline.watchdog(lambda: calls.append(1)):
+        time.sleep(0.02)
+        raise KeyboardInterrupt
+
+    assert calls == []
+    assert not deadline.fired
+
+
+def test_a_hung_cancel_at_the_block_end_is_bounded_by_the_grace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _no_timer(monkeypatch)
+    monkeypatch.setattr(limits, "CANCEL_GRACE", 0.2)
+    release = threading.Event()
+    deadline = Deadline(0.01)
+    try:
+        with deadline.watchdog(lambda: release.wait() and None):
+            time.sleep(0.02)
+            began = time.monotonic()
+
+        assert time.monotonic() - began < 0.2 + 1.0
+        assert deadline.fired and deadline.cancel_stalled
+    finally:
+        release.set()
+    assert deadline.wait_for_cancel(2)
+
+
+def test_a_failing_cancel_at_the_block_end_is_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
+    _no_timer(monkeypatch)
+
+    def cancel() -> None:
+        raise RuntimeError("cancel request refused")
+
+    deadline = Deadline(0.01)
+    with deadline.watchdog(cancel):
+        time.sleep(0.02)
+
+    assert deadline.fired and deadline.cancel_failed and not deadline.cancel_stalled

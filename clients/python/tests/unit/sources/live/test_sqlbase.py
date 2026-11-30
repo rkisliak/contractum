@@ -12,6 +12,7 @@ import pytest
 
 from contractum.errors import DataLoadError, SourceError, UsageError
 from contractum.sources.live import LiveSource, SourceDescriptor, TableRef
+from contractum.sources.live import limits as live_limits
 from contractum.sources.live.limits import MAX_BYTES, SampleLimits
 from contractum.sources.live.redact import Redactor
 from contractum.sources.live.sqlbase import SqlSource, bounded_read
@@ -680,3 +681,139 @@ def test_the_default_notice_is_one_line_on_stderr(capsys: pytest.CaptureFixture[
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == "first part second part\n"
+
+
+def _hung_cancel(adapter: _FakeAdapter, release: threading.Event) -> None:
+    """The cancel stops the statement, then hangs (a network abort or close that never ends)."""
+
+    def cancel() -> None:
+        adapter.calls.append("cancel")
+        adapter.cancelled.set()
+        release.wait()
+
+    adapter.cancel = cancel  # type: ignore[method-assign]
+
+
+def test_a_hung_cancel_ends_the_read_and_the_connection_is_never_reused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(live_limits, "CANCEL_GRACE", 0.2)
+    adapter = _FakeAdapter(1000, batch=1, stall_after=3)
+    release = threading.Event()
+    _hung_cancel(adapter, release)
+    rescue = threading.Timer(4, release.set)
+    rescue.start()
+    source = _source(adapter)
+    ref = source.resolve(["orders"])
+    try:
+        started = time.monotonic()
+        result = source.read(ref, ["id"], SampleLimits(100, 1))
+        took = time.monotonic() - started
+
+        assert took < 1 + 0.2 + 1.5
+        assert (result.rows_read, result.stop_reason) == (3, "timeout")
+        assert source.closed
+        assert "close" not in adapter.calls
+        with pytest.raises(UsageError, match="source is closed"):
+            source.resolve(["orders"])
+    finally:
+        release.set()
+        rescue.cancel()
+    for _ in range(100):
+        if "close" in adapter.calls:
+            break
+        time.sleep(0.02)
+    assert adapter.calls.count("cancel") == 1
+    assert adapter.calls.count("close") == 1
+    source.close()
+    assert adapter.calls.count("close") == 1
+
+
+def test_a_failed_cancel_closes_the_connection_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = _FakeAdapter(1000, batch=1, stall_after=3)
+
+    def refused() -> None:
+        adapter.calls.append("cancel")
+        adapter.cancelled.set()
+        raise RuntimeError("cancel request refused")
+
+    monkeypatch.setattr(adapter, "cancel", refused)
+    source = _source(adapter)
+    ref = source.resolve(["orders"])
+
+    result = source.read(ref, ["id"], SampleLimits(100, 1))
+
+    assert result.stop_reason == "timeout"
+    assert source.closed
+    assert adapter.calls[-2:] == ["cancel", "close"]
+    with pytest.raises(UsageError, match="source is closed"):
+        source.read(ref, ["id"], SampleLimits(100, 1))
+
+
+def test_a_failed_cancel_whose_close_fails_still_reports_the_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter = _FakeAdapter()
+
+    def slow(schema: str | None, table: str) -> list[tuple[str, str, object]]:
+        adapter.cancelled.wait(5)
+        raise _Cancelled("canceling statement due to user request")
+
+    def refused() -> None:
+        adapter.cancelled.set()
+        raise RuntimeError("cancel request refused")
+
+    def broken() -> None:
+        raise RuntimeError("socket gone")
+
+    monkeypatch.setattr(adapter, "resolve_rows", slow)
+    monkeypatch.setattr(adapter, "cancel", refused)
+    monkeypatch.setattr(adapter, "close", broken)
+    source = _source(adapter)
+
+    with pytest.raises(SourceError, match="did not answer within 1 seconds"):
+        source.resolve(["orders"], timeout=1)
+
+    assert source.closed
+    source.close()
+
+
+def test_a_hung_cancel_of_a_catalog_lookup_times_out_and_drops_the_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(live_limits, "CANCEL_GRACE", 0.2)
+    adapter = _FakeAdapter()
+    release = threading.Event()
+    _hung_cancel(adapter, release)
+
+    def slow(schema: str | None, table: str) -> list[tuple[str, str, object]]:
+        adapter.cancelled.wait(5)
+        raise _Cancelled("canceling statement due to user request")
+
+    monkeypatch.setattr(adapter, "resolve_rows", slow)
+    rescue = threading.Timer(4, release.set)
+    rescue.start()
+    source = _source(adapter)
+    try:
+        started = time.monotonic()
+        with pytest.raises(SourceError, match="did not answer within 1 seconds"):
+            source.resolve(["orders"], timeout=1)
+
+        assert time.monotonic() - started < 1 + 0.2 + 1.5
+        assert source.closed
+    finally:
+        release.set()
+        rescue.cancel()
+
+
+def test_a_cancel_that_returns_keeps_the_connection_open() -> None:
+    adapter = _FakeAdapter(1000, batch=1, stall_after=3)
+    source = _source(adapter)
+    ref = source.resolve(["orders"])
+
+    result = source.read(ref, ["id"], SampleLimits(100, 1))
+
+    assert result.stop_reason == "timeout"
+    assert not source.closed
+    assert "close" not in adapter.calls
+    assert source.resolve(["orders"]) == ref

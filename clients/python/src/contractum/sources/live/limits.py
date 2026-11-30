@@ -8,7 +8,10 @@ a range is a ``UsageError``, never clamped. Connecting is bounded by ``CONNECT_T
 Server statement timeouts do not bound a streamed read (each fetch is its own statement), so the
 deadline is kept here, on the client: ``Deadline.watchdog(cancel)`` runs one timer thread for the
 read and calls the engine's cancel when the time is up. The timer is always stopped when the
-read ends, cancels at most once, and nothing is retried after a timeout.
+read ends, cancels at most once, and nothing is retried after a timeout. The cancel runs outside
+the deadline's lock, and the read waits at most ``CANCEL_GRACE`` seconds for a cancel that is
+still running when the read ends; a cancel that takes longer is ``cancel_stalled`` and the read
+goes on without it.
 """
 
 from __future__ import annotations
@@ -33,6 +36,8 @@ DEFAULT_TIMEOUT = 60
 """Seconds a read may take when no ``--timeout`` is given."""
 MAX_TIMEOUT = 600
 """The largest ``--timeout``, in seconds."""
+CANCEL_GRACE = 5.0
+"""Seconds the end of a read waits for a running cancel before it gives up on it."""
 
 
 @dataclass(frozen=True)
@@ -62,7 +67,13 @@ def _checked(option: str, value: int, most: int, unit: str) -> int:
 
 
 class Deadline:
-    """A wall-clock deadline ``seconds`` from now (``time.monotonic``)."""
+    """A wall-clock deadline ``seconds`` from now (``time.monotonic``).
+
+    The lock guards only the state changes: a block opens and closes the watchdog, and the timer
+    claims the one cancel (``fired``) while the block is open. The cancel itself runs after the
+    lock is released, so a cancel that hangs (a network abort or close) never holds the lock the
+    end of the block needs.
+    """
 
     def __init__(self, seconds: float) -> None:
         self.seconds = seconds
@@ -70,7 +81,9 @@ class Deadline:
         self._lock = threading.Lock()
         self._fired = False
         self._open = False
+        self._cancel_done = threading.Event()
         self.cancel_failed = False
+        self.cancel_stalled = False
 
     def remaining(self) -> float:
         """Seconds left, never below zero."""
@@ -86,14 +99,20 @@ class Deadline:
         """The watchdog called the cancel callback."""
         return self._fired
 
+    def wait_for_cancel(self, timeout: float | None = None) -> bool:
+        """Wait until the cancel returned or raised; False when it is still running."""
+        return self._cancel_done.wait(timeout)
+
     @contextmanager
     def watchdog(self, cancel: Callable[[], None]) -> Iterator[None]:
         """Call ``cancel`` once if the deadline passes while the block runs.
 
         One timer thread per block; it is stopped when the block ends, and ``cancel`` is never
-        called after that. A ``cancel`` that fails is not raised in the timer thread (nothing
+        started after that. A ``cancel`` that fails is not raised in the timer thread (nothing
         would see it there): the read then ends when the running statement returns, and the
-        deadline still reports expired.
+        deadline still reports expired. A ``cancel`` still running when the block ends gets at
+        most ``CANCEL_GRACE`` seconds; after that the block ends anyway and ``cancel_stalled``
+        tells the caller that the connection may be unusable.
         """
         timer = threading.Timer(self.remaining(), self._fire, args=(cancel,))
         timer.daemon = True
@@ -106,20 +125,26 @@ class Deadline:
             timer.cancel()
             with self._lock:
                 self._open = False
+                firing = self._fired
+            if firing and not self._cancel_done.wait(CANCEL_GRACE):
+                self.cancel_stalled = True
 
     def _fire(self, cancel: Callable[[], None]) -> None:
         with self._lock:
             if not self._open or self._fired:
                 return
             self._fired = True
-            try:
-                cancel()
-            except Exception:
-                # The timer thread has no caller to raise to; the reader sees ``cancel_failed``.
-                self.cancel_failed = True
+        try:
+            cancel()
+        except Exception:
+            # The timer thread has no caller to raise to; the reader sees ``cancel_failed``.
+            self.cancel_failed = True
+        finally:
+            self._cancel_done.set()
 
 
 __all__ = [
+    "CANCEL_GRACE",
     "CONNECT_TIMEOUT",
     "DEFAULT_ROWS",
     "DEFAULT_TIMEOUT",

@@ -157,7 +157,8 @@ class SourceConnections:
     ``get`` connects and signs in on the first request for a source and returns the same object
     afterwards. A source that failed to open fails again with the same error and is not tried
     again, so a wrong password costs one refused sign-in per session, not one per test.
-    ``close`` closes every connection.
+    A source that closed itself (after a timeout whose cancel failed or hung) is never handed
+    out again: the next request opens a new connection. ``close`` closes every connection.
     """
 
     def __init__(self) -> None:
@@ -167,8 +168,9 @@ class SourceConnections:
     def get(self, source: str) -> LiveSource:
         """The open live source for ``source`` (a URL or a saved source profile name)."""
         found = self._open.get(source)
-        if found is not None:
+        if found is not None and not getattr(found, "closed", False):
             return found
+        self._open.pop(source, None)
         failed = self._failed.get(source)
         if failed is not None:
             raise failed.with_traceback(None)

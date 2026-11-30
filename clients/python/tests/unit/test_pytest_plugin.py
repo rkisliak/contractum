@@ -477,3 +477,20 @@ def test_redacted_uses_every_live_redactor_and_needs_none(monkeypatch: pytest.Mo
 
     monkeypatch.delitem(sys.modules, "contractum.sources.live.redact")
     assert redacted(f"rejected {CANARY_PASSWORD}") == f"rejected {CANARY_PASSWORD}"
+
+
+def test_a_source_that_closed_itself_is_replaced_by_a_new_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(CONNECTORS, "postgres", "support.live_fakes:NoOpenSource")
+    connections = SourceConnections()
+    first = connections.get("postgresql://u@db.example/shop")
+    # A read whose cancel failed or hung drops its connection and closes the source.
+    first.close()
+
+    second = connections.get("postgresql://u@db.example/shop")
+
+    assert second is not first and not second.closed
+    assert connections.get("postgresql://u@db.example/shop") is second
+    assert connections.close() == []
+    assert second.closed

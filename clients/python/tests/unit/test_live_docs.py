@@ -108,6 +108,7 @@ def limit_phrases() -> dict[Path, list[str]]:
             f"stops a wide table long before {limits.MAX_ROWS:,} rows",
             f"reaches\n{mib} MiB",
             f"Connecting gives up after {limits.CONNECT_TIMEOUT} seconds",
+            f"waits at most {limits.CANCEL_GRACE:g} seconds for the cancel",
             f"stops it {sqlserver.TIMEOUT_GRACE}\nseconds after the time limit",
             f"Every\n  query also stops on the server after {limits.MAX_TIMEOUT} seconds",
             f"Every statement also stops on the server after {limits.MAX_TIMEOUT} seconds",

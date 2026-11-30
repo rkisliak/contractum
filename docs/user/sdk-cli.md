@@ -360,7 +360,7 @@ def test_orders_table(contractum_source, contractum_contract):
 ```
 
 - `contractum_contract("REF")` returns the contract version (fetched once per reference per session); `contractum_client` is the session's client.
-- `contractum_source("SOURCE")` returns the open live source for a URL or a saved source profile name. Each source connects once per session, and every connection is closed when the session ends. Under pytest-xdist each worker process opens its own connection.
+- `contractum_source("SOURCE")` returns the open live source for a URL or a saved source profile name. Each source connects once per session, and every connection is closed when the session ends. A source whose connection a timeout dropped (its cancel failed or hung) connects again on the next request. Under pytest-xdist each worker process opens its own connection.
 - When a source cannot be opened, the test fails with the error and its hint, without a traceback and with secrets removed. The fixture does not try that source again in the same session, so a wrong password costs one refused sign-in.
 - `assert_conforms(data, contract, object=None, max_failures=5, mask="auto", strict=False, table=None, timeout=None, **options)` returns the report when the data conforms and raises `AssertionError` otherwise, naming the contract version, each failed check, the counts and masked, bounded sample values. For a live source the message also says which rows were tested.
 - `table` and `timeout` apply to a live source only: `table` names the table and `timeout` limits the read in seconds, like `--table` and `--timeout`.

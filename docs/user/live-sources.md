@@ -131,7 +131,7 @@ with connect("postgresql://analyst@db.example.com:5432/shop") as live:
 ```
 
 In pytest, the `contractum_source` fixture opens each source once per session and closes it at
-the end. See [Library use](sdk-cli.md#library-use) and [pytest plugin](sdk-cli.md#pytest-plugin).
+the end. After a timeout that dropped the connection, the next test opens a new one. See [Library use](sdk-cli.md#library-use) and [pytest plugin](sdk-cli.md#pytest-plugin).
 
 ## Connect with a URL or a saved profile
 
@@ -335,6 +335,9 @@ Server, a query that has not sent its first row cannot be cancelled: the server 
 seconds after the time limit. On Snowflake, the client aborts the query, or closes the session
 while the query is still starting. On Databricks, the client cancels the statement, or interrupts
 its Spark operation inside a notebook or job.
+
+The client waits at most 5 seconds for the cancel to finish. If the cancel fails or takes
+longer, the run still ends, and the client drops the connection and never uses it again.
 
 When the size or time limit stops the read, the client tests the rows it already read. The
 report shows the number of rows read and why the read stopped, and the command prints a warning.

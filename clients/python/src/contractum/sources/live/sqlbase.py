@@ -7,7 +7,9 @@ name (exact spelling first, then one case-insensitive match), caches the schema,
 sample by rows, bytes and wall-clock time (``bounded_read``), runs the staged connection check
 (``probe``), and is the one error boundary around driver calls (``_guard``). Before a sample it
 shows the adapter's notice, if any, through the ``notice`` callback (one line on stderr by
-default): Snowflake names the warehouse the sample may start.
+default): Snowflake names the warehouse the sample may start. A watchdog cancel that failed or
+did not return within ``CANCEL_GRACE`` leaves the connection in an unknown state: the source then
+drops it and is closed, so it is never reused.
 
 The guard quiets the driver loggers and turns any failure that is not already a
 ``ContractumError`` into a ``SourceError`` whose message the adapter's ``Redactor`` has cleaned,
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 import contextlib
 import sys
+import threading
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from types import TracebackType
@@ -145,6 +148,11 @@ class SqlSource:
     def descriptor(self) -> SourceDescriptor:
         """The adapter's descriptor; an adapter may complete it while it reads the columns."""
         return self._adapter.descriptor
+
+    @property
+    def closed(self) -> bool:
+        """The source is closed: by ``close``, by Ctrl-C, or after a cancel that failed or hung."""
+        return self._closed
 
     def __enter__(self) -> Self:
         return self
@@ -297,18 +305,22 @@ class SqlSource:
         adapter.limit_statements(limits.timeout)
         if notice is not None:
             self._notice(notice)
+        deadline = Deadline(limits.timeout)
         try:
             with self._guard("refused-statement"):
                 result = bounded_read(
                     lambda: adapter.sample(ref, selected, limits.rows + 1),
                     pa.schema(selected),
                     limits,
-                    adapter.cancel,
+                    self._cancel,
                     label=adapter.label,
+                    deadline=deadline,
                 )
         except KeyboardInterrupt:
             self._interrupt()
             raise
+        finally:
+            self._drop_if_unsafe(deadline)
         table = _wanted(typemap.settle_decimals(result.table), fields)
         return ReadResult(table, result.rows_read, result.partial, result.stop_reason)
 
@@ -334,6 +346,33 @@ class SqlSource:
                 self._adapter.cancel()
             with contextlib.suppress(Exception):
                 self._adapter.close()
+
+    def _cancel(self) -> None:
+        """The adapter's cancel, with the driver loggers quiet (it may outlive the read)."""
+        with quiet_driver_loggers(self._adapter.redactor):
+            self._adapter.cancel()
+
+    def _drop_if_unsafe(self, deadline: Deadline) -> None:
+        """Drop the connection after a watchdog cancel that failed or did not return.
+
+        The driver's state is then unknown, so the source is closed and never reused. A failed
+        cancel is closed now; a hung one is closed by a background thread once the cancel
+        returns, so the reader never waits for it. Close errors are not raised: the timeout is
+        what the caller must see.
+        """
+        if not (deadline.cancel_failed or deadline.cancel_stalled) or not self._opened:
+            return
+        self._closed = True
+        self._opened = False
+        if deadline.cancel_stalled:
+            threading.Thread(
+                target=_close_after_cancel,
+                args=(self._adapter, deadline),
+                name="contractum-close-after-cancel",
+                daemon=True,
+            ).start()
+        else:
+            _close_quietly(self._adapter)
 
     def _split(self, candidate: str) -> tuple[str | None, str]:
         parts = split_name(candidate)
@@ -361,10 +400,11 @@ class SqlSource:
         deadline = Deadline(seconds)
         self._deadline = deadline
         try:
-            with deadline.watchdog(adapter.cancel):
+            with deadline.watchdog(self._cancel):
                 yield
         finally:
             self._deadline = None
+            self._drop_if_unsafe(deadline)
         if deadline.fired:
             # The statement ended normally after the cancel (a Spark catalog call cannot be
             # interrupted, or the answer raced the cancel): the lookup still took too long.
@@ -441,6 +481,17 @@ class SqlSource:
         )
 
 
+def _close_quietly(adapter: SqlAdapter) -> None:
+    with quiet_driver_loggers(adapter.redactor), contextlib.suppress(Exception):
+        adapter.close()
+
+
+def _close_after_cancel(adapter: SqlAdapter, deadline: Deadline) -> None:
+    """Close the connection of a hung cancel once that cancel returns (a background thread)."""
+    deadline.wait_for_cancel()
+    _close_quietly(adapter)
+
+
 def stderr_notice(text: str) -> None:
     """Write ``text`` as one line to stderr (the default notice of a ``SqlSource``)."""
     print(" ".join(text.split()), file=sys.stderr, flush=True)
@@ -505,6 +556,7 @@ def bounded_read(
     *,
     max_bytes: int = MAX_BYTES,
     label: str = "the source",
+    deadline: Deadline | None = None,
 ) -> ReadResult:
     """Read batches until ``limits.rows`` rows, ``max_bytes`` of Arrow data or the deadline.
 
@@ -515,8 +567,11 @@ def bounded_read(
     read stops with ``bytes``. When the deadline passes, the watchdog calls ``cancel``; the rows
     read so far are the result with stop reason ``timeout``, and a deadline before the first row
     is a ``SourceError`` with code ``timeout``. A read that ends before any limit is complete.
+    ``deadline`` is the read's deadline (a new one of ``limits.timeout`` when None); the caller
+    passes its own to see afterwards whether the cancel failed or hung.
     """
-    deadline = Deadline(limits.timeout)
+    if deadline is None:
+        deadline = Deadline(limits.timeout)
     chunks: list[pa.Table] = []
     rows = 0
     size = 0

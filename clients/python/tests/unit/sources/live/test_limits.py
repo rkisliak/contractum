@@ -144,3 +144,70 @@ def test_a_late_timer_after_the_block_never_cancels() -> None:
 
     assert calls == []
     assert not deadline.fired
+
+
+def test_a_hung_cancel_lets_the_block_end_after_the_grace(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(limits, "CANCEL_GRACE", 0.2)
+    started = threading.Event()
+    release = threading.Event()
+    # Frees the hung cancel later, so a watchdog that waits for it fails on time, not by hanging.
+    rescue = threading.Timer(3, release.set)
+    rescue.start()
+
+    def cancel() -> None:
+        started.set()
+        release.wait()
+
+    deadline = Deadline(0.01)
+    try:
+        with deadline.watchdog(cancel):
+            assert started.wait(2)
+            began = time.monotonic()
+        ended = time.monotonic() - began
+
+        assert ended < 0.2 + 1.0
+        assert deadline.fired and deadline.expired
+        assert deadline.cancel_stalled and not deadline.cancel_failed
+        assert not deadline.wait_for_cancel(0)
+    finally:
+        release.set()
+        rescue.cancel()
+    assert deadline.wait_for_cancel(2)
+
+
+def test_the_block_end_waits_for_a_running_cancel_within_the_grace() -> None:
+    started = threading.Event()
+
+    def cancel() -> None:
+        started.set()
+        time.sleep(0.1)
+        raise RuntimeError("cancel request refused")
+
+    deadline = Deadline(0.01)
+    with deadline.watchdog(cancel):
+        assert started.wait(2)
+
+    assert deadline.cancel_failed and not deadline.cancel_stalled
+    assert deadline.wait_for_cancel(0)
+
+
+def test_a_timer_racing_the_block_end_never_starts_a_cancel_after_it() -> None:
+    late: list[int] = []
+    for _ in range(200):
+        ended = threading.Event()
+        calls: list[bool] = []
+
+        def cancel(ended: threading.Event = ended, calls: list[bool] = calls) -> None:
+            calls.append(ended.is_set())
+
+        deadline = Deadline(0.0005)
+        with deadline.watchdog(cancel):
+            time.sleep(0.0005)
+        ended.set()
+        fired = deadline.fired
+        time.sleep(0.002)
+
+        assert calls == ([False] if fired else [])
+        assert deadline.fired == fired and not deadline.cancel_stalled
+        late.extend(1 for called_after in calls if called_after)
+    assert late == []

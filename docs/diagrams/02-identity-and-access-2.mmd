@@ -1,29 +1,25 @@
 sequenceDiagram
-    autonumber
     actor User as Entra user
     participant Entra as Microsoft Entra ID
     participant C as contracts
     participant ID as identity
-    participant Cache as DirectoryCache 60 s
+    participant Cache as directory cache<br/>60 s
     participant Graph as Microsoft Graph
-    User->>Entra: sign in, request a token for the API app
-    Entra-->>User: v2 access token - tid, oid, scp
-    User->>C: GET /api/v1/contracts/contracts/ID/versions/latest - Bearer token
-    C->>C: read only the token header - alg and kid, never the payload
-    C->>Entra: fetch JWKS - only on a cache miss or unknown kid
-    C->>C: issuer = the registry entry whose key verifies the signature, aud, iss and claims
-    C->>C: Entra entry - ver 2.0, pinned tid - Principal entra:tid:oid
-    C->>ID: POST /internal/v1/authz/check - same bearer token, permission contract:read-published, folder id
-    ID->>ID: verify the token again, independently - Microsoft sign-in must be on
-    ID->>Cache: look up user oid in tenant tid
+    User->>Entra: sign in, request a<br/>token for the API app
+    Entra-->>User: v2 access token<br/>with tid, oid, scp
+    User->>C: GET a contract version<br/>with the Bearer token
+    Note over Entra,C: contracts reads the token header only: alg, kid
+    C->>Entra: fetch JWKS on a<br/>cache miss or an<br/>unknown kid
+    Note over Entra,C: verify the signature, aud, iss and claims, then the Entra entry: ver 2.0, pinned tid
+    C->>ID: access check with<br/>the same token
+    Note over ID: verify the token again
+    ID->>Cache: user oid<br/>in tenant tid
     alt cache miss
-        Cache->>Graph: GET /users/oid - accountEnabled
-        Cache->>Graph: GET /users/oid/transitiveMemberOf - paged group ids
+        Cache->>Graph: GET /users/oid
+        Cache->>Graph: GET /users/oid/<br/>transitiveMemberOf
         Graph-->>Cache: enabled, group ids
     end
     Cache-->>ID: enabled, groups
-    ID->>ID: admitted? direct registration or a registered group
-    ID->>ID: write the just-in-time entra_users row on first sight
-    ID->>ID: effective roles at the folder - own grants, local groups, Entra groups
-    ID-->>C: 200 outcome allow, folder facts, permissions
+    Note over ID,Cache: admitted? a registered user or group. First sight writes the entra_users row. Roles from own grants, local and Entra groups.
+    ID-->>C: allow, folder facts,<br/>permissions
     C-->>User: 200 contract document

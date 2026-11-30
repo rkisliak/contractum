@@ -69,44 +69,52 @@ source is in `docs/diagrams/<page>-<n>.mmd`, and the page embeds the PNG image r
 (`docs/images/diagrams/<page>-<n>.png`). The image looks the same in every browser and on GitHub.
 When a picture numbers its steps, the numbers match the numbered steps in the text next to it.
 
+All diagrams share one style: the Inter font and the colors of the web UI's design tokens, set in
+`docs/diagrams/style/`. The Contractum logo sits in the bottom-right corner of every image.
+
 ### Color legend
 
-Flowcharts color their boxes by component. Sequence and state diagrams keep the Mermaid default
-style.
+Flowcharts color each box by its kind. Sequence and state diagrams use the same
+palette for participants, notes and states.
 
-| Color | Means |
+| Look | Means |
 |---|---|
-| Indigo `#4F46E5` | Clients: engineers, the CLI and pipelines |
-| Cyan `#0891B2` | Gateway and edge: Traefik, `ui`, `problem-responder` and `api-docs` |
-| Violet `#7C3AED` | `identity` and the folder tree |
-| Blue `#2563EB` | `contracts` |
-| Green `#059669` | `validation` |
-| Amber `#D97706` | `audit` |
-| Pink `#DB2777` | `mail` |
-| Slate `#475569` | Data stores (PostgreSQL) and one-shot jobs |
-| Dark green `#16A34A` | NATS JetStream |
-| Red `#DC2626` | A refusal or a loss |
-| Dashed gray border | A development stand-in (`mock-oidc`, `fake-graph`, `mailpit`, `webhook-sink`). These run in the Compose stack. The Helm chart can run only `mailpit`, as an evaluation option. |
+| White box, dark border | A client: a person, the CLI, a pipeline or another caller |
+| Dark slate box, white text | The gateway and the edge containers: Traefik, `ui`, `api-docs`, `problem-responder` |
+| Light blue box, blue border | A service, or a step inside one |
+| Blue box, dark blue border | A background task: an outbox relay, a consumer, a worker, a scheduler or a one-shot job |
+| Gray cylinder | A database, a table or a volume |
+| Orange box | NATS JetStream, a stream or a subject |
+| White box, dashed gray border | A system outside the platform, or a development stand-in such as `mock-oidc`, `fake-graph`, `mailpit` or `webhook-sink` |
+| Light gray box | A decision or a check |
+| Green box | An allowed or successful outcome |
+| Red box | A refusal, an error answer or a loss |
+| White box, blue border | A folder in the hierarchy |
+| Faded gray box | Out of scope: no access, nothing applies |
+| Gray text in a thin box | A legend that explains a term in the picture |
 
 Lines:
 
 - A **solid arrow** is a synchronous call.
 - A **dotted arrow** is an asynchronous event through NATS, or a path that is taken only sometimes,
-  such as a refusal. A dotted arrow that starts at a database is the **outbox relay**.
-- Boxes have a light fill, a colored border and dark text on a white background.
+  such as a refusal.
 
 ### Edit the diagrams
 
 1. Edit the source in `docs/diagrams/<page>-<n>.mmd`. For a new diagram, add the next free number
-   of the page and embed the PNG in exactly one page, with alt text that says what it shows.
-2. Run `bash scripts/render-diagrams.sh` from the repository root. The script uses the official
-   Mermaid CLI image, pinned by digest.
-3. Open the PNG and check that every label is readable, then commit the source and the PNG
-   together.
+   of the page and embed the PNG in exactly one page, with alt text that says what it shows. Give
+   each flowchart node one of the classes above (`:::service`); never set colors in a source.
+2. Run `bash scripts/render-diagrams.sh` from the repository root, or
+   `bash scripts/render-diagrams.sh <name>` for one diagram. It needs Docker, uv and the UI
+   packages (`pnpm --dir ui install --frozen-lockfile`).
+3. Open the PNG at full size and check that nothing overlaps or is clipped, then commit the source
+   and the PNG together.
 
-Never put a live Mermaid code fence in a page. Keep labels free of parentheses and semicolons, or
-quote them. `tests/repo/test_docs_diagrams.py` checks that every source has a PNG and that every
-PNG is embedded exactly once.
+The full rules (size limits, labels, layout and the review checklist) are in
+`.claude/skills/keep-docs-current/rules/diagrams.md`. `tests/repo/test_docs_diagrams.py` checks
+that every PNG is rendered from its current source and style, and that every PNG is embedded
+exactly once. It also checks that sources set no colors of their own and use only the shared
+classes.
 
 ## Glossary
 

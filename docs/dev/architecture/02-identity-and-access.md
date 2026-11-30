@@ -461,7 +461,12 @@ is refused. Last, the permission's target type decides. A principal-level permis
 A Root permission must be held at Root. A folder permission needs the effective roles on the
 folder chain. Interactive-only and read-only narrowing apply after that.
 
-![Flowchart: the gate, the special permissions, the unknown-permission refusal, then the principal, root and folder branches that end in allow, 404, 403 or 503](../../images/diagrams/02-identity-and-access-5.png)
+![Flowchart, first part: the gate, the special permissions password:rotate and authz:check, and the unknown-permission refusal; a known permission continues in the next picture](../../images/diagrams/02-identity-and-access-5.png)
+
+A known permission then branches on its target. Every branch that allows ends with the
+interactive-only check:
+
+![Flowchart, second part: a principal permission refuses a write by a read-only PAT, a Root permission must be held at Root, and a folder permission needs an existing folder and a role that holds it, where the visible_via permission picks 403 or 404; an allowed request then passes the interactive-only check before ALLOW](../../images/diagrams/02-identity-and-access-8.png)
 
 ### Why does a refused caller get 404 rather than 403?
 

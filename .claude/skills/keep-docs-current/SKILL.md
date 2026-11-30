@@ -207,9 +207,11 @@ text of a generated page, change its source (docstrings, OpenAPI descriptions) a
 - Plain fenced code blocks with a language (`bash`, `yaml`, `python`, `json`). One command per
   line; no shell prompt (`$`) so the block copies cleanly.
 - Diagrams are PNG images: source in `docs/diagrams/<name>.mmd`, rendered with
-  `scripts/render-diagrams.sh` into `docs/images/diagrams/<name>.png`. Never a live ` ```mermaid `
-  block (it clipped labels in some browsers). Every image has alt text that states what the image
-  shows.
+  `scripts/render-diagrams.sh` into `docs/images/diagrams/<name>.png` in one shared style with the
+  Contractum logo. Never a live ` ```mermaid ` block (it clipped labels in some browsers). Every
+  image has alt text that states what the image shows. Follow
+  [rules/diagrams.md](rules/diagrams.md) for every diagram you add or change, and look at every
+  PNG you render before you commit it.
 - No snippets, tabs, plugin blocks (such as a mkdocstrings `:::` block) or other site-only
   macros: GitHub shows them as raw text. Generated pages are plain Markdown too.
 - Links are relative (`../admin/first-run.md#grant-access`); headings give GitHub-style anchors.

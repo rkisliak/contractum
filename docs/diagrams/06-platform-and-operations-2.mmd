@@ -1,47 +1,14 @@
-flowchart LR
-    U["Users, pipelines, CLI"] --> LB["Service gateway, LoadBalancer or ClusterIP, port 443"]
-    LB --> GW["Deployment gateway, Traefik"]
-    subgraph EDGE["Edge pods"]
-        UI["ui"]
-        AD["api-docs"]
-        PR["problem-responder"]
-    end
-    subgraph APP["App pods"]
-        ID["identity"]
-        CO["contracts"]
-        VA["validation"]
-        AU["audit"]
-        MA["mail"]
-    end
-    subgraph BACK["Backing services, bundled or external"]
-        PG[("postgres StatefulSet or managed server")]
-        NA[("nats StatefulSet or external server")]
-        MP["mailpit Deployment, evaluation only"]
-    end
-    subgraph OUT["Outside the namespace"]
-        SMTP["SMTP server"]
-        MS["Microsoft Entra ID and Graph"]
-    end
-    MJ["Job migrate-r revision"] --> PG
-    GW --> EDGE
-    GW --> ID
-    GW --> CO
-    GW --> VA
-    GW --> AU
-    AD -- "OpenAPI at start" --> ID
-    AD --> CO
-    AD --> VA
-    AD --> AU
-    CO -- "notice email" --> MA
-    ID --> PG
-    CO --> PG
-    VA --> PG
-    AU --> PG
-    ID --> NA
-    CO --> NA
-    VA --> NA
-    AU --> NA
-    MA --> SMTP
-    MA --> MS
-    MA -.-> MP
-    ID --> MS
+flowchart TB
+    U["Users, pipelines, CLI"]:::client --> LB["Service gateway<br/>LoadBalancer or ClusterIP<br/>port 443"]:::gateway
+    LB --> GW["Deployment gateway<br/>Traefik"]:::gateway
+    GW --> EDGE["Edge pods<br/>ui, api-docs,<br/>problem-responder"]:::gateway
+    GW -- "/api/v1/..." --> APP["App pods with a public API<br/>identity, contracts,<br/>validation, audit"]:::service
+    EDGE -. "api-docs reads<br/>OpenAPI at start" .-> APP
+    APP -- "notice email<br/>from contracts" --> MA["mail pod<br/>internal only"]:::service
+    APP -- "databases" --> PG[("postgres StatefulSet<br/>or a managed server")]:::datastore
+    APP -- "events" --> NA["nats StatefulSet<br/>or an external server"]:::bus
+    MJ["Job migrate-r&lt;revision&gt;"]:::worker --> PG
+    APP -- "identity:<br/>Entra, Graph" --> MS["Microsoft Entra ID<br/>and Graph"]:::external
+    MA -- "Graph sendMail" --> MS
+    MA -- "SMTP" --> SMTP["SMTP server"]:::external
+    MA -.-> MP["mailpit Deployment<br/>evaluation only"]:::external

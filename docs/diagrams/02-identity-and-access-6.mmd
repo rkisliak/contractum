@@ -1,27 +1,17 @@
-flowchart LR
-    C["Client: user, pipeline or SDK<br/>Authorization: Bearer token"]:::client
-    G["1. Gateway: Traefik routes it<br/>no authentication here"]:::gateway
-    subgraph SVC["Any service: contracts, validation, audit, mail, identity"]
-        A["2. authenticate<br/>JWT: issuer registry and JWKS key<br/>dcp_ token: ask identity who owns it"]:::contracts
-        R["3. require permission, target<br/>declared on every route"]:::contracts
-        H["7. Handler runs, or a problem<br/>ALLOW 2xx, NOT_FOUND 404<br/>FORBIDDEN 403, no answer 503"]:::contracts
-    end
-    subgraph IDP["identity: the decision point, POST /internal/v1/authz/check"]
-        PG["4. PrincipalGate<br/>is the caller live and admitted?<br/>Entra: Microsoft Graph via the 60 s cache"]:::identity
-        LA["5. LocalAuthorizer decides<br/>roles on the folder and its ancestors,<br/>direct or through groups"]:::identity
-        D["6. Not ALLOW? Record it first<br/>one check.denied outbox row,<br/>committed before the answer"]:::identity
-    end
-    N["NATS stream AUDIT<br/>audit.identity.authz.check.denied"]:::nats
-    AU["audit<br/>category denial"]:::audit
+flowchart TB
+    C["Client: user, pipeline or SDK<br/>Bearer token"]:::client
+    G["1. Traefik gateway<br/>routes it, no authentication"]:::gateway
+    A["2. The service authenticates<br/>JWT: issuer registry, JWKS<br/>dcp_ token: asks identity"]:::service
+    R["3. The service's require()<br/>permission and target,<br/>declared on every route"]:::service
+    PG["4. identity: PrincipalGate<br/>caller live and admitted?<br/>Entra: Graph via 60 s cache"]:::service
+    LA["5. identity: LocalAuthorizer<br/>roles on the folder and its<br/>ancestors, direct or by group"]:::service
+    D["6. identity: not ALLOW?<br/>one check.denied outbox row,<br/>committed before the answer"]:::service
+    H["7. The service: handler, or a problem<br/>ALLOW 2xx, NOT_FOUND 404<br/>FORBIDDEN 403, no answer 503"]:::service
+    N["NATS stream AUDIT<br/>audit.identity.authz.check.denied"]:::bus
+    AU["audit<br/>category denial"]:::service
     C --> G --> A --> R
-    A -. "dcp_ only" .-> IDP
-    R -- "check" --> PG --> LA --> D
+    R -- "POST /internal/v1/authz/check" --> PG
+    PG --> LA --> D
     D -- "decision" --> H
-    D -. "relayed after commit" .-> N -.-> AU
-
-    classDef client fill:#EEF0FD,stroke:#4F46E5,stroke-width:2px,color:#0F172A
-    classDef gateway fill:#E6F4F7,stroke:#0891B2,stroke-width:2px,color:#0F172A
-    classDef identity fill:#F2ECFD,stroke:#7C3AED,stroke-width:2px,color:#0F172A
-    classDef contracts fill:#E9EFFD,stroke:#2563EB,stroke-width:2px,color:#0F172A
-    classDef audit fill:#FBF1E6,stroke:#D97706,stroke-width:2px,color:#0F172A
-    classDef nats fill:#E8F6ED,stroke:#16A34A,stroke-width:2px,color:#0F172A
+    D -. "relayed after commit" .-> N
+    N -.-> AU

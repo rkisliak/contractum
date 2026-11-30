@@ -1,12 +1,13 @@
 flowchart TD
-    PS["1. Platform scope, no folder, applies to every contract<br/>odcs-structural v1 ENFORCE<br/>odcs-consistency v1, odcs-references v1, odcs-publication v2 WARN"]:::platform
+    PS["1. Platform scope: every contract<br/>odcs-structural v1 ENFORCE<br/>odcs-consistency v1,<br/>odcs-references v1,<br/>odcs-publication v2: WARN"]:::service
     ROOT["ROOT<br/>no folder sets in this example"]:::folder
-    ORG["2. Organization acme, mandatory here<br/>org-naming v3 ENFORCE"]:::folder
-    PA["3. Project A payments, mandatory here<br/>pii-policy v1 ENFORCE<br/>pii-policy v2 WARN, enforce_at in 9 days"]:::folder
-    PB["Project B marketing<br/>no own sets, does not see pii-policy"]:::folder
-    A1["Team A1, effective rules<br/>odcs-structural v1 ENFORCE<br/>odcs-consistency, odcs-references, odcs-publication WARN<br/>org-naming v3 ENFORCE<br/>pii-policy v1 ENFORCE<br/>pii-policy v2 WARN"]:::team
-    A2["4. Team A2, effective rules<br/>the same as Team A1<br/>plus team-extra v1 ATTACHED to one contract"]:::team
-    B1["Team B1, effective rules<br/>odcs-structural v1 ENFORCE<br/>odcs-consistency, odcs-references, odcs-publication WARN<br/>org-naming v3 ENFORCE"]:::team
+    ORG["2. Organization acme<br/>mandatory here:<br/>org-naming v3 ENFORCE"]:::folder
+    PA["3. Project A payments<br/>mandatory here:<br/>pii-policy v1 ENFORCE<br/>pii-policy v2 WARN,<br/>enforce_at in 9 days"]:::folder
+    PB["Project B marketing<br/>no own sets, never sees pii-policy"]:::folder
+    A1["Team A1, effective rules<br/>platform sets<br/>org-naming v3 ENFORCE<br/>pii-policy v1 ENFORCE, v2 WARN"]:::folder
+    A2["4. Team A2, effective rules<br/>the same as Team A1, plus<br/>team-extra v1 ATTACHED<br/>to one contract"]:::folder
+    B1["Team B1, effective rules<br/>platform sets<br/>org-naming v3 ENFORCE"]:::folder
+    L["ENFORCE: error findings block<br/>WARN: in grace, reported,<br/>never blocks<br/>ATTACHED: adds rules, never removes<br/>a mandatory one"]:::legend
     PS -.-> ROOT
     ROOT --> ORG
     ORG --> PA
@@ -14,9 +15,3 @@ flowchart TD
     PA --> A1
     PA --> A2
     PB --> B1
-    L["ENFORCE: error findings block<br/>WARN: in grace, reported, never blocks<br/>ATTACHED: adds rules, never removes a mandatory one"]:::legend
-
-    classDef platform fill:#E6F5F0,stroke:#059669,stroke-width:2px,color:#0F172A
-    classDef folder fill:#F2ECFD,stroke:#7C3AED,stroke-width:2px,color:#0F172A
-    classDef team fill:#F8FAFC,stroke:#7C3AED,stroke-width:2px,color:#0F172A
-    classDef legend fill:#FFFFFF,stroke:#CBD5E1,stroke-width:1px,color:#334155

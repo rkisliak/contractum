@@ -1,0 +1,20 @@
+flowchart TD
+    T["Known permission"]:::service --> TG["permission target?"]:::decision
+    TG -- principal --> PL["read-only PAT<br/>asking for a write?"]:::decision
+    TG -- root --> RT["held at ROOT?"]:::decision
+    TG -- folder --> F["folder given<br/>and exists?"]:::decision
+    F -- yes --> E["Effective roles on the folder<br/>and its ancestors: own grants,<br/>local and Entra groups,<br/>minus the block cut<br/>folder:set-block: at the parent"]:::service
+    E --> H["permission held? a read-only<br/>PAT keeps reads only"]:::decision
+    H -- yes --> IO["interactive-only, and not a<br/>person signed in with a JWT?"]:::decision
+    PL -- no --> IO
+    RT -- yes --> IO
+    IO -- no --> ALLOW["ALLOW"]:::allow
+    IO -- yes --> RI["Record denial<br/>interactive_required, then 403<br/>interactive-session-required"]:::refusal
+    H -- no --> VV["visible_via permission<br/>held here?"]:::decision
+    VV -- yes --> F2["FORBIDDEN"]:::refusal
+    VV -- no --> N2["NOT_FOUND"]:::refusal
+    PL -- yes --> F3["FORBIDDEN"]:::refusal
+    RT -- no --> F4["FORBIDDEN"]:::refusal
+    F -- "no folder id" --> F1["FORBIDDEN"]:::refusal
+    F -- "unknown folder" --> N1["NOT_FOUND"]:::refusal
+    L["FORBIDDEN: record the denial,<br/>commit, then 403<br/>NOT_FOUND: record the denial,<br/>commit, then 404"]:::legend

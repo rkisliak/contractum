@@ -1,48 +1,18 @@
 flowchart TB
     HOST["your machine<br/>https://localhost:8443"]:::client
-    subgraph EDGE["edge network, 172.28.0.0/24"]
-        TR["traefik<br/>172.28.0.10, :443"]:::gateway
-        PR["problem-responder :8080"]:::gateway
-        UI["ui :8080"]:::gateway
-    end
-    subgraph BOTH["on both networks"]
-        ID["identity :8000"]:::identity
-        CO["contracts :8000"]:::contracts
-        VA["validation :8000"]:::validation
-        AU["audit :8000"]:::audit
-        AD["api-docs :8080"]:::gateway
-        MO["mock-oidc<br/>mock IdP"]:::dev
-    end
+    TR["traefik, 172.28.0.10, :443<br/>edge network 172.28.0.0/24"]:::gateway
+    EU["edge network only<br/>ui :8080<br/>problem-responder :8080"]:::gateway
+    BOTH["on both networks<br/>identity, contracts, validation,<br/>audit :8000, api-docs :8080<br/>mock-oidc, the mock IdP"]:::service
     subgraph BACK["backend network, internal: true, no route to the outside"]
-        PG[("postgres<br/>4 databases")]:::store
-        NA[("nats<br/>JetStream")]:::nats
-        MA["mail<br/>internal only"]:::mail
-        MG["4 x *-migrate<br/>one-shot"]:::store
-        DI["dev-init<br/>one-shot"]:::store
-        FG["fake-graph"]:::dev
-        MP["mailpit"]:::dev
-        WS["webhook-sink"]:::dev
+        direction LR
+        PG[("postgres, 4 databases<br/>volume pgdata")]:::datastore
+        NA["nats JetStream<br/>volume natsdata"]:::bus
+        MA["mail<br/>internal only"]:::service
+        ONE["one-shot jobs<br/>dev-init, 4 x *-migrate"]:::worker
+        SI["stand-ins<br/>fake-graph, mailpit,<br/>webhook-sink"]:::external
     end
-    subgraph VOL["volumes"]
-        V1[("dev-secrets<br/>written by dev-init, each container<br/>mounts its own subpath at /run/secrets")]:::store
-        V2[("pgdata")]:::store
-        V3[("natsdata")]:::store
-    end
-    HOST -- "8443 to 443, the only published host port" --> TR
-    TR -- "/api/v1/... to the services" --> BOTH
-    TR --> UI
-    TR --> PR
+    L["volume dev-secrets: written by dev-init,<br/>each container mounts its own<br/>subpath at /run/secrets"]:::legend
+    HOST -- "8443 to 443, the only<br/>published host port" --> TR
+    TR --> EU
+    TR -- "/api/v1/..." --> BOTH
     BOTH -- "databases, NATS, mail" --> BACK
-    V2 -.-> PG
-    V3 -.-> NA
-
-    classDef client fill:#EEF0FD,stroke:#4F46E5,stroke-width:2px,color:#0F172A
-    classDef gateway fill:#E6F4F7,stroke:#0891B2,stroke-width:2px,color:#0F172A
-    classDef identity fill:#F2ECFD,stroke:#7C3AED,stroke-width:2px,color:#0F172A
-    classDef contracts fill:#E9EFFD,stroke:#2563EB,stroke-width:2px,color:#0F172A
-    classDef validation fill:#E6F5F0,stroke:#059669,stroke-width:2px,color:#0F172A
-    classDef audit fill:#FBF1E6,stroke:#D97706,stroke-width:2px,color:#0F172A
-    classDef mail fill:#FBE9F2,stroke:#DB2777,stroke-width:2px,color:#0F172A
-    classDef store fill:#EDEEF0,stroke:#475569,stroke-width:2px,color:#0F172A
-    classDef nats fill:#E8F6ED,stroke:#16A34A,stroke-width:2px,color:#0F172A
-    classDef dev fill:#F1F5F9,stroke:#94A3B8,stroke-width:2px,stroke-dasharray:6 4,color:#0F172A

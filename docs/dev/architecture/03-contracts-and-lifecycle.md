@@ -155,7 +155,7 @@ The labels consumers see are **derived** from those states, not stored
 In the diagram, the paths are short forms of the routes under `/contracts/{contract_id}/`. `ID` is
 a draft id and `REF` is a SemVer string.
 
-![State diagram: a draft becomes Latest on the first publish and Preview on later ones; promote moves the Latest; unpublish, republish and deprecate change the other states](../../images/diagrams/03-contracts-and-lifecycle-2.png)
+![State diagram: a draft becomes Latest on the first publish and Preview on later ones; promote moves the Latest and shifts the others between Preview and Older; unpublish and republish move a Preview or older version out and back; the Deprecated flag is not a state](../../images/diagrams/03-contracts-and-lifecycle-2.png)
 
 The rules, one by one:
 

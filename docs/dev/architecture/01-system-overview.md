@@ -10,12 +10,23 @@ which routes them by URL prefix to four public services: `identity`, `contracts`
 the action. Each write saves an audit event in the same database transaction as the change. A relay
 later moves that event through NATS to the audit service.
 
-![Component integration map: people and pipelines reach the Traefik gateway, which routes to the ui, api-docs and the problem responder, to identity and to contracts, validation and audit; those services and mail ask identity before they act, each keeps its own PostgreSQL database, outbox relays carry events through NATS to audit, and the development stand-ins replace Entra, Microsoft Graph, the mail server and webhook receivers](../../images/diagrams/01-system-overview-2.png)
+![Component map of the calls: people and pipelines reach the Traefik gateway, which routes / and the docs to the edge containers, /api/v1/identity/ to identity and the other module prefixes to contracts, validation and audit; those services and mail ask identity for the access check, contracts calls validation before a publish and asks mail to send notice email](../../images/diagrams/01-system-overview-2.png)
+
+Three services talk to systems outside the platform. The Compose stack replaces each one with a
+development stand-in:
+
+![Outside systems: identity reads Entra signing keys and Microsoft Graph, mail sends through an SMTP server or Graph sendMail, and contracts sends signed webhooks to card receivers; each has a development stand-in in the Compose stack](../../images/diagrams/01-system-overview-4.png)
+
+The data and the events take their own path. Each service keeps its own database, and each change
+writes an outbox row in the same transaction:
+
+![Data and events: identity, contracts and validation write each change and its outbox row to their own PostgreSQL database; outbox relays publish to the NATS stream AUDIT, contracts sends content reads to the stream ACCESS, audit consumes both and stores each event once, and the contracts notice consumer reads the contracts events](../../images/diagrams/01-system-overview-3.png)
 
 ## Which components make up the platform?
 
-Each box in the map is one container in `compose.yaml`. The Helm chart runs the same services on
-Kubernetes; [06](06-platform-and-operations.md) explains how the two topologies differ.
+Each platform box in these maps is one container in `compose.yaml`, and so is each development
+stand-in. The Helm chart runs the same services on Kubernetes;
+[06](06-platform-and-operations.md) explains how the two topologies differ.
 
 | Component | What it does | Database | Reached from outside? |
 |---|---|---|---|

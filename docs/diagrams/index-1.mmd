@@ -1,28 +1,20 @@
-flowchart LR
+flowchart TB
     P["People in a browser,<br/>the CLI and pipelines"]:::client
     GW["Traefik gateway<br/>HTTPS, one port"]:::gateway
     UI["Web UI"]:::gateway
-    ID["identity<br/>sign-in, folders, access"]:::identity
-    CO["contracts<br/>contracts, versions, notices"]:::contracts
-    VA["validation<br/>rule sets, publish gate"]:::validation
-    AU["audit<br/>audit trail"]:::audit
-    MA["mail<br/>notice email, internal"]:::mail
-    N["NATS<br/>audit events"]:::nats
-    DB[("PostgreSQL<br/>one database per service")]:::store
+    subgraph SV["Services"]
+        direction LR
+        ID["identity<br/>sign-in, folders,<br/>access"]:::service
+        CO["contracts<br/>contracts, versions,<br/>notices"]:::service
+        VA["validation<br/>rule sets,<br/>publish gate"]:::service
+        AU["audit<br/>audit trail"]:::service
+    end
+    DB[("PostgreSQL<br/>one database per service")]:::datastore
+    N["NATS<br/>carries the audit events<br/>to the audit service"]:::bus
+    MA["mail<br/>notice email, internal"]:::service
     P --> GW
     GW -- "/" --> UI
-    GW -- "/api/v1/..." --> ID & CO & VA & AU
+    GW -- "/api/v1/..." --> SV
+    SV --> DB
+    SV -. "events" .-> N
     CO -- "notice email" --> MA
-    ID & CO & VA & AU --> DB
-    ID & CO & VA -. "events" .-> N
-    N -.-> AU
-
-    classDef client fill:#EEF0FD,stroke:#4F46E5,stroke-width:2px,color:#0F172A
-    classDef gateway fill:#E6F4F7,stroke:#0891B2,stroke-width:2px,color:#0F172A
-    classDef identity fill:#F2ECFD,stroke:#7C3AED,stroke-width:2px,color:#0F172A
-    classDef contracts fill:#E9EFFD,stroke:#2563EB,stroke-width:2px,color:#0F172A
-    classDef validation fill:#E6F5F0,stroke:#059669,stroke-width:2px,color:#0F172A
-    classDef audit fill:#FBF1E6,stroke:#D97706,stroke-width:2px,color:#0F172A
-    classDef mail fill:#FBE9F2,stroke:#DB2777,stroke-width:2px,color:#0F172A
-    classDef store fill:#EDEEF0,stroke:#475569,stroke-width:2px,color:#0F172A
-    classDef nats fill:#E8F6ED,stroke:#16A34A,stroke-width:2px,color:#0F172A

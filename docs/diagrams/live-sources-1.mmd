@@ -1,16 +1,16 @@
 flowchart TD
-    A["contractum test --source URL or profile, or connect in Python"] --> P["Password, key or token: environment variable, then the OS keyring, never a file"]
-    P --> C["Connect and sign in, at most 30 s"]
-    C --> N["Find the table in the catalog: the name is looked up as a value, never pasted into SQL"]
-    N --> T["Read the column types from the catalog"]
-    T --> S{"--schema-only?"}
-    S -- yes --> R["Compare columns and types, skip the value checks"]
-    S -- no --> Q["One SELECT of the contract's columns, LIMIT or TOP of the row limit plus 1"]
-    Q --> B["Stop at the row limit, 256 MiB or --timeout, and cancel the query on the server"]
-    B --> K["Run the checks on the rows read"]
-    R --> REP["Report, exit code 0, 1 or 2"]
+    A["contractum test --source<br/>URL or profile,<br/>or connect in Python"]:::client --> P["Password, key or token:<br/>the environment, then the<br/>OS keyring, never a file"]:::service
+    P --> C["Connect and sign in, at most 30 s"]:::service
+    C --> N["Find the table in the catalog:<br/>the name is looked up as a value,<br/>never pasted into SQL"]:::service
+    N --> T["Read the column types<br/>from the catalog"]:::service
+    T --> S["--schema-only?"]:::decision
+    S -- yes --> R["Compare columns and types,<br/>skip the value checks"]:::service
+    S -- no --> Q["One SELECT of the<br/>contract's columns, LIMIT or<br/>TOP of the row limit plus 1"]:::service
+    Q --> B["Stop at the row limit, 256 MiB<br/>or --timeout, and cancel<br/>the query on the server"]:::service
+    B --> K["Run the checks on the rows read"]:::service
+    R --> REP["Report, exit code 0, 1 or 2"]:::allow
     K --> REP
-    G["Read-only gate: every statement must match one fixed query, no write, lock, INTO or function call"]
+    G["Read-only gate: every statement<br/>must match one fixed query,<br/>no write, lock, INTO<br/>or function call"]:::decision
     N -.-> G
     T -.-> G
     Q -.-> G

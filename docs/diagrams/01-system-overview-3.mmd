@@ -1,0 +1,21 @@
+flowchart TB
+    ID["identity"]:::service
+    CO["contracts"]:::service
+    VA["validation"]:::service
+    IDB[("identity DB<br/>+ outbox")]:::datastore
+    CDB[("contracts DB<br/>+ outbox")]:::datastore
+    VDB[("validation DB<br/>+ outbox")]:::datastore
+    SA["NATS stream AUDIT<br/>audit.&gt; change and denial<br/>events, guaranteed"]:::bus
+    SX["NATS stream ACCESS<br/>access.&gt; read events<br/>best effort"]:::bus
+    AU["audit<br/>2 durable consumers"]:::service
+    K["contracts<br/>notice consumer"]:::worker
+    ADB[("audit DB<br/>each event once")]:::datastore
+    ID -- "change + outbox row" --> IDB
+    CO -- "change + outbox row" --> CDB
+    VA -- "change + outbox row" --> VDB
+    IDB & CDB & VDB -. "outbox relay" .-> SA
+    CO -. "content reads" .-> SX
+    SA -. "audit-writer" .-> AU
+    SX -. "audit-access-writer" .-> AU
+    SA -. "audit.contracts.&gt;" .-> K
+    AU --> ADB

@@ -1,17 +1,11 @@
-flowchart LR
-    A["1 Authenticate and authorize"] --> B["2 Read body with size cap"]
-    B --> C["3 Media type check"]
-    C --> D["4 Empty, size, strict UTF-8"]
-    D --> E["5 Strict parse YAML or JSON"]
-    E --> F["6 Root must be a mapping"]
-    F --> G["7 JSON-native walk: no NUL, no exotic types"]
-    G --> H["8 apiVersion, kind, id gate"]
-    H --> I["9 Structural report against vendored schema"]
-    I --> J["10 Store raw bytes plus JSONB plus search fields"]
-    B -.->|413| X(("refused"))
-    C -.->|415| X
-    D -.->|422 or 413| X
-    E -.->|422| X
-    F -.->|422| X
-    G -.->|422| X
-    H -.->|422| X
+flowchart TD
+    A["1. Authenticate and authorize"]:::service --> B["2. Read the body with a size cap<br/>refuses 413"]:::service
+    B --> C["3. Media type check<br/>refuses 415"]:::service
+    C --> D["4. Empty, size, strict UTF-8<br/>refuses 422 or 413"]:::service
+    D --> E["5. Strict parse, YAML or JSON<br/>refuses 422"]:::service
+    E --> F["6. Root must be a mapping<br/>refuses 422"]:::service
+    F --> G["7. JSON-native walk: no NUL,<br/>no exotic types, refuses 422"]:::service
+    G --> H["8. apiVersion, kind, id gate<br/>refuses 422"]:::service
+    H --> I["9. Structural report against<br/>the vendored schema"]:::service
+    I --> J[("10. Store the raw bytes, JSONB<br/>and search fields")]:::datastore
+    L["A refusal stops the ingest:<br/>nothing is parsed further<br/>and nothing is stored"]:::legend

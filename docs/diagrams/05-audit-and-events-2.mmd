@@ -1,18 +1,17 @@
 sequenceDiagram
-    autonumber
     actor Caller
     participant Svc as contracts service
     participant Id as identity PDP
     participant IDB as identity database
-
-    Caller->>Svc: GET a contract document they may not read
-    Svc->>Id: POST /internal/v1/authz/check with service and route template
-    Id->>IDB: decide: outcome not_found
-    Id->>IDB: BEGIN, insert outbox row authz check.denied, COMMIT
+    Caller->>Svc: GET a contract<br/>document they<br/>may not read
+    Svc->>Id: POST /internal/v1/<br/>authz/check
+    Note over Svc,Id: with the service and the route template
+    Note over Id: decide: outcome not_found
+    Id->>IDB: BEGIN, insert<br/>outbox row authz<br/>check.denied,<br/>COMMIT
     alt the row was committed
         Id-->>Svc: decision not_found
         Svc-->>Caller: 404 not-found
     else the row could not be written
-        Id-->>Svc: 503 service-unavailable
+        Id-->>Svc: 503<br/>service-unavailable
         Svc-->>Caller: 503, still a refusal
     end

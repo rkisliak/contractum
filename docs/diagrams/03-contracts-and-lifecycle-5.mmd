@@ -1,33 +1,20 @@
-flowchart LR
-    A["Author or CI pipeline<br/>POST .../drafts/ID/publish"]:::client
-    GW["Gateway<br/>Traefik"]:::gateway
-    subgraph C["contracts service"]
-        S1["1. Policy contract:publish<br/>and If-Match"]:::contracts
-        S2["2. Unlocked reads: bytes,<br/>rules, baseline, link facts"]:::contracts
-        S4["4. Lock the contract row,<br/>then the draft row"]:::contracts
-        S5["5. Re-check: ETag, hash, rules,<br/>SemVer, baseline, link facts"]:::contracts
-        S6["6. Draft becomes published,<br/>with the rule pins"]:::contracts
-    end
-    V["3. validation: publish-mode run<br/>with the caller's token<br/>ODCS schema, mandatory and attached<br/>rules, breaking-change check"]:::validation
-    DB[("contracts DB<br/>7. version row and outbox row,<br/>same transaction")]:::store
-    N["NATS stream AUDIT<br/>audit.contracts.&gt;"]:::nats
-    AU["audit<br/>stores the event"]:::audit
-    K["9. notice consumer<br/>contracts-notices"]:::contracts
-    F["Refusals, nothing published<br/>step 3: 422 contract-validation-failed, or 503 validation-unavailable<br/>step 5: 412, 409 rules-changed, semver-conflict or baseline-changed,<br/>422 odcs-id-mismatch or invalid-version"]:::fail
-    A --> GW --> S1 --> S2 --> V
-    V -- "verdict" --> S4 --> S5 --> S6 --> DB
-    S6 -- "8. 201 and ETag" --> A
+flowchart TD
+    A["Author or CI pipeline<br/>POST .../drafts/ID/publish<br/>through the Traefik gateway"]:::client
+    S1["1. contracts: policy<br/>contract:publish and If-Match"]:::service
+    S2["2. contracts: unlocked reads<br/>bytes, rules, baseline, link facts"]:::service
+    V["3. validation: publish-mode run<br/>with the caller's token<br/>ODCS schema, mandatory and<br/>attached rules, breaking changes"]:::service
+    S4["4. contracts: lock the<br/>contract row, then the draft row"]:::service
+    S5["5. contracts: re-check ETag, hash,<br/>rules, SemVer, baseline, link facts"]:::service
+    S6["6. contracts: the draft becomes<br/>published, with the rule pins"]:::service
+    DB[("7. contracts DB: version row<br/>and outbox row, one transaction")]:::datastore
+    R["8. 201 Created and ETag<br/>to the caller"]:::allow
+    F["Refused, nothing published<br/>step 3: 422<br/>contract-validation-failed or<br/>503 validation-unavailable<br/>step 5: 412, 409 or 422"]:::refusal
+    N["NATS stream AUDIT<br/>audit.contracts.&gt;"]:::bus
+    AU["audit<br/>stores the event"]:::service
+    K["9. notice consumer<br/>contracts-notices"]:::worker
+    A --> S1 --> S2 --> V --> S4 --> S5 --> S6 --> DB --> R
+    V -.-> F
+    S5 -.-> F
     DB -. "outbox relay" .-> N
     N -.-> AU
     N -.-> K
-    V -.-> F
-    S5 -.-> F
-
-    classDef client fill:#EEF0FD,stroke:#4F46E5,stroke-width:2px,color:#0F172A
-    classDef gateway fill:#E6F4F7,stroke:#0891B2,stroke-width:2px,color:#0F172A
-    classDef contracts fill:#E9EFFD,stroke:#2563EB,stroke-width:2px,color:#0F172A
-    classDef validation fill:#E6F5F0,stroke:#059669,stroke-width:2px,color:#0F172A
-    classDef audit fill:#FBF1E6,stroke:#D97706,stroke-width:2px,color:#0F172A
-    classDef store fill:#EDEEF0,stroke:#475569,stroke-width:2px,color:#0F172A
-    classDef nats fill:#E8F6ED,stroke:#16A34A,stroke-width:2px,color:#0F172A
-    classDef fail fill:#FEF2F2,stroke:#DC2626,stroke-width:2px,color:#0F172A

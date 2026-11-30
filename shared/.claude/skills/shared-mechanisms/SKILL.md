@@ -40,7 +40,10 @@ Use before changing anything under `shared/`.
    - `PolicyRouter` refuses a route without `require()` or `public()` at definition time;
      `assert_all_routes_have_policy` is the walker backstop and refuses a vacuous walk
      (`min_routes`). `assert_all_routes_have_policy(known_permissions=frozenset(PERMISSIONS))` also
-     fails on a `require()` permission string that is not a registered key.
+     fails on a `require()` permission string that is not a registered key. A route outside
+     `/api/v1/<module>/` and `/internal/` fails, unless the service declares a second public prefix
+     in `extra_prefixes` (contracts declares `/api/v1/glossary/`). Each entry must be exactly one
+     `/api/v1/<segment>/`, otherwise the walker raises a ValueError, so a typo cannot widen it.
    - `ProblemError(status, slug, title, detail, **extensions)` renders
      `application/problem+json` with `type` `urn:dc:problem:<slug>`; 422 bodies carry
      `errors[{pointer, detail}]` and never echo input.

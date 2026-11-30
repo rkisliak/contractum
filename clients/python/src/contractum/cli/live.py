@@ -54,8 +54,8 @@ def source_test(
 
     SOURCE is a URL such as postgresql://USER@HOST:5432/DATABASE, or the name of a
     [sources.NAME] profile in the profiles file; the password comes from the environment or the
-    OS keyring, as for test --source. No table row is read. Exit 0 when every step passed, 2 when
-    one failed.
+    OS keyring, as for `contractum test --source`. No table row is read. Exit 0 when every step
+    passed, 2 when one failed.
     """
     from contractum.engine.masking import escape_text
     from contractum.report.model import SourceInfo

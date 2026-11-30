@@ -17,9 +17,9 @@ contractum [OPTIONS] COMMAND [ARGS]...
 | Option | Takes | Default | Description |
 | --- | --- | --- | --- |
 | `--version` | flag |  | Show the client version, and the server version when one is configured, and exit. |
-| `--profile` | NAME |  | Connection profile to use. |
-| `--url` | URL |  | Contractum API base URL. |
-| `--ca-bundle` | FILE |  | PEM file with the CA certificates to trust. |
+| `--profile` | `NAME` |  | Connection profile to use. |
+| `--url` | `URL` |  | Contractum API base URL. |
+| `--ca-bundle` | `FILE` |  | PEM file with the CA certificates to trust. |
 | `--allow-insecure-http` | flag |  | Allow a plain http URL (local development only). |
 | `--no-color` | flag |  | Do not use colors. |
 | `-q`, `--quiet` | flag |  | Print only results and errors. |
@@ -40,34 +40,34 @@ contractum compare [OPTIONS] DATA
 
 | Option | Takes | Default | Description |
 | --- | --- | --- | --- |
-| `--contract` | REF |  | The contract: [FOLDER-PATH:]ODCS-ID-OR-UUID. |
-| `--from` | VERSION | `latest` | The version to compare from: latest, preview or an exact SemVer. |
-| `--to` | VERSION | `preview` | The version to compare to: latest, preview or an exact SemVer. |
+| `--contract` | `REF` | required | The contract: `[FOLDER-PATH:]ODCS-ID-OR-UUID`. |
+| `--from` | `VERSION` | `latest` | The version to compare from: latest, preview or an exact SemVer. |
+| `--to` | `VERSION` | `preview` | The version to compare to: latest, preview or an exact SemVer. |
 | `--fail-on-deprecated` | flag |  | Fail when the contract version is deprecated. |
-| `--sunset-within` | DAYS |  | Fail when the contract is scheduled to sunset within DAYS days. |
+| `--sunset-within` | `DAYS`, >= 0 |  | Fail when the contract is scheduled to sunset within DAYS days. |
 | `--format` | `parquet`, `csv`, `tsv`, `json`, `ndjson`, `delta`, `ddl` |  | Dataset format when the file suffix does not say. |
-| `--object` | NAME |  | Schema object to test; needed when the contract has several. |
+| `--object` | `NAME` |  | Schema object to test; needed when the contract has several. |
 | `--schema-only` | flag |  | Check column names and types only, without reading rows. |
-| `--dialect` | NAME |  | SQL dialect of a DDL file. |
+| `--dialect` | `NAME` |  | SQL dialect of a DDL file. |
 | `--extra` | `allow`, `warn`, `fail` | `warn` | What to do with columns the contract does not list. |
 | `--ignore-case` | flag |  | Match column names without regard to case. |
 | `--strict-types` | flag |  | Require float or decimal columns for number, and fail (not warn) on values outside a format width. |
-| `--sample` | N\|FRACTION |  | Test N random rows, or a FRACTION of the rows (not for live sources). |
-| `--seed` | INTEGER, >= 0 | `0` | Seed of the random sample. |
-| `--limit` | N |  | Test only the first N rows (a live table reads 10,000 rows by default, at most 1,000,000). |
-| `--max-failures` | INTEGER, >= 0 | `5` | Failing values shown per check. |
+| `--sample` | `N\|FRACTION` |  | Test N random rows, or a FRACTION of the rows (not for live sources). |
+| `--seed` | `INTEGER`, >= 0 | `0` | Seed of the random sample. |
+| `--limit` | `N`, >= 1 |  | Test only the first N rows (a live table reads 10,000 rows by default, at most 1,000,000). |
+| `--max-failures` | `INTEGER`, >= 0 | `5` | Failing values shown per check. |
 | `--mask` | `auto`, `all`, `none` | `auto` | Hide failing values: auto by classification, all, or none. |
-| `--samples`, `--no-samples` | flag |  | Show failing values (--no-samples shows none). |
+| `--samples`, `--no-samples` | flag | `--samples` | Show failing values (`--no-samples` shows none). |
 | `--strict` | flag |  | Exit 1 on warnings too. |
 | `--fail-on-skipped` | flag |  | Exit 1 when a check was skipped. |
-| `--markdown` | PATH |  | Write a Markdown summary (for pull-request comments) to PATH. |
-| `--json` | PATH\|- |  | Write the comparison as JSON to PATH, or to stdout with - (no table is printed then). |
+| `--markdown` | `PATH` |  | Write a Markdown summary (for pull-request comments) to PATH. |
+| `--json` | `PATH\|-` |  | Write the comparison as JSON to PATH, or to stdout with `-` (no table is printed then). |
 
 ### `contractum config`
 
 Manage connection profiles (URL, CA bundle, insecure HTTP); never credentials.
 
-Use the global --profile NAME option to act on a profile other than the default one, for example: contractum --profile prod config set url `https://contractum.example.com`
+Use the global `--profile NAME` option to act on a profile other than the default one, for example: `contractum --profile prod config set url https://contractum.example.com`
 
 ```text
 contractum config [OPTIONS] COMMAND [ARGS]...
@@ -76,6 +76,8 @@ contractum config [OPTIONS] COMMAND [ARGS]...
 #### `contractum config get`
 
 Print one value of the profile.
+
+KEY is one of `url`, `ca_bundle`, `allow_insecure_http`.
 
 ```text
 contractum config get [OPTIONS] KEY
@@ -87,7 +89,7 @@ contractum config get [OPTIONS] KEY
 
 #### `contractum config list`
 
-List the profiles and their values; the default profile is marked with *.
+List the profiles and their values; the default profile is marked with `*`.
 
 ```text
 contractum config list [OPTIONS]
@@ -105,6 +107,8 @@ contractum config path [OPTIONS]
 
 Set one value of the profile, creating the profile when needed.
 
+KEY is one of `url`, `ca_bundle`, `allow_insecure_http`.
+
 ```text
 contractum config set [OPTIONS] KEY VALUE
 ```
@@ -117,6 +121,8 @@ contractum config set [OPTIONS] KEY VALUE
 #### `contractum config unset`
 
 Remove one value from the profile.
+
+KEY is one of `url`, `ca_bundle`, `allow_insecure_http`.
 
 ```text
 contractum config unset [OPTIONS] KEY
@@ -152,11 +158,11 @@ contractum list [OPTIONS] [QUERY]
 
 | Option | Takes | Default | Description |
 | --- | --- | --- | --- |
-| `--folder` | PATH |  | Only contracts under this folder path. |
-| `--domain` | DOMAIN |  | Only contracts of this domain. |
-| `--status` | STATUS |  | Only contracts with this ODCS status. |
-| `--tag` | TAG |  | Require a tag (repeatable). |
-| `--limit` | INTEGER, >= 1 | `50` | Most contracts. |
+| `--folder` | `PATH` |  | Only contracts under this folder path. |
+| `--domain` | `DOMAIN` |  | Only contracts of this domain. |
+| `--status` | `STATUS` |  | Only contracts with this ODCS status. |
+| `--tag` | `TAG` |  | Require a tag (repeatable). |
+| `--limit` | `INTEGER`, >= 1 | `50` | Most contracts. |
 | `--all` | flag |  | Follow every page. |
 | `--json` | flag |  | Print JSON. |
 
@@ -164,7 +170,7 @@ contractum list [OPTIONS] [QUERY]
 
 Store a token for this profile after checking it with the server.
 
-Create a personal access token in the web UI (account menu > Access tokens), or use a service-account key, then run `printf '%s' "$TOKEN" | contractum login --token -`. On a terminal, `contractum login` asks for the token without echo. Pipelines set CONTRACTUM_TOKEN instead and do not log in.
+Create a personal access token in the web UI (account menu > Access tokens), or use a service-account key, then run `printf '%s' "$TOKEN" | contractum login --token -`. On a terminal, `contractum login` asks for the token without echo. Pipelines set `CONTRACTUM_TOKEN` instead and do not log in.
 
 ```text
 contractum login [OPTIONS]
@@ -172,7 +178,7 @@ contractum login [OPTIONS]
 
 | Option | Takes | Default | Description |
 | --- | --- | --- | --- |
-| `--token` | - |  | Read the token from stdin; the value must be '-'. |
+| `--token` | `-` |  | Read the token from stdin; the value must be `-`. |
 
 ### `contractum logout`
 
@@ -184,9 +190,9 @@ contractum logout [OPTIONS]
 
 ### `contractum pull`
 
-Pin contracts: write their files and contractum.lock.
+Pin contracts: write their files and `contractum.lock`.
 
-REF is [FOLDER-PATH:]ODCS-ID-OR-UUID[@latest|@preview|@X.Y.Z]. Without REF the lock's own references are resolved again (or, with --frozen or --offline, read from the lock). A deprecated version warns; --fail-on-deprecated and --sunset-within DAYS turn that into exit code 1, after the files and the lock are written.
+REF is `[FOLDER-PATH:]ODCS-ID-OR-UUID[@latest|@preview|@X.Y.Z]`. Without REF the lock's own references are resolved again (or, with `--frozen` or `--offline`, read from the lock). A deprecated version warns; `--fail-on-deprecated` and `--sunset-within DAYS` turn that into exit code 1, after the files and the lock are written.
 
 ```text
 contractum pull [OPTIONS] [REFS]...
@@ -198,18 +204,18 @@ contractum pull [OPTIONS] [REFS]...
 
 | Option | Takes | Default | Description |
 | --- | --- | --- | --- |
-| `--dir` | DIRECTORY | `contracts` | Directory for the pulled contract files. |
-| `--lock` | FILE | `contractum.lock` | The lock file that pins versions and hashes. |
+| `--dir` | `DIRECTORY` | `contracts` | Directory for the pulled contract files. |
+| `--lock` | `FILE` | `contractum.lock` | The lock file that pins versions and hashes. |
 | `--frozen` | flag |  | Use only the pinned versions: never resolve latest or preview; fail on any drift. |
 | `--offline` | flag |  | Use only the lock, the pulled files and the cache; no URL and no network needed. |
-| `--gitattributes`, `--no-gitattributes` | flag |  | Add -text lines to .gitattributes so Git keeps the pulled bytes exact. |
+| `--gitattributes`, `--no-gitattributes` | flag | `--gitattributes` | Add `-text` lines to `.gitattributes` so Git keeps the pulled bytes exact. |
 | `--fail-on-deprecated` | flag |  | Fail when the contract version is deprecated. |
-| `--sunset-within` | DAYS |  | Fail when the contract is scheduled to sunset within DAYS days. |
+| `--sunset-within` | `DAYS`, >= 0 |  | Fail when the contract is scheduled to sunset within DAYS days. |
 | `--json` | flag |  | Print a JSON summary. |
 
 ### `contractum show`
 
-Print a contract: REF is [FOLDER-PATH:]ODCS-ID-OR-UUID[@latest|@preview|@X.Y.Z].
+Print a contract: REF is `[FOLDER-PATH:]ODCS-ID-OR-UUID[@latest|@preview|@X.Y.Z]`.
 
 ```text
 contractum show [OPTIONS] REF
@@ -221,11 +227,11 @@ contractum show [OPTIONS] REF
 
 | Option | Takes | Default | Description |
 | --- | --- | --- | --- |
-| `--version` | VERSION |  | latest, preview or an exact SemVer. |
+| `--version` | `VERSION` |  | latest, preview or an exact SemVer. |
 | `--format` | `original`, `yaml`, `json` | `original` | original prints the stored bytes; yaml and json convert locally. |
 | `--metadata` | flag |  | Print the version metadata. |
 | `--report` | flag |  | Print the stored publish report. |
-| `-o`, `--output` | FILE |  | Write the document to FILE. |
+| `-o`, `--output` | `FILE` |  | Write the document to FILE. |
 
 ### `contractum source`
 
@@ -239,7 +245,7 @@ contractum source [OPTIONS] COMMAND [ARGS]...
 
 Check that SOURCE accepts a connection and a sign-in and that its structure can be read.
 
-SOURCE is a URL such as postgresql://USER@HOST:5432/DATABASE, or the name of a [sources.NAME] profile in the profiles file; the password comes from the environment or the OS keyring, as for test --source. No table row is read. Exit 0 when every step passed, 2 when one failed.
+SOURCE is a URL such as `postgresql://USER@HOST:5432/DATABASE`, or the name of a `[sources.NAME]` profile in the profiles file; the password comes from the environment or the OS keyring, as for `contractum test --source`. No table row is read. Exit 0 when every step passed, 2 when one failed.
 
 ```text
 contractum source test [OPTIONS] SOURCE
@@ -251,14 +257,14 @@ contractum source test [OPTIONS] SOURCE
 
 | Option | Takes | Default | Description |
 | --- | --- | --- | --- |
-| `--table` | NAME |  | Read the columns of this table or view, as TABLE or SCHEMA.TABLE (default: list the tables of the source's schema). |
-| `--timeout` | SECONDS |  | Stop the structure read after SECONDS (default 60, at most 600). |
+| `--table` | `NAME` |  | Read the columns of this table or view, as TABLE or SCHEMA.TABLE (default: list the tables of the source's schema). |
+| `--timeout` | `SECONDS` |  | Stop the structure read after SECONDS (default 60, at most 600). |
 
 ### `contractum test`
 
 Test DATA (a file, a Delta table or a SQL DDL file) or a live table against a contract.
 
-Give DATA or --source, not both. Exit 0 when every check passed, 1 when the data does not match the contract, 2 on any error.
+Give DATA or `--source`, not both. Exit 0 when every check passed, 1 when the data does not match the contract, 2 on any error.
 
 ```text
 contractum test [OPTIONS] [DATA]
@@ -270,35 +276,35 @@ contractum test [OPTIONS] [DATA]
 
 | Option | Takes | Default | Description |
 | --- | --- | --- | --- |
-| `--contract` | REF |  | The contract: [FOLDER-PATH:]ODCS-ID-OR-UUID[@latest\|@preview\|@X.Y.Z]. |
-| `--contract-file` | FILE |  | Use a local ODCS contract file; no server needed. |
-| `--version` | VERSION |  | latest, preview or an exact SemVer; overrides the version in --contract. |
-| `--lock` | FILE | `contractum.lock` | The lock file read by --frozen and --offline. |
+| `--contract` | `REF` |  | The contract: `[FOLDER-PATH:]ODCS-ID-OR-UUID[@latest\|@preview\|@X.Y.Z]`. |
+| `--contract-file` | `FILE` |  | Use a local ODCS contract file; no server needed. |
+| `--version` | `VERSION` |  | latest, preview or an exact SemVer; overrides the version in `--contract`. |
+| `--lock` | `FILE` | `contractum.lock` | The lock file read by `--frozen` and `--offline`. |
 | `--frozen` | flag |  | Use the version pinned in the lock; never resolve latest or preview. |
 | `--offline` | flag |  | Use only the lock, the pulled files and the cache; no network. |
 | `--fail-on-deprecated` | flag |  | Fail when the contract version is deprecated. |
-| `--sunset-within` | DAYS |  | Fail when the contract is scheduled to sunset within DAYS days. |
-| `--source` | URL\|PROFILE |  | Test a live database table instead of DATA: a URL such as postgresql://USER@HOST:5432/DATABASE, or the name of a [sources.NAME] profile in the profiles file. The password comes from CONTRACTUM_SOURCE_PASSWORD (CONTRACTUM_SOURCE_NAME_PASSWORD for profile NAME) or the OS keyring service contractum-source, never from the URL or the profile. |
-| `--table` | NAME |  | Table or view to test with --source, as TABLE or SCHEMA.TABLE; quote a part that holds a dot, as in "a.b".c (default: the schema object's physicalName, then its name). |
-| `--timeout` | SECONDS |  | Stop reading a live table after SECONDS and test the rows read so far; a catalog lookup that takes longer stops the run (default 60, at most 600; --source only). |
+| `--sunset-within` | `DAYS`, >= 0 |  | Fail when the contract is scheduled to sunset within DAYS days. |
+| `--source` | `URL\|PROFILE` |  | Test a live database table instead of DATA: a URL such as `postgresql://USER@HOST:5432/DATABASE`, or the name of a `[sources.NAME]` profile in the profiles file. The password comes from `CONTRACTUM_SOURCE_PASSWORD` (`CONTRACTUM_SOURCE_NAME_PASSWORD` for profile NAME) or the OS keyring service `contractum-source`, never from the URL or the profile. |
+| `--table` | `NAME` |  | Table or view to test with `--source`, as TABLE or SCHEMA.TABLE; quote a part that holds a dot, as in `"a.b".c` (default: the schema object's `physicalName`, then its name). |
+| `--timeout` | `SECONDS` |  | Stop reading a live table after SECONDS and test the rows read so far; a catalog lookup that takes longer stops the run (default 60, at most 600; `--source` only). |
 | `--format` | `parquet`, `csv`, `tsv`, `json`, `ndjson`, `delta`, `ddl` |  | Dataset format when the file suffix does not say. |
-| `--object` | NAME |  | Schema object to test; needed when the contract has several. |
+| `--object` | `NAME` |  | Schema object to test; needed when the contract has several. |
 | `--schema-only` | flag |  | Check column names and types only, without reading rows. |
-| `--dialect` | NAME |  | SQL dialect of a DDL file. |
+| `--dialect` | `NAME` |  | SQL dialect of a DDL file. |
 | `--extra` | `allow`, `warn`, `fail` | `warn` | What to do with columns the contract does not list. |
 | `--ignore-case` | flag |  | Match column names without regard to case. |
 | `--strict-types` | flag |  | Require float or decimal columns for number, and fail (not warn) on values outside a format width. |
-| `--sample` | N\|FRACTION |  | Test N random rows, or a FRACTION of the rows (not for live sources). |
-| `--seed` | INTEGER, >= 0 | `0` | Seed of the random sample. |
-| `--limit` | N |  | Test only the first N rows (a live table reads 10,000 rows by default, at most 1,000,000). |
-| `--max-failures` | INTEGER, >= 0 | `5` | Failing values shown per check. |
+| `--sample` | `N\|FRACTION` |  | Test N random rows, or a FRACTION of the rows (not for live sources). |
+| `--seed` | `INTEGER`, >= 0 | `0` | Seed of the random sample. |
+| `--limit` | `N`, >= 1 |  | Test only the first N rows (a live table reads 10,000 rows by default, at most 1,000,000). |
+| `--max-failures` | `INTEGER`, >= 0 | `5` | Failing values shown per check. |
 | `--mask` | `auto`, `all`, `none` | `auto` | Hide failing values: auto by classification, all, or none. |
-| `--samples`, `--no-samples` | flag |  | Show failing values (--no-samples shows none). |
+| `--samples`, `--no-samples` | flag | `--samples` | Show failing values (`--no-samples` shows none). |
 | `--strict` | flag |  | Exit 1 on warnings too. |
 | `--fail-on-skipped` | flag |  | Exit 1 when a check was skipped. |
-| `--json` | PATH\|- |  | Write the report as JSON to PATH, or to stdout with - (no table is printed then). |
-| `--junit` | PATH |  | Write the report as JUnit XML to PATH. |
-| `--markdown` | PATH |  | Write a Markdown summary (for pull-request comments) to PATH. |
+| `--json` | `PATH\|-` |  | Write the report as JSON to PATH, or to stdout with `-` (no table is printed then). |
+| `--junit` | `PATH` |  | Write the report as JUnit XML to PATH. |
+| `--markdown` | `PATH` |  | Write a Markdown summary (for pull-request comments) to PATH. |
 
 ### `contractum versions`
 

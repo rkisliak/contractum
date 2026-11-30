@@ -15,6 +15,9 @@ from contractum.cli import output
 from contractum.cli.context import get_options
 from contractum.errors import ConfigError
 
+_KEY_HELP = "KEY is one of " + ", ".join(f"`{key}`" for key in profiles.PROFILE_KEYS) + "."
+"""The keys a profile holds, appended to the help of the commands that take KEY."""
+
 
 def _profile_name(ctx: click.Context, loaded: profiles.ConfigFile) -> str:
     """The profile a subcommand acts on: the flag, CONTRACTUM_PROFILE, the default or `default`."""
@@ -59,7 +62,7 @@ def list_cmd() -> None:
                 click.echo(f"    {key} = {text}")
 
 
-@config.command("get")
+@config.command("get", epilog=_KEY_HELP)
 @click.argument("key")
 @click.pass_context
 def get_cmd(ctx: click.Context, key: str) -> None:
@@ -77,7 +80,7 @@ def get_cmd(ctx: click.Context, key: str) -> None:
     click.echo(str(value).lower() if isinstance(value, bool) else str(value))
 
 
-@config.command("set")
+@config.command("set", epilog=_KEY_HELP)
 @click.argument("key")
 @click.argument("value")
 @click.pass_context
@@ -88,7 +91,7 @@ def set_cmd(ctx: click.Context, key: str, value: str) -> None:
     output.info(f"set {key} in profile {name!r}", get_options(ctx))
 
 
-@config.command("unset")
+@config.command("unset", epilog=_KEY_HELP)
 @click.argument("key")
 @click.pass_context
 def unset_cmd(ctx: click.Context, key: str) -> None:

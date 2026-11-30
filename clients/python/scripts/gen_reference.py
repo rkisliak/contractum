@@ -1,9 +1,12 @@
 """Generate the CLI and SDK API reference pages of the docs site.
 
 ``docs/user/reference/cli.md`` is rendered structurally from the ``contractum`` click command tree
-(usage pieces, arguments, options and the help text), never from ``get_help()``, so the output does
-not depend on the terminal width. The order is deterministic: commands sorted by name, parameters
-in declaration order.
+(usage pieces, arguments, options, the help text and the epilog), never from ``get_help()``, so the
+output does not depend on the terminal width. The order is deterministic: commands sorted by name,
+parameters in declaration order. The Default column says "required" for a required option and
+names the default side of an on/off flag pair; the Takes column keeps an option's range after its
+metavar. Identifiers in help text (options, environment variables, file names, the contract
+reference grammar, URLs and example commands) are put in code spans.
 
 ``docs/user/reference/sdk-api.md`` is rendered as plain Markdown from the imported package, so it
 reads the same on GitHub and on the docs site. It covers every name in ``contractum.__all__``
@@ -53,8 +56,52 @@ STALE_HINT = (
     "docs/user/reference is stale: run `uv run python scripts/gen_reference.py` in clients/python"
 )
 MAX_HEADING_LEVEL = 4
-# A bare URL in help text (not already in a code span or an autolink), without trailing punctuation.
+# A bare URL in docstring text (not already in a code span or an autolink), without trailing
+# punctuation.
 BARE_URL = re.compile(r"(?<![`<(])\bhttps?://[^\s`<>()]*[^\s`<>().,;:!?]")
+# Existing code spans and autolinks in help text: left exactly as written.
+CODE_OR_AUTOLINK = re.compile(r"(`[^`]*`|<[a-z][a-z0-9+.-]*://[^\s<>]*>)")
+# Identifiers in help text that read as code, tried left to right in this order.
+IDENTIFIER = re.compile(
+    "|".join(
+        [
+            # An example command after "for example:", up to the end of the sentence.
+            r"(?<=example: )contractum(?: [^\s`]*[^\s`.,;:])+",
+            # The contract reference grammar.
+            r"\[FOLDER-PATH:\]ODCS-ID-OR-UUID(?:\[@latest\|@preview\|@X\.Y\.Z\])?",
+            # A URL of any scheme, without trailing punctuation.
+            r"(?<![\w(])[a-z][a-z0-9+.-]*://[^\s`<>()]*[^\s`<>().,;:!?]",
+            # A profiles-file table such as [sources.NAME].
+            r"\[[a-z]+\.[A-Z]+\]",
+            # A quoted, dotted table name such as "a.b".c.
+            r'"[^"\s]+"\.\w+',
+            # An option with its metavar (--profile NAME), or a .gitattributes attribute (-text).
+            r"(?<![\w`/-])--?[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?: [A-Z]{2,}\b(?![a-z]))?",
+            # An environment variable.
+            r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b",
+            # A file name.
+            r"(?<![\w`])\.git(?:attributes|ignore)\b|\b[\w-]+\.(?:lock|toml|ya?ml)\b",
+            # A keyring service name.
+            r"\bcontractum-[a-z]+\b",
+            # A camelCase ODCS field such as physicalName.
+            r"\b[a-z]+(?:[A-Z][a-z0-9]*)+\b",
+            # A lone - (standard input or output) or * (a marker), bare or in single quotes.
+            r"(?<=\s)[-*](?=[\s.,;)]|$)|'[-*]'",
+        ]
+    )
+)
+
+
+def _code_identifiers(text: str) -> str:
+    """Wrap the identifiers of ``text`` in code spans, outside existing code spans and autolinks."""
+
+    def code(match: re.Match[str]) -> str:
+        return "`" + match.group(0).strip("'") + "`"
+
+    parts = CODE_OR_AUTOLINK.split(text)
+    return "".join(
+        part if index % 2 else IDENTIFIER.sub(code, part) for index, part in enumerate(parts)
+    )
 
 
 def _cell(text: str) -> str:
@@ -72,8 +119,7 @@ def _help_paragraphs(text: str | None) -> list[str]:
         lines = [line.strip() for line in block.splitlines() if line.strip() != "\b"]
         joined = " ".join(line for line in lines if line)
         if joined:
-            # Help text shows example URLs; a code span keeps them from reading as links.
-            paragraphs.append(BARE_URL.sub(lambda match: f"`{match.group(0)}`", joined))
+            paragraphs.append(_code_identifiers(joined))
     return paragraphs
 
 
@@ -89,23 +135,26 @@ def _range(param_type: click.IntRange | click.FloatRange) -> str:
 
 
 def _type(param: click.Parameter) -> str:
-    """Describe what an option or argument takes: flag, choices, metavar or type name."""
+    """Describe what an option or argument takes: flag, choices, or metavar or type plus range."""
     if isinstance(param, click.Option) and param.is_flag:
         return "flag"
     param_type = param.type
     if isinstance(param_type, click.Choice):
         return ", ".join(f"`{choice}`" for choice in param_type.choices)
-    if param.metavar:
-        return param.metavar
     if isinstance(param_type, click.IntRange | click.FloatRange):
-        base = "INTEGER" if isinstance(param_type, click.IntRange) else "NUMBER"
+        base = param.metavar or ("INTEGER" if isinstance(param_type, click.IntRange) else "NUMBER")
         bounds = _range(param_type)
-        return f"{base}, {bounds}" if bounds else base
-    return param_type.name.upper()
+        return f"`{base}`, {bounds}" if bounds else f"`{base}`"
+    return f"`{param.metavar or param_type.name.upper()}`"
 
 
 def _default(option: click.Option) -> str:
-    """Return the shown default of an option, or an empty string when click would not show one."""
+    """Return the Default cell: "required", the default side of an on/off flag pair, the shown
+    default, or an empty string when there is none to show."""
+    if option.required:
+        return "required"
+    if option.is_flag and option.secondary_opts and isinstance(option.default, bool):
+        return f"`{option.opts[0] if option.default else option.secondary_opts[0]}`"
     if option.is_flag or not option.show_default:
         return ""
     if isinstance(option.show_default, str):
@@ -125,7 +174,7 @@ def _render_command(
 ) -> None:
     name = " ".join(path)
     out += [f"{'#' * level} `{name}`", ""]
-    for paragraph in _help_paragraphs(command.help):
+    for paragraph in [*_help_paragraphs(command.help), *_help_paragraphs(command.epilog)]:
         out += [paragraph, ""]
     with click.Context(command, info_name=path[-1], parent=parent) as ctx:
         usage = " ".join(command.collect_usage_pieces(ctx))

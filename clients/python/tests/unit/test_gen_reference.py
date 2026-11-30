@@ -265,3 +265,67 @@ def test_help_text_urls_become_code_spans(gen: ModuleType) -> None:
         "Set it, for example: x set url `https://contractum.example.com`.",
         "See `https://kept.example` and <https://auto.example>.",
     ]
+
+
+def _option_row(gen: ModuleType, option: click.Option) -> list[str]:
+    command = click.Command("cmd", params=[option])
+    page: str = gen.render_cli(command, prog_name="x")
+    row = next(line for line in page.splitlines() if line.startswith(f"| `{option.opts[0]}`"))
+    return [cell.strip() for cell in row.split("|")[1:-1]]
+
+
+def test_required_option_says_required(gen: ModuleType) -> None:
+    row = _option_row(gen, click.Option(["--contract"], metavar="REF", required=True))
+    assert row[1:3] == ["`REF`", "required"]
+
+
+def test_flag_pair_names_its_default_side(gen: ModuleType) -> None:
+    on = click.Option(["--samples/--no-samples"], default=True)
+    off = click.Option(["--gitattributes/--no-gitattributes"], default=False)
+    assert _option_row(gen, on)[1:3] == ["flag", "`--samples`"]
+    assert _option_row(gen, off)[1:3] == ["flag", "`--no-gitattributes`"]
+    assert _option_row(gen, click.Option(["--strict"], is_flag=True))[1:3] == ["flag", ""]
+
+
+def test_range_follows_the_metavar(gen: ModuleType) -> None:
+    days = click.Option(["--sunset-within"], metavar="DAYS", type=click.IntRange(min=0))
+    count = click.Option(["--seed"], type=click.IntRange(min=0), default=0, show_default=True)
+    assert _option_row(gen, days)[1] == "`DAYS`, >= 0"
+    assert _option_row(gen, count)[1:3] == ["`INTEGER`, >= 0", "`0`"]
+    assert _option_row(gen, click.Option(["--token"], metavar="-"))[1] == "`-`"
+
+
+def test_epilog_is_rendered_after_the_help(gen: ModuleType) -> None:
+    command = click.Command("cmd", help="Do it.", epilog="KEY is one of `url`.")
+    page: str = gen.render_cli(command, prog_name="x")
+    assert page.index("Do it.") < page.index("KEY is one of `url`.")
+
+
+def test_help_text_identifiers_become_code_spans(gen: ModuleType) -> None:
+    paragraphs = gen._help_paragraphs(
+        "Use --profile NAME, for example: contractum --profile prod config set url "
+        "https://c.example\n\n"
+        "REF is [FOLDER-PATH:]ODCS-ID-OR-UUID[@latest|@preview|@X.Y.Z]; with --frozen read "
+        "contractum.lock and add -text to .gitattributes.\n\n"
+        "Set CONTRACTUM_TOKEN or a postgresql://USER@HOST:5432/DATABASE URL or [sources.NAME], "
+        'quote "a.b".c, use physicalName and the keyring service contractum-source.\n\n'
+        "Write to stdout with - (no table); marked with *; the value must be '-'. "
+        "Keep `--as-is` and pull-request words."
+    )
+    assert paragraphs == [
+        "Use `--profile NAME`, for example: "
+        "`contractum --profile prod config set url https://c.example`",
+        "REF is `[FOLDER-PATH:]ODCS-ID-OR-UUID[@latest|@preview|@X.Y.Z]`; with `--frozen` read "
+        "`contractum.lock` and add `-text` to `.gitattributes`.",
+        "Set `CONTRACTUM_TOKEN` or a `postgresql://USER@HOST:5432/DATABASE` URL or "
+        '`[sources.NAME]`, quote `"a.b".c`, use `physicalName` and the keyring service '
+        "`contractum-source`.",
+        "Write to stdout with `-` (no table); marked with `*`; the value must be `-`. "
+        "Keep `--as-is` and pull-request words.",
+    ]
+
+
+def test_cli_page_marks_compare_contract_required(gen: ModuleType) -> None:
+    page = gen.render_cli(cli)
+    section = page.split("### `contractum compare`", 1)[1].split("\n### ", 1)[0]
+    assert "| `--contract` | `REF` | required |" in section

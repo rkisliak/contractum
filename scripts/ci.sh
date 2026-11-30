@@ -13,7 +13,7 @@
 #   7. pytest -m integration     when Docker is available and CI_INTEGRATION is not 0
 #   8. ui                        generated-client drift, format, lint, types, unit tests and build
 #                                (pnpm ci:static): natively when node matches ui/.nvmrc and pnpm is
-#                                12.17.0, otherwise the Docker `ci` stage of
+#                                the packageManager version of ui/package.json, otherwise the Docker `ci` stage of
 #                                infra/docker/ui.Dockerfile; without Node and Docker it warns, or
 #                                fails when CI is set. The Python half of the drift check
 #                                (tests/repo/test_ui_openapi_snapshot.py) already ran in step 6
@@ -173,21 +173,23 @@ if [ "$CI_PART" = "all" ] && [ "${CI_UI:-1}" = "0" ]; then
 elif part ui; then
   step "ui (generated client drift, lint, types, unit tests, build)"
   ui_node_want="v$(tr -d '[:space:]' <ui/.nvmrc)"
+  # The pnpm version the UI pins (package.json packageManager), so this check never drifts from it.
+  ui_pnpm_want="$(sed -n 's/.*"packageManager": *"pnpm@\([^"]*\)".*/\1/p' ui/package.json)"
   ui_script=ci:static
   ui_stage=ci
   if [ "$CI_FULL" = "1" ]; then ui_script=ci:full; ui_stage=ci-full; fi
   if command -v node >/dev/null 2>&1 && command -v pnpm >/dev/null 2>&1 \
-    && [ "$(node --version)" = "$ui_node_want" ] && [ "$(pnpm --version)" = "12.17.0" ]; then
+    && [ "$(node --version)" = "$ui_node_want" ] && [ "$(pnpm --version)" = "$ui_pnpm_want" ]; then
     pnpm --dir ui install --frozen-lockfile
     pnpm --dir ui "$ui_script"
   elif docker_available; then
     # Node and pnpm are pinned by the image, so no host tooling is needed or trusted.
     docker build --target "$ui_stage" -f infra/docker/ui.Dockerfile ui
   elif [ -n "${CI:-}" ]; then
-    echo "ui step needs Node $ui_node_want with pnpm 12.17.0, or Docker; neither is available" >&2
+    echo "ui step needs Node $ui_node_want with pnpm $ui_pnpm_want, or Docker; neither is available" >&2
     exit 1
   else
-    echo "==> ui step skipped: neither Node $ui_node_want with pnpm 12.17.0 nor Docker is available (fails when CI is set)"
+    echo "==> ui step skipped: neither Node $ui_node_want with pnpm $ui_pnpm_want nor Docker is available (fails when CI is set)"
   fi
 fi
 

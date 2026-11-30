@@ -246,7 +246,7 @@ A role can be granted only at its own folder level. A wrong level is 422 `role-l
 | Organization | `org_admin`, `org_reader` |
 | Project | `project_admin`, `project_editor` |
 | Team | `team_admin`, `team_editor`, `team_reader` |
-| Any level | `policy_manager`, `consumer` |
+| Any level | `policy_manager`, `data_steward`, `consumer` |
 
 ### Which permissions does each role hold?
 
@@ -258,60 +258,71 @@ on its folder and every folder below it. The column keys are the following:
 - **OA** `org_admin`, **OR** `org_reader`;
 - **PA** `project_admin`, **PE** `project_editor`;
 - **TA** `team_admin`, **TE** `team_editor`, **TR** `team_reader`;
-- **PM** `policy_manager`, **CO** `consumer`.
+- **PM** `policy_manager`, **DS** `data_steward`, **CO** `consumer`.
 
 #### Folders, grants and identities
 
-| Permission | GA | GR | OA | OR | PA | PE | TA | TE | TR | PM | CO |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `folder:read` (see the folder) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| `folder:create` | ✔ | | ✔ | | ✔ | | | | | | |
-| `folder:update` (rename) | ✔ | | ✔ | | ✔ | | ✔ | | | | |
-| `folder:set-block` (checked on the parent) | ✔ | | ✔ | | ✔ | | | | | | |
-| `folder:archive`, `folder:unarchive` | ✔ | | | | | | | | | | |
-| `folder:delete` (an empty folder, never Root) | ✔ | | | | | | | | | | |
-| `grant:read`, `grant:manage` | ✔ | | ✔ | | ✔ | | ✔ | | | | |
-| `group:create`, `group:read`, `group:manage` | ✔ | | ✔ | | | | | | | | |
-| `entra:read`, `entra:manage` (Entra registrations) | ✔ | | ✔ | | | | | | | | |
-| `service-account:create`, `:read`, `:manage`, `:manage-keys`, `:deactivate` | ✔ | | ✔ | | | | | | | | |
+| Permission | GA | GR | OA | OR | PA | PE | TA | TE | TR | PM | DS | CO |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `folder:read` (see the folder) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `folder:create` | ✔ | | ✔ | | ✔ | | | | | | | |
+| `folder:update` (rename) | ✔ | | ✔ | | ✔ | | ✔ | | | | | |
+| `folder:set-block` (checked on the parent) | ✔ | | ✔ | | ✔ | | | | | | | |
+| `folder:archive`, `folder:unarchive` | ✔ | | | | | | | | | | | |
+| `folder:delete` (an empty folder, never Root) | ✔ | | | | | | | | | | | |
+| `grant:read`, `grant:manage` | ✔ | | ✔ | | ✔ | | ✔ | | | | | |
+| `group:create`, `group:read`, `group:manage` | ✔ | | ✔ | | | | | | | | | |
+| `entra:read`, `entra:manage` (Entra registrations) | ✔ | | ✔ | | | | | | | | | |
+| `service-account:create`, `:read`, `:manage`, `:manage-keys`, `:deactivate` | ✔ | | ✔ | | | | | | | | | |
 
 #### Contracts and subscriber cards
 
-| Permission | GA | GR | OA | OR | PA | PE | TA | TE | TR | PM | CO |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `contract:read` (full content, drafts) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | |
-| `contract:read-metadata` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
-| `contract:read-published` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
-| `contract:view` (metadata by id) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| `contract:validate` (validation without a publish) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
-| `contract:create`, `:update`, `:publish`, `:delete` | ✔ | | ✔ | | ✔ | ✔ | ✔ | ✔ | | | |
-| `contract:restore` (undo a soft delete) | ✔ | | ✔ | | | | | | | | |
-| `card:create` | ✔ | | ✔ | | ✔ | | ✔ | | | | ✔ |
-| `card:manage` (folder admin of cards) | ✔ | | ✔ | | ✔ | | ✔ | | | | |
+| Permission | GA | GR | OA | OR | PA | PE | TA | TE | TR | PM | DS | CO |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `contract:read` (full content, drafts) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | |
+| `contract:read-metadata` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
+| `contract:read-published` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ |
+| `contract:view` (metadata by id) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `contract:validate` (validation without a publish) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
+| `contract:create`, `:update`, `:publish`, `:delete` | ✔ | | ✔ | | ✔ | ✔ | ✔ | ✔ | | | | |
+| `contract:restore` (undo a soft delete) | ✔ | | ✔ | | | | | | | | | |
+| `card:create` | ✔ | | ✔ | | ✔ | | ✔ | | | | | ✔ |
+| `card:manage` (folder admin of cards) | ✔ | | ✔ | | ✔ | | ✔ | | | | | |
 
 #### Governance: templates, rule sets and impact
 
-| Permission | GA | GR | OA | OR | PA | PE | TA | TE | TR | PM | CO |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `ruleset:read-published` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| `ruleset:read`, `:create`, `:update`, `:publish`, `:deprecate`, `:mandate` | ✔ | | | | | | | | | ✔ | |
-| `ruleset:dry-run` | ✔ | | | | | | | | | ✔ | |
-| `governance:drift-read` | ✔ | | ✔ | | | | | | | ✔ | |
-| `template:read-published` | ✔ | ✔ | | | | | | | | ✔ | |
-| `template:read`, `:create`, `:update`, `:publish`, `:deprecate` | ✔ | | | | | | | | | ✔ | |
+| Permission | GA | GR | OA | OR | PA | PE | TA | TE | TR | PM | DS | CO |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `ruleset:read-published` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `ruleset:read`, `:create`, `:update`, `:publish`, `:deprecate`, `:mandate` | ✔ | | | | | | | | | ✔ | | |
+| `ruleset:dry-run` | ✔ | | | | | | | | | ✔ | | |
+| `governance:drift-read` | ✔ | | ✔ | | | | | | | ✔ | | |
+| `template:read-published` | ✔ | ✔ | | | | | | | | ✔ | | |
+| `template:read`, `:create`, `:update`, `:publish`, `:deprecate` | ✔ | | | | | | | | | ✔ | | |
+
+#### Business glossary
+
+| Permission | GA | GR | OA | OR | PA | PE | TA | TE | TR | PM | DS | CO |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `glossary:read-approved` (approved terms) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `glossary:read` (every term, proposals included), `glossary:propose` | ✔ | | ✔ | | ✔ | ✔ | ✔ | ✔ | | | ✔ | |
+| `glossary:approve` (approve or reject, interactive sign-in only) | ✔ | | | | | | | | | | ✔ | |
+| `glossary:approve-own`, `glossary:approve-downgrade` | ✔ | | | | | | | | | | | |
+| `glossary:deprecate`, `glossary:curate` (import, abbreviations) | ✔ | | | | | | | | | | ✔ | |
+| `glossary:mandate` (the glossary rule of a folder) | ✔ | | | | | | | | | ✔ | ✔ | |
 
 #### Audit and platform
 
-| Permission | GA | GR | OA | OR | PA | PE | TA | TE | TR | PM | CO |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `audit:query` (audit events in your subtree) | ✔ | ✔ | ✔ | | ✔ | | ✔ | | | | |
-| `user:create`, `user:read`, `user:update`, `user:deactivate` (at Root) | ✔ | | | | | | | | | | |
-| `audit:read` (internal audit read, at Root) | ✔ | | | | | | | | | | |
-| `pat:read-all`, `pat:revoke-any` (at Root) | ✔ | | | | | | | | | | |
-| `mail:send` (at Root) | ✔ | | | | | | | | | | |
-| `mail:report-status` (the last send result, at Root) | ✔ | | | | | | | | | | |
-| `settings:read`, `settings:write` (platform settings, at Root) | ✔ | | | | | | | | | | |
-| `settings:seed-webhook-hosts` (the one-time webhook allow-list seed, at Root) | ✔ | | | | | | | | | | |
+| Permission | GA | GR | OA | OR | PA | PE | TA | TE | TR | PM | DS | CO |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `audit:query` (audit events in your subtree) | ✔ | ✔ | ✔ | | ✔ | | ✔ | | | | | |
+| `user:create`, `user:read`, `user:update`, `user:deactivate` (at Root) | ✔ | | | | | | | | | | | |
+| `audit:read` (internal audit read, at Root) | ✔ | | | | | | | | | | | |
+| `pat:read-all`, `pat:revoke-any` (at Root) | ✔ | | | | | | | | | | | |
+| `mail:send` (at Root) | ✔ | | | | | | | | | | | |
+| `mail:report-status` (the last send result, at Root) | ✔ | | | | | | | | | | | |
+| `settings:read`, `settings:write` (platform settings, at Root) | ✔ | | | | | | | | | | | |
+| `settings:seed-webhook-hosts` (the one-time webhook allow-list seed, at Root) | ✔ | | | | | | | | | | | |
 
 `notifier` holds three permissions: `mail:send`, `mail:report-status` and
 `settings:seed-webhook-hosts`.
@@ -320,18 +331,29 @@ What the tables mean in practice:
 
 - A **Policy Manager** governs rules and templates and sees contract metadata. It never reads or
   writes contract content: it has no `contract:read`, `:update` or `:publish`.
+- A **Data Steward** looks after the business glossary in its folders. It reads full contract
+  content (so it can judge a term against real columns), and proposes, approves, rejects,
+  deprecates and imports terms. It writes no contract and grants nothing.
 - A **Consumer** sees only published versions. It can record what it depends on in subscriber cards
   (see [03-contracts-and-lifecycle.md](03-contracts-and-lifecycle.md)).
 - **Principal-level permissions** are allowed for any signed-in caller whose session is not
   restricted. They are `folder:list`, `contract:list`, `template:list`, `group:list`, `entra:list`,
   `service-account:list`, `pat:list`, `pat:manage`, `me:read`, `me:update`, `principal:read-names`,
-  `card:read`, `card:write`, `card:manage-secret`, `audit:list`, `settings:read-public` and
-  `settings:read-runtime`. The handler then trims the rows to what the caller can see. A caller with
+  `card:read`, `card:write`, `card:manage-secret`, `audit:list`, `settings:read-public`,
+  `settings:read-runtime` and `glossary:list`. The handler then trims the rows to what the caller can see. A caller with
   no access gets an **empty page, not a 403**.
 - Two **special permissions** have their own rules. `password:rotate` is allowed only for a local
   user signed in with a JWT. `authz:check` is allowed for any caller whose session is not
   restricted; it lets services call the PDP.
 - An **unknown permission string is always refused**, even for a Global admin.
+
+**Four-eyes approval is data, not code.** No handler tests a role name. Approving a proposal needs
+`glossary:approve` at the term's folder, and the PDP refuses it to a personal access token or a
+service-account key, because it is interactive only. Approving your own proposal also needs
+`glossary:approve-own`. Approving a proposal that lowers a term's classification, or turns its PII
+flag off, also needs `glossary:approve-downgrade`. Only the Global admin holds those two, and the
+handler reads them from the decision's permission set. So a Data Steward never approves its own
+proposal, and a Global admin's self-approval is allowed and flagged in the audit log.
 
 ### How do groups grant access?
 
@@ -361,9 +383,9 @@ Every write that changes authorization goes through the same guards, in this ord
    | You hold | You may grant |
    |---|---|
    | `global_admin` | every role, including `global_admin` |
-   | `org_admin` | `org_reader`, `project_admin`, `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `consumer` |
-   | `project_admin` | `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `consumer` |
-   | `team_admin` | `team_editor`, `team_reader`, `policy_manager`, `consumer` |
+   | `org_admin` | `org_reader`, `project_admin`, `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `data_steward`, `consumer` |
+   | `project_admin` | `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `data_steward`, `consumer` |
+   | `team_admin` | `team_editor`, `team_reader`, `policy_manager`, `data_steward`, `consumer` |
    | any other role | nothing |
 
 5. **No self-grant**, directly or through a group: 403 `self-grant-forbidden`.

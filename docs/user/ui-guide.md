@@ -190,7 +190,9 @@ everything.
 
 - **Access** (a folder's tab): the grants made at this folder, **Grant access** to a user, group or
   service account, and your own effective access. Organization and Team folders also have a switch
-  that blocks inherited access. It never stops mandatory rule sets.
+  that blocks inherited access. It never stops mandatory rule sets. The role list includes
+  **Data steward**: someone who reviews and approves glossary terms in the folder and below, and
+  reads every contract there.
 - **Users**: local users (create one with an initial password) and registered Entra users.
 - **Groups**: local groups and registered Entra groups, with their members.
 - **Service accounts**: accounts for pipelines, with up to two active keys each, so you can rotate a

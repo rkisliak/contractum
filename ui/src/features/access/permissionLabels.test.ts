@@ -52,6 +52,57 @@ describe("permission labels", () => {
   });
 });
 
+describe("glossary and data steward labels", () => {
+  const glossaryIds = PERMISSION_IDS.filter((id) => id.startsWith("glossary:"));
+
+  it("labels every glossary permission in the Glossary area", () => {
+    expect(glossaryIds).toHaveLength(10);
+    for (const id of glossaryIds) {
+      expect(PERMISSION_LABELS[id].area, id).toBe("glossary");
+    }
+    expect(permissionLabel("glossary:approve")?.label).toBe(
+      "Approve or reject proposals",
+    );
+    expect(permissionLabel("glossary:approve-own")?.label).toBe(
+      "Approve own proposals (flagged in the audit log)",
+    );
+    expect(permissionLabel("glossary:approve-downgrade")?.label).toBe(
+      "Approve a lower classification (flagged in the audit log)",
+    );
+    expect(permissionLabel("glossary:mandate")?.label).toBe(
+      "Set the glossary rule for a folder",
+    );
+  });
+
+  it("names the data steward role and what it means", () => {
+    expect(roleLabel("data_steward")).toBe("Data steward");
+    expect(roleMeaning("data_steward")).toBe(
+      "Reviews and approves glossary terms here and below, and reads every contract here.",
+    );
+  });
+
+  it("tells a data steward which approvals stay with the Global admin", () => {
+    const steward = [
+      "folder:read",
+      "ruleset:read-published",
+      "glossary:read-approved",
+      "glossary:read",
+      "glossary:propose",
+      "glossary:approve",
+      "glossary:deprecate",
+      "glossary:curate",
+      "glossary:mandate",
+    ];
+    const glossary = summarizeAccess(steward, "here").areas.find(
+      (area) => area.area === "glossary",
+    );
+    if (!glossary) throw new Error("no glossary area");
+    expect(glossary.sentence).toBe(
+      "You can read, propose, approve, deprecate and curate glossary terms here. Not included: approve own proposals (flagged in the audit log) and approve a lower classification (flagged in the audit log).",
+    );
+  });
+});
+
 describe("summarizeAccess", () => {
   const teamEditor = [
     "folder:read",
@@ -150,7 +201,7 @@ describe("the label table content", () => {
       .update(canonical({ PERMISSION_LABELS, AREA_COPY }))
       .digest("hex");
     expect(digest).toBe(
-      "4e95afc4bd1e2c5d858edd9a75a2c94adeb21c753a87bc84b0b773b10dcb5ec0",
+      "962ac9039c824ead7a1bbda41100dd183b77b242bb74e1fa53aa601f66a7921d",
     );
   });
 });

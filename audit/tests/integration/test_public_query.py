@@ -263,8 +263,12 @@ async def test_an_identity_outage_on_the_scope_fails_closed_with_503(
             response = await client.get(EVENTS, headers=auth(fake_issuer))
     assert response.status_code == 503
     assert response.headers["content-type"].startswith("application/problem+json")
-    assert response.json()["type"] == "urn:dc:problem:service-unavailable"
-    assert "c-1" not in response.text
+    body = response.json()
+    assert body["type"] == "urn:dc:problem:service-unavailable"
+    # No event leaks into the refusal. The request id is a random UUID that can itself contain
+    # "c-1" (as in "aaec-121f"), so it is left out of the check.
+    body.pop("request_id", None)
+    assert "c-1" not in json.dumps(body)
 
 
 async def test_the_gate_asks_identity_for_audit_list(

@@ -1,5 +1,5 @@
 // Design screenshots (data-contracts-enterprise): home, /folders, a folder page and its contracts,
-// /contracts, a contract and its versions, the rule set editor and the audit log, written to test-results/design/<page>-<project>.png in both the
+// /contracts, a contract and its versions, the rule set editor, the audit log and the Mail settings tab, written to test-results/design/<page>-<project>.png in both the
 // light (chromium) and dark (chromium-dark) projects for a visual review. Read-only. A second test
 // shoots contract authoring (the New contract form in YAML and JSON, the draft editor).
 import { expect, pasteIntoEditor, test } from "./fixtures";
@@ -46,6 +46,7 @@ test("design screenshots of the main screens", async ({ page }, info) => {
     ["contract-versions", orders ? `/contracts/${orders.id}/versions` : null],
     ["rule-set-editor", ruleSet ? `/rule-sets/${ruleSet.id}?tab=draft` : null],
     ["audit", "/audit"],
+    ["settings-mail", "/admin/settings?tab=mail"],
   ];
   for (const [name, path] of shots) {
     if (path === null) continue;
@@ -57,9 +58,31 @@ test("design screenshots of the main screens", async ({ page }, info) => {
     await expect(page.locator("[aria-busy='true']"))
       .toHaveCount(0, { timeout: 10_000 })
       .catch(() => undefined);
+    if (name === "folders") {
+      // The tree as the user guide shows it: contracts listed and every folder open.
+      await page.getByLabel("Show contracts in tree").check();
+      await page.getByRole("button", { name: "Expand all" }).click();
+      await expect(
+        page.getByRole("button", { name: "Expand all" }),
+      ).toBeDisabled({
+        timeout: 15_000,
+      });
+      // Expanding starts the contract fetches after the button settles: wait until contract rows
+      // have arrived, then until no loading row is left.
+      await expect(
+        page.getByRole("row", { name: /orders/i }).first(),
+      ).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.locator("[aria-busy='true']")).toHaveCount(0, {
+        timeout: 15_000,
+      });
+    }
     await page.screenshot({
       path: `test-results/design/${name}-${info.project.name}.png`,
-      fullPage: true,
+      // One window, as a user sees it: on a longer page a full-page shot ends the fixed sidebar
+      // halfway down.
+      fullPage: false,
     });
   }
 });

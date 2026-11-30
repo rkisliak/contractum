@@ -206,6 +206,8 @@ everything.
 **Notifications**, **Mail**, **Governance**, **Sign-in & security** and **Platform**, with export
 and import.
 
+![The Mail settings tab: the active setup with its source and last test, the SMTP or Microsoft Graph choice, the SMTP server form and the password check](../images/ui/settings-mail.png)
+
 - The **Mail** tab shows how Contractum sends email and where that setup comes from. It lets you
   switch between SMTP and Microsoft Graph and send a test email to your own address. Only a Global
   admin sees it.

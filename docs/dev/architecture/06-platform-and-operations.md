@@ -10,10 +10,7 @@ and NATS start. Each service migrates its own database, the services start and T
 on **one** host port, 8443. In both topologies, the gateway does only TLS, CORS, limits and routing.
 Every security check lives in the services.
 
-![Startup order: dev-init, the problem responder, ui, the mock sign-in server and mailpit first; then Postgres, NATS, the other dev stand-ins and Traefik; then the four migrate jobs; then identity; then contracts, validation, audit and mail; then api-docs. Traefik routes to each service as it becomes healthy.](images/06-startup-order.svg)
-
-*Edit this diagram: [drawio/06-platform.drawio](drawio/06-platform.drawio), pages "Startup order",
-"Network topology" and "Gateway routing".*
+![Startup order in six stages: dev-init, mailpit, the mock sign-in server, the problem responder and ui need nothing; Postgres, NATS, fake-graph, webhook-sink and Traefik follow dev-init; the four migrate jobs follow Postgres; then identity; then contracts, validation, audit and mail; then api-docs](../../images/diagrams/06-platform-and-operations-4.png)
 
 The picture shows the Compose stack. The numbers match the start-up stages in the following list.
 
@@ -148,7 +145,7 @@ pinned SHA-256. The server uses only the Python standard library and runs as an 
 The Compose stack (`compose.yaml`) is the topology for development, trials and tests. Deployments
 use the Kubernetes topology of the next section.
 
-![Network topology: only Traefik publishes a port, 8443 to 443. The edge network holds Traefik, the problem responder, ui, api-docs and the four public services. The internal backend network holds Postgres, NATS, mail, the migrate jobs, dev-init and the dev stand-ins; the four services, api-docs and the mock sign-in server sit on both networks. Volumes dev-secrets, pgdata and natsdata are shown at the bottom.](images/06-network-topology.svg)
+![Network topology: only Traefik publishes a port, 8443 to 443. The edge network holds Traefik, the problem responder and ui. The four public services, api-docs and the mock sign-in server sit on both networks. The internal backend network holds Postgres, NATS, mail, the migrate jobs, dev-init and the other dev stand-ins. The volumes dev-secrets, pgdata and natsdata are shown too.](../../images/diagrams/06-platform-and-operations-5.png)
 
 The stack has two networks:
 
@@ -176,15 +173,16 @@ Only Traefik publishes a host port: **`8443 → 443`**.
 | `contracts` | Contracts, versions, lifecycle, subscriber cards and notices | edge, backend | `dev-secrets/contracts` | `GET /healthz` |
 | `validation` | Rule sets and contract validation, with sandboxed rule workers | edge, backend | `dev-secrets/validation` | `GET /healthz` |
 | `audit` | Stores and serves the audit trail | edge, backend | `dev-secrets/audit` | `GET /healthz` |
-| `mail` | Sends plain-text notices for contracts; internal route only | backend | none | `GET /healthz` |
+| `mail` | Sends plain-text notices for contracts; internal route only | backend | `dev-secrets/mail` | `GET /healthz` |
 | `problem-responder` | Renders problem bodies for gateway errors | edge | `gateway/problem-responder` | `GET /healthz` |
 | `api-docs` | Merged OpenAPI and Swagger UI | edge, backend | none | `GET /healthz` (503 until merged) |
 | `ui` | The web app: static single-page-app files served by nginx | edge | none (read-only root file system, `/tmp` as tmpfs) | `wget http://127.0.0.1:8080/healthz.txt` |
 | `traefik` | The gateway | edge (`172.28.0.10`) | `gateway/traefik.yml`, `gateway/dynamic`, `dev-secrets/traefik` | `traefik healthcheck --ping` |
 
-The test overlay `compose.test.yaml` adds two more containers (profile `test`): `e2e`, on both
-networks, and `ui-e2e` (the browser tests), on edge only (see
-[How is the platform tested?](#how-is-the-platform-tested)). Both run non-root,
+The test overlay `compose.test.yaml` adds three more containers (profile `test`). `e2e` runs on
+both networks and `ui-e2e` (the browser tests) on edge only (see
+[How is the platform tested?](#how-is-the-platform-tested)). `mailpit-auth` is a second mail
+catcher on backend only that needs STARTTLS and a login. `e2e` and `ui-e2e` run non-root,
 as the user who starts them, with the group 10001 that may read `dev-secrets/e2e`. Only `e2e`
 mounts the Docker socket and joins its group.
 
@@ -259,12 +257,14 @@ No secret has a value or a default anywhere in the repository. On first start, `
 | Consumer (`/run/secrets` in…) | Files |
 |---|---|
 | `postgres` | `postgres_password`, `<svc>_db_password` for each of the four services |
-| `identity` | `db_password`, `nats_password`, `jwt_signing_key.pem` (RSA 3072) and the optional `jwt_previous_public_key.pem` (the JWKS rotation overlap), `bootstrap_admin_secret`, `graph_client_secret`, `notifier_credential` (public id and SHA-256 hash only) |
+| `identity` | `db_password`, `nats_password`, `jwt_signing_key.pem` (RSA 3072) and the optional `jwt_previous_public_key.pem` (the JWKS rotation overlap), `bootstrap_admin_secret`, `graph_client_secret`, `notifier_credential` (public id and SHA-256 hash only), `mail_secret_public_key.pem` (seals the stored mail secrets) |
 | `contracts` | `db_password`, `nats_password`, `webhook_secret_key` (encrypts webhook secrets), `mail_api_key` |
 | `validation`, `audit` | `db_password`, `nats_password` |
+| `mail` | `mail_secret_private_<kid>.pem` (opens the stored mail secrets; only mail holds it), `ca.crt` (trusts the dev CA for STARTTLS) |
 | `fake-graph` | `graph_client_secret`, `mail_graph_client_secret` (the mail app's own secret) |
 | `nats` | `nats.conf`, rendered from `infra/nats/nats.conf.tmpl` with each service's NATS password |
 | `traefik` | `tls.crt`, `tls.key` (leaf certificate from the dev CA) |
+| `mailpit-auth` (test overlay) | `tls.crt`, `tls.key` (a leaf certificate for `mailpit-auth` from the dev CA), `smtp_auth` (its one login) |
 | `e2e` | `ca.crt`, `bootstrap_admin_secret`, `mail_graph_client_secret`, `mailpit_auth_password` |
 
 The dev CA is valid for 10 years. The leaf certificate is valid for 825 days and is renewed

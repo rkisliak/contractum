@@ -9,12 +9,6 @@ CEL condition that must be true for each part. Rules are grouped into versioned 
 **mandatory** rule set applies to its folder and to every folder below it. Rules run in separate
 worker processes with hard limits. When anything goes wrong, the answer is "no", never "yes".
 
-![Mandatory rule sets apply down the folder tree](images/04-mandatory-inheritance.svg)
-
-*Edit the diagrams on this page:
-[drawio/04-validation-and-rules.drawio](drawio/04-validation-and-rules.drawio), pages "Mandatory
-inheritance", "Sandbox" and "Dry run".*
-
 Related pages:
 
 - [01 System overview](01-system-overview.md);
@@ -34,7 +28,7 @@ Related pages:
 | **Mandatory** | A flag on a rule set: it applies to its folder and to every folder below it. |
 | **Warn / enforce** | The mode of a mandatory version. `warn` reports problems but never blocks. `enforce` blocks a publish. |
 | **Sandbox** | The pool of worker processes that run rules, with time and memory limits. |
-| **Fail closed** | When the system cannot decide, it refuses. An error is never treated as a pass. |
+| **Refuse when unsure** | When the system cannot decide, it refuses. An error is never treated as a pass. |
 | **PDP** | Policy decision point: the access check of `identity` (`POST /internal/v1/authz/check`). |
 
 ## What is a rule?
@@ -183,7 +177,7 @@ A rule set lives in a folder of any level (Root, Organization, Project or Team),
 delete. A rule set with a published version can never be deleted (409 `rule-set-published`),
 because contract versions may pin it. The one exception is a folder delete. Deleting the folder
 that holds a rule set that is not mandatory removes the set with all its versions. See "Folder
-deletion" under [Roles and inheritance](../api-design-decisions.md#roles-and-inheritance)).
+deletion" under [Roles and inheritance](../api-design-decisions.md#roles-and-inheritance).
 
 To retire a version, deprecate it (`POST .../versions/{n}/deprecate`). A deprecated version stays
 readable and keeps working in every pin and every enforcement that already uses it. Nobody can attach it to a
@@ -260,7 +254,7 @@ ancestors**. A rule set in a sibling branch, or below the contract's folder, is 
 
 ## How do mandatory rule sets flow down the tree?
 
-![Mandatory rule sets apply down the folder tree](images/04-mandatory-inheritance.svg)
+![Mandatory inheritance: the four platform sets apply to every contract, a set made mandatory at the Organization applies to both Projects and all Teams, a set at Project A applies only under Project A with version 1 enforced and version 2 in warn, Project B does not see it, and Team A2 adds an attached set](../../images/diagrams/04-validation-and-rules-4.png)
 
 The picture shows one Root, one Organization, two Projects and three Teams.
 
@@ -342,7 +336,7 @@ Where in the code: `validation/src/dc_validation/resolution.py` (pure, with an i
 
 ## Why do rules run in a sandbox?
 
-![Rule sandbox: queue, workers, kill and respawn](images/04-sandbox.svg)
+![Rule sandbox in five numbered steps: a run waits at most 2 seconds for one of 4 run slots or gets 503, a worker process evaluates the rules over JSON lines, the parent watches the CPU time per rule and the run budget, kills and respawns a worker that runs too long, and the report builder returns pass, fail or error for every rule](../../images/diagrams/04-validation-and-rules-5.png)
 
 ### Why separate processes?
 
@@ -428,7 +422,7 @@ callers:
    database trigger refuses any `UPDATE` or `DELETE`. Later,
    `GET /api/v1/contracts/contracts/{contract_id}/versions/{ref}/validation-report` returns the
    report a version was published with.
-6. **Fail closed.** When validation is down, slow or busy, a publish gets 503
+6. **No verdict, no publish.** When validation is down, slow or busy, a publish gets 503
    `validation-unavailable`.
    A draft save still succeeds and shows `validation: {"status": "unavailable"}`.
 
@@ -488,7 +482,7 @@ patch bump, but these are advice only.
 Native findings belong to the platform, not to a rule set (`source: "native"`, `rule_set` all
 null). They always block, are listed first, and nothing can switch them off. In publish mode, a
 baseline that cannot be compared gives the native finding `compatibility-unavailable`, so the gate
-fails closed.
+refuses the publish.
 
 The report's `compatibility` section lists up to 200 changes. Each change has a name-keyed path
 (`schema.orders.properties.amount`) and JSON Pointers into both documents. `before` and `after`
@@ -535,8 +529,6 @@ never stores it and pages it (`limit`, `cursor`). It returns `required_bump`, `c
 Before a Policy Manager makes a rule set mandatory, they want to know: *"Which published contracts
 would this block?"* After rules change, they want to know: *"Which contracts no longer pass the
 rules now in force?"*
-
-![Dry run: pages of contracts evaluated as if the rule set were enforced](images/04-dry-run-impact.svg)
 
 - **Dry-run**: `POST /api/v1/contracts/governance/rule-set-dry-runs` with
   `{rule_set_id, version: n | "draft", folder_id?, cursor?}` (`ruleset:dry-run` at the rule set's

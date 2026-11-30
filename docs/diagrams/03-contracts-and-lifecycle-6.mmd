@@ -1,0 +1,30 @@
+flowchart LR
+    API["contracts API<br/>publish, promote, deprecate,<br/>blocked unpublish, pin removed"]:::contracts
+    subgraph DB["contracts DB"]
+        OB[("outbox")]:::store
+        CN[("card_notice<br/>one per card and event")]:::store
+        CD[("card_notice_delivery<br/>one per enabled channel")]:::store
+    end
+    R["outbox relay<br/>publishes unsent rows"]:::contracts
+    N["NATS stream AUDIT<br/>audit.contracts.&gt;"]:::nats
+    K["notice consumer<br/>durable contracts-notices<br/>dedupe key per card and event"]:::contracts
+    S["sunset scheduler<br/>lock dc-card-sunset,<br/>30 and 7 days before sunset"]:::contracts
+    W["delivery worker CardNotifier<br/>lock dc-card-notifier<br/>SKIP LOCKED claim and lease,<br/>retries with backoff"]:::contracts
+    H["Card webhook URL<br/>Standard Webhooks, signed<br/>host allow-list, SSRF check<br/>dev: webhook-sink"]:::dev
+    M["mail service<br/>/internal/v1/mail/send"]:::mail
+    X["SMTP server or Microsoft Graph<br/>dev: Mailpit or fake-graph"]:::dev
+    API -- "1. same transaction" --> OB
+    OB -- "2" --> R --> N
+    N -- "3" --> K
+    K -- "4" --> CN
+    K -- "4" --> CD
+    S -- "S" --> CN
+    CD -- "5" --> W
+    W -- "6" --> H
+    W -- "7" --> M --> X
+
+    classDef contracts fill:#E9EFFD,stroke:#2563EB,stroke-width:2px,color:#0F172A
+    classDef mail fill:#FBE9F2,stroke:#DB2777,stroke-width:2px,color:#0F172A
+    classDef store fill:#EDEEF0,stroke:#475569,stroke-width:2px,color:#0F172A
+    classDef nats fill:#E8F6ED,stroke:#16A34A,stroke-width:2px,color:#0F172A
+    classDef dev fill:#F1F5F9,stroke:#94A3B8,stroke-width:2px,stroke-dasharray:6 4,color:#0F172A

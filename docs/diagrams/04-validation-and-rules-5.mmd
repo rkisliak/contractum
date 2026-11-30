@@ -1,0 +1,25 @@
+flowchart LR
+    C["Callers<br/>contracts publish run<br/>contracts save run<br/>validate on demand<br/>rule-set check"]:::contracts
+    subgraph WEB["validation web process, never loads the CEL engine"]
+        Q["1. Run slots, at most 4 runs at once<br/>waits at most DC_QUEUE_WAIT_S, 2 s"]:::validation
+        CW["3. Clock watcher<br/>per rule DC_RULE_TIMEOUT_MS 500, worker CPU time<br/>hard wall cap 8 x the timeout<br/>per run DC_RUN_BUDGET_S 5: leftovers run_budget_exceeded"]:::validation
+        RB["5. Report builder<br/>pass, fail or error for every rule<br/>fixed text per error code, no document values"]:::validation
+    end
+    BUSY["No slot in time:<br/>503 validation-unavailable, Retry-After: 1"]:::fail
+    subgraph WK["Worker processes: python -m dc_rules.worker"]
+        W1["2. Worker evaluates the units<br/>CEL engine and JSONPath<br/>RLIMIT_AS 1 GiB, RLIMIT_CPU<br/>no network, no database<br/>recycled after 200 jobs"]:::worker
+        W2["4. Killed when a rule uses its time: that rule is timeout<br/>a fresh worker takes the rest<br/>a worker that dies before its first rule is retried once"]:::worker
+    end
+    C --> Q
+    Q -.-> BUSY
+    Q -- "JSON lines over stdin and stdout" --> W1
+    CW -- "watches" --> W1
+    W1 -.-> W2
+    W1 -- "results" --> RB
+    W2 -- "results" --> RB
+    RB -- "report" --> C
+
+    classDef contracts fill:#E9EFFD,stroke:#2563EB,stroke-width:2px,color:#0F172A
+    classDef validation fill:#E6F5F0,stroke:#059669,stroke-width:2px,color:#0F172A
+    classDef worker fill:#F8FAFC,stroke:#059669,stroke-width:2px,color:#0F172A
+    classDef fail fill:#FEF2F2,stroke:#DC2626,stroke-width:2px,color:#0F172A

@@ -42,4 +42,4 @@ the first start and the first sign-in.
 Every request goes through one gateway. It serves the web UI to browsers and sends API calls to
 the service that owns them.
 
-![Component integration map: clients reach the Traefik gateway, which serves the web UI and routes API calls to the identity, contracts, validation and audit services, each with its own PostgreSQL database; contracts sends notice email through the internal mail service, and NATS carries the audit events](dev/architecture/images/01-component-map.svg)
+![How you reach Contractum: people, the CLI and pipelines reach the Traefik gateway, which serves the web UI and routes API calls to identity, contracts, validation and audit, each with its own PostgreSQL database; contracts sends notice email through the internal mail service, and NATS carries the audit events to audit](images/diagrams/index-1.png)

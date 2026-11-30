@@ -1,0 +1,34 @@
+flowchart LR
+    H["Service handler<br/>identity, contracts or validation"]:::svc
+    subgraph SDB["service database, one transaction"]
+        DR[("domain row")]:::store
+        OR[("outbox row")]:::store
+    end
+    R["outbox relay<br/>SKIP LOCKED, Nats-Msg-Id"]:::svc
+    Q["access log queue<br/>contracts, drop oldest"]:::svc
+    subgraph JS["NATS JetStream"]
+        SA["stream AUDIT, audit.&gt;<br/>kept, 120 s duplicate window"]:::nats
+        SX["stream ACCESS, access.&gt;<br/>7 days, 1 GiB, discard old"]:::nats
+    end
+    subgraph AS["audit service"]
+        AW["audit-writer"]:::audit
+        AX["audit-access-writer"]:::audit
+    end
+    ADB[("audit database<br/>audit_event, unique event_id<br/>audit_dead_letter")]:::store
+    RD["reader<br/>GET /api/v1/audit/events"]:::client
+    GW["gateway<br/>Traefik"]:::gateway
+    H -- "1. change or denial" --> DR
+    H -- "1" --> OR
+    OR -- "2" --> R -- "2" --> SA
+    SA -- "3" --> AW
+    AW -- "4" --> ADB
+    H -. "content read" .-> Q -.-> SX -.-> AX -.-> ADB
+    RD -- "5" --> GW --> AS
+    AS -- "rows trimmed to folders with audit:query" --> ADB
+
+    classDef svc fill:#E9EFFD,stroke:#2563EB,stroke-width:2px,color:#0F172A
+    classDef client fill:#EEF0FD,stroke:#4F46E5,stroke-width:2px,color:#0F172A
+    classDef gateway fill:#E6F4F7,stroke:#0891B2,stroke-width:2px,color:#0F172A
+    classDef audit fill:#FBF1E6,stroke:#D97706,stroke-width:2px,color:#0F172A
+    classDef store fill:#EDEEF0,stroke:#475569,stroke-width:2px,color:#0F172A
+    classDef nats fill:#E8F6ED,stroke:#16A34A,stroke-width:2px,color:#0F172A

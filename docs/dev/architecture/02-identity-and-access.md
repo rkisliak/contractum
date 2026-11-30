@@ -9,10 +9,7 @@ on this folder (**authorization**). Permissions come only from role grants store
 database, never from the token. Grants are made on folders and flow down the tree. Every refusal
 reaches the audit trail before the caller gets the answer.
 
-![Seven numbered steps: a token arrives through the gateway, the service authenticates it, require() asks identity, identity's gate checks the caller is live, the authorizer decides from role grants, a denial is recorded and relayed to audit, and the caller gets 2xx, 404, 403 or 503](images/02-auth-flow.svg)
-
-*Edit this diagram: [drawio/02-identity-and-access.drawio](drawio/02-identity-and-access.drawio)
-(page "Auth flow").*
+![Seven numbered steps: a token arrives through the gateway, the service authenticates it, require() asks identity, identity's gate checks the caller is live, the authorizer decides from role grants, a denial is recorded and relayed to audit, and the caller gets 2xx, 404, 403 or 503](../../images/diagrams/02-identity-and-access-6.png)
 
 The numbers match the picture:
 
@@ -212,10 +209,7 @@ What a PAT and a key may do:
 
 ## How do folders and roles decide access?
 
-![A folder tree: ROOT, the Finance and Marketing Organizations, Projects and Teams. A grant at Finance flows down to its Projects and Teams, but never up to ROOT or sideways to Marketing](images/02-folder-hierarchy.svg)
-
-*Edit this diagram: [drawio/02-identity-and-access.drawio](drawio/02-identity-and-access.drawio)
-(page "Folder hierarchy").*
+![A folder tree: ROOT, the Finance and Marketing Organizations, Projects and Teams. A grant at Finance flows down to its Projects and Teams, but never up to ROOT or sideways to Marketing](../../images/diagrams/02-identity-and-access-7.png)
 
 Folders form a fixed tree with four levels, from the top down **Root**, **Organization**,
 **Project** and **Team**. Contracts live in folders of any kind. Each folder stores a Postgres `ltree` path, so

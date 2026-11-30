@@ -1,0 +1,60 @@
+flowchart TB
+    P["People: browser or CLI<br/>Entra or local JWT, or a PAT"]:::client
+    PL["Pipelines<br/>service account key dcp_"]:::client
+    GW["Traefik gateway: the only published port, host 8443 to 443<br/>TLS, CORS, strips identity headers, 2 MiB body limit, rate limits, no authentication"]:::gateway
+    subgraph EDGE["Edge"]
+        UI["ui<br/>web app, sign-in with<br/>Entra or a local account"]:::gateway
+        AD["api-docs<br/>merged OpenAPI, Swagger UI"]:::gateway
+        PR["problem-responder<br/>gateway errors as problem+json"]:::gateway
+    end
+    ID["identity<br/>local sign-in, tokens, folders,<br/>grants, access check"]:::identity
+    subgraph SV["Services that ask identity before they act"]
+        CO["contracts<br/>contracts, versions, cards, notices"]:::contracts
+        VA["validation<br/>rule sets, sandbox, publish gate"]:::validation
+        AU["audit<br/>stores events, audit query"]:::audit
+        MA["mail<br/>sends notice email, internal only"]:::mail
+    end
+    subgraph PG["PostgreSQL 18, one database per service"]
+        IDB[("identity DB + outbox")]:::store
+        CDB[("contracts DB + outbox")]:::store
+        VDB[("validation DB + outbox")]:::store
+        ADB[("audit DB")]:::store
+    end
+    N["NATS JetStream<br/>AUDIT: audit.&gt; change and denial events, guaranteed<br/>ACCESS: access.&gt; read events, best effort"]:::nats
+    subgraph DEV["Development stand-ins"]
+        MO["mock-oidc<br/>Entra tokens and JWKS"]:::dev
+        FG["fake-graph<br/>Microsoft Graph"]:::dev
+        MP["mailpit<br/>catches the email"]:::dev
+        WS["webhook-sink<br/>records webhook calls"]:::dev
+    end
+
+    P -- "HTTPS /api/v1/..." --> GW
+    PL -- "HTTPS, Bearer dcp_..." --> GW
+    GW -- "/, /api/v1/docs/, errors" --> EDGE
+    GW -- "/api/v1/identity/" --> ID
+    GW -- "/api/v1/contracts/, validation/, audit/" --> SV
+    SV -- "access check /internal/v1/authz/*" --> ID
+    CO -- "validate before publish" --> VA
+    CO -- "POST /internal/v1/mail/send" --> MA
+    ID --> IDB
+    CO --> CDB
+    VA --> VDB
+    AU --> ADB
+    IDB & CDB & VDB -. "outbox relay audit.&lt;service&gt;.&gt;" .-> N
+    CO -. "access events" .-> N
+    N -. "notices consumer" .-> CO
+    N -. "2 durable consumers" .-> AU
+    ID -- "JWKS, Graph lookups" --> DEV
+    MA -- "SMTP :1025, Graph sendMail" --> DEV
+    CO -- "signed webhook POST" --> DEV
+
+    classDef client fill:#EEF0FD,stroke:#4F46E5,stroke-width:2px,color:#0F172A
+    classDef gateway fill:#E6F4F7,stroke:#0891B2,stroke-width:2px,color:#0F172A
+    classDef identity fill:#F2ECFD,stroke:#7C3AED,stroke-width:2px,color:#0F172A
+    classDef contracts fill:#E9EFFD,stroke:#2563EB,stroke-width:2px,color:#0F172A
+    classDef validation fill:#E6F5F0,stroke:#059669,stroke-width:2px,color:#0F172A
+    classDef audit fill:#FBF1E6,stroke:#D97706,stroke-width:2px,color:#0F172A
+    classDef mail fill:#FBE9F2,stroke:#DB2777,stroke-width:2px,color:#0F172A
+    classDef store fill:#EDEEF0,stroke:#475569,stroke-width:2px,color:#0F172A
+    classDef nats fill:#E8F6ED,stroke:#16A34A,stroke-width:2px,color:#0F172A
+    classDef dev fill:#F1F5F9,stroke:#94A3B8,stroke-width:2px,stroke-dasharray:6 4,color:#0F172A

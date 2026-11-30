@@ -10,10 +10,7 @@ which routes them by URL prefix to four public services: `identity`, `contracts`
 the action. Each write saves an audit event in the same database transaction as the change. A relay
 later moves that event through NATS to the audit service.
 
-![Component integration map: clients, the Traefik gateway, the web UI, the five services, their PostgreSQL databases, NATS and the development stand-ins](images/01-component-map.svg)
-
-*Edit this diagram: [drawio/01-system-overview.drawio](drawio/01-system-overview.drawio), page
-"Component map".*
+![Component integration map: people and pipelines reach the Traefik gateway, which routes to the ui, api-docs and the problem responder, to identity and to contracts, validation and audit; those services and mail ask identity before they act, each keeps its own PostgreSQL database, outbox relays carry events through NATS to audit, and the development stand-ins replace Entra, Microsoft Graph, the mail server and webhook receivers](../../images/diagrams/01-system-overview-2.png)
 
 ## Which components make up the platform?
 
@@ -127,10 +124,7 @@ caller does when the callee does not answer.
 Every protected route in every service follows the same eight steps. The example is the publish
 call from flow 2.
 
-![The life of one API request in eight numbered steps, from TLS at Traefik to the audit service storing the event](images/01-request-journey.svg)
-
-*Edit this diagram: [drawio/01-system-overview.drawio](drawio/01-system-overview.drawio), page
-"Request journey".*
+![Sequence: the request passes Traefik, contracts verifies the token and asks identity, a publish asks validation first, the change and its outbox row commit in one transaction, the client gets 201, and the relay sends the event through NATS to audit](../../images/diagrams/01-system-overview-1.png)
 
 1. **TLS at Traefik.** The client connects to `https://<host>:8443`. Traefik ends TLS (TLS 1.2 or
    later) with the certificate under `/run/secrets`. The gateway offers no plain HTTP.
@@ -181,10 +175,6 @@ call from flow 2.
    - The consumer `audit-writer` of `audit` inserts the event. `event_id` is unique, so a
      redelivered event changes nothing.
 
-The same journey as a sequence diagram:
-
-![Sequence: the request passes Traefik, contracts verifies the token and asks identity, a publish asks validation first, the change and its outbox row commit in one transaction, the client gets 201, and the relay sends the event through NATS to audit](../../images/diagrams/01-system-overview-1.png)
-
 ## How are the networks separated?
 
 The Compose stack defines two networks, so only the gateway faces the host:
@@ -196,9 +186,7 @@ The Compose stack defines two networks, so only the gateway faces the host:
   (`fake-graph`, `mailpit`, `webhook-sink`) sit only on this network.
 
 The four public services, `api-docs` and `mock-oidc` sit on both networks. The services trust
-forwarded headers only from the fixed address of Traefik (`--forwarded-allow-ips 172.28.0.10`). The
-draw.io file has a "Network topology" page, and [06](06-platform-and-operations.md) covers the
-networks in detail.
+forwarded headers only from the fixed address of Traefik (`--forwarded-allow-ips 172.28.0.10`). [06](06-platform-and-operations.md) covers the networks in detail, with a picture.
 
 ## Which design principles hold everywhere?
 

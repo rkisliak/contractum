@@ -11,9 +11,7 @@ service stores each one once in its own database. Reads of contract content (*ac
 travel a faster, best-effort path. Refused permission checks (*denial events*) are guaranteed. A
 caller with the right role queries the trail at `GET /api/v1/audit/events`.
 
-![The event pipeline: a service writes its domain row and outbox row in one transaction, the relay publishes to NATS, the audit service consumes and stores the event, and a reader queries it. Change events are amber, access events blue and denial events red.](images/05-event-pipeline.svg)
-
-*Edit this diagram: [drawio/05-audit-and-events.drawio](drawio/05-audit-and-events.drawio).*
+![The event pipeline in five numbered steps: a service writes its domain row and outbox row in one transaction, the relay publishes to the AUDIT stream, audit-writer stores the event once, and a reader queries it through the gateway; access events take the dotted path through an in-memory queue and the ACCESS stream](../../images/diagrams/05-audit-and-events-4.png)
 
 The numbers in the picture match the steps below.
 
@@ -27,9 +25,9 @@ The numbers in the picture match the steps below.
 5. A reader calls `GET /api/v1/audit/events` through the gateway. The audit service asks
    `identity` which folders the reader may see and returns only those events.
 
-Access events (blue path) skip the outbox: `contracts` puts them in an in-memory queue and
-publishes them to the `ACCESS` stream. `identity` writes denial events (red path) to its own outbox,
-and they follow the same guaranteed path as changes.
+Access events (the dotted path) skip the outbox: `contracts` puts them in an in-memory queue and
+publishes them to the `ACCESS` stream. `identity` writes denial events to its own outbox, and they
+follow the same guaranteed path as changes.
 
 ## Words used on this page
 
@@ -240,7 +238,7 @@ An **access event** records that someone read contract content (a published vers
 preview). Reads are frequent, and a log entry must never slow down or fail a read. Access events
 take a lighter path, and some loss is accepted.
 
-![The bounded access queue: new events enter on the right; when the queue is full, the oldest event on the left is dropped; a flusher takes batches from the left and publishes them to the ACCESS stream.](images/05-access-queue.svg)
+![The bounded access queue, steps 3 to 7: record appends to a deque of 10,000 events, a full queue drops the oldest, a flusher publishes batches of up to 100 to the ACCESS stream, a failed publish drops the rest of its batch, and shutdown flushes for 2 seconds](../../images/diagrams/05-audit-and-events-5.png)
 
 1. A `contracts` route that returns content calls `record_content_read()` just before it returns a
    200. A 304 or an error records nothing.
@@ -432,8 +430,9 @@ route.
 
 By default, the audit service keeps every event. A retention period comes from the platform
 setting `audit_retention_days`, which a Global admin sets; `DC_RETENTION_DAYS` is the default when
-the setting is absent. `0` means keep forever. Any other value is raised to the floor
-`DC_RETENTION_MIN_DAYS` (90 days by default), so a mistaken low value never empties the log.
+the setting is absent. `0` means keep forever. The setting accepts `0` or 90 to 36,500 days. A
+lower `DC_RETENTION_DAYS` is raised to the floor `DC_RETENTION_MIN_DAYS` (90 days by default), so a
+mistaken low value never empties the log.
 
 The retention job runs every `DC_RETENTION_INTERVAL_S` (one hour). One replica runs it at a time,
 under an advisory lock, and deletes old rows in bounded batches. It never deletes the settings

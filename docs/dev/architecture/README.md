@@ -5,8 +5,6 @@ do. Contributors and reviewers who change or review the services are its readers
 overview, then read the page for the area you work on. The glossary at the end of this page defines
 every term the guide uses.
 
-![Component integration map of the whole platform](images/01-component-map.svg)
-
 ## What the system is
 
 Contractum is a central service where data-engineering teams store, version and publish **data
@@ -66,57 +64,49 @@ Related pages outside this guide:
 
 ## Diagram conventions
 
-The guide uses three kinds of diagrams:
-
-- **Pictures** are hand-written SVG files in `images/`. Most are animated: a dot travels along the
-  flow, and numbered circles light up in turn. The numbers match the numbered steps in the text. A
-  picture still makes sense when the animation does not play, for example in a PDF.
-- **Mermaid diagrams** show sequences, states and small flowcharts. The source is in
-  `docs/diagrams/<page>-<n>.mmd`, and the page embeds the PNG image rendered from it
-  (`docs/images/diagrams/<page>-<n>.png`). The image looks the same in every browser and on GitHub.
-- **draw.io files** in `drawio/` are the editable versions of the main pictures, with the same
-  colors and labels.
+Every diagram in the guide is a Mermaid diagram: a sequence, a state diagram or a flowchart. The
+source is in `docs/diagrams/<page>-<n>.mmd`, and the page embeds the PNG image rendered from it
+(`docs/images/diagrams/<page>-<n>.png`). The image looks the same in every browser and on GitHub.
+When a picture numbers its steps, the numbers match the numbered steps in the text next to it.
 
 ### Color legend
 
+Flowcharts color their boxes by component. Sequence and state diagrams keep the Mermaid default
+style.
+
 | Color | Means |
 |---|---|
-| Indigo `#4F46E5` | Clients: engineers, the web UI, the CLI and pipelines |
-| Cyan `#0891B2` | Gateway: Traefik, `problem-responder` and `api-docs` |
-| Violet `#7C3AED` | `identity` |
+| Indigo `#4F46E5` | Clients: engineers, the CLI and pipelines |
+| Cyan `#0891B2` | Gateway and edge: Traefik, `ui`, `problem-responder` and `api-docs` |
+| Violet `#7C3AED` | `identity` and the folder tree |
 | Blue `#2563EB` | `contracts` |
 | Green `#059669` | `validation` |
 | Amber `#D97706` | `audit` |
 | Pink `#DB2777` | `mail` |
-| Slate `#475569` | Data stores (PostgreSQL) |
+| Slate `#475569` | Data stores (PostgreSQL) and one-shot jobs |
 | Dark green `#16A34A` | NATS JetStream |
+| Red `#DC2626` | A refusal or a loss |
 | Dashed gray border | A development stand-in (`mock-oidc`, `fake-graph`, `mailpit`, `webhook-sink`). These run in the Compose stack. The Helm chart can run only `mailpit`, as an evaluation option. |
 
 Lines:
 
-- A **solid arrow** is a synchronous HTTP call.
-- A **dashed arrow** is an asynchronous event through NATS. A dashed arrow that starts at a
-  database is the **outbox relay**.
-- A **gray dashed arrow** leads to a development stand-in.
-- Boxes have a light fill, a colored border and dark text on a white background. They read well in
-  both the light and the dark GitHub theme.
+- A **solid arrow** is a synchronous call.
+- A **dotted arrow** is an asynchronous event through NATS, or a path that is taken only sometimes,
+  such as a refusal. A dotted arrow that starts at a database is the **outbox relay**.
+- Boxes have a light fill, a colored border and dark text on a white background.
 
 ### Edit the diagrams
 
-- **draw.io files.** Open a `drawio/NN-*.drawio` file in [diagrams.net](https://app.diagrams.net)
-  (*File → Open from → Device*), or in VS Code with the *Draw.io Integration* extension. The files
-  are plain, uncompressed XML, so a change shows as a readable diff. One file can hold more than
-  one page; switch between them with the page tabs at the bottom.
-- **SVG pictures.** The animated SVG files are hand-written, not exported from draw.io. An export
-  from draw.io gives a correct static picture without the animation. Edit the SVG text and keep the
-  colors of the legend. Keep the file self-contained: no external fonts, images or scripts (GitHub
-  strips scripts). Use SMIL `<animate>` or `<animateMotion>` for movement. Check that the file is
-  well-formed with `xmllint --noout images/<file>.svg`, then update the matching draw.io page so the
-  two agree.
-- **Mermaid.** Edit the source in `docs/diagrams/<page>-<n>.mmd` and run
-  `bash scripts/render-diagrams.sh` from the repository root. The script uses the official Mermaid
-  CLI image. Commit the source and the PNG image together. Never put a live Mermaid code fence in a
-  page. Keep labels free of parentheses and semicolons, or quote them.
+1. Edit the source in `docs/diagrams/<page>-<n>.mmd`. For a new diagram, add the next free number
+   of the page and embed the PNG in exactly one page, with alt text that says what it shows.
+2. Run `bash scripts/render-diagrams.sh` from the repository root. The script uses the official
+   Mermaid CLI image, pinned by digest.
+3. Open the PNG and check that every label is readable, then commit the source and the PNG
+   together.
+
+Never put a live Mermaid code fence in a page. Keep labels free of parentheses and semicolons, or
+quote them. `tests/repo/test_docs_diagrams.py` checks that every source has a PNG and that every
+PNG is embedded exactly once.
 
 ## Glossary
 

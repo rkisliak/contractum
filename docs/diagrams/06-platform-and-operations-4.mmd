@@ -1,0 +1,44 @@
+flowchart LR
+    subgraph S1["1. need nothing"]
+        DI["dev-init<br/>one-shot: secrets"]:::store
+        MO["mock-oidc"]:::dev
+        MP["mailpit"]:::dev
+        PR["problem-responder"]:::gateway
+        UI["ui"]:::gateway
+    end
+    subgraph S2["2. after dev-init"]
+        PG["postgres"]:::store
+        NA["nats"]:::nats
+        FG["fake-graph"]:::dev
+        WS["webhook-sink"]:::dev
+        TR["traefik<br/>also waits for ui<br/>and problem-responder"]:::gateway
+    end
+    subgraph S3["3. after postgres is healthy"]
+        M1["identity-migrate"]:::identity
+        M2["contracts-migrate"]:::contracts
+        M3["validation-migrate"]:::validation
+        M4["audit-migrate"]:::audit
+    end
+    subgraph S4["4. after its migration, postgres, nats, fake-graph"]
+        ID["identity"]:::identity
+    end
+    subgraph S5["5. after identity is healthy"]
+        CO["contracts"]:::contracts
+        VA["validation"]:::validation
+        AU["audit"]:::audit
+        MA["mail<br/>also needs mailpit"]:::mail
+    end
+    subgraph S6["6. after the four public services"]
+        AD["api-docs<br/>merges OpenAPI"]:::gateway
+    end
+    S1 --> S2 --> S3 --> S4 --> S5 --> S6
+
+    classDef gateway fill:#E6F4F7,stroke:#0891B2,stroke-width:2px,color:#0F172A
+    classDef identity fill:#F2ECFD,stroke:#7C3AED,stroke-width:2px,color:#0F172A
+    classDef contracts fill:#E9EFFD,stroke:#2563EB,stroke-width:2px,color:#0F172A
+    classDef validation fill:#E6F5F0,stroke:#059669,stroke-width:2px,color:#0F172A
+    classDef audit fill:#FBF1E6,stroke:#D97706,stroke-width:2px,color:#0F172A
+    classDef mail fill:#FBE9F2,stroke:#DB2777,stroke-width:2px,color:#0F172A
+    classDef store fill:#EDEEF0,stroke:#475569,stroke-width:2px,color:#0F172A
+    classDef nats fill:#E8F6ED,stroke:#16A34A,stroke-width:2px,color:#0F172A
+    classDef dev fill:#F1F5F9,stroke:#94A3B8,stroke-width:2px,stroke-dasharray:6 4,color:#0F172A

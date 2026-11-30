@@ -11,10 +11,7 @@ published only after the `validation` service says that it passes every mandator
 fetch a version by `latest` or by SemVer. **Subscriber cards** record which versions a consuming
 team depends on, and the service warns those teams by webhook or email when the versions change.
 
-![The publish flow: from a draft to an immutable published version](images/03-publish-flow.svg)
-
-*Edit these diagrams: [drawio/03-contracts-and-lifecycle.drawio](drawio/03-contracts-and-lifecycle.drawio)
-(pages: lifecycle states, publish flow, notifications).*
+![Publish flow in nine numbered steps: the policy and If-Match check, unlocked reads, the validation run with the caller's token, the locks, the re-checks, the write with the rule pins, the version and outbox row in one transaction, the 201 answer, then the relay to NATS, audit and the notice consumer; the refusals of steps 3 and 5 publish nothing](../../images/diagrams/03-contracts-and-lifecycle-5.png)
 
 Every route on this page starts with the service prefix `/api/v1/contracts`. For example, a
 contract is at `/api/v1/contracts/contracts/{contract_id}`. The tables on this page leave out the
@@ -412,7 +409,7 @@ offers to the teams below it.
 
 ## How do consuming teams learn about changes?
 
-![Notices: from a lifecycle event to a webhook or an email](images/03-notifications.svg)
+![Card notices in seven numbered steps: a lifecycle write commits an outbox event, the relay publishes it to NATS, the notice consumer writes card notices and deliveries, and the delivery worker sends a signed webhook to an allowed host or asks the mail service, which sends by SMTP or Microsoft Graph; the sunset scheduler writes notices directly](../../images/diagrams/03-contracts-and-lifecycle-6.png)
 
 A **subscriber card** describes one consuming team or application. It records which contract
 versions that team depends on and how to reach it.
@@ -489,7 +486,7 @@ The numbers match the picture above.
    runs it, and they share the work. The NATS permissions in `infra/nats/nats.conf.tmpl` let
    contracts create exactly this consumer and nothing else. The consumer hands each event to
    `notices.handle_payload`.
-4. **Materialise.** `handle_payload` writes **one `card_notice` per card and event**. A unique
+4. **Materialize.** `handle_payload` writes **one `card_notice` per card and event**. A unique
    dedupe key such as `event:<event_id>` keeps a redelivered event from creating a second notice.
    It also writes one pending `card_notice_delivery` row per channel the card has enabled.
    - For a publish, the consumer also compares each pinned version with the new one, using the
@@ -584,7 +581,7 @@ Every change bumps `contract.attachments_revision`, so a publish that raced with
 The service can compare two documents and classify every change as **breaking**,
 **non-breaking** or **informational**.
 
-- **First normalise.** Lists such as `schema[]` and `properties[]` are keyed by name, so
+- **First normalize.** Lists such as `schema[]` and `properties[]` are keyed by name, so
   reordering them is not a change.
 - **Then walk.** The classifier walks both documents and classifies each difference with a fixed
   rule table (`dc_odcs.diff`, classifier version `odcs-compat-1`).

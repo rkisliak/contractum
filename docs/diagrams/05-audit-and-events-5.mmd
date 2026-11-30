@@ -1,0 +1,18 @@
+flowchart LR
+    RD["contract read<br/>200 with content"]:::svc
+    REC["3. record<br/>never waits, never raises"]:::svc
+    DQ["deque, maxlen 10,000<br/>oldest ... newest"]:::svc
+    DROP["4. queue full: oldest dropped<br/>reason queue_full<br/>counted, warned every 1,000"]:::fail
+    FL["5. flusher task<br/>batch of up to 100, every 1 s or when 100 wait<br/>10 s timeout per publish"]:::svc
+    FAIL["6. publish fails: rest of the batch dropped<br/>reason publish_failed, backoff 1 s doubling to 30 s"]:::fail
+    N["NATS stream ACCESS<br/>access.contracts.contract.read"]:::nats
+    END["7. shutdown: flush for 2 s,<br/>the rest dropped as shutdown"]:::fail
+    RD --> REC --> DQ
+    DQ -.-> DROP
+    DQ --> FL --> N
+    FL -.-> FAIL
+    FL -.-> END
+
+    classDef svc fill:#E9EFFD,stroke:#2563EB,stroke-width:2px,color:#0F172A
+    classDef nats fill:#E8F6ED,stroke:#16A34A,stroke-width:2px,color:#0F172A
+    classDef fail fill:#FEF2F2,stroke:#DC2626,stroke-width:2px,color:#0F172A

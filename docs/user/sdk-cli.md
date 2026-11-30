@@ -80,12 +80,12 @@ feature stops with an error that names the extra and shows how to reinstall from
 | `polars` | testing polars DataFrames |
 | `delta` | testing Delta Lake tables |
 | `sql` | schema-only checks of SQL DDL files |
-| `all` | every extra above |
+| `all` | `pandas`, `polars`, `delta` and `sql` |
 | `postgres` | testing a live PostgreSQL table, see [Test a live table](live-sources.md#postgresql) (not part of `all`) |
 | `sqlserver` | testing a live SQL Server, Azure SQL or Fabric table, see [Test a live table](live-sources.md#sql-server-azure-sql-and-fabric) (not part of `all`) |
 | `snowflake` | testing a live Snowflake table, see [Test a live table](live-sources.md#snowflake) (not part of `all`) |
 | `databricks` | testing a live Databricks table, see [Test a live table](live-sources.md#databricks) (not part of `all`) |
-| `live` | the four database extras above |
+| `live` | `postgres`, `sqlserver`, `snowflake` and `databricks` |
 
 The database extras (`postgres` to `live`) are in release `v1.4.0` and later.
 [Install a database extra](live-sources.md#install-a-database-extra) shows how to install one.

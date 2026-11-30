@@ -1,8 +1,8 @@
 # API guide
 
 This guide is for developers who call the Contractum HTTP API directly. It shows how to sign in,
-fetch contract versions, check documents and read the audit trail, then lists the roles, limits,
-errors and report fields you meet on the way. Every route is in the
+fetch contract versions, check documents and read the audit trail. It then lists the roles,
+limits, errors and report fields you meet on the way. Every route is in the
 [HTTP API reference](reference/http-api.md). If you work in Python, the
 [SDK and CLI guide](sdk-cli.md) wraps most of this for you.
 
@@ -329,9 +329,6 @@ A Global admin tests the saved mail setup with `POST /api/v1/identity/settings/m
   the message, not that it reached the inbox.
 - You can send 5 tests per 10 minutes. More answer 429 `too-many-attempts` with `Retry-After`.
 
-The built-in notifier service account holds `mail:send`. The mail service reports the result of
-its last send to identity with `mail:report-status`.
-
 ## Handle errors
 
 Every error is a [problem details](#problem-details) body. Match on its `type`,
@@ -370,34 +367,9 @@ Access comes from role grants:
 - Grants add up: what you can do is the union of all your grants, direct and through groups.
 - No rule denies access.
 
-In this table, full contract access means reading, creating, editing, publishing and deleting
-contracts, and checking documents against the rules.
-
-| Role | Granted at | What it allows, in short |
-| --- | --- | --- |
-| Global admin | Root | Everything, everywhere, including platform settings and every personal access token |
-| Global reader | Root | Read every folder, contract, published template and published rule set; check documents; read the audit trail |
-| Org admin | Organization | Create and rename folders; manage grants, groups, service accounts, Entra registrations and subscriber cards; full contract access; restore deleted contracts; see compliance drift; read the audit trail |
-| Org reader | Organization | Read folders, contracts and published rule sets; check documents |
-| Project admin | Project | Create and rename folders; manage grants and subscriber cards; full contract access; read the audit trail |
-| Project editor | Project | Full contract access; read folders and published rule sets |
-| Team admin | Team | Rename the folder; manage grants and subscriber cards; full contract access; read the audit trail |
-| Team editor | Team | Full contract access; read folders and published rule sets |
-| Team reader | Team | Read folders, contracts and published rule sets; check documents |
-| Policy Manager | any level | Author templates and rule sets, make rule sets mandatory, run dry runs and see compliance drift; check documents; sees contract metadata but never contract content |
-| Consumer | any level | Read published contract versions, folders and published rule sets; create subscriber cards and manage the ones it created |
-
-- Readers, editors and admins read the full contract, drafts included.
-- Every role that can read a folder can also read the published rule sets that apply there and the
-  subscriber cards in it. An editor can always read the rule that blocks a publish.
-- An administrator can grant roles only at or below their own level. Except a Global admin, no
-  administrator can grant their own admin role.
-
-An Organization or Team folder can block inheritance. Grants from folders above it then no longer
-apply inside it. A Global admin is never blocked. Blocking is set from the parent folder:
-
-- A Global admin blocks inheritance on an Organization folder.
-- A Global admin, an Org admin or a Project admin blocks inheritance on a Team folder.
+The [roles table](../admin/first-run.md#roles) lists every role by the id the API uses
+(`team_editor`, `consumer`), where it can be granted, what it allows and which roles it may grant.
+It also explains how an Organization or Team folder blocks inherited grants.
 
 ## Names
 
@@ -497,7 +469,7 @@ can return.
 | `urn:dc:problem:sign-in-method-disabled` | 403 | An administrator turned this sign-in method off. Tokens and keys are not affected. |
 | `urn:dc:problem:csrf-check-failed` | 403 | A browser request failed the cross-site request check. |
 | `urn:dc:problem:password-policy` | 422 | The new password does not meet the password rules. |
-| `urn:dc:problem:bootstrap-unavailable` | 503 | The bootstrap secret has not been provisioned, so the first sign-in cannot work yet. |
+| `urn:dc:problem:bootstrap-unavailable` | 503 | The bootstrap secret has not been provisioned, so the first sign-in fails until an operator provisions it. |
 | `urn:dc:problem:bootstrap-consumed` | 409 | The bootstrap secret was already used to set a password. Sign in with that password. |
 | `urn:dc:problem:current-session-unknown` | 409 | The current session cannot be identified. Sign in again and retry. |
 | `urn:dc:problem:display-name-managed-externally` | 409 | The display name comes from Entra ID, or the account is renamed elsewhere. |
@@ -543,35 +515,15 @@ can return.
 | `urn:dc:problem:settings-managed-by-helm` | 409 | The operator fixed this setting in the Helm values, so it cannot be changed here. |
 | `urn:dc:problem:settings-dedicated-route` | 409 | This settings section is saved through its own route, not through the generic one. |
 | `urn:dc:problem:mail-config-unavailable` | 503 | The mail service cannot read the mail setup right now, so it sends nothing. Try again later. |
-| `urn:dc:problem:mail-delivery-failed` | 503 | The mail was not sent. The `code` member names why; see the table below. |
+| `urn:dc:problem:mail-delivery-failed` | 503 | The mail was not sent. The `code` member names why; see the paragraph after this table. |
 | `urn:dc:problem:mail-test-no-address` | 409 | Your account has no email address, so there is nowhere to send the test email. |
 | `urn:dc:problem:mail-test-address-unusable` | 409 | Your sign-in name is not an email address, so the test email cannot be sent to you. |
 | `urn:dc:problem:email-managed-externally` | 409 | The email address of this account comes from Entra ID and cannot be changed here. |
 
-A mail delivery that failed answers 503 `mail-delivery-failed` with one `code` from this closed
-list. A code never includes the server's reply, a host name, an address or any part of a password.
-The mail test returns the same codes as its `outcome`.
-
-| Code | Meaning |
-| --- | --- |
-| `accepted` | The server accepted the message. That does not prove delivery. |
-| `connection-failed` | The server could not be reached, or the host is not allowed. |
-| `tls-failed` | The encrypted connection failed, for example because the certificate does not match the host. |
-| `tls-required` | The server does not offer the encryption that the setup requires. |
-| `credentials-rejected` | The server refused the user name or password. |
-| `recipient-refused` | The server refused every recipient for good. |
-| `recipient-deferred` | The server refused a recipient with a temporary error. A later attempt may work. |
-| `server-rejected` | The server refused the message. |
-| `server-busy` | The server answered with a temporary error. A later attempt may work. |
-| `incomplete` | The saved mail setup is missing its server details or its secret. |
-| `secret-unreadable` | The stored secret cannot be opened. Enter it again. |
-| `config-unavailable` | The mail setup could not be read. |
-| `smtp-not-configured` | No mail server is set up. |
-| `graph-token-refused` | Microsoft refused the app registration's sign-in. Check the client id and secret. |
-| `graph-forbidden` | Microsoft refused to send as this mailbox. Check the app's permission and its mailbox restriction. |
-| `graph-throttled` | Microsoft asked the service to slow down. |
-| `graph-unreachable` | Microsoft could not be reached in time. |
-| `graph-error` | Microsoft answered with an error that no other code covers. |
+A mail delivery that failed answers 503 `mail-delivery-failed` with one `code` from a closed list.
+A code never includes the server's reply, a host name, an address or any part of a password. The
+mail test returns the same codes as its `outcome`. Each code and what to check is listed in
+[Test results](../admin/outgoing-mail.md#test-results).
 
 #### Contracts, drafts and versions
 
@@ -631,9 +583,6 @@ The mail test returns the same codes as its `outcome`.
 | `urn:dc:problem:webhook-not-configured` | 409 | Set a webhook URL before asking for a webhook secret. |
 | `urn:dc:problem:version-deprecated` | 409 | A deprecated version cannot be newly pinned. Existing pins stay. |
 | `urn:dc:problem:subscription-ended` | 409 | The subscription has ended and cannot be moved. |
-
-No route returns `urn:dc:problem:contract-folder-not-team` or
-`urn:dc:problem:card-folder-not-supported`. Contracts and cards may live in a folder of any kind.
 
 ## Validation reports
 

@@ -4,18 +4,19 @@ This guide shows how to do common tasks in the Contractum web UI, role by role. 
 everyone can do and adds the tasks that each role unlocks.
 
 The UI shows only what your roles allow. A screen, tab or button you cannot use is hidden or turned
-off. The server checks every request as well, so the UI never grants more than the API does. Roles
-are given per folder and apply to that folder and everything below it. To see which roles you hold
-and where, open **Home**. The [roles table](../admin/first-run.md#grant-access) lists what each role
-allows.
+off. The server checks every request as well, so the UI never grants more than the API does.
+
+Roles are given per folder and apply to that folder and everything below it. To see which roles you
+hold and where, open **Home**. The [roles table](../admin/first-run.md#roles) lists what each
+role allows.
 
 The UI follows your system theme (light or dark) and works on a phone.
 
 ## Everyone: readers, consumers and data engineers
 
-![Home: your account, your folder access and quick links](../images/ui/home.png)
-
 ### Find your way around
+
+![Home: your account, your folder access and quick links](../images/ui/home.png)
 
 - The navigation panel on the left holds the **Search contracts** box and the areas you can use.
   On a narrow screen, open it with the menu button in the top bar.
@@ -33,9 +34,9 @@ The UI follows your system theme (light or dark) and works on a phone.
 - **Folders** shows the folder tree you can see, from Root down to the Team folders. A folder
   page has tabs for its contracts, sub-folders, templates, rule sets, subscribers and access.
 
-![The folder tree: Root, organizations, projects and teams](../images/ui/folders.png)
-
 ### Browse the folder tree
+
+![The folder tree from Root down to the teams, with one contract shown under its team](../images/ui/folders.png)
 
 - **Expand all** opens every folder in the tree. **Collapse all** closes them again and leaves only
   Root open. Each button is turned off while it would change nothing on screen.
@@ -86,13 +87,14 @@ screen, it sits at the right end of the top bar. The menu holds these items:
 - **Sign out**.
 
 On **Account settings**, the **Profile** tab lets a local account change its display name and its
-**Email address**. A Global admin's **Send test email** in the settings sends to that address.
-Clear the field to remove the address. A Microsoft sign-in has no email field, because Microsoft
-manages the name and address.
+**Email address**. A Global admin's **Send test email** in the settings sends to that address. Clear
+the field to remove the address. A Microsoft sign-in has no email field, because Microsoft manages
+the name and address. The **Password** tab changes the password of a local account.
 
-**Versions** starts with the platform version of the web app, such as "Contractum 1.4.0". It then
+**Versions** starts with the platform version of the web app, such as "Contractum X.Y.Z". It then
 lists the web UI, Identity, Contracts, Validation, Audit and API docs with their version, commit and
-build time. A component on another version than the web app is marked **Different version**. Name
+build time. The mail service and the gateway are not listed, because the browser cannot reach
+them. A component on another version than the web app is marked **Different version**. Name
 the versions when you report a problem.
 
 ## Editors: write and publish contracts
@@ -194,9 +196,10 @@ everything.
 - **Service accounts**: accounts for pipelines, with up to two active keys each, so you can rotate a
   key without downtime.
 - **Access tokens** (admin view): every personal access token, with revoke.
-- **Audit log**: every write, read and refusal you are allowed to see, filtered by time, person,
-  category and object. Open an event to see its details and changes. Global admins and readers,
-  and the admins of an organization, project or team, see the audit log of their part of the tree.
+- **Audit log**: every change, contract document read and access refusal you are allowed to see,
+  filtered by time, person, category and object. Open an event to see its details and changes.
+  Global admins and readers, and the admins of an organization, project or team, see the audit log
+  of their part of the tree.
 
 ![The audit log with filters and one row per event](../images/ui/audit.png)
 
@@ -206,7 +209,7 @@ everything.
 **Notifications**, **Mail**, **Governance**, **Sign-in & security** and **Platform**, with export
 and import.
 
-![The Mail settings tab: the active setup with its source and last test, the SMTP or Microsoft Graph choice, the SMTP server form and the password check](../images/ui/settings-mail.png)
+![The Mail settings tab: the active setup with its delivery method, source, server, last test and last send, the Send test email button, the SMTP or Microsoft Graph choice and the start of the SMTP server form](../images/ui/settings-mail.png)
 
 - The **Mail** tab shows how Contractum sends email and where that setup comes from. It lets you
   switch between SMTP and Microsoft Graph and send a test email to your own address. Only a Global

@@ -97,8 +97,8 @@ rows are the rows the database returns first, not a random sample, and `--sample
 client asks for one row more than the limit: a table that fits inside the limit is read whole, and
 the report shows its row count.
 
-When the table has more rows than were read, checks that need every row never pass. This also
-applies when the size or time limit stopped the read early. Unique, primary-key and duplicate
+When the table has more rows than were read, checks that need every row never pass, also when the
+size or time limit stopped the read early. Unique, primary-key and duplicate
 checks fail on a violation in the rows read and are skipped otherwise. Row-count checks are
 skipped. Add `--fail-on-skipped` to make such a skip fail the run. See
 [Samples and limited reads](sdk-cli.md#samples-and-limited-reads).
@@ -291,7 +291,9 @@ contractum test --contract-file contracts/orders.yaml \
 ```
 
 A value above the largest value, or below 1, is an error with exit 2. The client never lowers
-it for you. When the time is up, the client cancels the running query on the server. On SQL
+it for you.
+
+When the time is up, the client cancels the running query on the server. On SQL
 Server, a query that has not sent its first row cannot be cancelled: the server stops it 2
 seconds after the time limit. On Snowflake, the client aborts the query, or closes the session
 while the query is still starting. On Databricks, the client cancels the statement, or interrupts
@@ -303,8 +305,9 @@ longer, the run still ends, and the client drops the connection and never uses i
 When the size or time limit stops the read, the client tests the rows it already read. The
 report shows the number of rows read and why the read stopped, and the command prints a warning.
 The exit code then comes from the checks on those rows, as for any other run.
+
 When the time is up before the first row arrives, the run stops with exit 2. The same time limit
-applies to each catalog lookup that finds the table and its columns: a lookup that takes longer
+applies to each catalog lookup that finds the table and its columns. A lookup that takes longer
 is cancelled, and the run stops with exit 2.
 
 The size limit stops a wide table long before 1,000,000 rows. A table of 50 columns reaches
@@ -473,7 +476,7 @@ lists the tables of the `dbo` schema.
 ### System libraries for SQL Server
 
 The driver needs three system libraries on Linux. Without them, the run stops with exit 2 and
-prints the commands below. Install them once:
+prints the following commands. Install them once:
 
 - Debian, Ubuntu: `apt-get install libltdl7 libkrb5-3 libgssapi-krb5-2`
 - Fedora, RHEL: `dnf install libtool-ltdl krb5-libs`
@@ -664,7 +667,7 @@ transport security, which is HTTPS with a verified server certificate.
   uses the same commands.
 - **A sample needs a named warehouse.** Without `warehouse`, a run that reads rows stops with
   exit 2 before it reads any row.
-- **One notice before a sample.** Just before the `SELECT`, the client prints one line on stderr
+- **One notice before a sample.** Right before the `SELECT`, the client prints one line on stderr
   that names the warehouse. A suspended warehouse starts for the query, and Snowflake may bill
   for it.
 - **No retries.** When the time limit stops a query, the client does not run it again. Every

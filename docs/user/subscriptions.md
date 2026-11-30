@@ -40,7 +40,7 @@ above it:
 - **Team admin**, **Project admin**, **Org admin** or **Global admin**
 
 Readers, editors and Policy Managers can read cards but cannot create them. The
-[roles table](../admin/first-run.md#grant-access) shows what each role allows.
+[roles table](../admin/first-run.md#roles) shows what each role allows.
 
 ## Add members
 

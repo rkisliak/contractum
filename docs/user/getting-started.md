@@ -26,16 +26,8 @@ who reads contracts. It takes about 15 minutes.
 
    You see **Home**, with a welcome line, your folder roles, your groups and your sign-in method.
 
-3. Optional: change the password of a local account. Open the account menu, choose
-   **Account settings**, then the **Password** tab. The account menu is the button with your
-   initials, at the bottom of the left rail. On a narrow screen, it sits at the right end of the
-   top bar.
-
-Only the first administrator account must change its password at the first sign-in. It signs in
-with a one-time password, and Contractum shows **Set a new password** before **Home** appears.
-Other local accounts keep the password your administrator gave them until you change it.
-
-You see only the folders, contracts and actions that your roles allow.
+You see only the folders, contracts and actions that your roles allow. To change your password
+later, see [Manage your account](ui-guide.md#manage-your-account).
 
 ## Find a contract
 
@@ -74,7 +66,9 @@ The **How to fetch** card under the table shows the fetch addresses of this cont
 Scripts, pipelines, curl and the CLI sign in with a personal access token, never with your
 password.
 
-1. Open the account menu and choose **Access tokens**.
+1. Open the account menu and choose **Access tokens**. The account menu is the button with your
+   initials, at the bottom of the left rail. On a narrow screen, it sits at the right end of the
+   top bar.
 2. Choose **Create token**. The **Create token** dialog opens.
 3. In **Name**, say where you use the token, for example `laptop-curl`.
 4. Check the **Expires on** date. The default is 30 days from today.
@@ -102,7 +96,8 @@ longer need it.
 2. Paste the command into the same terminal and run it. It looks like this:
 
    ```bash
-   curl -H "Authorization: Bearer $DC_TOKEN" -H "Accept: application/yaml" https://contractum.example.com/api/v1/contracts/contracts/<contract-id>/versions/1.4.0
+   curl -H "Authorization: Bearer $DC_TOKEN" -H "Accept: application/yaml" \
+     https://contractum.example.com/api/v1/contracts/contracts/<contract-id>/versions/1.4.0
    ```
 
    You see the contract document in YAML.
@@ -114,10 +109,6 @@ longer need it.
 The `<contract-id>` is the UUID in the address of the contract page. A Preview has no alias: fetch
 it by its version number, as in step 2. To list every version with its state, call
 `GET /api/v1/contracts/contracts/<contract-id>/versions`.
-
-Without an `Accept` header, you get the exact bytes that were published, in the format they were
-written in. `Accept: application/yaml` or `Accept: application/json` asks for that format. When it
-differs from the stored format, you get a converted copy.
 
 If curl prints an error instead of the document, the [API guide](api-guide.md) explains each
 error and what to do about it.
@@ -150,8 +141,6 @@ The CLI names a contract by its ODCS id, such as `payments.orders`, and an optio
    ```
 
    The first command prints the Latest, the second the Preview and the third an exact version.
-   When a contract has more than one Preview, the CLI picks one and warns you; name the exact
-   version instead.
 
 4. Save a version and pin it:
 

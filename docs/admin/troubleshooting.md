@@ -101,6 +101,10 @@ cannot reach or log in to the database.
 - **Password authentication failed:** the `db_password` in the service Secret must match the
   database role's password.
 - **Extension `ltree` missing:** create it in the `identity` database.
+- **Extension `pg_trgm` missing or not allowed:** the `contracts` step fails with an error that
+  names `pg_trgm`. Allow the extension on your managed PostgreSQL (for example in
+  `azure.extensions`), or create it in the `contracts` database as an administrator. Then run the
+  same `helm upgrade` again: each upgrade starts a new migration Job.
 - **A missing Secret:** a pod that mounts a Secret that does not exist stays in
   `ContainerCreating`. Create it (see [Secrets](deploy-kubernetes.md#secrets)).
 - After a rollback to older images, a failing migration step usually means the newer release

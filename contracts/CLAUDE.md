@@ -253,7 +253,10 @@ Services import only the `dc_*` libraries (`dc_core`, `dc_auth`, `dc_odcs`). Thi
 import `dc_identity`, `dc_validation`, `dc_audit` or `dc_mail` (import-linter contract "Services
 are independent of each other"). It has no use for `dc_rules`: validation's report is passed
 through as JSON. Folder facts and permission decisions arrive over HTTP through
-`RemoteAuthorizer`. The `dc_*` libraries never import services. `uv run lint-imports` enforces it.
+`RemoteAuthorizer`. The `dc_*` libraries never import services. Inside the module,
+`dc_contracts.glossary` never imports `versions`, `drafts`, `lifecycle`, `cards` or
+`subscriptions` (contract "The glossary package stays apart from the contract lifecycle"). `uv run
+lint-imports` enforces it.
 
 ## Key files and entry points
 

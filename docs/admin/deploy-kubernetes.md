@@ -37,7 +37,8 @@ The services find each other by fixed names, such as `identity`, `contracts`, `p
 - Kubernetes 1.28 or newer, `kubectl`, and Helm 3.8 or newer (for charts from an OCI registry).
 - Access to the release images on `ghcr.io/rkisliak`, or a registry of your own that the cluster
   can pull from (see [Images](#images)).
-- **PostgreSQL 18** with the `ltree` extension, or the bundled one for evaluation.
+- **PostgreSQL 18** with the `ltree` and `pg_trgm` extensions, or the bundled one for evaluation.
+  A managed server must allow both extensions (see [Managed PostgreSQL](#managed-postgresql)).
 - **NATS 2.15 with JetStream** and persistent storage, or the bundled one.
 - An SMTP server or a Microsoft Graph mailbox for email. [Outgoing mail](outgoing-mail.md) helps
   you choose.
@@ -188,9 +189,9 @@ create a pull Secret and list it in `global.imagePullSecrets`.
 
 ### Managed PostgreSQL
 
-Set `postgres.bundled: false`. Then create one database and one login role per service, and the
-`ltree` extension in the `identity` database. Use the passwords you put into the Secrets (see
-[Secrets](#secrets)):
+Set `postgres.bundled: false`. Then create one database and one login role per service, the
+`ltree` extension in the `identity` database and the `pg_trgm` extension in the `contracts`
+database. Use the passwords you put into the Secrets (see [Secrets](#secrets)):
 
 ```sql
 CREATE ROLE identity   LOGIN PASSWORD '<identity db_password>';   CREATE DATABASE identity   OWNER identity;
@@ -200,7 +201,15 @@ CREATE ROLE audit      LOGIN PASSWORD '<audit db_password>';      CREATE DATABAS
 REVOKE ALL ON DATABASE identity, contracts, validation, audit FROM PUBLIC;
 \c identity
 CREATE EXTENSION IF NOT EXISTS ltree;
+\c contracts
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
 ```
+
+`pg_trgm` powers the glossary search. It is a trusted extension, so the contracts migration also
+creates it as the database owner when it is missing. A managed service only creates extensions on
+its allow-list. Add `ltree` and `pg_trgm` to that list first, for example the `azure.extensions`
+server parameter on Azure Database for PostgreSQL. The bundled Postgres creates both extensions
+itself.
 
 Set `postgres.host` and `postgres.port`. Some servers need TLS options or another user name
 format, such as `user@server` on some managed services. For those, put a full SQLAlchemy URL into

@@ -110,6 +110,17 @@ A migration Job still runs, and it finds nothing to do.
 - Settings saved in the web app are kept. The values in your values file stay the defaults under
   them (see [Runtime settings](settings.md)).
 
+### Upgrade to the release with the business glossary
+
+The release that adds the business glossary adds two migrations: `0017_data_steward_role` in the
+`identity` database and `0020_glossary` in the `contracts` database.
+
+- The `contracts` database needs the `pg_trgm` extension. On a managed PostgreSQL, allow it
+  before you upgrade (see [Managed PostgreSQL](deploy-kubernetes.md#managed-postgresql)). The
+  migration then creates it as the database owner.
+- Upgrade `identity` and `contracts` together, in one Helm release. The migration Job brings both
+  databases to the new schema before the new pods start. Do not upgrade one service alone.
+
 ### Move the bundled Postgres and NATS to new volume owners
 
 The bundled Postgres and NATS run as uid and gid 10001. They cannot use a data volume that

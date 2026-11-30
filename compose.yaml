@@ -58,7 +58,7 @@ services:
     networks: [backend]
 
   postgres:
-    image: postgres:18
+    image: postgres:19
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     volumes:

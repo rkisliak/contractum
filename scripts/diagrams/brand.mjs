@@ -10,11 +10,16 @@
 //   node brand.mjs <raw-png-dir> <out-dir> <name>...
 // Paths are relative to the repository root, which is the working directory (/data).
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { crc32 } from "node:zlib";
 
-const require = createRequire("/home/mermaidcli/node_modules/");
+// Puppeteer comes from the node_modules folder the image installed the Mermaid CLI into, found from
+// the mmdc binary on PATH rather than a fixed path inside the image.
+const mmdc = realpathSync(execFileSync("sh", ["-c", "command -v mmdc"], { encoding: "utf8" }).trim());
+const modules = mmdc.slice(0, mmdc.lastIndexOf("/node_modules/") + "/node_modules/".length);
+const require = createRequire(modules);
 const puppeteer = require("puppeteer");
 
 // Sizes in image pixels; the diagrams render at scale 2, so 2 px is 1 CSS px on the docs page.

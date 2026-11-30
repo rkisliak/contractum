@@ -70,8 +70,8 @@ The bundled gateway serves the web app and the API. How you reach it depends on 
   If you changed `gateway.service.port`, use that port instead of `443`.
 
 You see the sign-in page. Without a certificate of your own, the gateway uses a self-signed
-certificate for `localhost`, so the browser warns once. The API documentation is at
-`https://<host>/api/v1/docs/`.
+certificate for `localhost`, so the browser shows a certificate warning. The API documentation is
+at `https://<host>/api/v1/docs/`.
 
 ## Sign in as the bootstrap admin
 
@@ -213,12 +213,13 @@ account, create a key and grant the account `consumer` on that Team folder.
 
 A role is granted on a folder and applies to that folder and every folder below it. A Global, Org
 or Project admin can block inheritance on a folder below their grant: on its **Access** tab, choose
-**Block inheritance**. Grants made above that folder then stop applying there, except
-`global_admin`. Each role can be granted only at the folder level shown. The web app shows the
+**Block inheritance**. Grants made above that folder then stop applying there and below it. Only
+`global_admin` still applies, so a `global_reader` grant stops too. Each role can be granted only at the folder level shown. The web app shows the
 role names (Global admin, Team editor); the API uses the role ids in the first column.
 
 "Full contract access" means: read contracts and drafts, create and edit them, check them against the rule sets,
-publish, promote, deprecate, unpublish and republish versions, and delete contracts.
+publish, promote, deprecate, unpublish and republish versions, and delete contracts. Every role in
+the table can also open the folders where it applies.
 
 | Role | Granted at | What it allows | May grant |
 |------|------------|----------------|-----------|

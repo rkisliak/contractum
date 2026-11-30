@@ -205,8 +205,8 @@ CREATE EXTENSION IF NOT EXISTS ltree;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 ```
 
-`pg_trgm` powers the glossary search. It is a trusted extension, so the contracts migration also
-creates it as the database owner when it is missing. A managed service only creates extensions on
+`pg_trgm` powers the glossary search. The contracts migration also creates this trusted extension
+as the database owner when the database lacks it. A managed service only creates extensions on
 its allow-list. Add `ltree` and `pg_trgm` to that list first, for example the `azure.extensions`
 server parameter on Azure Database for PostgreSQL. The bundled Postgres creates both extensions
 itself.

@@ -191,7 +191,9 @@ From the repository root:
 - **HTTP API:** after any route change, run `uv run python scripts/export_openapi.py`, then
   `uv run --group docs python scripts/gen_http_reference.py`, and the UI client with
   `pnpm --dir ui gen:api`.
-- **CLI and SDK:** `cd clients/python && uv run python scripts/gen_reference.py`.
+- **CLI and SDK:** `cd clients/python && uv run python scripts/gen_reference.py`. The SDK page
+  is plain Markdown rendered from the public API's signatures and docstrings, so a docstring
+  change to a public name needs a regenerated page too.
 
 Each generator has a `--check` mode that CI runs; a stale page fails the build. To change the
 text of a generated page, change its source (docstrings, OpenAPI descriptions) and regenerate.
@@ -206,7 +208,8 @@ text of a generated page, change its source (docstrings, OpenAPI descriptions) a
   `scripts/render-diagrams.sh` into `docs/images/diagrams/<name>.png`. Never a live ` ```mermaid `
   block (it clipped labels in some browsers). Every image has alt text that states what the image
   shows.
-- No snippets, tabs or site-only macros.
+- No snippets, tabs, plugin blocks (such as a mkdocstrings `:::` block) or other site-only
+  macros: GitHub shows them as raw text. Generated pages are plain Markdown too.
 - Links are relative (`../admin/first-run.md#grant-access`); headings give GitHub-style anchors.
   Renaming a heading breaks its anchor: grep for `#old-anchor` and fix the links.
 

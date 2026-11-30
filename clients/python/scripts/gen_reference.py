@@ -5,10 +5,13 @@
 not depend on the terminal width. The order is deterministic: commands sorted by name, parameters
 in declaration order.
 
-``docs/user/reference/sdk-api.md`` is a mkdocstrings page. The package exports its names lazily,
-so mkdocstrings renders nothing without an explicit ``members:`` list, and a wrong name there
-builds silently. The list is therefore generated from ``contractum.__all__`` (minus
-``__version__``): every public name renders, and nothing private or generated does.
+``docs/user/reference/sdk-api.md`` is rendered as plain Markdown from the imported package, so it
+reads the same on GitHub and on the docs site. It covers every name in ``contractum.__all__``
+(minus ``__version__``) and nothing private or generated: functions, then classes, then the
+errors (a table with the base class and meaning, then each error). Each name gets a heading, a
+Python signature block and its docstring; a class also lists its fields, properties and public
+methods. Annotations are the source text and defaults are rendered without ``repr`` of objects,
+so the page does not depend on the Python patch version.
 
 Usage (run from ``clients/python``)::
 
@@ -21,13 +24,23 @@ Usage (run from ``clients/python``)::
 from __future__ import annotations
 
 import argparse
+import ast
+import collections.abc
+import dataclasses
+import functools
+import importlib
+import inspect
 import os
 import re
 import sys
-from collections.abc import Mapping
+import textwrap
+import types
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
+from typing import Annotated, Any, ForwardRef, Literal, Union, cast, get_args, get_origin
 
 import click
+import pydantic
 
 SDK_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -168,22 +181,538 @@ def public_names() -> list[str]:
     return sorted(name for name in contractum.__all__ if name != "__version__")
 
 
+# --- SDK API page ---------------------------------------------------------------------------------
+#
+# Rendered from the imported package with ``inspect``. Annotations are the source strings (every
+# public module uses ``from __future__ import annotations``); evaluated ones (pydantic fields) go
+# through ``_type_text``, never through ``repr``, so the page does not change between Python patch
+# versions. A ``Literal``, union or ``Callable`` alias named in an annotation (``MaskMode``) is
+# expanded to its value, so the reader sees the accepted values.
+
+SIGNATURE_WIDTH = 88
+# Reading order for the names a reader meets first; any other public name follows, sorted.
+FUNCTION_ORDER = ("connect", "run_test", "compare", "assert_conforms")
+CLASS_ORDER = (
+    "Client",
+    "ContractVersion",
+    "ContractSummary",
+    "VersionInfo",
+    "Identity",
+    "TestOptions",
+    "Report",
+    "LiveSource",
+)
+_IDENTIFIER = re.compile(r"(?<![\w.])[A-Za-z_]\w*")
+_QUOTED = re.compile(r"('[^']*'|\"[^\"]*\")")
+_RST_LITERAL = re.compile(r"``(.+?)``")
+_CODE_SPAN = re.compile(r"(`[^`]+`)")
+_LIST_ITEM = re.compile(r"^(?:[-*]|\d+\.) ")
+_CONSTRAINTS = (("ge", ">="), ("gt", ">"), ("le", "<="), ("lt", "<"))
+_FACTORIES: dict[object, str] = {list: "[]", dict: "{}", tuple: "()", set: "set()"}
+_SIMPLE = (str, bytes, int, float, bool, type(None))
+
+
+def _type_text(value: object) -> str:
+    """Spell an evaluated annotation the way source code would, independent of ``repr``."""
+    if value is None or value is type(None):
+        return "None"
+    if value is Ellipsis:
+        return "..."
+    if value is Any:
+        return "Any"
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return "[" + ", ".join(_type_text(item) for item in value) + "]"
+    if isinstance(value, ForwardRef):
+        return value.__forward_arg__
+    origin, args = get_origin(value), get_args(value)
+    if origin is Annotated:
+        return _type_text(args[0])
+    if origin is Literal:
+        return "Literal[" + ", ".join(repr(arg) for arg in args) + "]"
+    if origin is Union or origin is types.UnionType:
+        return " | ".join(_type_text(arg) for arg in args)
+    if origin is not None:
+        name = "Callable" if origin is collections.abc.Callable else _name_of(origin)
+        return f"{name}[{', '.join(_type_text(arg) for arg in args)}]" if args else name
+    return _name_of(value)
+
+
+def _name_of(value: object) -> str:
+    name = getattr(value, "__qualname__", None) or getattr(value, "__name__", None)
+    return name if isinstance(name, str) else repr(value)
+
+
+def _is_alias(value: object) -> bool:
+    if isinstance(value, type):
+        return False
+    origin = get_origin(value)
+    return origin in (Literal, Union, types.UnionType, collections.abc.Callable)
+
+
+def _annotation(annotation: object, namespace: Mapping[str, object]) -> str:
+    """Render an annotation; in a source string, expand the aliases defined in ``namespace``."""
+    if not isinstance(annotation, str):
+        return _type_text(annotation)
+
+    def expand(match: re.Match[str]) -> str:
+        value = namespace.get(match.group(0))
+        return _type_text(value) if _is_alias(value) else match.group(0)
+
+    parts = _QUOTED.split(annotation)
+    return "".join(
+        part if index % 2 else _IDENTIFIER.sub(expand, part) for index, part in enumerate(parts)
+    )
+
+
+def _value(value: object) -> str:
+    """Render a default value deterministically (never an object address or a set order)."""
+    if isinstance(value, _SIMPLE):
+        return repr(value)
+    if isinstance(value, tuple) and all(isinstance(item, _SIMPLE) for item in value):
+        return repr(value)
+    if callable(value) and hasattr(value, "__qualname__"):
+        module = getattr(value, "__module__", None)
+        qualname = str(value.__qualname__)
+        return f"{module}.{qualname}" if module and module != "builtins" else qualname
+    return "..."
+
+
+def _container_type(value: object) -> str:
+    """``frozenset[str]`` for a homogeneous container class attribute, else its type name."""
+    name = type(value).__name__
+    if isinstance(value, set | frozenset | list | tuple) and value:
+        item_types = sorted({type(item).__name__ for item in value})
+        return f"{name}[{' | '.join(item_types)}]"
+    return name
+
+
+class _Namespace(Mapping[str, object]):
+    """A module's globals, plus the ``contractum`` names it imports only for type checking.
+
+    An alias such as ``MaskMode`` is often imported under ``if TYPE_CHECKING:`` and so is not
+    in the module globals at run time; it is looked up in the module that defines it, on demand.
+    """
+
+    def __init__(self, module: types.ModuleType | None) -> None:
+        self._globals: Mapping[str, object] = vars(module) if module is not None else {}
+        self._imports: dict[str, tuple[str, str]] = {}
+        try:
+            tree = ast.parse(inspect.getsource(module)) if module is not None else None
+        except (OSError, TypeError):
+            tree = None
+        for node in ast.walk(tree) if tree is not None else ():
+            if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                if node.module.split(".")[0] == "contractum":
+                    for alias in node.names:
+                        self._imports[alias.asname or alias.name] = (node.module, alias.name)
+
+    def __getitem__(self, name: str) -> object:
+        if name in self._globals:
+            return self._globals[name]
+        if name not in self._imports:
+            raise KeyError(name)
+        module_name, attribute = self._imports[name]
+        try:
+            return getattr(importlib.import_module(module_name), attribute)
+        except (ImportError, AttributeError) as exc:
+            raise KeyError(name) from exc
+
+    def __iter__(self) -> Iterator[str]:
+        return iter([*self._globals, *(n for n in self._imports if n not in self._globals)])
+
+    def __len__(self) -> int:
+        return len(set(self._globals) | set(self._imports))
+
+
+@functools.cache
+def _module_namespace(module_name: str) -> _Namespace:
+    return _Namespace(sys.modules.get(module_name))
+
+
+def _namespace(obj: object) -> Mapping[str, object]:
+    return _module_namespace(getattr(obj, "__module__", "") or "")
+
+
+def _params(signature: inspect.Signature, namespace: Mapping[str, object]) -> list[str]:
+    """The parameters of ``signature`` as source text, with the ``/`` and ``*`` markers."""
+    out: list[str] = []
+    kinds = [parameter.kind for parameter in signature.parameters.values()]
+    for index, parameter in enumerate(signature.parameters.values()):
+        kind = parameter.kind
+        if kind is parameter.KEYWORD_ONLY and inspect.Parameter.VAR_POSITIONAL not in kinds:
+            if index == 0 or kinds[index - 1] is not parameter.KEYWORD_ONLY:
+                out.append("*")
+        prefix = "*" if kind is parameter.VAR_POSITIONAL else ""
+        prefix = "**" if kind is parameter.VAR_KEYWORD else prefix
+        text = prefix + parameter.name
+        annotated = parameter.annotation is not parameter.empty
+        if annotated:
+            text += f": {_annotation(parameter.annotation, namespace)}"
+        if parameter.default is not parameter.empty:
+            text += (" = " if annotated else "=") + _value(parameter.default)
+        out.append(text)
+        is_last_positional_only = kind is parameter.POSITIONAL_ONLY and (
+            index + 1 == len(kinds) or kinds[index + 1] is not parameter.POSITIONAL_ONLY
+        )
+        if is_last_positional_only:
+            out.append("/")
+    return out
+
+
+def _def_lines(name: str, function: Callable[..., object], indent: str = "") -> list[str]:
+    """``def name(...) -> ...`` on one line, or one parameter per line when it is too wide."""
+    signature = inspect.signature(function)
+    namespace = _namespace(function)
+    params = _params(signature, namespace)
+    returns = ""
+    if signature.return_annotation is not signature.empty:
+        returns = f" -> {_annotation(signature.return_annotation, namespace)}"
+    line = f"{indent}def {name}({', '.join(params)}){returns}"
+    if len(line) <= SIGNATURE_WIDTH:
+        return [line]
+    return [
+        f"{indent}def {name}(",
+        *[f"{indent}    {param}," for param in params],
+        f"{indent}){returns}",
+    ]
+
+
+def _inline(text: str) -> str:
+    """RST literals become code spans; outside code, ``<`` is escaped and bare URLs are coded."""
+    text = _RST_LITERAL.sub(lambda match: f"`{match.group(1)}`", text)
+    parts = _CODE_SPAN.split(text)
+    for index in range(0, len(parts), 2):
+        plain = parts[index].replace("<", "&lt;")
+        parts[index] = BARE_URL.sub(lambda match: f"`{match.group(0)}`", plain)
+    return "".join(parts)
+
+
+def _doc_blocks(obj: object) -> list[str]:
+    """The object's own docstring as Markdown blocks (not one inherited from a base class)."""
+    raw = vars(obj).get("__doc__") if isinstance(obj, type) else getattr(obj, "__doc__", None)
+    if not isinstance(raw, str) or not raw.strip():
+        return []
+    blocks: list[str] = []
+    literal_next = False
+    for block in inspect.cleandoc(raw).split("\n\n"):
+        lines = block.splitlines()
+        if literal_next and all(line.startswith("    ") for line in lines):
+            blocks.append("\n".join(["```text", *[line[4:] for line in lines], "```"]))
+            literal_next = False
+            continue
+        literal_next = block.rstrip().endswith("::")
+        if literal_next:
+            lines[-1] = lines[-1].rstrip()[:-1]
+        if _LIST_ITEM.match(lines[0]):
+            items: list[str] = []
+            for line in lines:
+                if _LIST_ITEM.match(line) or not items:
+                    items.append(line.strip())
+                else:
+                    items[-1] += " " + line.strip()
+            blocks.append("\n".join(_inline(item) for item in items))
+        else:
+            blocks.append(_inline(" ".join(line.strip() for line in lines)))
+    return blocks
+
+
+def _summary(obj: object) -> str:
+    blocks = _doc_blocks(obj)
+    return blocks[0] if blocks else ""
+
+
+def _unwrap(attribute: object) -> Callable[..., object]:
+    """The function behind a classmethod, staticmethod, property or cached_property."""
+    if isinstance(attribute, classmethod | staticmethod):
+        return cast("Callable[..., object]", attribute.__func__)
+    if isinstance(attribute, property) and attribute.fget is not None:
+        return attribute.fget
+    if isinstance(attribute, functools.cached_property):
+        return cast("Callable[..., object]", attribute.func)
+    return cast("Callable[..., object]", attribute)
+
+
+def _fields(cls: type) -> list[str]:
+    """Pydantic or dataclass fields as stub lines: ``name: type = default  # constraint``."""
+    namespace = _namespace(cls)
+    own = inspect.get_annotations(cls)
+    lines: list[str] = []
+    if issubclass(cls, pydantic.BaseModel):
+        for name, info in cls.model_fields.items():
+            text = f"{name}: {_annotation(own.get(name, info.annotation), namespace)}"
+            if info.default_factory is not None:
+                factory = info.default_factory
+                text += " = " + _FACTORIES.get(factory, f"{_value(factory)}()")
+            elif not info.is_required():
+                text += f" = {_value(info.default)}"
+            notes = [
+                f"{symbol} {getattr(item, key)}"
+                for item in info.metadata
+                for key, symbol in _CONSTRAINTS
+                if getattr(item, key, None) is not None
+            ]
+            if info.description:
+                notes.append(info.description)
+            lines.append(text + (f"  # {'; '.join(notes)}" if notes else ""))
+    elif dataclasses.is_dataclass(cls):
+        for field in dataclasses.fields(cls):
+            text = f"{field.name}: {_annotation(field.type, namespace)}"
+            if field.default is not dataclasses.MISSING:
+                text += f" = {_value(field.default)}"
+            elif field.default_factory is not dataclasses.MISSING:
+                factory = field.default_factory
+                text += " = " + _FACTORIES.get(factory, f"{_value(factory)}()")
+            lines.append(text)
+    return lines
+
+
+def _field_names(cls: type) -> set[str]:
+    if issubclass(cls, pydantic.BaseModel):
+        return set(cls.model_fields)
+    if dataclasses.is_dataclass(cls):
+        return {field.name for field in dataclasses.fields(cls)}
+    return set()
+
+
+def _instance_attributes(cls: type) -> list[str]:
+    """Public ``self.name`` attributes set by the class's own ``__init__``, as stub lines."""
+    init = vars(cls).get("__init__")
+    if not inspect.isfunction(init):
+        return []
+    try:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(init)))
+    except (OSError, TypeError):
+        return []
+    namespace = _namespace(cls)
+    params = {
+        name: _annotation(parameter.annotation, namespace)
+        for name, parameter in inspect.signature(init).parameters.items()
+        if parameter.annotation is not parameter.empty
+    }
+    found: dict[str, str] = {}
+    nodes = sorted(
+        (node for node in ast.walk(tree) if isinstance(node, ast.Assign | ast.AnnAssign)),
+        key=lambda node: (node.lineno, node.col_offset),
+    )
+    for node in nodes:
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        for target in targets:
+            if not (
+                isinstance(target, ast.Attribute)
+                and isinstance(target.value, ast.Name)
+                and target.value.id == "self"
+                and not target.attr.startswith("_")
+                and target.attr not in found
+            ):
+                continue
+            if isinstance(node, ast.AnnAssign):
+                found[target.attr] = _annotation(ast.unparse(node.annotation), namespace)
+            elif isinstance(node.value, ast.Name) and node.value.id in params:
+                found[target.attr] = params[node.value.id]
+            else:
+                found[target.attr] = "Any"
+    return [f"{name}: {annotation}" for name, annotation in found.items()]
+
+
+def _bases(cls: type) -> list[str]:
+    names = []
+    for base in cls.__bases__:
+        if base is object:
+            continue
+        if base.__name__.startswith("_") and issubclass(base, pydantic.BaseModel):
+            names.append("pydantic.BaseModel")
+        elif base is pydantic.BaseModel:
+            names.append("pydantic.BaseModel")
+        else:
+            names.append(base.__name__)
+    return names
+
+
+def _class_block(name: str, cls: type) -> list[str]:
+    """A stub of the class: decorator, header, class attributes, fields and ``__init__``."""
+    body: list[str] = []
+    own = inspect.get_annotations(cls)
+    fields = _field_names(cls)
+    for attr, value in vars(cls).items():
+        if attr.startswith("_") or attr in fields or attr == "model_config":
+            continue
+        if callable(value) or isinstance(value, property | functools.cached_property):
+            continue
+        if isinstance(value, classmethod | staticmethod):
+            continue
+        annotation = own.get(attr, _container_type(value))
+        shown = f" = {_value(value)}" if isinstance(value, _SIMPLE) else ""
+        body.append(f"    {attr}: {_annotation(annotation, _namespace(cls))}{shown}")
+    body += [f"    {line}" for line in _fields(cls)]
+    body += [f"    {line}" for line in _instance_attributes(cls)]
+    init = vars(cls).get("__init__")
+    is_protocol = bool(getattr(cls, "_is_protocol", False))
+    if inspect.isfunction(init) and not fields and not is_protocol:
+        if body:
+            body.append("")
+        body += _def_lines("__init__", init, indent="    ")
+    bases = _bases(cls)
+    header = f"class {name}" + (f"({', '.join(bases)})" if bases else "")
+    lines = [header + (":" if body else ""), *body]
+    if dataclasses.is_dataclass(cls):
+        params = getattr(cls, "__dataclass_params__", None)
+        frozen = bool(getattr(params, "frozen", False))
+        lines.insert(0, "@dataclass(frozen=True)" if frozen else "@dataclass")
+    return lines
+
+
+def _model_note(cls: type) -> str:
+    if not issubclass(cls, pydantic.BaseModel):
+        return ""
+    config = cls.model_config
+    traits = []
+    if config.get("frozen"):
+        traits.append("frozen (the fields are read-only)")
+    if config.get("extra") == "forbid":
+        traits.append("unknown fields are refused")
+    elif config.get("extra") == "ignore":
+        traits.append("unknown fields are ignored")
+    if config.get("strict"):
+        traits.append("strict types (no coercion)")
+    return "A pydantic model" + (": " + ", ".join(traits) if traits else "") + "."
+
+
+def _code(lines: list[str]) -> list[str]:
+    return ["```python", *lines, "```", ""]
+
+
+def _render_function(name: str, function: Callable[..., object], out: list[str]) -> None:
+    out += [f"### `{name}`", ""]
+    out += _code(_def_lines(name, function))
+    for block in _doc_blocks(function):
+        out += [block, ""]
+
+
+def _render_class(name: str, cls: type, out: list[str]) -> None:
+    out += [f"### `{name}`", ""]
+    out += _code(_class_block(name, cls))
+    for block in _doc_blocks(cls):
+        out += [block, ""]
+    note = _model_note(cls)
+    if note:
+        out += [note, ""]
+    if hasattr(cls, "__enter__") and hasattr(cls, "__exit__"):
+        out += ["Use it in a `with` block, or call `close()` when you are done.", ""]
+    properties: list[str] = []
+    methods: list[tuple[str, object]] = []
+    fields = _field_names(cls)
+    for attr, value in vars(cls).items():
+        if attr.startswith("_") or attr in fields:
+            continue
+        if isinstance(value, property | functools.cached_property):
+            getter = _unwrap(value)
+            returns = inspect.signature(getter).return_annotation
+            empty = returns is inspect.Signature.empty
+            kind = "" if empty else _annotation(returns, _namespace(getter))
+            described = f" (`{kind}`)" if kind else ""
+            properties.append(f"- `{attr}`{described}: {_summary(getter)}".rstrip(": "))
+        elif isinstance(value, classmethod | staticmethod) or inspect.isfunction(value):
+            methods.append((attr, value))
+    if properties:
+        out += ["Properties:", "", *properties, ""]
+    for attr, value in methods:
+        function = _unwrap(value)
+        decorator = {classmethod: ["@classmethod"], staticmethod: ["@staticmethod"]}.get(
+            type(value), []
+        )
+        out += [f"#### `{name}.{attr}`", ""]
+        out += _code([*decorator, *_def_lines(attr, function)])
+        for block in _doc_blocks(function):
+            out += [block, ""]
+
+
+def _ordered(names: list[str], preferred: tuple[str, ...]) -> list[str]:
+    first = [name for name in preferred if name in names]
+    return first + sorted(name for name in names if name not in preferred)
+
+
+def _error_order(errors: dict[str, type]) -> list[str]:
+    """Depth first from the root errors; siblings sorted by name."""
+    by_class = {cls: name for name, cls in errors.items()}
+
+    def children(parent: type | None) -> list[str]:
+        names = []
+        for name, cls in errors.items():
+            parents = [base for base in cls.__bases__ if base in by_class]
+            if (parents[0] if parents else None) is parent:
+                names.append(name)
+        return sorted(names)
+
+    order: list[str] = []
+
+    def walk(name: str) -> None:
+        order.append(name)
+        for child in children(errors[name]):
+            walk(child)
+
+    for root in children(None):
+        walk(root)
+    return order
+
+
+def _index_line(label: str, names: list[str]) -> str:
+    links = ", ".join(f"[`{name}`](#{name.lower()})" for name in names)
+    return f"- {label}: {links}"
+
+
 def render_sdk_api(names: list[str]) -> str:
-    """Render the mkdocstrings page for ``names`` of the ``contractum`` package."""
+    """Render the SDK API page for ``names`` of the ``contractum`` package as plain Markdown."""
+    import contractum
+
+    objects = {name: getattr(contractum, name) for name in names}
+    errors = {n: o for n, o in objects.items() if isinstance(o, type) and issubclass(o, Exception)}
+    classes = [n for n, o in objects.items() if isinstance(o, type) and n not in errors]
+    functions = [n for n, o in objects.items() if not isinstance(o, type) and callable(o)]
+    function_names = _ordered(functions, FUNCTION_ORDER)
+    class_names = _ordered(classes, CLASS_ORDER)
+    error_names = _error_order(errors)
     out = [
         "# SDK API reference",
         "",
         GENERATED_NOTE,
         "",
-        "The public Python API of the `contractum` package: everything you can import from it.",
+        "The public Python API of the `contractum` package: everything you can import from it,",
+        "for example `from contractum import Client, connect`. Other type names in the signatures,",
+        "such as `ContractPage` or `CompareResult`, are results these calls return, not names to",
+        "import.",
         "",
-        "::: contractum",
-        "    options:",
-        "      show_root_heading: true",
-        "      members:",
     ]
-    out += [f"        - {name}" for name in names]
-    return "\n".join(out) + "\n"
+    groups = [("Functions", function_names), ("Classes", class_names), ("Errors", error_names)]
+    out += [_index_line(label, group) for label, group in groups if group]
+    out.append("")
+    if function_names:
+        out += ["## Functions", ""]
+        for name in function_names:
+            _render_function(name, objects[name], out)
+    if class_names:
+        out += ["## Classes", ""]
+        for name in class_names:
+            _render_class(name, objects[name], out)
+    if error_names:
+        out += ["## Errors", ""]
+        module = sys.modules.get(objects[error_names[0]].__module__)
+        for block in _doc_blocks(module) if module is not None else []:
+            out += [block, ""]
+        out += ["| Error | Base | Meaning |", "| --- | --- | --- |"]
+        for name in error_names:
+            cls = objects[name]
+            base = cls.__bases__[0].__name__
+            link = f"[`{name}`](#{name.lower()})"
+            out.append(f"| {link} | `{base}` | {_cell(_summary(cls))} |")
+        out.append("")
+        for name in error_names:
+            out += [f"### `{name}`", ""]
+            out += _code(_class_block(name, objects[name]))
+            for block in _doc_blocks(objects[name]):
+                out += [block, ""]
+    return "\n".join(out).rstrip("\n") + "\n"
 
 
 def render_pages() -> dict[Path, str]:

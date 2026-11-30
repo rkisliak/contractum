@@ -514,6 +514,9 @@ In **Settings > Actions > General**:
 - **Python minor versions** of the `python` base image are ignored for `/clients/python` and
   `/infra/docker`. The SDK tests Python 3.11 to 3.14, and the server workspace requires Python
   below 3.15. Patch updates still come. A new Python minor is a deliberate upgrade made by hand.
+- **Postgres major versions** are ignored for Docker Compose and the Helm chart. A new major
+  cannot open an older data folder, so moving the bundled Postgres needs a dump and restore on
+  every install. Minor updates still come. A new major is a deliberate upgrade made by hand.
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org/). Every
   package ecosystem opens `build(deps): ...` pull requests, and GitHub Actions updates open
   `ci(deps): ...`. `tests/repo/test_dependabot.py` checks the prefixes.

@@ -90,8 +90,8 @@ the report shows its row count.
 
 When the table has more rows than were read, checks that need every row never pass. Unique,
 primary-key and duplicate checks fail on a violation in the rows read and are skipped otherwise.
-Row-count checks are skipped. See "Samples and limited reads" in
-[SDK and CLI](sdk-cli.md#test-data).
+Row-count checks are skipped. See
+[Samples and limited reads](sdk-cli.md#samples-and-limited-reads).
 
 ## Check the connection
 
@@ -131,7 +131,7 @@ with connect("postgresql://analyst@db.example.com:5432/shop") as live:
 ```
 
 In pytest, the `contractum_source` fixture opens each source once per session and closes it at
-the end. After a timeout that dropped the connection, the next test opens a new one. See [Library use](sdk-cli.md#library-use) and [pytest plugin](sdk-cli.md#pytest-plugin).
+the end. After a timeout that dropped the connection, the next test opens a new one. See [Use the library](sdk-cli.md#use-the-library) and [Use the pytest plugin](sdk-cli.md#use-the-pytest-plugin).
 
 ## Connect with a URL or a saved profile
 

@@ -43,7 +43,7 @@ together with one version, so a client from release `v1.3.0` matches a server th
 ### Check the download
 
 To verify the files before you install them, download the wheel and `SHA256SUMS` from the same
-release and compare them. With the GitHub CLI:
+release and compare them. With the GitHub CLI on Linux:
 
 ```bash
 gh release download v1.3.0 --pattern '*.whl' --pattern SHA256SUMS --repo rkisliak/contractum
@@ -51,7 +51,8 @@ sha256sum -c SHA256SUMS --ignore-missing
 uv tool install ./contractum-1.3.0-py3-none-any.whl
 ```
 
-- On macOS, use `shasum -a 256 -c SHA256SUMS --ignore-missing` instead of `sha256sum`.
+On macOS, run `shasum -a 256 -c SHA256SUMS --ignore-missing` in place of the `sha256sum` line.
+
 - Without the GitHub CLI, `curl -fsSLO "$WHEEL"` and
   `curl -fsSLO https://github.com/rkisliak/contractum/releases/download/v1.3.0/SHA256SUMS` fetch
   the same two files.
@@ -87,7 +88,8 @@ feature stops with an error that names the extra and shows how to reinstall from
 | `live` | the four database extras above |
 
 The database extras (`postgres` to `live`) are in release `v1.4.0` and later. Set `WHEEL` to the
-wheel of such a release before you install one of them.
+wheel of such a release before you install one of them, as
+[Install a database extra](live-sources.md#install-a-database-extra) shows.
 
 ### Run the CLI image
 
@@ -102,12 +104,13 @@ docker run --rm -v "$PWD:/work:ro" ghcr.io/rkisliak/contractum-cli:1.3.0 test da
 - The tag is the platform version, such as `1.3.0`, or `1.3.0-rc.1` for a release candidate. A
   stable release also moves `latest`. Pin a version in pipelines.
 - The image carries the `delta` and `sql` extras. It has no pandas, polars or database driver.
-- The image holds no credential. Pass `CONTRACTUM_URL` and `CONTRACTUM_TOKEN` when you run it.
+- The image holds no credential. Pass `CONTRACTUM_URL` and `CONTRACTUM_TOKEN` when you run it,
+  unless the run is `--offline`.
 - If the image is not public, run `docker login ghcr.io` first.
 
 ### Release files and versions
 
-Each release `vX.Y.Z` attaches these files next to the Helm chart:
+Next to the Helm chart of the Contractum server, each release `vX.Y.Z` attaches these files:
 
 - the wheel, such as `contractum-1.3.0-py3-none-any.whl`
 - the source archive, such as `contractum-1.3.0.tar.gz`
@@ -130,14 +133,7 @@ To build the CLI image from a clone, run `docker build -t contractum:test client
 
 ## Sign in
 
-The CLI and the library sign in with a token only. There is no password, browser or device code sign-in. People store a token once per machine with `contractum login`. Pipelines set `CONTRACTUM_TOKEN` and never log in.
-
-| Who | Token |
-|-----|-------|
-| Local user | A personal access token (`dcp_<public_id>_<secret>`). Create it in the web UI under the account menu (your initials) > Access tokens. A read-only token is enough. |
-| Entra user | The same: a personal access token from the account menu (your initials) > Access tokens. |
-| Local service account | Its service-account key (`dcp_<public_id>_<secret>`), from an administrator. |
-| Entra service principal | Its own Entra access token for the Contractum API app, in `CONTRACTUM_TOKEN`. Or a local service account key. |
+Store a token once per machine. Point the client at your server, then pass the token on stdin:
 
 ```bash
 contractum config set url https://contractum.example.com
@@ -146,20 +142,40 @@ contractum whoami          # who the token belongs to, never the token itself
 contractum logout          # forget the stored token of this profile
 ```
 
-On a terminal, `contractum login` with no option asks for the token without echo. Without a terminal it stops and tells you to use `--token -` or `CONTRACTUM_TOKEN`.
+Pipelines do not run `contractum login`: they set `CONTRACTUM_URL` and `CONTRACTUM_TOKEN`
+instead. Any token from the following table works in `CONTRACTUM_TOKEN`. A pipeline usually
+uses a service-account key or an Entra service principal token. The CLI and the library sign in
+with a token only. They have no password, browser or device code sign-in.
 
-`login` checks the token with the server (`GET /api/v1/identity/me`) before it stores it. `logout` only forgets the stored token and makes no network call. The token stays valid until it expires or is revoked. Revoke a personal access token in the web UI.
+| Who | Token |
+|-----|-------|
+| Local user | A personal access token (`dcp_<public_id>_<secret>`). Create it in the web UI under the account menu (your initials) > Access tokens. A read-only token is enough. |
+| Entra user | The same: a personal access token from the account menu (your initials) > Access tokens. |
+| Local service account | Its service-account key (`dcp_<public_id>_<secret>`), from an administrator. |
+| Entra service principal | Its own Entra access token for the Contractum API app, in `CONTRACTUM_TOKEN`. Or a local service account key. |
 
-A token is never accepted as a command-line argument (it would land in shell history and process lists): `--token` takes only `-` and reads stdin. Token examples in this guide are placeholders of the form `dcp_<public_id>_<secret>`.
+- On a terminal, `contractum login` with no option asks for the token without echo. Without a
+  terminal, it stops and tells you to use `--token -` or `CONTRACTUM_TOKEN`.
+- `login` checks the token with the server (`GET /api/v1/identity/me`) before it stores it.
+- `logout` only forgets the stored token and makes no network call. The token stays valid until
+  it expires or is revoked. Revoke a personal access token in the web UI.
+- The client never takes a token as a command-line argument, where it would land in shell
+  history and process lists. `--token` takes only `-` and reads stdin.
+- Token examples in this guide are placeholders of the form `dcp_<public_id>_<secret>`.
 
-**Entra service principal in GitHub Actions.** Sign in with `azure/login` and workload identity (OIDC, `permissions: id-token: write`), then fetch an access token for the Contractum API app in the same job:
+### Sign in from GitHub Actions as an Entra service principal
+
+Use this when a GitHub Actions job runs as an Entra service principal. An administrator must
+register the service principal in Contractum first (see the admission section of
+[Entra setup](../admin/entra-setup.md)). Sign in with `azure/login` and workload identity
+federation, then fetch an access token for the Contractum API app in the same job:
 
 ```yaml
 permissions:
   id-token: write
   contents: read
 steps:
-  - uses: azure/login@v2
+  - uses: azure/login@v3
     with:
       client-id: ${{ vars.AZURE_CLIENT_ID }}
       tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -173,15 +189,22 @@ steps:
       contractum test data/orders.parquet --contract payments.orders
 ```
 
-The token does not refresh. It lasts about 60 to 90 minutes, so fetch it in the job that uses it. An administrator must register the service principal in Contractum first (see the admission section of [Entra setup](../admin/entra-setup.md)).
+The token does not refresh. It lasts about 60 to 90 minutes, so fetch it in the job that uses
+it.
 
-**Where the token is kept.** In the OS keyring when one is usable, otherwise in a `0600` credentials file in the data directory. `CONTRACTUM_KEYRING=0` forces the file and `CONTRACTUM_KEYRING=1` requires the keyring. The stored token is used only for the server it was issued for.
+### Where the token is kept
 
-**Order.** `CONTRACTUM_TOKEN` first, then the token stored by `contractum login`.
+- `contractum login` stores the token in the OS keyring when one is usable. Otherwise it writes
+  a credentials file with mode `0600` in the data directory.
+- `CONTRACTUM_KEYRING=0` forces the file. `CONTRACTUM_KEYRING=1` requires the keyring and stops
+  with an error when no keyring is available.
+- The client sends a stored token only to the server you signed in to.
+- `CONTRACTUM_TOKEN` comes first. The client uses the stored token only when that variable is
+  not set.
 
 ## Configure
 
-Connection settings live in named profiles in one TOML file. Credentials never do.
+Keep connection settings in named profiles in one TOML file. Credentials never go into it:
 
 ```bash
 contractum config set url https://contractum.example.com
@@ -194,8 +217,20 @@ contractum config unset ca_bundle
 contractum config path           # where the profiles file is
 ```
 
-Profile keys: `url`, `ca_bundle`, `allow_insecure_http`. The same file can also hold saved
-database connections for live tables; see [Test a live table](live-sources.md#connect-with-a-url-or-a-saved-profile).
+A profile takes the keys `url`, `ca_bundle` and `allow_insecure_http`. The same file can also
+hold saved database connections for live tables; see
+[Test a live table](live-sources.md#connect-with-a-url-or-a-saved-profile).
+
+A server behind a private certificate authority (CA) needs the CA file once. Set it with
+`contractum config set ca_bundle /etc/ssl/company-ca.pem`, with `--ca-bundle` or with
+`CONTRACTUM_CA_BUNDLE` in a pipeline. The file replaces the system's trusted certificates for
+the Contractum server, so it must hold every CA that the server's certificate needs. Live
+database connections have their own TLS settings (see
+[Test a live table](live-sources.md#connection-security)).
+
+### Settings and environment variables
+
+A flag wins over an environment variable, and an environment variable wins over the profile.
 
 | Setting | Flag | Environment variable |
 |---------|------|----------------------|
@@ -205,13 +240,20 @@ database connections for live tables; see [Test a live table](live-sources.md#co
 | Plain http (local development only) | `--allow-insecure-http` | `CONTRACTUM_ALLOW_INSECURE_HTTP` |
 | Token | `login --token -` | `CONTRACTUM_TOKEN` |
 
-Precedence: **flag over environment variable over profile**. Other variables: `CONTRACTUM_CONFIG` (profiles file), `CONTRACTUM_DATA_DIR` (credentials file), `CONTRACTUM_CACHE_DIR` (contract cache), `CONTRACTUM_FROZEN=1` (pytest plugin, see below), `CONTRACTUM_DEBUG=1` (a traceback on an unexpected error).
+| Other variable | What it does |
+|----------------|--------------|
+| `CONTRACTUM_CONFIG` | the path of the profiles file |
+| `CONTRACTUM_DATA_DIR` | the directory of the credentials file |
+| `CONTRACTUM_CACHE_DIR` | the directory of the contract cache |
+| `CONTRACTUM_FROZEN=1` | pytest plugin only: reads the pinned versions from the lock, see [Use the pytest plugin](#use-the-pytest-plugin) |
+| `CONTRACTUM_DEBUG=1` | prints a traceback on an unexpected error |
 
-Global flags go before the command: `--no-color` and `-q`/`--quiet` (only results and errors).
-
-**Company CA.** A server behind a private CA needs the CA file, once: `contractum config set ca_bundle /etc/ssl/company-ca.pem`, or `--ca-bundle`, or `CONTRACTUM_CA_BUNDLE` in a pipeline.
+Global flags go before the command: `--no-color` and `-q` or `--quiet` (only results and
+errors).
 
 ## Find contracts
+
+List the contracts you can read, their versions and their content:
 
 ```bash
 contractum list                          # contracts you can read
@@ -225,19 +267,31 @@ contractum show payments.orders --report # the stored publish report
 contractum show payments.orders --version preview -o orders-preview.yaml
 ```
 
-**Reference grammar.** Wherever a contract is named:
+The Preview is the upcoming version of a contract, before it becomes Latest. You can
+fetch and test it like any other version (see [Preview and compare](#preview-and-compare)).
+
+### Contract references
+
+Wherever a command names a contract, it takes this form:
 
 ```text
 [FOLDER-PATH:]ODCS-ID-OR-UUID[@latest|@preview|@X.Y.Z]
 ```
 
-`payments.orders` (an ODCS id), `acme/payments:payments.orders` (with a folder path, to tell apart contracts that share an ODCS id), a contract UUID, and the version suffixes `@latest` (the default), `@preview` and an exact SemVer such as `@1.4.0`. An ambiguous reference stops with exit code 2 and lists the candidates: add the folder path.
+- `payments.orders` is an ODCS id.
+- `acme/payments:payments.orders` adds a folder path, to tell apart contracts that share an
+  ODCS id.
+- A contract UUID works in place of the ODCS id.
+- The version suffix is `@latest` (the default), `@preview` or an exact SemVer such as `@1.4.0`.
 
-**Preview** is the upcoming version of a contract that is not published as Latest yet. It can be fetched and tested like any other version (see "Preview and compare").
+An ambiguous reference stops with exit code 2 and lists the candidates. Add the folder path.
 
 ## Pull and lock
 
-`pull` pins contracts in your repository: it writes the contract files and `contractum.lock`, which records the version and the content hash of every pulled contract. Commit both.
+Pin the contracts your repository depends on. `pull` writes the contract files and
+`contractum.lock`, which records the version and the content hash of every pulled contract.
+Commit both, with the `.gitattributes` lines that `pull` adds (see
+[Line endings on Windows](#line-endings-on-windows)):
 
 ```bash
 contractum pull payments.orders@1.4.0 payments.customers@latest
@@ -248,26 +302,52 @@ contractum pull --offline              # only lock, files and cache; no URL, no 
 contractum pull --fail-on-deprecated --sunset-within 30 payments.orders
 ```
 
-- Default locations: files in `contracts/`, lock in `contractum.lock` (`--dir`, `--lock`).
-- `--frozen` never resolves `latest` or `preview`: it reads the versions the lock pins and fails when the server's content hash or the file on disk differs. This is the reproducible CI mode.
-- `--offline` needs neither a URL nor a credential. It reads the lock, the pulled files and the cache, and verifies each hash.
-- A deprecated version warns. `--fail-on-deprecated` and `--sunset-within DAYS` turn that into exit code 1, after the files and the lock were written.
+- The files go to `contracts/` and the lock to `contractum.lock`. Change them with `--dir` and
+  `--lock`.
+- `--frozen` never resolves `latest` or `preview`. It reads the versions the lock pins, and it
+  fails when the server's content hash or the file on disk differs from the lock. It still asks
+  the server, so it needs a URL and a token. Use it for reproducible CI.
+- `--offline` needs neither a URL nor a credential. It reads the lock, the pulled files and the
+  cache, and verifies each hash.
+- A deprecated version warns. `--fail-on-deprecated` and `--sunset-within DAYS` turn that into
+  exit code 1, after the files and the lock are written.
 - `--json` prints a JSON summary.
 
-**Line endings (Windows).** The lock hashes the exact bytes of each pulled file. If Git rewrote line endings on checkout (`core.autocrlf=true`, the Git for Windows default), the files would no longer match the lock and `--frozen` or `--offline` would stop with `does not match the lock`. So `pull` also writes `.gitattributes` lines that turn Git's line-ending conversion off for those files. Commit them with the contracts:
+Every fetched document is cached, so repeated runs and `--offline` runs need no network. The
+cache lives in the user cache directory (`contractum`), or in `CONTRACTUM_CACHE_DIR`. You can
+delete it safely.
 
-- `contracts/.gitattributes` gets `* -text`, which covers every file in the contracts folder. When the folder is not a subfolder of the lock's folder, or is a repository root, it gets one line per pulled file instead (`/<file> -text`).
-- The `.gitattributes` next to the lock gets `/contractum.lock -text` (the lock's own name). A lock name with spaces or other special characters gets a warning instead, and you add the line yourself.
+### Line endings on Windows
 
-`pull` only adds missing lines: your own lines stay as they are, in their order. It writes `-text` and not `eol=lf`, because `eol=lf` would let Git change a CRLF that the server's own bytes hold. `--frozen` and `--offline` never touch `.gitattributes`.
+The lock hashes the exact bytes of each pulled file. Git for Windows converts line endings on
+checkout by default (`core.autocrlf=true`). The files would then no longer match the lock, and
+`--frozen` or `--offline` would stop with `does not match the lock`. To prevent this, `pull` also
+writes `.gitattributes` lines that turn off the line-ending conversion for those files. Commit
+them with the contracts:
 
-To opt out, pass `--no-gitattributes`, set `CONTRACTUM_GITATTRIBUTES=0`, or call `pull(..., gitattributes=False)` from Python. Then keep the bytes exact yourself, with the same lines.
+- `contracts/.gitattributes` gets `* -text`, which covers every file in the contracts folder.
+  When that folder is not a subfolder of the lock's folder, or is a repository root, it gets one
+  line per pulled file instead (`/<file> -text`).
+- The `.gitattributes` next to the lock gets `/contractum.lock -text` (the lock's own name). A
+  lock name with spaces or other special characters gets a warning instead, and you add the line
+  yourself.
 
-**Line endings of other files.** Every text file `contractum` writes (the lock, `.gitattributes`, JSON, JUnit and Markdown reports, `show -o` output in `yaml` or `json`, the profiles file) uses LF on every operating system. Pulled contract files and `show -o` in the `original` format are the server's exact bytes.
+`pull` only adds missing lines: your own lines stay as they are, in their order. It writes
+`-text` and not `eol=lf`, because `eol=lf` would let Git change a CRLF in the server's own bytes.
+`--frozen` and `--offline` never touch `.gitattributes`.
 
-**Cache.** Every fetched document is cached, so repeated runs and `--offline` runs need no network. The cache lives in the user cache directory (`contractum`), or in `CONTRACTUM_CACHE_DIR`. It is safe to delete.
+To opt out, pass `--no-gitattributes`, set `CONTRACTUM_GITATTRIBUTES=0` or call
+`pull(..., gitattributes=False)` from Python. Then keep the bytes exact yourself, with the same
+lines.
+
+Every other text file that `contractum` writes uses LF on every operating system. That covers
+the lock, `.gitattributes`, the JSON, JUnit and Markdown reports, `show -o` output in `yaml` or
+`json` and the profiles file. Pulled contract files and `show -o` in the `original` format keep
+the server's exact bytes.
 
 ## Test data
+
+Test a local file against a published contract:
 
 ```bash
 contractum test data/orders.parquet --contract payments.orders
@@ -280,22 +360,38 @@ contractum test data/orders.parquet --contract payments.orders --schema-only
 contractum test --source postgresql://analyst@db.example.com:5432/shop --contract payments.orders
 ```
 
-**What you can test.** You can test a file (`parquet`, `csv`, `tsv`, `json`, `ndjson`; the suffix decides, or `--format`) or a Delta table directory (`delta`, extra `delta`). A SQL `CREATE TABLE` file works too (`ddl`, extra `sql`, `--dialect` names the SQL dialect). From Python also pandas, polars and Arrow objects. A DDL file is never executed: the client reads only its column names, types and NOT NULL markers. Give the dataset as `DATA`, or test a live PostgreSQL, SQL Server, Snowflake or Databricks table with `--source` instead. Live tables need the extra `postgres`, `sqlserver`, `snowflake` or `databricks` (see [Test a live table](live-sources.md)). Give one of the two, never both.
+**What you can test:**
 
-**Check a connection.** Before the first live test, check that the database answers, accepts the
-sign-in and lets you read the table structure:
+- A file: `parquet`, `csv`, `tsv`, `json` or `ndjson`. The suffix decides, or `--format`.
+- A Delta table directory (`delta`, extra `delta`).
+- A SQL `CREATE TABLE` file (`ddl`, extra `sql`). `--dialect` names the SQL dialect. The client
+  never runs a DDL file: it reads only its column names, types and NOT NULL markers.
+- From Python, also pandas, polars and Arrow objects.
+- A live PostgreSQL, SQL Server, Snowflake or Databricks table, with `--source` in place of
+  `DATA`. Live tables need release `v1.4.0` or later and the extra `postgres`, `sqlserver`,
+  `snowflake` or `databricks` (see [Test a live table](live-sources.md)). Give `DATA` or
+  `--source`, never both.
+
+**Which contract:** `--contract REF` fetches the contract, or reads the lock with `--frozen` or
+`--offline`. `--contract-file FILE` reads a local ODCS file instead. `--version VERSION`
+overrides the version in `--contract`. A contract with more than one schema object needs
+`--object NAME`.
+
+Before the first live test, check that the database answers, accepts the sign-in and lets you
+read the table structure:
 
 ```bash
 contractum source test postgresql://analyst@db.example.com:5432/shop --table public.orders
 ```
 
-It prints one line per step (`connect`, `sign-in`, `structure`), each `ok`, `failed` or `not run`,
-and reads no table row. It exits 0 when every step passed and 2 when one failed. See
+It prints one line per step (`connect`, `sign-in`, `structure`), each `ok`, `failed` or
+`not run`, and reads no table row. It exits 0 when every step passed and 2 when one failed. See
 [Check the connection](live-sources.md#check-the-connection).
 
-**Which contract.** `--contract REF` (fetches, or reads the lock with `--frozen`/`--offline`), or `--contract-file FILE` for a local ODCS file. `--version VERSION` overrides the version in `--contract`. A contract with several schema objects needs `--object NAME`.
+### Common test options
 
-**Options.**
+All options of `contractum test` are in the [CLI reference](reference/cli.md#contractum-test).
+These change the result most often:
 
 | Option | Meaning |
 |--------|---------|
@@ -313,29 +409,64 @@ and reads no table row. It exits 0 when every step passed and 2 when one failed.
 | `--fail-on-skipped` | exit 1 when a check was skipped |
 | `--fail-on-deprecated`, `--sunset-within DAYS` | fail when the contract version is deprecated or about to sunset |
 
-**What is checked.** Column presence, types and logical types, required and unique columns, enumerations, ranges, patterns, lengths, formats and the ODCS library quality rules (the eight operators, in rows or in percent). Nested properties (objects and array items) are checked through Arrow structs and lists, to ten levels. Common vendor physical types (`VARCHAR(20)`, `DECIMAL(12,2)`, `TIMESTAMP_NTZ`, `NUMBER`, `BIGINT` and similar) are mapped to Arrow types. Quality-rule severities `warning`, `warn` and `info` are warnings; everything else is an error.
+### What is checked
 
-**Lenient defaults.** Some checks only warn by default, so a warning never fails the run on its own:
+The client checks column presence, types and logical types, required and unique columns,
+enumerations, ranges, patterns, lengths and formats. It also runs the ODCS library quality rules:
+the eight operators, in rows or in percent.
+
+- Nested properties (objects and array items) are checked through Arrow structs and lists, to
+  ten levels.
+- Common vendor physical types (`VARCHAR(20)`, `DECIMAL(12,2)`, `TIMESTAMP_NTZ`, `NUMBER`,
+  `BIGINT` and similar) are mapped to Arrow types.
+- Quality rules with severity `warning`, `warn` or `info` are warnings. Every other severity is
+  an error.
+
+Some checks only warn by default, and a warning never fails the run on its own:
 
 - A quality rule with severity `warning`, `warn` or `info` warns.
 - A `number` column also accepts whole-number columns.
-- An integer `format` (`i8` to `i128`, `u8` to `u128`) or the number format `f32` is a value range. A value outside it warns. `f64` needs no check, and an unknown format is skipped with a reason.
+- An integer `format` (`i8` to `i128`, `u8` to `u128`) or the number format `f32` is a value
+  range. A value outside it warns. `f64` needs no check, and an unknown format is skipped with a
+  reason.
 
-`--strict-types` makes the last two strict: `number` needs a float or decimal column, and a value outside a format width fails. A gate that must also fail on contract warnings runs `contractum test --strict`.
+`--strict-types` makes the last two strict: `number` needs a float or decimal column, and a value
+outside a format width fails. A gate that must also fail on contract warnings runs
+`contractum test --strict`.
 
-**Samples and limited reads.** Some checks need every row: unique columns, the primary key, the `duplicateValues` quality rule and the `rowCount` quality rule. On a random sample or a `--limit` that cuts rows, these checks never pass:
+### Samples and limited reads
 
-- A unique, primary-key or duplicate check fails when the rows read already contain a violation. The message ends with "in the first N rows" or "in the sample".
-- Without a violation in the rows read, the check is skipped with the reason "whole-table check: not evaluable on a sample".
-- A row-count check is always skipped, and so is a duplicate check in percent or with a lower bound or a range. Only `mustBe`, `mustBeLessThan` and `mustBeLessOrEqualTo` in rows can fail.
+Some checks need every row: unique columns, the primary key, the `duplicateValues` quality rule
+and the `rowCount` quality rule. On a random sample, or a `--limit` that cuts rows, these checks
+never pass:
 
-A `--limit` at or above the row count reads the whole file, so every check runs normally and can pass. Value checks, such as required, ranges and `nullValues`, are judged on the rows read. Random sampling is not available for a live source. Add `--fail-on-skipped` to fail a run that skipped a check.
+- A unique, primary-key or duplicate check fails when the rows read already contain a violation.
+  The message ends with "in the first N rows" or "in the sample".
+- Without a violation in the rows read, the check is skipped with the reason "whole-table check:
+  not evaluable on a sample".
+- A row-count check is always skipped. So is a duplicate check in percent, or with a lower bound
+  or a range. Only `mustBe`, `mustBeLessThan` and `mustBeLessOrEqualTo` in rows can fail.
 
-**Failing values and masking.** A failure shows at most `--max-failures` values, each cut to 80 characters with control characters escaped. A column whose contract classification is `pii`, `restricted`, `confidential`, `sensitive`, `secret` or a level of 3 to 5 shows only the type and length of its failing values under `--mask auto`. `--mask all` hides every value and `--no-samples` shows none.
+A `--limit` at or above the row count reads the whole file, so every check runs normally and can
+pass. Value checks, such as required, ranges and `nullValues`, are judged on the rows read.
+Random sampling is not available for a live source. Add `--fail-on-skipped` to fail a run that
+skipped a check.
+
+### Failing values and masking
+
+A failure shows at most `--max-failures` values. Each value is cut to 80 characters, with control
+characters escaped.
+
+- Under `--mask auto`, a column with a sensitive classification shows only the type and length
+  of its failing values. A column counts as sensitive when its `classification` in the contract
+  is `pii`, `restricted`, `confidential`, `sensitive`, `secret` or a level from 3 to 5.
+- `--mask all` hides every value.
+- `--no-samples` shows no values at all.
 
 ## Reports and exit codes
 
-A run prints a table: a rich table on a terminal, aligned text in logs. Write machine-readable reports at the same time (any combination):
+A run prints a table: a rich table on a terminal, aligned text in logs. Write machine-readable
+reports at the same time, in any combination:
 
 ```bash
 contractum test data/orders.parquet --contract payments.orders --json report.json
@@ -344,18 +475,45 @@ contractum test data/orders.parquet --contract payments.orders --markdown summar
 contractum test data/orders.parquet --contract payments.orders --json - | jq .summary
 ```
 
-- `--json PATH|-`: the full report (schema version 1, with a committed JSON Schema in the package). With `-` stdout carries only JSON and no table is printed.
-- `--junit PATH`: JUnit XML, one test suite per tested object, read by every CI system.
-- `--markdown PATH`: a summary sized for a pull-request comment.
+- `--json PATH|-` writes the full report: schema version 1, with a JSON Schema in the package.
+  With `-`, stdout carries only JSON and no table is printed.
+- `--junit PATH` writes JUnit XML, one test suite per tested object. Every CI system reads it.
+- `--markdown PATH` writes a summary sized for a pull-request comment.
 
-Files are written atomically. Only masked, bounded sample values ever reach a report.
+The client writes report files atomically. Sample values in a report are bounded and follow the
+`--mask` setting, as in the table.
 
-**Which rows a report covers.** A live table, or a run that did not see every row, gets extra lines in every report. They say which rows were tested and the number of whole-table checks that were not evaluated:
+### Exit codes
 
-- The table and the Markdown summary add a line such as `first 10000 rows (not random, not reproducible); 2 whole-table checks not evaluated`. A live read has no ordering, so the next run can see other rows. A live table that fits inside the limit shows `all N rows of the table`. A live read that hit the size or time limit shows `stopped at N rows: 256 MiB limit (requested M)` or `stopped at N rows: time limit (requested M)`, and the command also prints a warning on stderr. A local `--limit` that cuts rows shows `first N rows`, and a random sample shows `a random sample of N rows`. The count appears only above zero.
-- The Markdown summary also names the live source: kind, host, port, database, schema, table, sign-in method, TLS mode and, for Databricks, the catalog read that answered the columns.
-- JUnit adds a `<properties>` element to the test suite with `contractum.sampling`, `contractum.rows_tested`, `contractum.requested_limit`, `contractum.stop_reason`, `contractum.partial`, `contractum.whole_table_not_evaluated` and `contractum.source`, each only when it has a value.
-- The JSON `dataset` block adds the keys below.
+| Exit code | Meaning |
+|-----------|---------|
+| 0 | every check passed (warnings and skipped checks do not fail unless `--strict` or `--fail-on-skipped` is set) |
+| 1 | the data does not match the contract: a check failed. `--strict`, `--fail-on-skipped`, `--fail-on-deprecated` and `--sunset-within` also exit 1 when their condition is met |
+| 2 | a usage or other error, such as bad flags, no credentials, an unreachable server, an unknown contract or a frozen lock mismatch. A check that hits an error while it runs also exits 2; a skipped check does not. An unexpected internal error exits 2 and prints only the type name |
+| 130 | the run was interrupted with Ctrl+C |
+
+A pipeline can tell a data problem (1) from a broken pipeline (2).
+
+### Which rows a report covers
+
+A live table, or a run that did not see every row, gets extra lines in every report. They say
+which rows were tested and the number of whole-table checks that were not evaluated:
+
+- The table and the Markdown summary add a line such as
+  `first 10000 rows (not random, not reproducible); 2 whole-table checks not evaluated`.
+- A live read has no ordering, so the next run can see other rows. A live table that fits inside
+  the limit shows `all N rows of the table`.
+- A live read that hit the size or time limit shows `stopped at N rows: 256 MiB limit (requested M)`
+  or `stopped at N rows: time limit (requested M)`. The command also prints a warning on stderr.
+- A local `--limit` that cuts rows shows `first N rows`, and a random sample shows
+  `a random sample of N rows`. The count of checks not evaluated appears only above zero.
+- The Markdown summary also names the live source: kind, host, port, database, schema, table,
+  sign-in method, TLS mode and, for Databricks, the catalog read that answered the columns.
+- JUnit adds a `<properties>` element to the test suite. It holds `contractum.sampling`,
+  `contractum.rows_tested`, `contractum.requested_limit`, `contractum.stop_reason`,
+  `contractum.partial`, `contractum.whole_table_not_evaluated` and `contractum.source`, each only
+  when it has a value.
+- The JSON `dataset` block adds the keys in the following table.
 
 | JSON key | Meaning |
 |----------|---------|
@@ -366,19 +524,12 @@ Files are written atomically. Only masked, bounded sample values ever reach a re
 | `stop_reason` | why a live read stopped before the end of the table: `rows` when it reached the row limit, `bytes` at 256 MiB of data, `timeout` at the `--timeout` limit |
 | `source` | the live database: `kind`, `host`, `port`, `database`, `schema`, `object` (the table), `auth`, `tls` and, for Databricks, `columns_from` (the catalog read that answered the columns). It never holds a password, a token, a user name or a URL |
 
-Each key appears only when set. The JSON of a run that read every row of a file or DataFrame has none of them. The schema version stays 1, so readers should ignore keys they do not know.
-
-| Exit code | Meaning |
-|-----------|---------|
-| 0 | every check passed (warnings and skipped checks do not fail unless `--strict` or `--fail-on-skipped` is set) |
-| 1 | the data does not match the contract: a check failed |
-| 2 | a usage or other error: bad flags, no credentials, unreachable server, unknown contract, frozen lock mismatch, a check that could not be evaluated. An unexpected internal error also exits 2 and prints only the type name |
-
-Pipelines can therefore tell a data problem (1) from a broken pipeline (2). Interrupting with Ctrl+C exits 130.
+Each key appears only when set. The JSON of a run that read every row of a file or DataFrame has
+none of them. The schema version stays 1, so a reader should ignore keys it does not know.
 
 ## Preview and compare
 
-The Preview is what will become Latest. Test your data against it before it ships:
+Test your data against the Preview before it becomes Latest:
 
 ```bash
 contractum test data/orders.parquet --contract payments.orders --version preview
@@ -388,15 +539,26 @@ contractum compare data/orders.parquet --contract payments.orders --from 1.4.0 -
 contractum compare data/orders.parquet --contract payments.orders --json compare.json --markdown compare.md
 ```
 
-`compare` tests the same data against two versions (default: from `latest` to `preview`). It prints which checks changed and which of them newly fail in the target version. For context, it also prints the server's classified diff of the two versions. It takes the dataset and check options of `test`, plus `--json` and `--markdown`. Exit code 1 when the target version has a failed check, 2 on any error, otherwise 0. `compare` works on files and DataFrames only: it refuses `--source`, because it would read a live table once per version. Test a live table with `contractum test`.
+`compare` tests the same data against two versions, by default from `latest` to `preview`:
 
-## pytest plugin
+- It prints which checks changed and which of them newly fail in the target version.
+- For context, it also prints the server's classified diff of the two versions.
+- It takes the dataset and check options of `test`, plus `--json` and `--markdown`.
+- It exits 1 when the target version has a failed check, 2 on any error and 0 otherwise.
+- It works on files and DataFrames only. It refuses `--source`, because it would read a live
+  table once per version. Test a live table with `contractum test`.
 
-Installing the package registers a pytest plugin with no cost until you use it. Add the release wheel as a test dependency of the project, pinned by its URL:
+## Use the pytest plugin
+
+Installing the package registers a pytest plugin, which costs nothing until a test uses it. Add
+the release wheel as a test dependency of the project, pinned by its URL. Name the extra your
+data needs, here `pandas` for a pandas DataFrame:
 
 ```bash
-uv add --dev "contractum @ https://github.com/rkisliak/contractum/releases/download/v1.3.0/contractum-1.3.0-py3-none-any.whl"
+uv add --dev "contractum[pandas] @ https://github.com/rkisliak/contractum/releases/download/v1.3.0/contractum-1.3.0-py3-none-any.whl"
 ```
+
+Then ask the `contractum_contract` fixture for a contract:
 
 ```python
 from contractum import assert_conforms
@@ -406,7 +568,8 @@ def test_orders(contractum_contract):
     assert_conforms(load_orders(), contractum_contract("payments.orders"))
 ```
 
-To test a live table, ask the `contractum_source` fixture for the source (extra `postgres`, `sqlserver`, `snowflake` or `databricks`):
+To test a live table, ask the `contractum_source` fixture for the source. It needs the extra
+`postgres`, `sqlserver`, `snowflake` or `databricks`, from release `v1.4.0` or later:
 
 ```python
 def test_orders_table(contractum_source, contractum_contract):
@@ -414,12 +577,7 @@ def test_orders_table(contractum_source, contractum_contract):
     assert_conforms(live, contractum_contract("payments.orders"), table="public.orders")
 ```
 
-- `contractum_contract("REF")` returns the contract version (fetched once per reference per session); `contractum_client` is the session's client.
-- `contractum_source("SOURCE")` returns the open live source for a URL or a saved source profile name. Each source connects once per session, and every connection is closed when the session ends. A source whose connection a timeout dropped (its cancel failed or hung) connects again on the next request. Under pytest-xdist each worker process opens its own connection.
-- When a source cannot be opened, the test fails with the error and its hint, without a traceback and with secrets removed. The fixture does not try that source again in the same session, so a wrong password costs one refused sign-in.
-- `assert_conforms(data, contract, object=None, max_failures=5, mask="auto", strict=False, table=None, timeout=None, **options)` returns the report when the data conforms and raises `AssertionError` otherwise, naming the contract version, each failed check, the counts and masked, bounded sample values. For a live source the message also says which rows were tested.
-- `table` and `timeout` apply to a live source only: `table` names the table and `timeout` limits the read in seconds, like `--table` and `--timeout`.
-- The contract argument can be a contract version, an ODCS document (mapping, text or file path); references are resolved only by `contractum_contract`.
+Read the pinned versions from the lock in CI:
 
 ```bash
 pytest --contractum-frozen                       # read the pinned versions from contractum.lock
@@ -428,9 +586,33 @@ pytest --contractum-lock ci/contractum.lock --contractum-frozen
 CONTRACTUM_FROZEN=1 pytest
 ```
 
-`contractum_lock` in `pytest.ini` or `pyproject.toml` sets the lock path for the project. `-p no:contractum` switches the plugin off.
+`contractum_lock` in `pytest.ini` or `pyproject.toml` sets the lock path for the project.
+`-p no:contractum` switches the plugin off.
 
-## Library use
+### Fixtures and `assert_conforms`
+
+- `contractum_contract("REF")` returns the contract version. It fetches each reference once per
+  session. `contractum_client` is the session's client.
+- `contractum_source("SOURCE")` returns the open live source for a URL or a saved source profile
+  name. Each source connects once per session, and every connection closes when the session
+  ends.
+- A source whose connection a timeout dropped (its cancel failed or hung) connects again on the
+  next request. Under pytest-xdist, each worker process opens its own connection.
+- When a source cannot be opened, the test fails with the error and its hint, without a
+  traceback and with secrets removed. The fixture does not try that source again in the same
+  session, so a wrong password costs one refused sign-in.
+- `assert_conforms(data, contract, object=None, max_failures=5, mask="auto", strict=False, table=None, timeout=None, **options)`
+  returns the report when the data conforms and raises `AssertionError` otherwise. The message
+  names the contract version, each failed check, the counts and masked, bounded sample values.
+  For a live source, it also says which rows were tested.
+- `table` and `timeout` apply to a live source only. `table` names the table and `timeout` limits
+  the read in seconds, like `--table` and `--timeout`.
+- The contract argument can be a contract version or an ODCS document (a mapping, text or a file
+  path). Only `contractum_contract` resolves references.
+
+## Use the library
+
+Fetch a contract and test a DataFrame or a file:
 
 ```python
 from contractum import Client
@@ -443,7 +625,8 @@ with Client.from_env() as client:  # CONTRACTUM_* variables and the profile file
     schema = contract.to_arrow_schema()  # the contract as a pyarrow Schema
 ```
 
-Test a live table the same way. The password comes from `CONTRACTUM_SOURCE_PASSWORD` or the OS keyring, never from the URL:
+Test a live table the same way. The password comes from `CONTRACTUM_SOURCE_PASSWORD` or the OS
+keyring, never from the URL:
 
 ```python
 from contractum import Client, connect
@@ -453,18 +636,32 @@ with Client.from_env() as client, connect("postgresql://analyst@db.example.com:5
     assert report.ok, report.summary_text()
 ```
 
-- `Client.from_env()` builds a client from arguments, `CONTRACTUM_*` variables and the profile. `Client(url, token=...)` builds one explicitly.
-- `client.get(ref)` fetches a version (cached); `client.list_contracts()`, `client.versions(ref)` and `client.pull(refs)` mirror the CLI.
-- `ContractVersion.test(data, **overrides)` returns the same `Report` as the CLI; overrides are `TestOptions` fields such as `strict=True`, `limit=1000`, `schema_only=True`.
-- `run_test(contract, data, options=TestOptions(...))` tests against a contract document, file or text without a server.
-- `connect(source)` opens a live source from a URL or a saved source profile name (extra `postgres`, `sqlserver`, `snowflake` or `databricks`). Pass it as `data` to `run_test` or `ContractVersion.test` with `table` and, if needed, `limit` and `timeout`. The report is the one `contractum test --source` prints. Use it in a `with` block so the connection is closed.
-- `live.probe(table=None)` runs the connection check of `contractum source test` and reads no row. Each step in `probe().stages` has `name`, `ok`, `detail` and, for a failed step with a known fix, `hint`.
-- `ContractVersion.to_arrow_schema(object_name=None)` is the contract as a pyarrow `Schema`, for creating or checking tables.
-- Errors derive from `contractum.ContractumError` (`AuthError`, `NotFoundError`, `NetworkError`, `FrozenLockError`, and so on); each carries a `hint`.
+- `Client.from_env()` builds a client from arguments, `CONTRACTUM_*` variables and the profile.
+  `Client(url, token=...)` builds one explicitly.
+- `client.get(ref)` fetches a version and caches it. `client.list_contracts()`,
+  `client.versions(ref)` and `client.pull(refs)` mirror the CLI.
+- `ContractVersion.test(data, **overrides)` returns the same `Report` as the CLI. The overrides
+  are `TestOptions` fields, such as `strict=True`, `limit=1000` or `schema_only=True`.
+- `run_test(contract, data, options=TestOptions(...))` tests against a contract document, file or
+  text without a server.
+- `connect(source)` opens a live source from a URL or a saved source profile name. It needs
+  release `v1.4.0` or later and the extra `postgres`, `sqlserver`, `snowflake` or `databricks`. Pass the source as `data` to
+  `run_test` or `ContractVersion.test`, with `table` and, if needed, `limit` and `timeout`. The
+  report is the one `contractum test --source` prints. Use it in a `with` block so the connection
+  closes.
+- `live.probe(table=None)` runs the connection check of `contractum source test` and reads no
+  row. Each step in `probe().stages` has `name`, `ok`, `detail` and, for a failed step with a
+  known fix, `hint`.
+- `ContractVersion.to_arrow_schema(object_name=None)` returns the contract as a pyarrow `Schema`,
+  for creating or checking tables.
+- Errors derive from `contractum.ContractumError` (`AuthError`, `NotFoundError`, `NetworkError`,
+  `FrozenLockError` and others). Each carries a `hint`.
 
-## CI recipes
+## Run in CI
 
-These are documented recipes, not packaged integrations. Each one uses the same `contractum test` call and its exit code. Set `CONTRACTUM_URL` and `CONTRACTUM_TOKEN` from your CI's secret store; never write them into the file.
+Each recipe runs the same `contractum test` call and uses its exit code. Set `CONTRACTUM_URL` and
+`CONTRACTUM_TOKEN` from your CI system's secret store, and never write them into the file. These
+are examples to copy, not packaged integrations.
 
 **GitHub Actions, with `uvx`:**
 
@@ -473,8 +670,8 @@ jobs:
   contract-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
       - name: Test data against the contract
         env:
           CONTRACTUM_URL: ${{ vars.CONTRACTUM_URL }}
@@ -482,11 +679,12 @@ jobs:
           WHEEL: https://github.com/rkisliak/contractum/releases/download/v1.3.0/contractum-1.3.0-py3-none-any.whl
         run: uvx --from "$WHEEL" contractum test data/orders.parquet --contract payments.orders --junit report.xml --markdown summary.md
       - name: Show the summary
-        if: always()
+        if: always() && hashFiles('summary.md') != ''
         run: cat summary.md >> "$GITHUB_STEP_SUMMARY"
 ```
 
-**GitHub Actions, with the image** (reproducible and offline, from the committed lock):
+**GitHub Actions, with the image** (reproducible and offline). Run this step after
+`actions/checkout`, with `contracts/` and `contractum.lock` committed:
 
 ```yaml
       - name: Test data against the pinned contract
@@ -512,7 +710,7 @@ contract-test:
 **Airflow** (a `BashOperator` is enough):
 
 ```python
-from airflow.operators.bash import BashOperator
+from airflow.providers.standard.operators.bash import BashOperator
 
 check_orders = BashOperator(
     task_id="check_orders_contract",
@@ -520,7 +718,7 @@ check_orders = BashOperator(
 )
 ```
 
-**dbt** (an `on-run-end` step, or the CI step after `dbt run`, tests an export of the model):
+**dbt** (a CI step after `dbt run` tests an export of the model, such as a Parquet file):
 
 ```bash
 dbt run --select orders
@@ -541,37 +739,67 @@ def orders_conform_to_contract(orders):
     return dg.AssetCheckResult(passed=report.ok, description=report.summary_text())
 ```
 
-Reproducible CI: run `contractum pull payments.orders@1.4.0` once, commit `contracts/` and `contractum.lock`, and test with `--frozen`. A change of the pinned contract is then a reviewed commit, and `--offline` needs no credential at all.
+For reproducible CI, follow these steps:
+
+1. Run `contractum pull payments.orders@1.4.0` once.
+2. Commit `contracts/`, `contractum.lock` and the `.gitattributes` lines that `pull` wrote.
+3. Test with `--frozen`, such as
+   `contractum test data/orders.parquet --contract payments.orders --frozen`. The reference then
+   resolves to the version the lock pins.
+
+A change of the pinned contract is then a reviewed commit. Add `--offline` to test without a
+URL, a credential or the network.
+
+The Airflow, dbt and Dagster recipes run on a worker that has `contractum` installed and
+`CONTRACTUM_URL` and `CONTRACTUM_TOKEN` set.
 
 ## Security
 
-- **Read-only.** The client sends only GET (and HEAD) requests, never a POST. Anything else is refused inside the client.
-- **Secrets.** Tokens come from the environment or the credential store, never from arguments. They are not printed, logged, or written into reports, errors or the cache. Use a read-only PAT, a service-account key or an Entra service principal token with the narrowest folder access that works.
-- **Masking.** Failing values of classified columns are masked by default, and every value is bounded and escaped (see "Test data").
-- **Integrity.** `pull` records a SHA-256 of each contract. `--frozen` and `--offline` verify it and stop on any difference, so a tampered file or cache entry is never used.
-- **TLS.** An `https` URL is required. A plain `http` URL needs `--allow-insecure-http` and is for local development only.
-- **Live tables.** A live test only reads, through fixed and checked statements. Database passwords, keys and tokens come from the environment or the OS keyring, never from the URL, and never appear in output or reports. See [Read-only by design](live-sources.md#read-only-by-design).
+- **Read-only.** The client sends only GET and HEAD requests, never a POST. The client refuses
+  any other request before it leaves.
+- **Secrets.** Tokens come from the environment or the credential store, never from arguments.
+  They are not printed, logged or written into reports, errors or the cache. Use a read-only
+  personal access token, a service-account key or an Entra service principal token with the
+  narrowest folder access that works.
+- **Masking.** Failing values of classified columns are masked by default, and every value is
+  bounded and escaped (see [Failing values and masking](#failing-values-and-masking)).
+- **Integrity.** `pull` records a SHA-256 of each contract. `--frozen` and `--offline` verify it
+  and stop on any difference, so a tampered file or cache entry is never used.
+- **TLS.** An `https` URL is required. A plain `http` URL needs `--allow-insecure-http` and is
+  for local development only.
+- **Live tables.** A live test only reads, through fixed and checked statements. Database
+  passwords, keys and tokens come from the environment or the OS keyring, never from the URL.
+  They never appear in output or reports. See [Read-only by design](live-sources.md#read-only-by-design).
 
 ## Troubleshooting
 
 | Message or symptom | Cause and fix |
 |--------------------|---------------|
 | exit 2, `no token is configured` | Run `contractum login --token -`, or set `CONTRACTUM_TOKEN` in the pipeline |
-| exit 2, the stored credential `cannot be used` | It was written by an earlier pre-release; run `contractum logout`, then `contractum login --token -` |
+| exit 2, the stored credential `cannot be used` | The stored entry is damaged, or this client version does not know its kind; run `contractum logout`, then `contractum login --token -` |
 | exit 2, `principal-not-registered` | The Entra user or group is not registered in Contractum; ask an administrator (see the admission section of [Entra setup](../admin/entra-setup.md)) |
-| exit 2, ambiguous reference | Several contracts share the ODCS id; add the folder path: `acme/payments:payments.orders` |
-| exit 2, `does not match the lock (content hash differs)` | A pulled file or the cache differs from the lock; run `contractum pull` again and review the diff before committing. On Windows, check that Git does not rewrite the line endings of the pulled files (see "Line endings" under "Pull and lock") |
+| exit 2, ambiguous reference | More than one contract has this ODCS id; add the folder path: `acme/payments:payments.orders` |
+| exit 2, `does not match the lock (content hash differs)` | A pulled file or the cache differs from the lock; run `contractum pull` again and review the diff before committing. On Windows, check that Git does not rewrite the line endings of the pulled files (see [Line endings on Windows](#line-endings-on-windows)) |
 | exit 2, reference missing from the lock | The reference was never pulled; run `contractum pull REF` and commit the lock |
-| exit 2, the server certificate could not be verified | Pass `--ca-bundle`, or set `CONTRACTUM_CA_BUNDLE`, to your CA file |
-| exit 2, a stored token belongs to another server | Run `contractum login --token -` for this URL |
+| exit 2, `the server certificate could not be verified` | Pass `--ca-bundle`, or set `CONTRACTUM_CA_BUNDLE`, to your CA file |
+| exit 2, the stored token `belongs to` another server | Run `contractum login --token -` for this URL |
 | exit 2, an extra is not installed | Reinstall from the release wheel with the extra named in the message, for example `uv tool install "contractum[delta] @ $WHEEL"` |
-| exit 2 for no apparent reason | `CONTRACTUM_DEBUG=1 contractum ...` prints a traceback |
+| exit 2 with no clear cause | `CONTRACTUM_DEBUG=1 contractum ...` prints a traceback |
 | exit 1 | The data does not match the contract; read the failed checks in the table or the report |
 
 ## Limits
 
-- Quality rules of type `sql` and `custom` are skipped, each with its reason in the report. The client never runs SQL from a contract, or user code. Use `--fail-on-skipped` to make a skip fail the run.
-- A `physicalType` that has no Arrow mapping, nesting deeper than ten levels and unsupported formats are skipped with a reason. A skipped check is never reported as passed.
-- Local governance rules (the Policy Manager rule sets) are not evaluated: a published version has already passed every mandatory rule of its folder, and `contractum show --report` displays the stored publish report.
-- The client tests data it can read locally (files, Delta tables, DDL, DataFrames) and live PostgreSQL, SQL Server, Azure SQL, Snowflake and Databricks tables (see [Test a live table](live-sources.md)). It does not connect to other databases or query engines, generate synthetic data, or report results back to Contractum.
-- Contracts are ODCS; versions are read through the consumer API, so a draft is never testable.
+- Quality rules of type `sql` and `custom` are skipped, each with its reason in the report. The
+  client never runs SQL from a contract, or user code. Use `--fail-on-skipped` to make a skip
+  fail the run.
+- A `physicalType` that has no Arrow mapping, nesting deeper than ten levels and unsupported
+  formats are skipped with a reason. A skipped check is never reported as passed.
+- Local governance rules (the Policy Manager rule sets) are not evaluated. A published version
+  has already passed every mandatory rule of its folder, and `contractum show --report` displays
+  the stored publish report.
+- The client tests data it can read locally (files, Delta tables, DDL, DataFrames). It also tests
+  live PostgreSQL, SQL Server, Azure SQL, Snowflake and Databricks tables (see
+  [Test a live table](live-sources.md)). It does not connect to other databases or query engines,
+  generate synthetic data or report results back to Contractum.
+- Contracts are ODCS. The client reads versions through the consumer API, so a draft is never
+  testable.

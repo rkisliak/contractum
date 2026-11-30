@@ -72,9 +72,11 @@ and actions their roles allow.
   Contractum.
 - [First run](docs/admin/first-run.md): the first admin sign-in and the first access grants.
 - [Entra setup](docs/admin/entra-setup.md): connect a Microsoft Entra ID tenant.
-- [Upgrade and backup](docs/admin/upgrade-backup.md)
-- [Troubleshooting](docs/admin/troubleshooting.md)
-- [Settings](docs/admin/settings.md)
+- [Upgrade and backup](docs/admin/upgrade-backup.md): back up, upgrade, roll back, restore and
+  uninstall a release.
+- [Troubleshooting](docs/admin/troubleshooting.md): symptoms, checks and fixes for common problems.
+- [Settings](docs/admin/settings.md): the platform settings a Global admin changes without a
+  redeploy.
 - [Outgoing mail](docs/admin/outgoing-mail.md): send mail through SMTP or Microsoft Graph, and keep it
   safe.
 - [Security](docs/security.md): how Contractum is protected and the checks every change goes
@@ -85,7 +87,7 @@ and actions their roles allow.
 - [Local stack](docs/dev/local-stack.md): run, test and reset the platform on Docker Compose.
 - [Architecture guide](docs/dev/architecture/README.md): how the system works, with diagrams.
 - [CI and GitHub](docs/dev/ci-and-github.md): the workflows and the repository settings.
-- [API design decisions](docs/dev/api-design-decisions.md)
+- [API design decisions](docs/dev/api-design-decisions.md): the conventions every route follows.
 - [Contributing](CONTRIBUTING.md): how changes are made and checked. Everyone follows the
   [Code of Conduct](CODE_OF_CONDUCT.md).
 - [Accessibility](ACCESSIBILITY.md): what the UI is tested for and how to report a barrier.
@@ -126,13 +128,13 @@ webhook receiver. See [Local stack](docs/dev/local-stack.md).
 
 - A **gateway** (Traefik) is the only entry point. It terminates TLS and routes `/api/v1/<module>/` to
   a service and `/` to the web UI. It does no authentication, so another gateway can replace it.
-- Four **services** hold the business logic, each with its own PostgreSQL database:
+- Five **services** hold the business logic. The first four each have their own PostgreSQL
+  database:
   - `identity`: sign-in, folders, users, groups, role grants, tokens and every access decision;
   - `contracts`: contracts, drafts, versions, templates and subscribers;
   - `validation`: rule sets and the publish verdict;
-  - `audit`: the event store and the audit query.
-
-  A small internal `mail` service sends notice emails.
+  - `audit`: the event store and the audit query;
+  - `mail`: an internal service, without a database, that sends notice emails.
 - Services send audit events through **NATS JetStream**. Each write saves its event in the same database
   transaction, so no change goes unrecorded.
 - The **web UI** (a static React app) and the **API docs** (one merged OpenAPI document with Swagger UI)
@@ -142,33 +144,17 @@ The [architecture guide](docs/dev/architecture/README.md) explains each part wit
 
 ## Repo layout
 
-```text
-identity/          identity service: local sign-in, folders, grants, access decisions
-contracts/         contracts service: contracts, versions, subscriber cards, notices
-validation/        validation service: rule sets, rule sandbox, publish gate
-audit/             audit service: event store and audit query
-mail/              internal mail sender for notices
-ui/                web UI: React app, unit tests, Playwright journeys
-shared/            libraries: dc-core, dc-auth, dc-odcs, dc-rules
-clients/python/    the contractum SDK and CLI (Apache-2.0)
-gateway/           Traefik config, problem-responder, api-docs
-infra/             Dockerfiles, dev secrets, Postgres and NATS config, local stand-ins
-deploy/helm/       Helm chart for Kubernetes
-tests/             cross-service repo, integration and end-to-end tests
-scripts/           CI, end-to-end and smoke scripts, OpenAPI export
-docs/              docs by audience: user/, admin/ and dev/ (the docs site source)
-.github/           workflows (ci, security, e2e-nightly, dast-nightly, sdk, release, docs,
-                   docs-links-weekly) and Dependabot config
-compose.yaml       the whole platform for a local trial, development and tests
-run.sh, run.ps1    start and manage the local stack
-```
+Each service, the web UI, the shared libraries, the SDK in `clients/python/` and the Helm chart in
+`deploy/helm/` have their own top-level folder.
+[Where is each part in the repository?](docs/dev/architecture/01-system-overview.md#where-is-each-part-in-the-repository)
+maps every folder.
 
-## Licence
+## License
 
 The Contractum server is free to install, run and test for up to 90 days, and free for
 personal, educational and research use that is not commercial. Production and other commercial use
-need a commercial licence. See [LICENSE](LICENSE) for the full terms and for how to get a commercial
-licence. Third-party components keep their own licences
+need a commercial license. See [LICENSE](LICENSE) for the full terms and for how to get a commercial
+license. Third-party components keep their own licenses
 ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 The Python SDK and CLI in `clients/python/` are licensed separately under the Apache License 2.0

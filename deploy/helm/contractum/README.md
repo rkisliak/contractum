@@ -50,6 +50,7 @@ Secret, and the private key is `mail_secret_private_<kid>.pem` in the mail Secre
   It never overwrites a Secret that already exists.
 - `scripts/add-mail-keys.sh`: adds the mail key pair to a release that has none. It never
   overwrites a key.
-- `files/`: copies of the compose gateway configuration, the problem responder and the Postgres
-  init script. `tests/repo/test_helm_chart_sync.py` fails when a copy differs from its source.
+- `files/`: copies of the gateway configuration and the problem responder from `gateway/`, and of
+  the Postgres init script from `infra/postgres/init/`. `tests/repo/test_helm_chart_sync.py` fails
+  when a copy differs from its source.
 - `templates/`: the Kubernetes resources.

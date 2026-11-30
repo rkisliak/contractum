@@ -57,7 +57,7 @@ Every night when `main` has changed, the whole platform is started and attacked 
   access are refused.
 
 Before every release, the full gate runs on the release candidate. It also measures test coverage
-from the unit and integration tests: every service and shared library must stay at or above its
+from the unit and integration tests. Every service and shared library must stay at or above its
 floor, and every floor is above 99%.
 
 ## Reviewed against a standard

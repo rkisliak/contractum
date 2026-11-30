@@ -57,7 +57,8 @@ from contractum import Client, assert_conforms, connect
 with Client.from_env() as client:
     contract = client.get("payments.orders")
     assert_conforms(load_orders(), contract)
-    with connect("postgresql://analyst@db.example.com:5432/shop") as live:  # extra postgres
+    # A live table needs the postgres extra.
+    with connect("postgresql://analyst@db.example.com:5432/shop") as live:
         assert_conforms(live, contract, table="public.orders")
 ```
 

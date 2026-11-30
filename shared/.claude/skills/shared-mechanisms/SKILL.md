@@ -120,6 +120,13 @@ Use before changing anything under `shared/`.
      (the correlation id) so the denial row carries the originating request id. `AuthzCheckIn`
      turns a malformed `service`/`route` into None, never a 422. `require(permission, target=,
      allow_restricted=)`, `unit_of_work`, `auth_lifespan`.
+   - Sub-protocols, so the plain `Authorizer` and its structural fakes never grow:
+     `GranteeAuthorizer` (`grantees`, `check_members`) and `AncestorAuthorizer`
+     (`accessible_folders_with_ancestors`: the scope plus the ancestor ids of every folder in it,
+     from the folder tree only, never a folder the scope covers). A new implementation answers
+     ancestors equal to `dc_auth.oracle.scope_ancestors`; `dc_auth.testing.OracleAuthorizer` is the
+     oracle-backed fake. `RemoteAuthorizer.lookup_principals` turns owner names into typed ids
+     (`PrincipalRef`, found only) and, unlike `resolve_principals`, fails closed.
    - `dc_auth.opaque` resolves opaque `dcp_` bearer tokens (PATs and service-account keys):
      `parse_dcp`, `OPAQUE_ISSUER` and `RemoteOpaqueResolver`, which asks identity's
      `/internal/v1/authz/principal` on every request (never cached). `auth_lifespan(...,

@@ -125,8 +125,11 @@ The platform libraries every service builds on. Each is its own uv workspace mem
   authorization check of the decisive permission has recorded the denial; it is 503 when that
   check cannot answer.
 - `verify.py` (including the Entra mapper), `issuers.py`, `jwks.py`, `opaque.py`, `principal.py`.
-- `authorizer.py`: the `Authorizer` protocol, the `GranteeAuthorizer` sub-protocol,
-  `Decision.permissions`, and `FolderScope` with `excluded_subtrees` and `covers()`.
+- `authorizer.py`: the `Authorizer` protocol, the `GranteeAuthorizer` and `AncestorAuthorizer`
+  sub-protocols, `Decision.permissions`, and `FolderScope` with `excluded_subtrees` and `covers()`.
+  `AncestorAuthorizer.accessible_folders_with_ancestors` answers the scope plus the ancestor ids of
+  every folder in it, from the folder tree only (never from grants, so a block flag cannot hide
+  ROOT or an Organization), never a folder the scope covers.
 - `authz_wire.py`: wire models, `MEMBER_TYPES`, `passthrough_problem` and `PrincipalResolveOut`;
   also `CheckContext(service, route)`, `UNKNOWN_CONTEXT` and `check_context(request)` (the app's
   `service` and the matched route template, never a raw URL). `AuthzCheckIn.service` and `.route`
@@ -136,6 +139,10 @@ The platform libraries every service builds on. Each is its own uv workspace mem
   caller's service, route template and request id. `RemoteAuthorizer.resolve_principals` asks
   identity's `POST /internal/v1/authz/principals/resolve` for tri-state user and group existence;
   an identity problem is `unverifiable`, never a false `not_found`.
+  `accessible_folders_with_ancestors` sends `include_ancestors` to `accessible-folders`, and
+  `lookup_principals` asks `POST /internal/v1/authz/principals/lookup` for the typed id
+  (`PrincipalRef`) of each owner name, found only, in chunks of 100. Both raise
+  `AuthorizerUnavailable` on any identity problem, so an owner is never stored from a guess.
 - `roles.py`: the authorization model as frozen data. Examples of permission groups:
   - `audit:list` (principal-level read, the route gate of the public audit query; any
     non-restricted principal, PATs and keys included) and `audit:query` (folder-evaluated read,
@@ -148,7 +155,9 @@ The platform libraries every service builds on. Each is its own uv workspace mem
 - `about.py`: the internal `GET /internal/v1/about` router factory
   (`about_router(service, session_factory=, version_table=, setting_defaults=)`, gated by
   `settings:read`) that all five services include.
-- `oracle.py`, `testing.py` (`FakeIssuer`, `FakePrincipalDirectory`).
+- `oracle.py` (`scope_ancestors` and `ancestors_outside` included), `testing.py` (`FakeIssuer`,
+  `FakePrincipalDirectory` with `lookup_principals`, and `OracleAuthorizer`, an `AncestorAuthorizer`
+  answered by the oracle over an in-memory tree).
 
 ### dc-odcs
 

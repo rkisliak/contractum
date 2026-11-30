@@ -480,8 +480,8 @@ glossary term, must store a typed id instead, so `principals/lookup` turns names
   `entra:<tenant>:<object>`, `local_group` with the group's uuid, `entra_group` with the group's
   object id.
 - Only a name that matches exactly one active principal is returned. An unknown, deactivated or
-  ambiguous name (a username equal to a group name, or one group name under two owners) is simply
-  absent, with no reason, so the route cannot be used to list or enumerate principals.
+  ambiguous name is left out, with no reason. A name is ambiguous when, for example, a username
+  equals a group name. The route cannot be used to list principals.
 - It has the same gate (`authz:check`) and the same per-principal name budget as
   `principals/resolve`: at most 100 names of at most 254 characters per call, and 429 past the
   budget. A bigger request is a 422 that never repeats a name.

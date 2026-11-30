@@ -18,17 +18,25 @@ ID", "customer_id", "customerId", "CUSTOMER-ID" and the fullwidth "Ｃｕｓｔ�
 
 One linear pass with one character of lookahead does the splitting: there is no regular
 expression, so no input can make it backtrack. ``name_initial`` gives the A-Z strip letter.
+
+The built-in abbreviation list (GLOS-10) and ``abbreviation_variants`` live here too. The variants
+use only the mapping the caller passes: contracts merges the term's own Organization list with
+:data:`BUILTIN_ABBREVIATIONS` (D-19), and this module never looks anything up.
 """
 
 from __future__ import annotations
 
+import itertools
 import unicodedata
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Literal
 
 MAX_NAME_INPUT_CHARS = 512
 # NFKC can expand one character to 18 (U+FDFA), so the key gets its own cap. A name of up to 200
 # characters never reaches it: 18 characters plus one separating space per input character.
 MAX_NAME_KEY_CHARS = 4096
+MAX_VARIANTS = 32
 
 NAME_TOO_LONG = "name too long"
 
@@ -50,6 +58,39 @@ PLURAL_RULES: tuple[tuple[str, str, int], ...] = (
     ("s", "", 4),
 )
 PLURAL_KEEP_ENDINGS: tuple[str, ...] = ("ss", "us", "is")
+
+# The 27-entry initial list (UI-SPEC "Abbreviations"): short form -> the word it stands for.
+BUILTIN_ABBREVIATIONS: Mapping[str, str] = MappingProxyType(
+    {
+        "acct": "account",
+        "addr": "address",
+        "amt": "amount",
+        "avg": "average",
+        "bal": "balance",
+        "cat": "category",
+        "cnt": "count",
+        "cust": "customer",
+        "desc": "description",
+        "dt": "date",
+        "emp": "employee",
+        "id": "identifier",
+        "inv": "invoice",
+        "mgr": "manager",
+        "nbr": "number",
+        "num": "number",
+        "ord": "order",
+        "pct": "percent",
+        "prod": "product",
+        "qty": "quantity",
+        "ref": "reference",
+        "seq": "sequence",
+        "src": "source",
+        "tgt": "target",
+        "ts": "timestamp",
+        "txn": "transaction",
+        "usr": "user",
+    }
+)
 
 _Kind = Literal["upper", "letter", "digit", "mark", "separator"]
 
@@ -167,3 +208,36 @@ def name_initial(text: str) -> str:
         return "#"
     initial = base[0].upper()[0]
     return initial if "A" <= initial <= "Z" else "#"
+
+
+def abbreviation_variants(key: str, abbreviations: Mapping[str, str]) -> frozenset[str]:
+    """The abbreviation spellings of a normalised key, both ways (GLOS-10, D-19).
+
+    Each word may be swapped for the word its short form stands for ("cust" to "customer"), for
+    any short form of a word ("number" to "nbr" and "num") and for the other short forms of the
+    word a short form stands for ("num" to "nbr"). The result is the cross product in a stable
+    order, without ``key`` itself and with at most :data:`MAX_VARIANTS` entries. Only
+    ``abbreviations`` is read (short form to word, both already normalised); a word that stands for
+    several words ("po" for "purchase order") expands but is never contracted, because a key word
+    has no space.
+    """
+    short_forms: dict[str, list[str]] = {}
+    for short, word in abbreviations.items():
+        short_forms.setdefault(word, []).append(short)
+    options: list[tuple[str, ...]] = []
+    for word in key.split():
+        choices = [word]
+        expansion = abbreviations.get(word)
+        if expansion is not None:
+            choices.append(expansion)
+            choices.extend(sorted(short_forms.get(expansion, ())))
+        choices.extend(sorted(short_forms.get(word, ())))
+        options.append(tuple(dict.fromkeys(choices)))
+    variants: dict[str, None] = {}
+    for combination in itertools.product(*options):
+        candidate = " ".join(combination)
+        if candidate != key:
+            variants[candidate] = None
+            if len(variants) >= MAX_VARIANTS:
+                break
+    return frozenset(variants)

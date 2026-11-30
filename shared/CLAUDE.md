@@ -19,7 +19,8 @@ The platform libraries every service builds on. Each is its own uv workspace mem
   brute-force access reference used to prove identity's SQL evaluator) and `about.py`.
 - `dc-odcs` (`dc_odcs`): strict ODCS parsing, the `apiVersion`/`kind`/`id` gate, vendored ODCS
   JSON Schemas (v3.1.0 and v3.2.0, with a manifest recording their source), the structural
-  report, the breaking-change classifier `dc_odcs.diff`, `element_refs`, `refs` and `pointer`.
+  report, the breaking-change classifier `dc_odcs.diff`, `element_refs`, `refs`, `pointer` and
+  `terms`.
 - `dc-rules` (`dc_rules`): the declarative rule engine core, pure and with no I/O (see the
   dc-rules section below).
 
@@ -170,6 +171,13 @@ The platform libraries every service builds on. Each is its own uv workspace mem
 - `pointer.py` (`string_at(document, pointer)`): the one RFC 6901 string lookup that contracts'
   `link_facts` and validation's `facts` share; it never raises.
 - `gate.py` holds `MAX_ODCS_ID_LENGTH` (255), exported from the package root.
+- `terms.py`: the glossary name helpers, pure stdlib, imported as `dc_odcs.terms`.
+  `normalise_name` is the one key for term names, synonyms and column names (NFKC, linear split,
+  casefold, trivial plural; input cap `MAX_NAME_INPUT_CHARS` = 512, key cap `MAX_NAME_KEY_CHARS`,
+  `ValueError("name too long")` past either). `name_initial` is the A-Z strip letter or `#`.
+  `BUILTIN_ABBREVIATIONS` is the frozen built-in list, and `abbreviation_variants(key,
+  abbreviations)` expands both ways, at most `MAX_VARIANTS` (32), from the mapping the caller
+  passes only. The column matcher and the binding extractor arrive with the field picker.
 
 ### dc-rules
 

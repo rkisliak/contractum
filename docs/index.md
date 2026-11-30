@@ -9,7 +9,7 @@ people who use it, run it and develop it.
 - Engineers and pipelines fetch the exact version they need: the Latest, an older one, or the
   upcoming Preview. They use the web UI, the HTTPS API, or the Python SDK and CLI.
 - Subscribers hear about contract changes by webhook or email.
-- Every change, read and refusal is audited.
+- Every change and every access refusal is audited, and so is each read of a contract document.
 
 ## Where to start
 

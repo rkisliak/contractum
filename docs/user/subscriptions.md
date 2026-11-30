@@ -95,7 +95,8 @@ Tick **Email notices to the email contacts** when you create or edit the card. E
 to every email contact the card holds at sending time.
 
 Contractum sends the email through its own mail service. A Global admin sets the sender and the
-email texts in [Runtime settings](../admin/settings.md#notifications).
+email texts in [Runtime settings](../admin/settings.md#notifications). When mail goes through
+Microsoft Graph, the sender address is the Graph mailbox instead.
 
 ## Get notices by webhook
 
@@ -216,7 +217,8 @@ They still warn a pipeline about the same changes when it fetches a contract
 - `contractum versions <contract>` shows every version with its deprecation and sunset date.
 - `contractum pull --fail-on-deprecated` and `contractum pull --sunset-within DAYS` stop a job with
   exit code 1 when a pulled version is deprecated or close to its sunset.
-- The Python SDK emits a `ContractDeprecationWarning` when it fetches a deprecated version.
+- The Python SDK emits a warning when it fetches a deprecated version. Its class is
+  `contractum.contracts.ContractDeprecationWarning`, a subclass of `UserWarning`.
 
 The `allow-no-subscriptions` line in the GitHub Actions example on the SDK and CLI page is an Azure
 sign-in setting about Azure subscriptions. It has nothing to do with subscriber cards.

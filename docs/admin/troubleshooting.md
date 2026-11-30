@@ -217,9 +217,10 @@ kubectl -n contractum logs deployment/contracts | grep -E 'validation_(unreachab
 
 Notices are asynchronous. Contracts records a notice, and its delivery worker sends the notice to
 the mail service. The mail service passes it to your SMTP server or to Microsoft Graph. The mail
-service never retries; contracts retries on its retry schedule. To see which setup is in use,
-open **Administration > Settings > Mail**. How to choose and set up a method is on
-[Outgoing mail](outgoing-mail.md).
+service does not keep a failed message: contracts sends it again on its retry schedule. The mail
+service itself tries again only when the message cannot go out twice. To see which
+setup is in use, open **Administration > Settings > Mail**. How to choose and set up a method, and
+when the mail service tries again, is on [Outgoing mail](outgoing-mail.md).
 
 **Check:**
 

@@ -27,7 +27,7 @@ Contractum is one central place where data-engineering teams write, version and 
   also tests your own data against a contract.
 - **Subscribers** hear about contract changes by webhook or email. Administrators set up outgoing
   mail in the web app, through an SMTP server or Microsoft Graph.
-- **Every change, read and refusal** is audited.
+- **Every change and every access refusal** is audited, and so is each read of a contract document.
 
 Sign-in works with Microsoft Entra ID or local accounts. Each person sees only the folders, contracts
 and actions their roles allow.
@@ -35,7 +35,7 @@ and actions their roles allow.
 <table>
 <tr>
 <td width="50%"><a href="docs/images/ui/draft-editor.png"><img src="docs/images/ui/draft-editor.png" width="100%" alt="The draft editor: the contract document, the Save draft, Validate draft, Publish and Compare with Latest buttons, and the validation findings"></a></td>
-<td width="50%"><a href="docs/images/ui/contract-versions.png"><img src="docs/images/ui/contract-versions.png" width="100%" alt="A contract's versions with their lifecycle state (Latest, Preview, Deprecated) and how to fetch each one"></a></td>
+<td width="50%"><a href="docs/images/ui/contract-versions.png"><img src="docs/images/ui/contract-versions.png" width="100%" alt="A contract's versions with their lifecycle state (Preview and Latest) and how to fetch each one"></a></td>
 </tr>
 <tr>
 <td valign="top"><b>Draft editor.</b> Write the contract in YAML or JSON, check it against every rule set for its folder, compare it with the Latest, and publish.</td>
@@ -47,7 +47,7 @@ and actions their roles allow.
 </tr>
 <tr>
 <td valign="top"><b>Rule sets.</b> Declarative rules: a JSONPath target and a CEL condition, with a dry run before you publish.</td>
-<td valign="top"><b>Audit log.</b> Every write, read and refusal, filtered by time, person, category and object.</td>
+<td valign="top"><b>Audit log.</b> Every change, contract read and access refusal, filtered by time, person, category and object.</td>
 </tr>
 </table>
 

@@ -600,8 +600,9 @@ CONTRACTUM_FROZEN=1 pytest
 - When a source cannot be opened, the test fails with the error and its hint, without a
   traceback and with secrets removed. The fixture does not try that source again in the same
   session, so a wrong password costs one refused sign-in.
-- `assert_conforms(data, contract, object=None, max_failures=5, mask="auto", strict=False, table=None, timeout=None, **options)`
-  returns the report when the data conforms and raises `AssertionError` otherwise. The message
+- `assert_conforms(data, contract, *, object=None, max_failures=5, mask="auto", strict=False, table=None, timeout=None, **options)`
+  returns the report when the data conforms and raises `AssertionError` otherwise. Every argument
+  after `contract` is keyword-only. The message
   names the contract version, each failed check, the counts and masked, bounded sample values.
   For a live source, it also says which rows were tested.
 - `table` and `timeout` apply to a live source only. `table` names the table and `timeout` limits

@@ -49,7 +49,7 @@ Pages must read correctly on GitHub and on the Zensical site.
 | `docs/user/reference/` | users | **generated**: `cli.md`, `sdk-api.md`, `http-api.md` (never edit by hand) |
 | `docs/admin/` | operators | Kubernetes deploy, first run and roles, Entra setup, outgoing mail, settings, upgrade and backup, troubleshooting, security standard |
 | `docs/admin/security/` | auditors | the ASVS review (an audit record: cites files and commits on purpose) |
-| `docs/dev/` | contributors | local stack, CI and GitHub, architecture, API design decisions |
+| `docs/dev/` | contributors | local stack, CI and GitHub, architecture, API design decisions, route rules |
 | `clients/python/README.md` | SDK users | install and quickstart of the `contractum` package |
 | `deploy/helm/contractum/README.md` | operators | chart values summary |
 | `mkdocs.yml` | site | navigation by audience: every new page needs a `nav:` entry |
@@ -59,7 +59,7 @@ Pages must read correctly on GitHub and on the Zensical site.
 
 | You changed | Update |
 |-------------|--------|
-| A route, request or response shape | regenerate the HTTP reference (section 8); `docs/user/api-guide.md` if callers work differently; the module's `CLAUDE.md` |
+| A route, request or response shape | regenerate the HTTP reference (section 8); `docs/dev/route-rules.md` for its status codes, limits, headers and audit events; `docs/user/api-guide.md` if callers work differently; the module's `CLAUDE.md` |
 | A problem slug | the slug list in `docs/user/api-guide.md`; `docs/admin/troubleshooting.md` if an operator may meet it |
 | A role or permission | the roles table in `docs/admin/first-run.md` **and** the one in `docs/user/api-guide.md` (keep both equal); `docs/user/ui-guide.md` if what a role sees changes |
 | Subscriber cards, notices, webhooks, email | `docs/user/subscriptions.md` |

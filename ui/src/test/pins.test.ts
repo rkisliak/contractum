@@ -40,7 +40,7 @@ describe("pinned toolchain", () => {
   });
 
   it("pins the bundled Monaco editor packages", () => {
-    expect(pkg.dependencies["monaco-editor"]).toBe("0.57.0");
+    expect(pkg.dependencies["monaco-editor"]).toBe("0.58.0");
     expect(pkg.dependencies["@monaco-editor/react"]).toBe("4.7.0");
   });
 });

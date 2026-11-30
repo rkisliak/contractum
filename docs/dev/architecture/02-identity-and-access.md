@@ -491,9 +491,9 @@ glossary term, must store a typed id instead, so `principals/lookup` turns names
 An owner picked in the UI arrives as a typed id instead of a name. `principals/known` checks such
 ids (`RemoteAuthorizer.known_principals`):
 
-- It answers the submitted ids that name a live principal: an active local or Entra user (the
-  canonical `local:<uuid>` or `entra:<tenant>:<object>`), an existing local group or an active
-  Entra group registration. Any other id is left out, with no reason, including an id in another
+- It answers the submitted ids that name a live principal. A user is active and written as the
+  canonical `local:<uuid>` or `entra:<tenant>:<object>`. A local group exists, and an Entra group
+  has an active registration. Any other id is left out, with no reason, including an id in another
   spelling or a service account.
 - It has the same gate, the same budget and the same 503 rule as `principals/lookup`, with at most
   100 ids per call. Ids are random UUIDs the caller already holds, so the route lists nothing.

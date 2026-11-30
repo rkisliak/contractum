@@ -598,6 +598,67 @@ async def test_paths_no_router_serves_are_404_problem_json_from_the_catch_all(
     _assert_problem(await gateway.post(path, json={}), 404, "not-found")
 
 
+async def test_glossary_term_version_answers_at_its_stable_address_through_the_gateway(
+    gateway: httpx.AsyncClient, admin_token: str
+) -> None:
+    """The second contracts prefix end to end: propose, approve, then the stable version address.
+
+    The Global admin approves its own proposal, which the platform allows and flags.
+    """
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    root = await _root_id(gateway, headers)
+    me = await gateway.get("/api/v1/identity/me", headers=headers)
+    assert me.status_code == 200, me.text
+    owner = me.json()["principal_id"]
+    proposed = await gateway.post(
+        f"/api/v1/glossary/folders/{root}/terms",
+        json={
+            "name": f"Gateway term {uuid.uuid4().hex[:12]}",
+            "meaning": "A term proposed through the gateway.",
+            "logical_type": "string",
+            "classification": "internal",
+            "pii": False,
+            "owner": {"type": "user", "id": owner},
+        },
+        headers=headers,
+    )
+    assert proposed.status_code == 201, proposed.text
+    term_id = proposed.json()["id"]
+    assert proposed.headers["location"] == f"/api/v1/glossary/terms/{term_id}"
+
+    approved = await gateway.post(
+        f"/api/v1/glossary/proposals/{proposed.json()['proposal']['id']}/approve", headers=headers
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["current_version"]["self_approved"] is True
+
+    version = await gateway.get(f"/api/v1/glossary/terms/{term_id}/versions/1", headers=headers)
+    assert version.status_code == 200, version.text
+    assert version.json()["major"] == 1 and version.json()["version"] == "1.0"
+    assert version.json()["stable_url"] == f"/api/v1/glossary/terms/{term_id}/versions/1"
+    exact = await gateway.get(f"/api/v1/glossary/terms/{term_id}/versions/1.0", headers=headers)
+    assert exact.json() == version.json()
+    _assert_problem(
+        await gateway.get(f"/api/v1/glossary/terms/{term_id}/versions/2", headers=headers),
+        404,
+        "not-found",
+    )
+    term = await gateway.get(f"/api/v1/glossary/terms/{term_id}", headers=headers)
+    assert term.status_code == 200, term.text
+    assert term.json()["stable_url"] == version.json()["stable_url"]
+    assert term.json()["current_version"] == version.json()
+    # Contracts answers the glossary prefix itself: no token is its own 401, not the gateway's.
+    _assert_problem(await gateway.get(f"/api/v1/glossary/terms/{term_id}"), 401, "unauthenticated")
+
+
+@pytest.mark.parametrize("path", ["/api/v1/glossaryx/terms", "/api/v1/glossary"])
+async def test_glossary_lookalike_paths_stay_on_the_catch_all(
+    gateway: httpx.AsyncClient, path: str
+) -> None:
+    _assert_problem(await gateway.get(path), 404, "not-found")
+    _assert_problem(await gateway.post(path, json={}), 404, "not-found")
+
+
 # --- UI-04: the web UI is served by its own container behind the gateway (D-UI-08-06) --------
 
 

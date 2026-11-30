@@ -1200,6 +1200,49 @@ Internal routes are not in the generated reference, so their entries name the pe
 - `GET /api/v1/contracts/folders/{folder_id}/available-templates/{template_id}/versions/{version_no}/document`
   - The published bytes of an available version.
 
+## Business glossary
+
+Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
+
+- `POST /api/v1/glossary/folders/{folder_id}/terms`
+  - Checked at the path folder. Editors, admins and Data Stewards may propose. A reader of the
+    folder gets 403, anyone else the uniform 404.
+  - JSON body; an unknown field is 422. Required: `name` (1 to 120 characters, the name rule),
+    `meaning` (1 to 2000), `logical_type`, `classification`, `pii` and `owner` (`{type, id}`).
+  - Optional: up to 20 `synonyms` (like the name), up to 10 `examples` (1 to 200 characters),
+    `format` (64), up to 100 `allowed_values` (1 to 200 characters) and `unit` (32). Synonyms and
+    allowed values may not repeat.
+  - The owner is the caller or a typed id that identity confirms. Any other owner is 422 at
+    `/body/owner`; an identity outage is 503.
+  - An archived folder is 409 `folder-archived`.
+  - 201 with `Location: /api/v1/glossary/terms/{term_id}`. The term is `proposed` with a
+    provisional version 1.0. Audit `glossary_term.proposed`.
+- `POST /api/v1/glossary/proposals/{version_id}/approve`
+  - Checked at the term's folder. Data Stewards and the Global admin may approve, with an
+    interactive sign-in only. A token or key gets 403 `interactive-session-required`, an editor
+    403, a reader the uniform 404.
+  - Optional body `{review_by}`: a `YYYY-MM-DD` date, not before today (UTC). The default is 12
+    months after today. A past date is 422 at `/body/review_by`.
+  - Approving one's own proposal is 403 `self-approval-refused`, unless the caller holds
+    `glossary:approve-own` (the Global admin). That approval sets `self_approved` on the version
+    and in the event.
+  - A proposal that is no longer pending is 409 `term-proposal-decided`. An archived folder is 409
+    `folder-archived`.
+  - The term row is locked first, so two approvers take turns. The first approval makes the
+    version 1.0. Audit `glossary_term.version_approved`.
+- `GET /api/v1/glossary/terms/{term_id}`
+  - Checked at the principal level, then by visibility. An approved or deprecated term is visible
+    where the caller may read approved terms in its folder, or when its folder lies above the
+    caller's scope. A never-approved term is visible only to callers who may read proposals there.
+  - A hidden term is the 404 of an unknown id. Identity records the refusal under
+    `glossary:read-approved`, or `glossary:read` for a never-approved term.
+  - `proposal` is set only for callers who may read proposals in the folder.
+- `GET /api/v1/glossary/terms/{term_id}/versions/{ref}`
+  - The same visibility. `ref` is `<major>`, the newest approved or superseded minor of that
+    major, or `<major>.<minor>`, in canonical numbers.
+  - Any other `ref`, and a version that was never approved, is the uniform 404.
+  - This is the stable address a contract keeps (`stable_url` in every answer).
+
 ## Subscriber card routes
 
 - `POST /api/v1/contracts/folders/{folder_id}/cards`

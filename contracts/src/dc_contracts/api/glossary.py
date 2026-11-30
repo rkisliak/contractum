@@ -1,0 +1,430 @@
+"""Business glossary routes: ``/api/v1/glossary`` (the second public prefix contracts owns).
+
+Writes check their permission at a folder: ``glossary:propose`` at the path folder and
+``glossary:approve`` (interactive only) at the proposal's folder, so a caller who may not read the
+folder gets the same 404 as for an unknown id. Single reads by id pass the principal-level
+``glossary:list`` gate and then the visibility rule of ``dc_contracts.glossary.visibility``: a
+hidden term answers the 404 of an unknown one, recorded as a refusal by identity.
+
+``/terms/{term_id}/versions/{ref}`` is the stable address a contract keeps. ``ref`` is ``<major>``
+(the newest approved minor of that major) or ``<major>.<minor>``; anything else is the 404.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+from typing import Annotated, Literal
+
+from dc_auth.authz_wire import PrincipalRef
+from dc_auth.deps import UnitOfWorkDep, current_decision, recorded_refusal, require
+from dc_core.app import read_session
+from dc_core.names import NameRule
+from dc_core.policy import PolicyRouter
+from dc_core.problems import ProblemError
+from fastapi import Depends, Path, Request, Response
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StringConstraints,
+    model_validator,
+)
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
+from dc_contracts.glossary.service import (
+    RELEASED_VERSION_STATES,
+    TermContent,
+    approve_proposal,
+    check_owner,
+    load_version,
+    not_found,
+    proposal_folder,
+    propose_term,
+    resolve_version_ref,
+    stable_url,
+    utc_today,
+)
+from dc_contracts.glossary.visibility import (
+    can_read_proposals,
+    decisive_permission,
+    is_term_visible,
+    load_term_scopes,
+)
+
+router = PolicyRouter(prefix="/api/v1/glossary", tags=["glossary"])
+
+TERM_NAME_MAX_CHARS = 120
+MEANING_MAX_CHARS = 2000
+MAX_SYNONYMS = 20
+MAX_EXAMPLES = 10
+EXAMPLE_MAX_CHARS = 200
+MAX_ALLOWED_VALUES = 100
+ALLOWED_VALUE_MAX_CHARS = 200
+FORMAT_MAX_CHARS = 64
+UNIT_MAX_CHARS = 32
+OWNER_ID_MAX_CHARS = 200
+# "<major>.<minor>" with two 9-digit numbers is 19 characters; longer refs are never valid.
+VERSION_REF_MAX_CHARS = 19
+
+# The literals equal dc_contracts.glossary.models LOGICAL_TYPES, CLASSIFICATIONS and OWNER_TYPES
+# (contracts/tests/unit/test_glossary_dto.py pins it), so the OpenAPI document lists each enum.
+GlossaryLogicalType = Literal[
+    "string", "integer", "number", "boolean", "date", "timestamp", "time", "object", "array"
+]
+GlossaryClassification = Literal["public", "internal", "confidential", "restricted"]
+GlossaryOwnerType = Literal["user", "local_group", "entra_group"]
+
+TermName = Annotated[str, StringConstraints(min_length=1, max_length=TERM_NAME_MAX_CHARS), NameRule]
+Meaning = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MEANING_MAX_CHARS)
+]
+Example = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=EXAMPLE_MAX_CHARS)
+]
+AllowedValue = Annotated[str, StringConstraints(min_length=1, max_length=ALLOWED_VALUE_MAX_CHARS)]
+FormatText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=FORMAT_MAX_CHARS)
+]
+UnitText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=UNIT_MAX_CHARS)
+]
+OwnerId = Annotated[str, StringConstraints(min_length=1, max_length=OWNER_ID_MAX_CHARS)]
+VersionRef = Annotated[str, Path(min_length=1, max_length=VERSION_REF_MAX_CHARS)]
+
+
+def _iso_text_only(value: object) -> object:
+    """A date arrives as ``YYYY-MM-DD`` text only, never as a number of seconds."""
+    if not isinstance(value, str):
+        raise ValueError("must be a date in the form YYYY-MM-DD")
+    return value
+
+
+IsoDate = Annotated[date, BeforeValidator(_iso_text_only)]
+
+
+class GlossaryOwnerIn(BaseModel):
+    """The person or group who answers questions about the term, as a typed principal id."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: GlossaryOwnerType
+    id: OwnerId
+
+
+class GlossaryTermProposalIn(BaseModel):
+    """A new term. Every core field is required: name, meaning, logical type, classification,
+    PII and owner. Text is stored as plain text, exactly as checked here."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: TermName
+    meaning: Meaning
+    synonyms: list[TermName] = Field(default_factory=list, max_length=MAX_SYNONYMS)
+    examples: list[Example] = Field(default_factory=list, max_length=MAX_EXAMPLES)
+    logical_type: GlossaryLogicalType
+    format: FormatText | None = None
+    allowed_values: list[AllowedValue] = Field(default_factory=list, max_length=MAX_ALLOWED_VALUES)
+    unit: UnitText | None = None
+    classification: GlossaryClassification
+    pii: StrictBool
+    owner: GlossaryOwnerIn
+
+    @model_validator(mode="after")
+    def _no_duplicates(self) -> GlossaryTermProposalIn:
+        for name, values in (("synonyms", self.synonyms), ("allowed_values", self.allowed_values)):
+            if len(set(values)) != len(values):
+                raise ValueError(f"{name} must not repeat a value")
+        return self
+
+
+class GlossaryApproveIn(BaseModel):
+    """Optional approval choices. ``review_by`` defaults to 12 months after today (UTC)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    review_by: IsoDate | None = None
+
+
+class GlossaryOwnerOut(BaseModel):
+    type: str
+    id: str
+
+
+class GlossaryTermVersionOut(BaseModel):
+    """One term version. ``stable_url`` is set for released (approved or superseded) versions."""
+
+    id: uuid.UUID
+    term_id: uuid.UUID
+    term_state: str
+    version: str
+    major: int
+    minor: int
+    state: str
+    name: str
+    meaning: str
+    synonyms: list[str]
+    examples: list[str]
+    logical_type: str
+    format: str | None
+    allowed_values: list[str]
+    unit: str | None
+    classification: str
+    pii: bool
+    owner: GlossaryOwnerOut
+    related_term_ids: list[uuid.UUID]
+    change_type: str
+    content_sha256: str
+    proposed_by: str
+    proposed_at: datetime
+    decided_by: str | None
+    decided_at: datetime | None
+    self_approved: bool
+    classification_lowered: bool
+    stable_url: str | None
+
+
+class GlossaryTermOut(BaseModel):
+    """A term: its approved head (``current_version``, null until the first approval) and, for
+    callers who may read proposals in its folder, its pending ``proposal``."""
+
+    id: uuid.UUID
+    folder_id: uuid.UUID
+    organization_id: uuid.UUID | None
+    name: str
+    state: str
+    review_by: date | None
+    stable_url: str | None
+    current_version: GlossaryTermVersionOut | None
+    proposal: GlossaryTermVersionOut | None
+    created_by: str
+    created_at: datetime
+    updated_by: str
+    updated_at: datetime
+
+
+def _version_out(term: GlossaryTerm, version: GlossaryTermVersion) -> GlossaryTermVersionOut:
+    released = version.state in RELEASED_VERSION_STATES
+    return GlossaryTermVersionOut(
+        id=version.id,
+        term_id=version.term_id,
+        term_state=term.state,
+        version=f"{version.major}.{version.minor}",
+        major=version.major,
+        minor=version.minor,
+        state=version.state,
+        name=version.name,
+        meaning=version.meaning,
+        synonyms=list(version.synonyms),
+        examples=list(version.examples),
+        logical_type=version.logical_type,
+        format=version.format,
+        allowed_values=list(version.allowed_values),
+        unit=version.unit,
+        classification=version.classification,
+        pii=version.pii,
+        owner=GlossaryOwnerOut(type=version.owner_type, id=version.owner_id),
+        related_term_ids=list(version.related_term_ids),
+        change_type=version.change_type,
+        content_sha256=version.content_sha256,
+        proposed_by=version.proposed_by,
+        proposed_at=version.proposed_at,
+        decided_by=version.decided_by,
+        decided_at=version.decided_at,
+        self_approved=version.self_approved,
+        classification_lowered=version.classification_lowered,
+        stable_url=stable_url(term.id, version.major) if released else None,
+    )
+
+
+def _term_out(
+    term: GlossaryTerm,
+    current: GlossaryTermVersion | None,
+    proposal: GlossaryTermVersion | None,
+) -> GlossaryTermOut:
+    return GlossaryTermOut(
+        id=term.id,
+        folder_id=term.folder_id,
+        organization_id=term.organization_id,
+        name=term.name,
+        state=term.state,
+        review_by=term.review_by,
+        stable_url=stable_url(term.id, current.major) if current is not None else None,
+        current_version=_version_out(term, current) if current is not None else None,
+        proposal=_version_out(term, proposal) if proposal is not None else None,
+        created_by=term.created_by,
+        created_at=term.created_at,
+        updated_by=term.updated_by,
+        updated_at=term.updated_at,
+    )
+
+
+def _archived() -> ProblemError:
+    return ProblemError(
+        409, "folder-archived", "Conflict", "The folder is archived; its subtree is read-only."
+    )
+
+
+async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
+    return folder_id
+
+
+@router.post(
+    "/folders/{folder_id}/terms",
+    summary="Propose a glossary term",
+    status_code=201,
+    response_model=GlossaryTermOut,
+    dependencies=[require("glossary:propose", target=_path_folder_id)],
+    responses={
+        404: {"description": "Folder not found, or not visible to the caller"},
+        409: {"description": "Folder is archived"},
+        422: {
+            "description": "A field is missing or invalid, or the owner is not a known user or "
+            "group"
+        },
+    },
+)
+async def propose_glossary_term(
+    folder_id: uuid.UUID,
+    body: GlossaryTermProposalIn,
+    request: Request,
+    response: Response,
+    uow: UnitOfWorkDep,
+) -> GlossaryTermOut:
+    """Propose a new term in a folder of any kind; a Data Steward or Global admin approves it."""
+    facts = current_decision(request).folder
+    if facts is None:
+        raise not_found()
+    if facts.archived:
+        raise _archived()
+    principal = request.state.principal
+    owner = PrincipalRef(type=body.owner.type, id=body.owner.id)
+    await check_owner(request.app.state.authorizer_factory(request), principal, owner)
+    content = TermContent(
+        name=body.name,
+        meaning=body.meaning,
+        logical_type=body.logical_type,
+        classification=body.classification,
+        pii=body.pii,
+        owner_type=owner.type,
+        owner_id=owner.id,
+        format=body.format,
+        unit=body.unit,
+        synonyms=tuple(body.synonyms),
+        examples=tuple(body.examples),
+        allowed_values=tuple(body.allowed_values),
+    )
+    term, version = await propose_term(uow, facts, content, actor_id=uow.actor.id)
+    # Commit before answering: the client only sees 201 once the rows and the event are durable.
+    await uow.commit()
+    response.headers["Location"] = f"/api/v1/glossary/terms/{term.id}"
+    return _term_out(term, None, version)
+
+
+@router.post(
+    "/proposals/{version_id}/approve",
+    summary="Approve a glossary term proposal",
+    response_model=GlossaryTermOut,
+    dependencies=[require("glossary:approve", target=proposal_folder)],
+    responses={
+        403: {
+            "description": "Not a data steward here, an access token instead of a sign-in, or "
+            "the caller's own proposal"
+        },
+        404: {"description": "Proposal not found, or not visible to the caller"},
+        409: {"description": "The proposal was already decided, or the folder is archived"},
+        422: {"description": "The review date is in the past"},
+    },
+)
+async def approve_glossary_proposal(
+    version_id: uuid.UUID,
+    request: Request,
+    uow: UnitOfWorkDep,
+    body: GlossaryApproveIn | None = None,
+) -> GlossaryTermOut:
+    """Approve a pending proposal: the first approval makes the term version 1.0."""
+    decision = current_decision(request)
+    if decision.folder is not None and decision.folder.archived:
+        raise _archived()
+    term, version = await approve_proposal(
+        uow,
+        version_id,
+        actor_id=uow.actor.id,
+        may_approve_own="glossary:approve-own" in decision.permissions,
+        review_by=body.review_by if body is not None else None,
+        today=utc_today(),
+    )
+    await uow.commit()
+    return _term_out(term, version, None)
+
+
+async def _visible_term(
+    request: Request, session: AsyncSession, term_id: uuid.UUID
+) -> tuple[GlossaryTerm, bool]:
+    """The term if the caller may see it, with whether it may read proposals there.
+
+    An unknown id is the 404; a hidden term is the same 404 once identity recorded the refusal.
+    """
+    term = (
+        await session.execute(select(GlossaryTerm).where(GlossaryTerm.id == term_id))
+    ).scalar_one_or_none()
+    if term is None:
+        raise not_found()
+    scopes = await load_term_scopes(request)
+    if not is_term_visible(term, scopes):
+        raise await recorded_refusal(request, decisive_permission(term), term.folder_id)
+    return term, can_read_proposals(term, scopes)
+
+
+_READ_RESPONSES: dict[int | str, dict[str, object]] = {
+    404: {"description": "Term not found, or not visible to the caller"},
+    503: {"description": "Authorization is temporarily unavailable"},
+}
+
+
+@router.get(
+    "/terms/{term_id}",
+    summary="Get a glossary term",
+    response_model=GlossaryTermOut,
+    dependencies=[require("glossary:list")],
+    responses=_READ_RESPONSES,
+)
+async def get_glossary_term(
+    term_id: uuid.UUID,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+) -> GlossaryTermOut:
+    """Read a term you may see: its approved version and, where you may, its pending proposal."""
+    term, reads_proposals = await _visible_term(request, session, term_id)
+    current = await load_version(session, term.current_version_id)
+    latest = await load_version(session, term.latest_version_id) if reads_proposals else None
+    proposal = latest if latest is not None and latest.state == "proposed" else None
+    return _term_out(term, current, proposal)
+
+
+@router.get(
+    "/terms/{term_id}/versions/{ref}",
+    summary="Get a glossary term version",
+    response_model=GlossaryTermVersionOut,
+    dependencies=[require("glossary:list")],
+    responses={
+        404: {"description": "Term or version not found, or not visible to the caller"},
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def get_glossary_term_version(
+    term_id: uuid.UUID,
+    ref: VersionRef,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+) -> GlossaryTermVersionOut:
+    """Read an approved term version by ``<major>`` (its newest minor) or ``<major>.<minor>``."""
+    term, _ = await _visible_term(request, session, term_id)
+    version = await resolve_version_ref(session, term.id, ref)
+    if version is None:
+        raise not_found()
+    return _version_out(term, version)

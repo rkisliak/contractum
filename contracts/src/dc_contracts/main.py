@@ -18,6 +18,7 @@ from dc_contracts.api.cards import router as cards_router
 from dc_contracts.api.contracts import router as contracts_router
 from dc_contracts.api.drafts import router as drafts_router
 from dc_contracts.api.folder_usage import internal_router as folder_usage_router
+from dc_contracts.api.glossary import router as glossary_router
 from dc_contracts.api.governance import router as governance_router
 from dc_contracts.api.settings import TestEmailLimiter
 from dc_contracts.api.settings import router as settings_router
@@ -65,6 +66,7 @@ def create_contracts_app(
             cards_router,
             governance_router,
             settings_router,
+            glossary_router,
         ],
         internal_routers=[
             folder_usage_router,

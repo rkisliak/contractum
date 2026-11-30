@@ -54,8 +54,12 @@ The services find each other by fixed names, such as `identity`, `contracts`, `p
 Use this for evaluation only, on Docker Desktop Kubernetes, kind or minikube. You need a checkout
 of the repository and Docker.
 
-1. Build the images. From the repository root, run `docker compose build`. The images are tagged
-   `contractum/<component>:dev`.
+1. Build the images from the repository root. The images are tagged `contractum/<component>:dev`.
+
+   ```bash
+   docker compose build
+   ```
+
 2. Make the images visible to the cluster:
    - Docker Desktop with the kubeadm provisioner: nothing to do.
    - kind, including Docker Desktop's kind provisioner: import each image into every node.
@@ -144,8 +148,8 @@ docker buildx imagetools create --tag myregistry.azurecr.io/contractum/identity:
   ghcr.io/rkisliak/contractum/identity@sha256:<digest>
 ```
 
-`docker buildx imagetools create` keeps the digest that the chart pins. A copy tool that changes
-the digest, such as a rebuild or a tool that rewrites the manifest, leaves the chart pointing at a
+`docker buildx imagetools create` keeps the digest that the chart pins. A copy tool can change
+the digest, for example a rebuild or a tool that rewrites the manifest. The chart then points at a
 digest your registry does not hold. In that case, set `global.imageTag` to your tag, which renders
 the tag alone.
 
@@ -171,8 +175,11 @@ web app's **Versions** dialog and the `/version` routes show the commit and buil
 them, a build reports `dev`. The images hold no version: the chart gives every container the
 version it reports, which is `global.imageTag` or else the chart's app version.
 
-To package the chart with the same version, run
-`helm package deploy/helm/contractum --version $TAG --app-version $TAG`.
+Package the chart with the same version:
+
+```bash
+helm package deploy/helm/contractum --version $TAG --app-version $TAG
+```
 
 Set `global.imageRegistry` and `global.imageTag` to match. If the registry needs credentials,
 create a pull Secret and list it in `global.imagePullSecrets`.
@@ -195,9 +202,9 @@ REVOKE ALL ON DATABASE identity, contracts, validation, audit FROM PUBLIC;
 CREATE EXTENSION IF NOT EXISTS ltree;
 ```
 
-Set `postgres.host` and `postgres.port`. If your server needs TLS options or another user name
-format (some managed services use `user@server`), put a full SQLAlchemy URL into the service
-Secret as the key `database_url`. For example:
+Set `postgres.host` and `postgres.port`. Some servers need TLS options or another user name
+format, such as `user@server` on some managed services. For those, put a full SQLAlchemy URL into
+the service Secret as the key `database_url`. For example:
 
 ```text
 postgresql+psycopg://identity:<password>@db.example.com:5432/identity?sslmode=require
@@ -309,19 +316,23 @@ To rotate the key by hand and keep tokens of the old key valid until they expire
      | base64 -d | openssl pkey -pubout -out jwt_previous_public_key.pem
    ```
 
-3. Put both files into the Secret and keep every other key. Export the other keys with
-   `kubectl get secret dc-identity -o jsonpath`, then recreate the Secret from all files:
+3. Put both files into the Secret. The command replaces these two keys and keeps every other key:
 
    ```bash
-   kubectl -n contractum create secret generic dc-identity --from-file=... --dry-run=client -o yaml \
+   kubectl -n contractum get secret dc-identity -o json \
+     | jq --arg k "$(base64 < jwt_signing_key.pem | tr -d '\n')" \
+          --arg p "$(base64 < jwt_previous_public_key.pem | tr -d '\n')" \
+          '.data["jwt_signing_key.pem"]=$k | .data["jwt_previous_public_key.pem"]=$p' \
      | kubectl apply -f -
    ```
 
-4. Run `helm upgrade` with your values plus this option. Identity restarts and serves both keys in
-   its JSON Web Key Set (JWKS).
+4. Upgrade the release with your values plus the previous key file. Identity restarts and serves
+   both keys in its JSON Web Key Set (JWKS).
 
    ```bash
-   --set identity.extraEnv.DC_JWT_PREVIOUS_PUBLIC_KEY_FILE=/run/secrets/jwt_previous_public_key.pem
+   helm upgrade dc oci://ghcr.io/rkisliak/charts/contractum --version 1.4.0 -n contractum \
+     --reuse-values \
+     --set identity.extraEnv.DC_JWT_PREVIOUS_PUBLIC_KEY_FILE=/run/secrets/jwt_previous_public_key.pem
    ```
 
 5. Wait 15 minutes. Access tokens signed by the old key keep working until they expire, which
@@ -399,21 +410,27 @@ record instead. It works for private clusters too, and it supports wildcard name
 4. Point the DNS name at the gateway: an A or CNAME record for the address that
    `kubectl -n contractum get service gateway` shows.
 
-**Renewal.**
+#### Renewal
 
 - cert-manager renews the certificate about 30 days before it expires and updates the Secret.
 - Traefik reads the certificate files at start. Restart the gateway to load the renewed
   certificate: `kubectl -n contractum rollout restart deployment/gateway`.
 - To restart it automatically, run [Stakater Reloader](https://github.com/stakater/Reloader) and
-  annotate the gateway:
-  `kubectl -n contractum annotate deployment gateway secret.reloader.stakater.com/reload=dc-gateway-tls`.
-  The gateway then restarts whenever the Secret changes.
+  annotate the gateway. The gateway then restarts whenever the Secret changes:
 
-**With your own ingress** (`gateway.enabled: false`) on ports 80 and 443, HTTP-01 works too. Let
+  ```bash
+  kubectl -n contractum annotate deployment gateway secret.reloader.stakater.com/reload=dc-gateway-tls
+  ```
+
+#### With your own ingress
+
+With your own ingress (`gateway.enabled: false`) on ports 80 and 443, HTTP-01 works too. Let
 cert-manager manage the ingress certificate in the usual way, with the
 `cert-manager.io/cluster-issuer` annotation on the Ingress.
 
-**On a local cluster**, no public name exists. Use a locally trusted certificate instead:
+#### On a local cluster
+
+A local cluster has no public name. Use a locally trusted certificate instead:
 
 - create one with [mkcert](https://github.com/FiloSottile/mkcert) (`mkcert localhost 127.0.0.1`)
   and pass it as `TLS_CERT` and `TLS_KEY` to `create-secrets.sh`;
@@ -452,6 +469,9 @@ contracts:
 validation:
   replicas: 2
 ```
+
+With `smtp.username` set, the mail pod does not start until the `dc-mail` Secret holds
+`smtp_password` (`SMTP_PASSWORD=` for `create-secrets.sh`).
 
 To install, run `helm install` with your values file. [First run](first-run.md) has the install
 command and what to check.
@@ -546,10 +566,9 @@ To turn it on:
 
 [Microsoft Entra ID setup](entra-setup.md) walks through every step.
 
-`ui.entra.clientId` also sets the ID-token audience that identity accepts when an admin signs in
-to Microsoft again before changing the outgoing mail setup. The chart passes it to identity as
-`DC_MAIL_STEP_UP_AUDIENCES`. To use another value, set `identity.extraEnv.DC_MAIL_STEP_UP_AUDIENCES`
-yourself, as a JSON list. It replaces the value from the chart.
+`ui.entra.clientId` also sets the audience of the Microsoft sign-in that confirms a mail setup
+change. [Set up web UI sign-in](entra-setup.md#set-up-web-ui-sign-in) explains it and how to
+override it.
 
 ## Security notes
 

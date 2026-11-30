@@ -1,6 +1,6 @@
 # Upgrade, roll back, back up and restore
 
-This page covers day-two operations for operators: backups, upgrades, roll-backs, restores and
+This page covers regular operations for operators: backups, upgrades, roll-backs, restores and
 the uninstall. The commands use a Helm release named `dc` in the namespace `contractum`. Change
 the names if yours differ.
 
@@ -107,7 +107,7 @@ A migration Job still runs, and it finds nothing to do.
   missing from `/api/v1/docs/`, restart `api-docs` once every pod is ready:
   `kubectl -n contractum rollout restart deployment/api-docs`.
 - Every image of a release reports the same version.
-- Settings saved in the web app are kept. The values in your values file stay the defaults below
+- Settings saved in the web app are kept. The values in your values file stay the defaults under
   them (see [Runtime settings](settings.md)).
 
 ### Move the bundled Postgres and NATS to new volume owners

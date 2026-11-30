@@ -206,8 +206,8 @@ A token or key is shown once, when you create it. Its lifetime is capped by the 
 ceiling in [Runtime settings](settings.md). How data engineers use tokens is in
 [the SDK and CLI guide](../user/sdk-cli.md).
 
-For example, to let a pipeline read the published contracts of one team, create a service
-account, create a key and grant the account `consumer` on that Team folder.
+For example, a pipeline that reads the published contracts of one team needs a service account
+with a key and a `consumer` grant on that Team folder.
 
 ## Roles
 
@@ -221,8 +221,8 @@ Organization folder; a Global, Org or Project admin blocks it on a Team folder. 
 there and below it. Only `global_admin` still applies, so a `global_reader` grant stops too.
 
 "Full contract access" means: read contracts and drafts, create and edit them, check them against
-the rule sets, publish, promote, deprecate, unpublish and republish versions, and delete contracts. Every role in
-the table can also open the folders where it applies.
+the rule sets, publish, promote, deprecate, unpublish and republish versions, and delete contracts.
+Every role in the table can also open the folders where it applies.
 
 | Role | Granted at | What it allows | May grant |
 |------|------------|----------------|-----------|
@@ -238,14 +238,15 @@ the table can also open the folders where it applies.
 | `policy_manager` | any level | Create, edit, publish, deprecate and make mandatory rule sets. Create, edit, publish and deprecate templates. Run dry runs and read the drift report. Read contract metadata and check contracts against the rule sets, but never read contract content. Read folders and subscriber cards. | nothing |
 | `consumer` | any level | Read folders, published contract versions and published rule sets. Read subscriber cards, create them and manage the ones it created. | nothing |
 
-**What a consumer cannot do.** A consumer sees only contracts that have a Latest version. It
-cannot see drafts, unpublished versions or a contract's **Subscribers** tab. It cannot create,
-edit, publish or delete contracts, and cannot check them against the rule sets. It cannot read the audit log or grant roles.
+**What a consumer cannot do.** A consumer sees only contracts that have a Latest version. It cannot
+see drafts, unpublished versions or a contract's **Subscribers** tab. It cannot create, edit,
+publish or delete contracts, and cannot check them against the rule sets. It cannot read the audit
+log or grant roles.
 
-**The `notifier` role is for the platform only.** The identity service grants it at Root to its
-own notifier service account. With it, the platform sends notices by email. The mail service
-reports the result of its last send with it. At its first start, the platform also uses it to copy the
-hosts of existing webhook channels into the allowed-hosts list. Do not grant it to anyone.
+**The `notifier` role is for the platform only.** The identity service grants it at Root to its own
+notifier service account. With it, the platform sends notices by email. The mail service reports the
+result of its last send with it. At its first start, the platform also uses it to copy the hosts of
+existing webhook channels into the allowed-hosts list. Do not grant it to anyone.
 
 ## Next steps
 

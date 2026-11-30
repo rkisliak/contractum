@@ -86,9 +86,9 @@ admin can send at most 5 per 10 minutes, and the audit event records only the re
 
 ## Mail
 
-The mail section holds the saved outgoing mail setup: the provider (SMTP or Microsoft Graph), its
-server or its tenant and mailbox, and the date the Graph client secret expires. The password or
-client secret is not part of the section.
+The mail section holds the saved outgoing mail setup. That is the provider (SMTP or Microsoft
+Graph), its server or its tenant and mailbox, and the date the Graph client secret expires. The
+password or client secret is not part of the section.
 
 - **Own route.** Mail is saved only through `PUT /api/v1/identity/settings/mail` and cleared with
   `DELETE`, never through the generic section save. The generic save refuses it with 409
@@ -98,8 +98,8 @@ client secret is not part of the section.
   - which setup is in use, where it comes from (Helm, admin or default) and the active server;
   - for each secret, only its state: set, not set or unreadable;
   - the last test and the last send result.
-- **Expiry warning.** The state gives the days left until the Graph client secret expires and a
-  level: a warning from 30 days, danger from 7 days, expired on the day itself. Days count from the
+- **Expiry warning.** The state gives the days left until the Graph client secret expires, and a
+  level. The level is a warning from 30 days, danger from 7 days and expired on the day itself. Days count from the
   UTC date, so the level changes at midnight UTC. A Global admin sees the same warning above every
   Administration page, and the **Mail** tab shows it once.
 
@@ -178,9 +178,11 @@ If a mistaken change leaves nobody able to sign in, follow
 | **Audit events** (`audit_retention_days`) | audit `DC_RETENTION_DAYS` (unset: keep every event) | `0` keeps every event; otherwise 90 to 36500 days | How long the audit service keeps events. |
 
 The **About** card on the **Platform** tab is view only. It starts with the platform version of
-the web app, for example "Contractum 1.4.0". Then it shows each service's version, commit, build
-time, database state and migration head. One release gives every component the same version
-(`dev` for a local build). A service on another version is marked **Different version** (see
+the web app, for example "Contractum X.Y.Z". Then it shows each service's version, commit, build
+time, database state and migration head.
+
+One release gives every component the same version (`dev` for a local build). A service on another
+version is marked **Different version** (see
 [Troubleshooting](troubleshooting.md#a-component-shows-different-version)). Identity reads these
 details from the other services, which the default NetworkPolicies allow.
 
@@ -203,7 +205,7 @@ details from the other services, which the default NetworkPolicies allow.
   holds no secrets, and its mail section holds values only.
 - **Import** shows the differences first (a dry run), then applies them as one audited event. The
   same checks as a normal save apply, including the sign-in lockout safety.
-- **Import cannot change where mail is sent.** Import refuses a mail section that differs from the
-  saved one in the provider, SMTP host, port, encryption or user name, or the Graph tenant, client
-  ID or mailbox. The answer is 422 `settings-import-invalid`. Only the Graph client secret expiry
+- **Import cannot change where mail is sent.** Import refuses a mail section that changes where
+  mail goes. That covers the provider, the SMTP host, port, encryption and user name, and the Graph
+  tenant, client ID and mailbox. The answer is 422 `settings-import-invalid`. Only the Graph client secret expiry
   date can change by import, and an import never touches a stored secret.

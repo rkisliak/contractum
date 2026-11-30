@@ -26,15 +26,15 @@ Create these registrations in the tenant: in the Entra admin center, open **App 
 
 The API app is the audience of every token.
 
-1. New registration, supported account types "Accounts in this organizational directory only"
-   (single tenant). Note the Application (client) ID: this is `<api-client-id>`.
-2. Expose an API: set the Application ID URI (the default `api://<api-client-id>` is fine) and add
+1. Choose **New registration** with the supported account types "Accounts in this organizational
+   directory only" (single tenant). Note the Application (client) ID: this is `<api-client-id>`.
+2. Open **Expose an API**. Set the Application ID URI (the default `api://<api-client-id>` is fine) and add
    one delegated scope, for example `Contracts.Access`, so a user token can be requested.
-3. App roles: create one application role named `Contracts.Access` for daemon callers, with the
+3. Open **App roles** and create one application role named `Contracts.Access` for daemon callers, with the
    allowed member type **Applications**. Contractum does not require `roles` in a token, because
    admission by registration is the gate. But only a daemon that holds the role may ask for a
    token for this API.
-4. Manifest: set
+4. Open **Manifest** and set:
 
    ```json
    {
@@ -53,27 +53,36 @@ The API app is the audience of every token.
 
 Identity reads the directory through this app.
 
-1. New registration, single tenant. Make it multi-tenant only when you connect more than one tenant
-   (see [Connect another tenant](#connect-another-tenant)). Note its Application (client) ID:
-   this is `<graph-client-id>`.
-2. Certificates and secrets: create a client secret and copy its value once into the identity
+1. Choose **New registration**, single tenant. Make it multi-tenant only when you connect more than
+   one tenant (see [Connect another tenant](#connect-another-tenant)). Note its Application (client)
+   ID: this is `<graph-client-id>`.
+2. Open **Certificates & secrets**, create a client secret and copy its value once into the identity
    Secret (see [Set the Graph settings of identity](#set-the-graph-settings-of-identity)). Do not
    paste it anywhere else.
-3. API permissions, Microsoft Graph, **Application permissions** (not delegated), exactly these
-   three, then "Grant admin consent for <tenant>":
+3. Open **API permissions** and add these three Microsoft Graph **Application permissions** (not
+   delegated), then choose "Grant admin consent for <tenant>":
 
    | Permission | Used for |
    |------------|----------|
-   | `User.Read.All` | `GET /users/{id}/transitiveMemberOf` and `accountEnabled` of a user; also `GET /users?$search` (admin directory search) |
-   | `Application.Read.All` | `GET /servicePrincipals/{id}/transitiveMemberOf` and `accountEnabled` of a service principal; also `GET /servicePrincipals?$search` and `?$filter=appId eq '<guid>'` (admin directory search) |
-   | `GroupMember.Read.All` | `GET /groups/{id}` when a group is registered; also `GET /groups?$search` (admin directory search) and `GET /groups/{id}/transitiveMembers` (the live member list on an Entra group's page) |
+   | `User.Read.All` | A user's group memberships and enabled state, and the directory search for users |
+   | `Application.Read.All` | A service principal's group memberships and enabled state, the directory search for applications, and the client secret expiry |
+   | `GroupMember.Read.All` | Reading a group at registration, the directory search for groups, and an Entra group's live member list |
+
+   The calls behind them:
+
+   - `User.Read.All`: `GET /users/{id}/transitiveMemberOf`, `accountEnabled` and
+     `GET /users?$search`.
+   - `Application.Read.All`: `GET /servicePrincipals/{id}/transitiveMemberOf`, `accountEnabled`,
+     `GET /servicePrincipals?$search` and `?$filter=appId eq '<guid>'`.
+   - `GroupMember.Read.All`: `GET /groups/{id}`, `GET /groups?$search` and
+     `GET /groups/{id}/transitiveMembers`.
 
    All three are read-only. Every directory search sends `ConsistencyLevel: eventual` (Graph
    requires it for `$search`), asks for at most 20 items and never follows a next link.
    `Directory.Read.All` is broader than needed and is not requested, not even as a fallback.
 
-   **Permission exceptions.** `GroupMember.Read.All` is expected to cover `GET /groups/{id}`, which
-   identity calls when a group is registered. If your tenant refuses it, registering a group
+   **Permission exceptions.** Microsoft documents `GroupMember.Read.All` as covering
+   `GET /groups/{id}`, which identity calls when a group is registered. If your tenant refuses it, registering a group
    (`POST /api/v1/identity/entra/groups`) answers 503, because identity treats a Graph 401 or 403
    as an outage. The only known fallback is the read-only application permission `Group.Read.All`.
    Add it, or any other permission beyond the three, only after your security team approves it.
@@ -199,7 +208,7 @@ Principal ids have the form `entra:<tid>:<oid>`, so two tenants never collide.
 
 ## Admit users and pipelines
 
-Nobody signs in just because their tenant is trusted. Before a person or pipeline can use
+Nobody signs in only because their tenant is trusted. Before a person or pipeline can use
 Contractum, a Global admin or the owning folder's admin registers them. In the web app, use the
 **New** menu on **Administration > Users**, **Groups** or **Service accounts**. Through the API:
 
@@ -240,7 +249,7 @@ and identity stores nothing about it.
 - **Default tenant and default owner** (saved settings). With more than one tenant configured, a
   register call or directory search without `tenant_id` uses the default tenant, which must be one
   of the configured tenants. A tenant that is later removed from the issuers is ignored. The
-  default owner (ROOT or an Organization) only pre-fills the register dialogs.
+  default owner (Root or an Organization) only pre-fills the register dialogs.
 - **Overview** (view only, never stored or exported): the configured tenants, whether the Graph
   client and its secret are set, and the **client secret expiry**. Identity reads it with
   `GET /applications(appId='<graph client id>')?$select=passwordCredentials` and keeps only each
@@ -266,9 +275,9 @@ redirect and no pop-ups. For a real tenant:
    port. MSAL returns every flow to this bridge page, which then sends the browser back to
    `/auth/callback`. The `/auth/callback` route is not itself a redirect URI. Note the SPA's
    Application (client) ID: this is `<spa-client-id>`.
-2. **API permission.** Give the SPA delegated access to the API app's scope (for example
-   `api://<api-client-id>/Contracts.Access`) and grant admin consent, so the access token's `aud`
-   is the API audience the issuer entry accepts.
+2. **API permission.** Give the SPA delegated access to the API app's scope, for example
+   `api://<api-client-id>/Contracts.Access`, and grant admin consent. The access token's `aud` is
+   then the API audience that the issuer entry accepts.
 3. **Configure the release** (public identifiers only):
 
    ```yaml
@@ -282,23 +291,27 @@ redirect and no pop-ups. For a real tenant:
    ```
 
    `ui.localLoginEnabled: false` hides the local sign-in form.
-4. **Admission** is unchanged (see [Admit users and pipelines](#admit-users-and-pipelines)): a user signs in only after they, or
-   one of their groups, are registered. Otherwise the callback ends on a failure card with the
+4. **Admission** is unchanged (see [Admit users and pipelines](#admit-users-and-pipelines)): a
+   user signs in only after they, or one of their groups, are registered. Otherwise the callback ends on a failure card with the
    API's `principal-not-registered` problem.
 5. **Add the `auth_time` claim to the ID token.** Changing the outgoing mail setup asks a Microsoft
    admin to sign in again. Contractum accepts the new sign-in only when the ID token says when it
    happened. In the SPA app registration open **Token configuration**, choose **Add optional claim**,
    pick token type **ID** and tick `auth_time`. Without it, mail changes from a Microsoft sign-in
    are refused with `step-up-unavailable`. A local Global admin can still save.
-   The chart passes `ui.entra.clientId` to identity as the audience of that ID token, so a SPA
-   that is a separate app registration from the API works without more settings. To accept another
-   audience, set `identity.extraEnv.DC_MAIL_STEP_UP_AUDIENCES` to `["<client-id>"]` (a JSON list);
-   it replaces the chart's value. Without `ui.entra.clientId`, identity accepts the API audiences
-   of the issuer entry. `identity.extraEnv.DC_MAIL_STEP_UP_MAX_AUTH_AGE_S` (300, from 60 to 900)
-   sets how old the sign-in may be.
-6. **Headers when you replace the UI's nginx.** The bridge page `/redirect.html` must be served
-   with `frame-ancestors 'self'` and **no** `Cross-Origin-Opener-Policy` header (MSAL's silent
-   renewal loads it in a hidden iframe). Every other page keeps `frame-ancestors 'none'` and COOP
+
+   About the audience and age of that sign-in:
+
+   - The chart passes `ui.entra.clientId` to identity as the audience of that ID token. A SPA that
+     is a separate app registration from the API works without more settings.
+   - To accept another audience, set `identity.extraEnv.DC_MAIL_STEP_UP_AUDIENCES` to
+     `["<client-id>"]` (a JSON list). It replaces the chart's value.
+   - Without `ui.entra.clientId`, identity accepts the API audiences of the issuer entry.
+   - `identity.extraEnv.DC_MAIL_STEP_UP_MAX_AUTH_AGE_S` (300, from 60 to 900) sets how old the
+     sign-in may be.
+6. **Headers when you replace the UI's nginx.** Serve the bridge page `/redirect.html` with
+   `frame-ancestors 'self'` and **no** `Cross-Origin-Opener-Policy` header. MSAL's silent renewal
+   loads it in a hidden iframe. Every other page keeps `frame-ancestors 'none'` and COOP
    `same-origin`. The bundled `ui` image already does this.
 
 MSAL keeps its cache in `sessionStorage` (per tab). The API access token itself lives only in

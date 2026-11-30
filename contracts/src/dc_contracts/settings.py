@@ -1,4 +1,4 @@
-"""Contracts service settings (``DC_`` environment variables plus Docker secret files)."""
+"""Contracts service settings (``DC_`` environment variables plus secret files)."""
 
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ class ContractsSettings(CoreSettings):
     blocked_notice_cooldown_s: int = 86400
 
     # The webhook channel (SUB-07, D-98, D-107). ``webhook_secret_key`` is a Fernet key read from
-    # the ``webhook_secret_key`` Docker secret; without it a webhook cannot be enabled (503).
+    # the ``webhook_secret_key`` secret file; without it a webhook cannot be enabled (503).
     # DC_WEBHOOK_SECRET_OVERLAP_S: how long the previous signing secret stays valid after a
     # rotation. DC_WEBHOOK_REQUIRE_HTTPS: refuse http URLs (compose dev sets false).
     # DC_WEBHOOK_ALLOWED_PRIVATE_HOSTS: JSON list of hostnames that may resolve to private
@@ -93,7 +93,7 @@ class ContractsSettings(CoreSettings):
 
     # The email channel (SUB-07, D-105): contracts never speaks SMTP, it hands each message to the
     # mail service. DC_MAIL_URL is that service's base URL (backend network, never the gateway).
-    # ``mail_api_key`` is the notifier service account's API key, read from the Docker secret
+    # ``mail_api_key`` is the notifier service account's API key, read from the secret file
     # of the same name; there is no default. Without either, email deliveries fail with
     # ``mail-not-configured`` and are retried. DC_MAIL_TIMEOUT_S bounds one call.
     mail_url: str | None = None

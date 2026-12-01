@@ -195,7 +195,8 @@ export function OverduePage() {
     <>
       <GlossaryListHeader
         documentTitle={glossaryCopy.tabs.overdue}
-        description={copy.description}
+        // The empty state already says whose terms appear here: no second sentence above it.
+        description={list.rows.length > 0 ? copy.description : undefined}
       />
       {body}
       {confirming ? (

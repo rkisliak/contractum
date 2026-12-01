@@ -95,7 +95,13 @@ export function GlossaryListHeader({
         title={glossaryCopy.title}
         documentTitle={documentTitle}
         description={glossaryCopy.description}
-        breadcrumbs={[{ label: "Home", to: "/" }]}
+        // A tab other than Terms reads Home > Glossary > {tab}.
+        breadcrumbs={[
+          { label: "Home", to: "/" },
+          ...(documentTitle
+            ? [{ label: glossaryCopy.title, to: "/glossary/terms" }]
+            : []),
+        ]}
         actions={
           propose ? <ProposeTermLink folder={proposeFolder} /> : undefined
         }

@@ -160,10 +160,11 @@ describe("My proposals list", () => {
       ],
     });
     const row = within(await table()).getAllByRole("row")[1] as HTMLElement;
-    expect(within(row).getByText("Rejected")).toBeVisible();
+    // The State cell, and its phone copy under the name (CSS shows one of them).
+    expect(within(row).getAllByText("Rejected")).toHaveLength(2);
     expect(
-      within(row).getByText("Reason: Use the CRM spelling of the name."),
-    ).toBeVisible();
+      within(row).getAllByText("Reason: Use the CRM spelling of the name."),
+    ).toHaveLength(2);
     // Updated is the decision date.
     expect(row).toHaveTextContent("30 Nov 2026");
   });
@@ -263,7 +264,10 @@ describe("My proposals list", () => {
     await waitFor(() => {
       expect(reads).toBeGreaterThan(1);
     });
-    expect(await within(await table()).findByText("Withdrawn")).toBeVisible();
+    expect(
+      // The State column's badge (the phone copy under the name is hidden at this width).
+      (await within(await table()).findAllByText("Withdrawn")).at(-1),
+    ).toBeVisible();
   });
 
   it("keeps the confirmation open with the refusal when the withdrawal fails", async () => {

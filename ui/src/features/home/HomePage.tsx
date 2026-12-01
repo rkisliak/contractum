@@ -114,20 +114,20 @@ export function HomePage() {
                 </>
               ) : null}
             </dd>
-            <dt>Groups</dt>
-            <dd>
-              {data.groups.length === 0 ? (
-                "None"
-              ) : (
-                <span className={styles.badges}>
-                  {data.groups.map((group) => (
-                    <Badge key={group.id} intent="neutral">
-                      {group.display_name}
-                    </Badge>
-                  ))}
-                </span>
-              )}
-            </dd>
+            {data.groups.length > 0 ? (
+              <>
+                <dt>Groups</dt>
+                <dd>
+                  <span className={styles.badges}>
+                    {data.groups.map((group) => (
+                      <Badge key={group.id} intent="neutral">
+                        {group.display_name}
+                      </Badge>
+                    ))}
+                  </span>
+                </dd>
+              </>
+            ) : null}
           </dl>
         </Card>
         <div className={styles.wide}>

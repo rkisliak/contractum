@@ -212,6 +212,12 @@ describe("Review overdue list", () => {
     expect(
       await screen.findByRole("heading", { name: "No terms overdue" }),
     ).toBeVisible();
+    // The empty state says whose terms appear here; the tab description is left out.
+    expect(
+      screen.queryByText(
+        "Terms you own or steward whose review date has passed. They stay usable.",
+      ),
+    ).toBeNull();
     expect(
       screen.getByText(
         "Terms you own or steward appear here when their review date passes.",

@@ -3,7 +3,8 @@
 // or "Change to version x.y"), Change, Scope, State (a rejected row adds "Reason: {text}" under its
 // badge) and Updated. The row menu "Actions for {name}" holds "Withdraw proposal" while the server
 // marks the proposal withdrawable and "Propose again" for a rejected one, which opens the form
-// pre-filled with the rejected values. Below 768px Term, State and the row menu stay. There is no
+// pre-filled with the rejected values. Below 768px Term (with the state under the name) and the
+// row menu stay. There is no
 // filter: the list is short and the State badge reads at a glance. The API answers only the
 // caller's own proposals and decides every withdrawal again.
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -85,6 +86,9 @@ function TermCell({ row }: { row: GlossaryMyProposalItem }) {
           ? glossaryCopy.review.newTerm
           : glossaryCopy.review.changeTo(row.base_version)}
       </p>
+      <span className={styles.phoneBadges}>
+        <StateCell row={row} />
+      </span>
     </div>
   );
 }
@@ -185,6 +189,8 @@ export function MyProposalsPage() {
     {
       id: "state",
       header: copy.state,
+      // Below 768px the state and the reason follow in the Term cell, so the name keeps the width.
+      hideBelow: 768,
       cell: (row) => <StateCell row={row} />,
     },
     {

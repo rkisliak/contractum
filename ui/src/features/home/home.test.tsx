@@ -411,6 +411,19 @@ describe("home states", () => {
   });
 });
 
+describe("home account card groups", () => {
+  it("leaves the Groups row out when the caller is in no group", async () => {
+    renderApp("/", { me: makeMe({ groups: [] }) });
+    const heading = await screen.findByRole("heading", {
+      name: "Your account",
+    });
+    const card = within(heading.closest("section") ?? document.body);
+    expect(card.getByText("Principal type")).toBeVisible();
+    expect(card.queryByText("Groups")).toBeNull();
+    expect(card.queryByText("None")).toBeNull();
+  });
+});
+
 describe("home glossary tasks", () => {
   const acme = makeFolder({
     id: "acme-id",

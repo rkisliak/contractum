@@ -288,7 +288,8 @@ proposals** when you may propose terms.
 The proposals tab lists every term and change you proposed, newest first. Each row shows the term,
 **New term** or the version the change applies to, the kind of change, the scope, the state and the
 date of the last update. The state is **Proposed**, **Approved**, **Rejected** or **Withdrawn**. A
-rejected proposal shows the reason under its state, in full.
+rejected proposal shows the reason under its state, in full. On a phone, the state and the reason
+sit under the term name.
 
 The menu at the end of a row, **Actions for** the term name, offers what you can still do:
 

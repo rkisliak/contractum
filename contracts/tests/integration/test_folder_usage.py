@@ -4,6 +4,10 @@ Quick 261119-0v1. The stack runs the real identity, validation and contracts app
 folder-usage port is wired to the other two apps in-process (``HttpFolderUsage`` over ASGI), so a
 ``DELETE /folders/{id}`` through identity exercises the real internal usage and purge routes, the
 immutability-trigger bypass and the audit events.
+
+Glossary terms take part too: a proposed, approved or deprecated term blocks the delete, and a
+term that was only ever rejected or withdrawn goes with the folder, with its versions, search keys
+and notice dismissals.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ MakeStack = Callable[..., AbstractAsyncContextManager[Any]]
 Sql = Callable[..., list[dict[str, Any]]]
 
 CONTRACTS = "/api/v1/contracts/contracts"
+GLOSSARY = "/api/v1/glossary"
 FIXTURES = Path(__file__).resolve().parents[3] / "shared" / "dc-odcs" / "tests" / "fixtures"
 
 
@@ -90,6 +95,87 @@ async def archive_card(stack: Any, card: str) -> None:
     assert resp.status_code == 200, resp.text
 
 
+def term_body(name: str, owner_id: str, **overrides: Any) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "name": name,
+        "meaning": f"What {name} means for the folder delete.",
+        "synonyms": [f"{name} alias"],
+        "logical_type": "string",
+        "classification": "internal",
+        "pii": False,
+        "owner": {"type": "user", "id": owner_id},
+    }
+    body.update(overrides)
+    return body
+
+
+async def glossary_post(
+    stack: Any, path: str, token: str, body: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    resp = await stack.client.post(
+        f"{GLOSSARY}{path}", headers=bearer(token), **({} if body is None else {"json": body})
+    )
+    assert resp.status_code in (200, 201), resp.text
+    answer: dict[str, Any] = resp.json()
+    return answer
+
+
+class Glossary:
+    """An editor who proposes in the given Teams and a steward who decides in their Organization."""
+
+    def __init__(self, stack: Any, chain: Any, *teams: str) -> None:
+        self.stack = stack
+        self.editor, self.editor_id = stack.token(f"editor-{uuid.uuid4().hex[:8]}")
+        self.steward, steward_id = stack.token(f"steward-{uuid.uuid4().hex[:8]}")
+        for team in (chain.team, *teams):
+            stack.grant_sql(self.editor_id, "team_editor", team)
+        stack.grant_sql(steward_id, "data_steward", chain.org)
+
+    async def propose(self, folder: str, name: str) -> dict[str, Any]:
+        body = term_body(name, self.editor_id)
+        return await glossary_post(self.stack, f"/folders/{folder}/terms", self.editor, body)
+
+    async def approve(self, folder: str, name: str) -> dict[str, Any]:
+        term = await self.propose(folder, name)
+        return await glossary_post(
+            self.stack, f"/proposals/{term['proposal']['id']}/approve", self.steward
+        )
+
+    async def deprecate(self, folder: str, name: str) -> dict[str, Any]:
+        term = await self.approve(folder, name)
+        return await glossary_post(self.stack, f"/terms/{term['id']}/deprecate", self.steward)
+
+    async def reject(self, folder: str, name: str) -> dict[str, Any]:
+        term = await self.propose(folder, name)
+        return await glossary_post(
+            self.stack,
+            f"/proposals/{term['proposal']['id']}/reject",
+            self.steward,
+            {"reason": "Not a term of this folder."},
+        )
+
+    async def rejected_then_withdrawn(self, folder: str, name: str) -> tuple[str, list[str]]:
+        """A term rejected once, proposed again and withdrawn: two never-approved versions.
+
+        The proposer dismisses the rejection notice, so the purge has a dismissal to remove.
+        """
+        term = await self.propose(folder, name)
+        first = term["proposal"]["id"]
+        await glossary_post(
+            self.stack, f"/proposals/{first}/reject", self.steward, {"reason": "Say it plainer."}
+        )
+        await glossary_post(self.stack, f"/notices/{first}/dismiss", self.editor)
+        again = await glossary_post(
+            self.stack,
+            f"/terms/{term['id']}/proposals",
+            self.editor,
+            term_body(f"{name} again", self.editor_id),
+        )
+        second = again["proposal"]["id"]
+        await glossary_post(self.stack, f"/proposals/{second}/withdraw", self.editor)
+        return str(term["id"]), [first, second]
+
+
 def count(stack: Any, sql: Sql, table: str, where: str = "true", *params: object) -> int:
     query = f"SELECT count(*) AS n FROM {table} WHERE {where}"  # noqa: S608 - test-only literals
     rows = sql(stack.contracts_db_url, query, *params)
@@ -108,8 +194,10 @@ async def test_usage_counts_live_things_as_blockers_and_leftovers_as_purges(
             "contracts": 0,
             "templates": 0,
             "subscriber_cards": 0,
+            "glossary_terms": 0,
             "deleted_contracts": 0,
             "archived_subscriber_cards": 0,
+            "glossary_terms_withdrawn": 0,
         }
 
         await published(stack, chain.team)
@@ -131,8 +219,10 @@ async def test_usage_counts_live_things_as_blockers_and_leftovers_as_purges(
             "contracts": 2,
             "templates": 1,
             "subscriber_cards": 1,
+            "glossary_terms": 0,
             "deleted_contracts": 1,
             "archived_subscriber_cards": 1,
+            "glossary_terms_withdrawn": 0,
         }
 
 
@@ -418,3 +508,141 @@ async def test_the_purge_bypass_never_reaches_live_contracts_or_active_pins(
                         conn.execute(statement, params)  # type: ignore[arg-type]
         assert count(stack, sql, "contract_version", "contract_id = %s", live) == 1
         assert count(stack, sql, "card_subscription", "id = %s", pin.json()["id"]) == 1
+
+
+async def test_usage_counts_live_glossary_terms_as_blockers_per_folder(
+    make_stack: MakeStack,
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        glossary = Glossary(stack, chain)
+        await glossary.propose(chain.team, "Pending ID")
+        await glossary.approve(chain.team, "Approved ID")
+        await glossary.deprecate(chain.team, "Retired ID")
+        await glossary.reject(chain.team, "Rejected ID")
+        await glossary.rejected_then_withdrawn(chain.team, "Withdrawn ID")
+
+        got = await stack.client.get(usage_url(chain.team), headers=bearer(stack.admin_token))
+        assert got.status_code == 200, got.text
+        body = got.json()
+        assert (body["glossary_terms"], body["glossary_terms_withdrawn"]) == (3, 2), body
+        # Usage is per folder: the Project and Organization above count none of the Team's terms.
+        for folder in (chain.project, chain.org):
+            above = await stack.client.get(usage_url(folder), headers=bearer(stack.admin_token))
+            assert above.status_code == 200, above.text
+            assert (above.json()["glossary_terms"], above.json()["glossary_terms_withdrawn"]) == (
+                0,
+                0,
+            )
+
+
+async def test_a_live_glossary_term_blocks_the_purge_and_nothing_is_removed(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        glossary = Glossary(stack, chain)
+        term_id, _versions = await glossary.rejected_then_withdrawn(chain.team, "Leftover ID")
+        await glossary.approve(chain.team, "Live ID")
+        gone, _ = await published(stack, chain.team)
+        await soft_delete(stack, gone)
+
+        refused = await stack.client.post(purge_url(chain.team), headers=bearer(stack.admin_token))
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["type"] == "urn:dc:problem:folder-not-empty"
+        assert refused.json()["blockers"] == [{"kind": "glossary_terms", "count": 1}]
+        assert count(stack, sql, "glossary_term", "folder_id = %s", chain.team) == 2
+        assert count(stack, sql, "glossary_term", "id = %s", term_id) == 1
+        assert count(stack, sql, "contract", "id = %s", gone) == 1
+
+
+async def test_the_purge_removes_never_approved_terms_and_only_those(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        other_team = await stack.team_in_org(chain.org, "other")
+        glossary = Glossary(stack, chain, other_team)
+        withdrawn, versions = await glossary.rejected_then_withdrawn(chain.team, "Leftover ID")
+        rejected = (await glossary.reject(chain.team, "Rejected ID"))["id"]
+        # Another folder's terms stay, the approved one and the never-approved one alike.
+        kept = (await glossary.approve(other_team, "Kept ID"))["id"]
+        kept_withdrawn, _ = await glossary.rejected_then_withdrawn(other_team, "Kept Leftover")
+        assert count(stack, sql, "glossary_notice_dismissal", "version_id = %s", versions[0]) == 1
+        assert count(stack, sql, "glossary_term_key", "term_id = %s", withdrawn) >= 1
+
+        purged = await stack.client.post(purge_url(chain.team), headers=bearer(stack.admin_token))
+        assert purged.status_code == 200, purged.text
+        assert purged.json() == {
+            "folder_id": chain.team,
+            "deleted_contracts": 0,
+            "contract_versions": 0,
+            "archived_subscriber_cards": 0,
+            "card_subscriptions": 0,
+            "origin_cleared": 0,
+            "glossary_terms_withdrawn": 2,
+        }
+        for term in (withdrawn, rejected):
+            assert count(stack, sql, "glossary_term", "id = %s", term) == 0
+            assert count(stack, sql, "glossary_term_version", "term_id = %s", term) == 0
+            assert count(stack, sql, "glossary_term_key", "term_id = %s", term) == 0
+        assert count(stack, sql, "glossary_notice_dismissal", "version_id = %s", versions[0]) == 0
+        for term in (kept, kept_withdrawn):
+            assert count(stack, sql, "glossary_term", "id = %s", term) == 1
+            assert count(stack, sql, "glossary_term_version", "term_id = %s", term) >= 1
+        event = sql(
+            stack.contracts_db_url,
+            "SELECT after FROM outbox WHERE action = 'folder.purged' AND aggregate_id = %s",
+            chain.team,
+        )
+        assert len(event) == 1
+        assert event[0]["after"]["glossary_terms_withdrawn"] == 2
+
+        # Idempotent: a second purge finds nothing.
+        again = await stack.client.post(purge_url(chain.team), headers=bearer(stack.admin_token))
+        assert again.status_code == 200, again.text
+        assert again.json()["glossary_terms_withdrawn"] == 0
+
+
+async def test_the_purge_bypass_never_reaches_an_approved_term(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    """With the purge setting on, the triggers still refuse a term that was ever approved."""
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        glossary = Glossary(stack, chain)
+        approved = await glossary.approve(chain.team, "Approved ID")
+        change = await glossary_post(
+            stack,
+            f"/terms/{approved['id']}/proposals",
+            glossary.editor,
+            term_body("Approved ID", glossary.editor_id, unit="k"),
+        )
+        await glossary_post(
+            stack,
+            f"/proposals/{change['proposal']['id']}/reject",
+            glossary.steward,
+            {"reason": "Keep the unit."},
+        )
+        deprecated = await glossary.deprecate(chain.team, "Retired ID")
+        url = stack.contracts_db_url.replace("postgresql+psycopg://", "postgresql://")
+        statements = (
+            # Even the rejected change of an approved term stays.
+            (
+                "DELETE FROM glossary_term_version WHERE state = 'rejected' AND term_id = %s",
+                approved,
+            ),
+            ("DELETE FROM glossary_term_version WHERE term_id = %s", approved),
+            ("DELETE FROM glossary_term WHERE id = %s", approved),
+            ("DELETE FROM glossary_term_version WHERE term_id = %s", deprecated),
+            ("DELETE FROM glossary_term WHERE id = %s", deprecated),
+        )
+        with psycopg.connect(url, autocommit=True) as conn:
+            for statement, term in statements:
+                with conn.transaction():
+                    conn.execute("SELECT set_config('dc.folder_purge', 'on', true)")
+                    with pytest.raises(psycopg.errors.RaiseException):
+                        conn.execute(statement, (term["id"],))
+        assert count(stack, sql, "glossary_term", "folder_id = %s", chain.team) == 2
+        assert count(stack, sql, "glossary_term_version", "term_id = %s", approved["id"]) == 2
+        assert count(stack, sql, "glossary_term_version", "term_id = %s", deprecated["id"]) == 1

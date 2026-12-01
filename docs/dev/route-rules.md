@@ -2031,10 +2031,13 @@ None of these is routed by the gateway or listed in the OpenAPI documents.
   - Folder usage for a folder delete. Identity calls it with the caller's forwarded bearer token.
   - `folder:delete` at the folder (Global admin only). Counts only. Internal, never in OpenAPI and
     never routed by the gateway.
-  - Answers
-    `{folder_id, contracts, templates, subscriber_cards, deleted_contracts, archived_subscriber_cards}`:
-    - the first three count blockers and the last two count leftovers, as defined in
+  - Answers `{folder_id, contracts, templates, subscriber_cards, glossary_terms, deleted_contracts,
+    archived_subscriber_cards, glossary_terms_withdrawn}`:
+    - the first four count blockers and the last three count leftovers, as defined in
       [Folder deletion](api-design-decisions.md#folder-deletion).
+    - `glossary_terms` counts terms that are proposed, approved or deprecated, and
+      `glossary_terms_withdrawn` the terms that were only ever rejected or withdrawn.
+    - Identity answers 503 when a key is missing, so identity and contracts are upgraded together.
 - `POST /internal/v1/contracts/folders/{folder_id}/purge`
   - Permanent removal of a folder's leftovers. Identity calls it after every blocker is zero.
   - `folder:delete`, with the forwarded bearer token. 409 `folder-not-empty` (with `blockers`) if a
@@ -2042,9 +2045,9 @@ None of these is routed by the gateway or listed in the OpenAPI documents.
   - Removes the contracts service's leftovers listed in [Folder deletion](api-design-decisions.md#folder-deletion), and clears the origin link of
     copies made from a purged contract.
   - Idempotent.
-  - Answers the removed counts.
+  - Answers the removed counts, `glossary_terms_withdrawn` among them.
   - Audit `folder.purged` (counts only).
-  - Immutable rows are deleted under the delete bypass of migration 0017 (see [Folder deletion](api-design-decisions.md#folder-deletion)).
+  - Immutable rows are deleted under the delete bypass of migrations 0017 and 0020 (see [Folder deletion](api-design-decisions.md#folder-deletion)).
 - `GET /internal/v1/validation/folders/{folder_id}/usage`
   - The same for validation: `{folder_id, rule_sets, unused_rule_sets}`.
   - `rule_sets` counts folder rule sets that are in use (mandatory) and block a delete,

@@ -331,6 +331,7 @@ Only **live** things block a deletion, listed as `blockers` in the `folder-not-e
 - contracts that are not soft-deleted, in any lifecycle state, drafts included;
 - templates;
 - subscriber cards that are not archived;
+- glossary terms that are proposed, approved or deprecated;
 - rule sets that are **in use**, that is mandatory;
 - the local groups, service accounts and Entra registrations the folder owns.
 
@@ -343,6 +344,8 @@ folder's rule sets. Pins on soft-deleted contracts go with those contracts.
 - contracts that were already soft-deleted, with their versions, references, attachments and ended
   pins;
 - archived subscriber cards, with their members, notices, webhook secret and ended pins;
+- glossary terms that were only ever rejected or withdrawn, with their versions, search keys and
+  notice dismissals. A term that was approved once is never deleted, not even by this purge;
 - rule sets that are not mandatory, with every published version.
 
 A copy made from a purged contract lives on and loses only its origin link. The check
@@ -363,10 +366,11 @@ milliseconds of the round trip could be left orphaned. Nobody can reach it, beca
 longer resolves for any permission check, and the audit trail records it.
 
 Published versions of live contracts stay immutable. The delete bypass of the migrations contracts
-0017 and validation 0008 is local to the transaction. It applies only to these rows:
+0017 and 0020 and validation 0008 is local to the transaction. It applies only to these rows:
 
 - rows of a soft-deleted contract;
 - an ended pin of an archived card or a deleted contract;
+- a glossary term, and its versions, that never had an approved version;
 - a folder rule set that is not mandatory.
 
 ### The `notifier` role

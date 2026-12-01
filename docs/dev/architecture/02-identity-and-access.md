@@ -219,9 +219,11 @@ Folders never move and never change their slug.
 A Global admin deletes a folder only when nothing live is inside it (`folder:delete`,
 `DELETE /api/v1/identity/folders/{folder_id}`; never Root). `identity` asks `contracts` and
 `validation` what the folder still holds, with the caller's own bearer token. When something live
-remains, it refuses with 409 `folder-not-empty` and a `blockers` list. Contracts that are already
-soft-deleted, archived cards and rule sets that are not mandatory go with the folder. The folder's
-grants go in the same transaction, and one `folder.deleted` audit event keeps the record.
+remains, it refuses with 409 `folder-not-empty` and a `blockers` list. A glossary term that is
+proposed, approved or deprecated is live too, so a folder that holds terms is never deleted.
+Contracts that are already soft-deleted, archived cards, rule sets that are not mandatory and
+glossary terms that were only ever rejected or withdrawn go with the folder. The folder's grants go
+in the same transaction, and one `folder.deleted` audit event keeps the record.
 
 Grants follow four rules:
 

@@ -2,7 +2,10 @@
 
 Quick 261119-0v1. ``GET /internal/v1/contracts/folders/{folder_id}/usage`` answers counts only:
 the **blockers** (``contracts`` not soft-deleted in any state, ``templates``, ``subscriber_cards``
-not archived) and the **purges** (``deleted_contracts``, ``archived_subscriber_cards``).
+not archived, ``glossary_terms`` proposed, approved or deprecated) and the **purges**
+(``deleted_contracts``, ``archived_subscriber_cards``, ``glossary_terms_withdrawn``: terms only
+ever rejected or withdrawn). Identity rejects an answer that lacks any of these keys (503), so
+identity and contracts are upgraded together.
 ``POST /internal/v1/contracts/folders/{folder_id}/purge`` permanently removes the purgeable rows
 (see ``dc_contracts.folder_purge``) and refuses with 409 ``folder-not-empty`` while a blocker
 is left.
@@ -35,8 +38,10 @@ class ContractsFolderUsageOut(BaseModel):
     contracts: int
     templates: int
     subscriber_cards: int
+    glossary_terms: int
     deleted_contracts: int
     archived_subscriber_cards: int
+    glossary_terms_withdrawn: int
 
 
 class ContractsFolderPurgeOut(BaseModel):
@@ -46,6 +51,7 @@ class ContractsFolderPurgeOut(BaseModel):
     archived_subscriber_cards: int
     card_subscriptions: int
     origin_cleared: int
+    glossary_terms_withdrawn: int
 
 
 async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
@@ -66,7 +72,7 @@ async def contracts_folder_usage(
 
 @internal_router.post(
     "/folders/{folder_id}/purge",
-    summary="Purge the deleted contracts and archived cards of a folder (internal)",
+    summary="Purge the leftovers of a folder (internal)",
     response_model=ContractsFolderPurgeOut,
     dependencies=[require("folder:delete", target=_path_folder_id)],
 )

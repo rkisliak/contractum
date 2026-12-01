@@ -105,6 +105,12 @@ class TooManyMatches(Exception):
     """The target produced more matches than the cap."""
 
 
+class BoundCondition(Protocol):
+    """A compiled condition with its job-wide bindings fixed; evaluates one matched node."""
+
+    def evaluate(self, this: Any) -> bool | ErrorCode: ...
+
+
 class ExpressionEngine(Protocol):
     name: str
     version: str
@@ -112,6 +118,13 @@ class ExpressionEngine(Protocol):
     def compile(self, expression: str, dsl_version: str = "cel-1") -> Any: ...
 
     def evaluate(self, compiled: Any, bindings: Mapping[str, Any]) -> bool | ErrorCode: ...
+
+    def bind(self, compiled: Any, shared: Mapping[str, Any]) -> BoundCondition:
+        """Fix every binding except ``this`` once per rule (``contract``, ``ctx``, the cel-2 ones).
+
+        ``bind(c, shared).evaluate(node)`` must equal ``evaluate(c, {"this": node, **shared})``.
+        """
+        ...
 
     def compiled_size(self, compiled: Any) -> int: ...
 

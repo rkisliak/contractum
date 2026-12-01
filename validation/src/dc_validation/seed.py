@@ -1041,8 +1041,9 @@ ODCS_PUBLICATION_V2: Final[RuleSetContent] = RuleSetContent.model_validate(
 # a rule here; a URL that is not a term binding is not in the map and is not judged. The target is
 # every schema property at any depth (``..properties``, where ``dc_odcs.terms`` reads bindings)
 # that has ``authoritativeDefinitions``: an unbound column is never evaluated, which keeps the
-# scale probe cheaper than a plain ``properties[*]`` rule (each evaluation that reads ``refs``
-# converts the whole map). ``ODCS_GLOSSARY_V1`` is never edited: migration 0011 stores its hash.
+# scale probe cheaper than a plain ``properties[*]`` rule (``refs`` itself is converted once per
+# rule, see ``CelEngine.bind``). ``ODCS_GLOSSARY_V1`` is never edited: migration 0011 stores its
+# hash.
 
 PLATFORM_ODCS_GLOSSARY_ID: Final[UUID] = UUID("4d213c5f-0b60-4fb2-9287-94169f6d720a")
 PLATFORM_ODCS_GLOSSARY_V1_ID: Final[UUID] = UUID("c05c763e-7f44-45a2-a42b-84ba63a60a26")

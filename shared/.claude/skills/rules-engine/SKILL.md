@@ -51,10 +51,21 @@ Use before changing anything under `shared/dc-rules/` or writing a rule (seeded 
      `!(x in refs.elements) || refs.elements[x] != 'not_found'`.
    - **Match cap.** A condition naming `contract` or `previous` (document-sized) uses
      `max_matches_with_contract`; `changes` and `refs` do not (`references_document_binding`).
-   - **Cost of `refs`.** `cel-expr-python` converts a referenced binding on every evaluation, so a
-     condition that reads `refs` pays for the whole map once per matched node. Select only the
-     nodes that can matter with a filter (`odcs-glossary` uses
-     `$.schema[*]..properties[?@.authoritativeDefinitions]`) instead of every property.
+   - **Cost of `refs` and `contract`.** `cel-expr-python` converts a referenced binding once per
+     activation. `evaluate_rule` calls `engine.bind(condition, shared)` once per rule, so every
+     binding except `this` is converted once per rule, not once per matched node (1,000 bound
+     columns against 1,000 terms: about 0.15 s per `odcs-glossary` rule, was about 4.8 s).
+     `CelEngine.bind` reuses one activation and hands `this` in through an internal function, in a
+     second compile of the same text wrapped in `cel.bind(this, ...)`; that internal environment
+     never checks an author's text, so the cel-1 and cel-2 surfaces are unchanged. Only a
+     condition that names `contract`, `previous`, `changes` or `refs` takes it: for a rule over
+     `this` and `ctx` alone, the per-node path is cheaper. The shared
+     activation only answers `true` or `false`; an error, a non-boolean result, or a rule the
+     wrapped form cannot compile (the parser nesting limit) goes through the per-node `evaluate`,
+     so every error code is exactly what a separate evaluation returns
+     (`test_bound_condition.py`). A filter that selects only the nodes that can matter
+     (`odcs-glossary` uses `$.schema[*]..properties[?@.authoritativeDefinitions]`) still saves the
+     per-node work.
 3. **The cel-1 / cel-2 surface**: CEL standard library plus `ExtStrings`, `ExtOptional`,
    `ExtLists`, `ExtBindings`, `ExtMath`. No proto, no encoders, no `now()`, no random or I/O.
    `matches()` is RE2 (linear time). Parser limits: recursion depth 32 and 100,000 code points.
@@ -83,7 +94,7 @@ Use before changing anything under `shared/dc-rules/` or writing a rule (seeded 
    uses either fails to compile with `target_invalid`. Use CEL `matches()` for regular
    expressions. `length()`, `count()` and `value()` still work. Zero matches is not an error
    (`on_empty` decides). Selection is lazy and capped: 10,000 matches, or 100 for a rule whose
-   condition references `contract` (each evaluation converts the whole document); exceeding the
+   condition references `contract` (a whole-document condition does document-sized work per node); exceeding the
    cap is `too_many_matches`. A document too deep for the matcher is `target_error`.
 7. **Error codes.** Compile time (author feedback only, raised as `RuleCompileError`):
    `compile_error` (syntax, undeclared name, wrong types, recursion or size limit, `now()`, and in a

@@ -20,6 +20,7 @@ from dc_rules.model import (
 )
 from dc_rules.ports import (
     ERROR_MESSAGES,
+    BoundCondition,
     ErrorCode,
     ExpressionEngine,
     Limits,
@@ -36,6 +37,7 @@ from dc_rules.ports import (
 __all__ = [
     "DSL_VERSION",
     "ERROR_MESSAGES",
+    "BoundCondition",
     "ErrorCode",
     "ExpressionEngine",
     "Fixture",

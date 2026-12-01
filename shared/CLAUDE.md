@@ -217,10 +217,12 @@ The platform libraries every service builds on. Each is its own uv workspace mem
 ### dc-rules
 
 - `model.py` (`RuleDef`, `RuleSetContent`, canonical JSON and content hash), `ports.py` (the
-  `ExpressionEngine` and `Targeter` ports, `Limits`, `ErrorCode`), `cel_engine.py` (the CEL adapter
-  over `cel-expr-python`, with the `cel-1` and `cel-2` surfaces), `targets.py` (the strict RFC 9535
-  JSONPath adapter), `evaluator.py` (`evaluate_rule`), `normalize.py` (`normalize_document`),
-  `functions.py` (the `dc.*` helpers such as `dc.type_coherent`).
+  `ExpressionEngine` and `Targeter` ports, `BoundCondition`, `Limits`, `ErrorCode`),
+  `cel_engine.py` (the CEL adapter over `cel-expr-python`, with the `cel-1` and `cel-2` surfaces;
+  `bind` converts the job-wide bindings once per rule and leaves every error to the per-node
+  path), `targets.py` (the strict RFC 9535 JSONPath adapter), `evaluator.py` (`evaluate_rule`),
+  `normalize.py` (`normalize_document`), `functions.py` (the `dc.*` helpers such as
+  `dc.type_coherent`).
 - `checks.py`: the rule-set check (`static_problems`, `check_units`, `assemble_check`,
   `FIXTURE_CODES`; the worker answers its units). `check_units` takes an injected `changes_for`, so
   fixture `changes` come from the caller's classifier and `dc_rules` imports no other `dc_*`

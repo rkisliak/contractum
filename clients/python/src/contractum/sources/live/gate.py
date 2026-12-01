@@ -100,6 +100,13 @@ TEMPLATES: dict[str, Template] = {
     "pg.columns": Template(
         "postgres", "Select", _CATALOG | frozenset({"Alias", "GT", "NEQ", "Order", "Ordered"})
     ),
+    # The columns of every relation of one schema (or of every user schema) for a catalog
+    # export: names, type parts, NOT NULL and the column comment from pg_description, in schema,
+    # table and column order. No table row is read and no function is called; the type text is
+    # built by the client as for pg.columns.
+    "pg.catalog": Template(
+        "postgres", "Select", _CATALOG | frozenset({"Alias", "GT", "NEQ", "Order", "Ordered"})
+    ),
     # The relation names of one schema, in name order (connection checks).
     "pg.tables": Template(
         "postgres", "Select", (_CATALOG - {"Not"}) | frozenset({"Order", "Ordered"})

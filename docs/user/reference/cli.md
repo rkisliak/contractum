@@ -24,6 +24,36 @@ contractum [OPTIONS] COMMAND [ARGS]...
 | `--no-color` | flag |  | Do not use colors. |
 | `-q`, `--quiet` | flag |  | Print only results and errors. |
 
+### `contractum catalog`
+
+Export a live source's column inventory to a file.
+
+```text
+contractum catalog [OPTIONS] COMMAND [ARGS]...
+```
+
+#### `contractum catalog export`
+
+Write the column names, types, nullability and comments of SOURCE to PATH.
+
+SOURCE is a URL such as `postgresql://USER@HOST:5432/DATABASE`, or the name of a `[sources.NAME]` profile in the profiles file, as for `contractum source test`. No table row and no value is read, and nothing is sent to Contractum: upload the file in the glossary screen or through the API. The file never names the host, the user or the database. An existing PATH is kept unless `--force` is given. Exit 0 on success, 2 on any failure.
+
+```text
+contractum catalog export [OPTIONS] SOURCE
+```
+
+| Argument | Required |
+| --- | --- |
+| `SOURCE` | yes |
+
+| Option | Takes | Default | Description |
+| --- | --- | --- | --- |
+| `--schema` | `NAME` |  | Export the tables of this schema only (default: every user schema). |
+| `-o`, `--output` | `PATH` | required | The file to write (JSON). |
+| `--force` | flag |  | Replace PATH when it exists. |
+| `--timeout` | `SECONDS` |  | Stop the catalog read after SECONDS (default 60, at most 600). |
+| `--max-columns` | `N` |  | Stop when the catalog holds more than N columns (default 5000). |
+
 ### `contractum compare`
 
 Test DATA against two versions of a contract and show which checks changed.

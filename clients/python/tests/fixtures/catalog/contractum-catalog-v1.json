@@ -1,0 +1,64 @@
+{
+  "format": "contractum-catalog",
+  "generated_at": "2026-12-01T00:00:00Z",
+  "source": {
+    "adapter": "postgres"
+  },
+  "tables": [
+    {
+      "columns": [
+        {
+          "comment": null,
+          "name": "line_no",
+          "nullable": false,
+          "type": "integer"
+        },
+        {
+          "comment": "Stock keeping unit",
+          "name": "sku",
+          "nullable": true,
+          "type": "char(12)"
+        }
+      ],
+      "name": "Order Lines",
+      "schema": "glossary_export"
+    },
+    {
+      "columns": [
+        {
+          "comment": "Customer key",
+          "name": "customer_id",
+          "nullable": false,
+          "type": "bigint"
+        },
+        {
+          "comment": "Primary contact email",
+          "name": "email",
+          "nullable": true,
+          "type": "varchar(320)"
+        },
+        {
+          "comment": null,
+          "name": "balance",
+          "nullable": false,
+          "type": "numeric(12,2)"
+        },
+        {
+          "comment": null,
+          "name": "tags",
+          "nullable": true,
+          "type": "text[]"
+        },
+        {
+          "comment": null,
+          "name": "created_at",
+          "nullable": true,
+          "type": "timestamptz"
+        }
+      ],
+      "name": "customers",
+      "schema": "glossary_export"
+    }
+  ],
+  "version": 1
+}

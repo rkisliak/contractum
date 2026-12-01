@@ -38,6 +38,7 @@ from contractum.sources.live import (
     TableRef,
     typemap,
 )
+from contractum.sources.live.catalog import DEFAULT_MAX_COLUMNS, CatalogAdapter, CatalogColumn
 from contractum.sources.live.limits import MAX_BYTES, Deadline, SampleLimits, checked_limits
 from contractum.sources.live.redact import Redactor, quiet_driver_loggers
 from contractum.sources.live.spec import split_name
@@ -279,6 +280,39 @@ class SqlSource:
             schema = self._adapter.columns(ref, handle)
         self._schemas[ref.parts] = schema
         return schema
+
+    def catalog(
+        self,
+        schema: str | None,
+        timeout: int | None = None,
+        max_columns: int = DEFAULT_MAX_COLUMNS,
+    ) -> list[CatalogColumn]:
+        """The column inventory of ``schema`` (of every user schema when None): no row is read.
+
+        The catalog statements are bounded by ``timeout`` seconds, as in ``resolve``. More than
+        ``max_columns`` columns stop the export with a ``truncated-catalog`` error. Ctrl-C
+        cancels the running statement, closes the connection and is raised again.
+        """
+        adapter = self._adapter
+        if not isinstance(adapter, CatalogAdapter):
+            raise UsageError(f"a {adapter.label} source cannot export its catalog")
+        if max_columns < 1:
+            raise UsageError("--max-columns must be at least 1")
+        seconds = checked_limits(None, timeout).timeout
+        self.open()
+        try:
+            with self._catalog(seconds), self._guard("refused-statement"):
+                columns = adapter.catalog_columns(schema)
+        except KeyboardInterrupt:
+            self._interrupt()
+            raise
+        if len(columns) > max_columns:
+            raise SourceError(
+                "truncated-catalog",
+                f"the catalog holds more than {max_columns} columns",
+                hint="export one schema at a time with --schema, or raise --max-columns",
+            )
+        return columns
 
     def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:
         """The first ``limits.rows`` rows of ``columns`` (catalog names) of ``ref``.

@@ -34,6 +34,7 @@ _TEXTS: dict[str, tuple[str, ...]] = {
     "pg.resolve": (pg._RESOLVE_IN_SCHEMA, pg._RESOLVE_ANY_SCHEMA),
     "pg.names": (pg._NAMES_IN_SCHEMA, pg._NAMES_ANY_SCHEMA),
     "pg.columns": (pg._COLUMNS,),
+    "pg.catalog": (pg._CATALOG_IN_SCHEMA, pg._CATALOG_ANY_SCHEMA),
     "pg.tables": (pg._TABLES,),
     "pg.sample": (_SAMPLE,),
     "mssql.resolve": (ms._RESOLVE_IN_SCHEMA, ms._RESOLVE_ANY_SCHEMA),
@@ -72,6 +73,7 @@ _GOLDEN: dict[str, set[str]] = {
     "pg.resolve": _CATALOG,
     "pg.names": _CATALOG,
     "pg.columns": _CATALOG | {"Alias", "GT", "NEQ", "Order", "Ordered"},
+    "pg.catalog": _CATALOG | {"Alias", "GT", "NEQ", "Order", "Ordered"},
     "pg.tables": (_CATALOG - {"Not"}) | {"Order", "Ordered"},
     "pg.sample": {"Column", "From", "Identifier", "Limit", "Literal", "Select", "Table"},
     "mssql.resolve": _CATALOG - {"Not"},
@@ -693,3 +695,28 @@ def test_a_tsql_statement_without_sqlglot_names_the_sqlserver_extra(
 
     with pytest.raises(ExtraNotInstalledError, match="sqlserver"):
         gate.check(gate.Statement("mssql.sample", "tsql", _MSSQL_SAMPLE))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # A sample read dressed as the catalog export: a table row instead of the catalog.
+        'SELECT "id" FROM "public"."orders" LIMIT 1',
+        # The comment read through a catalog helper function.
+        pg._CATALOG_IN_SCHEMA.replace("d.description", "col_description(c.oid, a.attnum)", 1),
+        # A table row instead of the comment (a subquery); stacking and row locks are in
+        # _BYPASSES, which run against every template.
+        pg._CATALOG_IN_SCHEMA.replace(
+            "d.description", '(SELECT "email" FROM "public"."customers" LIMIT 1)', 1
+        ),
+    ],
+)
+def test_a_mutated_catalog_export_statement_is_refused(text: str) -> None:
+    _refused("pg.catalog", text)
+
+
+def test_the_catalog_export_statements_pass_the_gate() -> None:
+    for text, params in ((pg._CATALOG_IN_SCHEMA, ("sales",)), (pg._CATALOG_ANY_SCHEMA, ())):
+        cursor = _Cursor()
+        gate.execute_readonly(cursor, gate.Statement("pg.catalog", "postgres", text, params))
+        assert cursor.sent == [(text, params or None)]

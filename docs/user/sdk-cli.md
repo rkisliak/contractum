@@ -549,6 +549,35 @@ contractum compare data/orders.parquet --contract payments.orders --json compare
 - It works on files and DataFrames only. It refuses `--source`, because it would read a live
   table once per version. Test a live table with `contractum test`.
 
+## Export a catalog for the glossary
+
+`contractum catalog export` writes the column inventory of a live database to a local JSON file.
+A glossary steward uploads that file to seed candidate terms. The CLI never sends it anywhere:
+
+```bash
+contractum catalog export postgresql://reader@db.example.com:5432/shop --schema sales -o sales-catalog.json
+contractum catalog export warehouse -o catalog.json --force
+```
+
+- SOURCE is a source URL or a saved source profile, as for `contractum source test`. The
+  password comes from the environment or the OS keyring.
+- The file holds, for each table, the column names, types, nullability and comments.
+  It also holds the export time and the adapter kind, such as `postgres`.
+- The file never holds a value from a table row. It also never names the host, the user, the
+  database or a credential. The export runs catalog statements only and reads no table row.
+- Comments longer than 1,000 characters are cut.
+- `--schema NAME` exports one schema. Without it, every user schema is exported.
+- `-o PATH` is required. An existing file is kept unless you add `--force`. The file is
+  replaced in one step, so a reader never sees half a file.
+- `--timeout SECONDS` bounds the catalog read (default 60, at most 600).
+- `--max-columns N` stops the export when the catalog holds more than N columns (default 5,000).
+  Export one schema at a time when you reach it.
+- The command prints the column and table counts and the path. It exits 0 on success and 2 on
+  any error.
+
+Upload the file in the web UI or through the API. The server refuses an upload larger than its
+cap, which is 1 MiB by default. Split a large export with `--schema`.
+
 ## Use the pytest plugin
 
 Installing the package registers a pytest plugin, which costs nothing until a test uses it. Add
@@ -772,6 +801,8 @@ The Airflow, dbt and Dagster recipes run on a worker that has `contractum` insta
 - **Live tables.** A live test only reads, through fixed and checked statements. Database
   passwords, keys and tokens come from the environment or the OS keyring, never from the URL.
   They never appear in output or reports. See [Read-only by design](live-sources.md#read-only-by-design).
+- **Catalog export.** `catalog export` reads catalog metadata only and writes a local file. It
+  sends nothing to Contractum (see [Export a catalog for the glossary](#export-a-catalog-for-the-glossary)).
 
 ## Troubleshooting
 

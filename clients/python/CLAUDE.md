@@ -34,6 +34,10 @@ workspace and root ruff, so the server gates (lock, lint, coverage) never see th
 - Only `sources/live/gate.py` executes a statement (`execute_readonly`, fixed templates checked
   with sqlglot before sending). No other module calls `execute` on a driver
   (`tests/unit/test_execute_choke_point.py`); a new adapter adds its templates to the gate.
+- `contractum catalog export` (`cli/catalog.py` over `sources/live/catalog.py`) reads column
+  names, types, nullability and comments through each adapter's `*.catalog` template and writes
+  only a local `contractum-catalog` v1 file: no row read, no request to Contractum, and no host,
+  user, database or value field in the file (`tests/unit/sources/live/test_catalog.py`).
 
 ## Rules
 

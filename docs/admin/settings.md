@@ -67,6 +67,21 @@ seconds.
 | **Reminder lead times (days before sunset)** (`sunset_lead_days`) | contracts `DC_SUNSET_LEAD_DAYS` (30 and 7) | 1 to 5 entries, each 1 to 365, no duplicates | When sunset reminders go out. |
 | **Allowed webhook hosts** (`webhook_allowed_hosts`) | empty | up to 100 entries: an exact host or `*.example.com` | The hosts a webhook may call. |
 
+**Email templates.** A template exists for each notice type, plus **Other notices** for any type
+without its own. The body can use these parts:
+
+- `{details}`: the card, event, contract and version lines.
+- `{breaking_changes}`: the breaking changes per pinned version. Only for
+  **Published with breaking changes**.
+- `{affected_contracts}`: the card's affected contracts and pinned versions, then the term page
+  link. Only for **Glossary term changed (breaking)**.
+- `{term_url}`: the term page path, `/glossary/terms/<term id>`. Only for
+  **Glossary term changed (breaking)**.
+
+A part that does not apply to the notice is left empty. The default subject of a breaking term
+notice is "A glossary term your subscription depends on changed". A body you saved before
+`{affected_contracts}` existed does not show the list until you add the placeholder.
+
 **Allowed webhook hosts.**
 
 - The list is required. An empty list allows **no** webhook host.

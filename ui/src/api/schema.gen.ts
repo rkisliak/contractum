@@ -6948,7 +6948,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "contract.version.published" | "contract.version.breaking_published" | "contract.latest.changed" | "contract.version.deprecated" | "contract.version.sunset_approaching" | "contract.version.unpublish_blocked" | "card.subscription.removed" | "generic";
+            event_type: "contract.version.published" | "contract.version.breaking_published" | "contract.latest.changed" | "contract.version.deprecated" | "contract.version.sunset_approaching" | "contract.version.unpublish_blocked" | "card.subscription.removed" | "glossary.term.breaking_approved" | "generic";
             /** Subject */
             subject?: string | null;
         };

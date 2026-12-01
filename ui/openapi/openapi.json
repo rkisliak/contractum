@@ -8839,6 +8839,7 @@
               "contract.version.sunset_approaching",
               "contract.version.unpublish_blocked",
               "card.subscription.removed",
+              "glossary.term.breaking_approved",
               "generic"
             ],
             "title": "Event Type",

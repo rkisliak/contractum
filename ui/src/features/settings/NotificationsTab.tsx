@@ -36,6 +36,10 @@ export const EVENT_OPTIONS = [
   { value: "contract.version.sunset_approaching", label: "Sunset approaching" },
   { value: "contract.version.unpublish_blocked", label: "Unpublish blocked" },
   { value: "card.subscription.removed", label: "Pin removed" },
+  {
+    value: "glossary.term.breaking_approved",
+    label: "Glossary term changed (breaking)",
+  },
   { value: "generic", label: "Other notices" },
 ] as const;
 
@@ -58,6 +62,8 @@ const BODY_PLACEHOLDERS = [
   "subject",
   "details",
   "breaking_changes",
+  "affected_contracts",
+  "term_url",
   "contract_id",
   "notice_id",
   "occurred_at",

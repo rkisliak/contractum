@@ -132,3 +132,22 @@ async def test_a_peer_about_that_is_not_200_reads_as_unreachable() -> None:
     assert out.status == "unreachable"
     assert out.version is None
     assert out.setting_defaults == {}
+
+
+def test_the_preview_event_types_are_the_platform_event_types() -> None:
+    from typing import get_args
+
+    from dc_core.platform_settings import EVENT_TYPES
+
+    assert get_args(settings_api.EventTypeName) == EVENT_TYPES
+
+
+@pytest.mark.parametrize("event_type", ["glossary.term.breaking_approved", "generic"])
+def test_the_preview_sample_fills_every_body_placeholder(event_type: str) -> None:
+    from dc_core.platform_settings import BODY_PLACEHOLDERS
+
+    fields = settings_api._preview_fields(event_type, "s")
+    assert set(BODY_PLACEHOLDERS) <= set(fields)
+    term = event_type == "glossary.term.breaking_approved"
+    assert bool(fields["affected_contracts"]) is term
+    assert fields["term_url"].startswith("/glossary/terms/") is term

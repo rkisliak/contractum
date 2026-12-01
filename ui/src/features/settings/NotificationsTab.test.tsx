@@ -40,6 +40,7 @@ const EVENTS = [
   "contract.version.sunset_approaching",
   "contract.version.unpublish_blocked",
   "card.subscription.removed",
+  "glossary.term.breaking_approved",
   "generic",
 ];
 const DEFAULT_SUBJECT = (event: string) => `[Contractum] {odcs} ${event}`;
@@ -170,6 +171,7 @@ describe("the Notifications tab", () => {
       "Sunset approaching",
       "Unpublish blocked",
       "Pin removed",
+      "Glossary term changed (breaking)",
       "Other notices",
     ]);
     expect(screen.getByLabelText("Subject")).toHaveValue(
@@ -179,6 +181,11 @@ describe("the Notifications tab", () => {
     expect(
       screen.getAllByLabelText("Placeholders you can use")[0],
     ).toHaveTextContent("{card}");
+    const bodyPlaceholders = screen.getAllByLabelText(
+      "Placeholders you can use",
+    )[1];
+    expect(bodyPlaceholders).toHaveTextContent("{affected_contracts}");
+    expect(bodyPlaceholders).toHaveTextContent("{term_url}");
   });
 
   it("saves the whole section with If-Match and stores only what differs from the defaults", async () => {

@@ -787,9 +787,12 @@ EventTypeName = Literal[
     "contract.version.sunset_approaching",
     "contract.version.unpublish_blocked",
     "card.subscription.removed",
+    "glossary.term.breaking_approved",
     "generic",
 ]
 _BREAKING_EVENT = "contract.version.breaking_published"
+_TERM_BREAKING_EVENT = "glossary.term.breaking_approved"
+_SAMPLE_TERM_URL = "/glossary/terms/99999999-aaaa-4bbb-8ccc-dddddddddddd"
 PREVIEW_FIELD_MAX = 20_000
 
 
@@ -809,13 +812,21 @@ class IdentityNotificationPreviewOut(BaseModel):
 def _preview_fields(event_type: str, subject: str) -> dict[str, str]:
     """The fixed sample a template is previewed with: ODCS id ``orders``, semver ``1.2.0``, the
     card "Analytics team", a sunset 30 days ahead, two detail lines and (breaking type only) a
-    two-line breaking block."""
+    two-line breaking block, (breaking glossary term type only) a one-contract list with the term
+    link."""
     today = datetime.now(UTC).date()
     breaking = (
         "\n\nBreaking changes for the versions your card pins:\n"
         "Pinned version 1.0.0: 2 breaking change(s)\n"
         "  property-removed /schema/0/properties/0 name orders_id -> -"
         if event_type == _BREAKING_EVENT
+        else ""
+    )
+    term = event_type == _TERM_BREAKING_EVENT
+    affected = (
+        "\n\nA breaking version of a glossary term was approved (major 1 to 2). Your card pins"
+        " these versions, bound to major 1:\n  orders: 1.2.0\nTerm page: " + _SAMPLE_TERM_URL
+        if term
         else ""
     )
     return {
@@ -832,6 +843,8 @@ def _preview_fields(event_type: str, subject: str) -> dict[str, str]:
         "subject": subject,
         "details": "Card: Analytics team\nVersion: 1.2.0",
         "breaking_changes": breaking,
+        "affected_contracts": affected,
+        "term_url": _SAMPLE_TERM_URL if term else "",
         "contract_id": "11111111-2222-4333-8444-555555555555",
         "notice_id": "66666666-7777-4888-8999-000000000000",
         "occurred_at": f"{today.isoformat()}T09:30:00+00:00",

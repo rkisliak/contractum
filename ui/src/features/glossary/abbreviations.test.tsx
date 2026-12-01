@@ -144,14 +144,15 @@ describe("Abbreviations list", () => {
     const rows = within(await table())
       .getAllByRole("row")
       .slice(1);
-    // The source badge is in the Source column and, for phones, under the word (hidden here).
+    // The word and the source are in their columns and, for phones, under the abbreviation
+    // (hidden here).
     expect(rows.map((row) => row.textContent)).toEqual([
-      "amtamountBuilt-inBuilt-in",
-      expect.stringMatching(/^rmtremittanceAcmeAcme/),
-      "qtyquantityBuilt-inBuilt-in",
+      "amtamountBuilt-inamountBuilt-in",
+      expect.stringMatching(/^rmtremittanceAcmeremittanceAcme/),
+      "qtyquantityBuilt-inquantityBuilt-in",
     ]);
     const rmt = rows[1] as HTMLElement;
-    expect(within(rmt).getByRole("rowheader")).toHaveTextContent("rmt");
+    expect(within(rmt).getByRole("rowheader")).toHaveTextContent(/^rmt/);
     expect(within(rmt).getByTitle("local:ada")).toBeVisible();
   });
 
@@ -249,6 +250,9 @@ describe("Abbreviations list", () => {
       .getAllByRole("row")
       .slice(1);
     expect(rows[0]).toHaveTextContent(/^rmtremittanceOrganization/);
+    expect(
+      within(rows[0] as HTMLElement).getAllByText("Organization"),
+    ).toHaveLength(2);
     expect(screen.queryByRole("combobox", { name: "Organization" })).toBeNull();
   });
 

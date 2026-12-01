@@ -21,6 +21,7 @@ import { EmptyState, Skeleton } from "@/components/states";
 import { useCapabilities } from "@/features/access/useCapabilities";
 import { useHeldAccess } from "@/features/access/useHeldAccess";
 import { useFolderList } from "@/features/folders/api";
+import { cx } from "@/lib/cx";
 import { problemOf } from "@/lib/unexpected";
 import { AddAbbreviationDialog } from "./AddAbbreviationDialog";
 import { useAbbreviations, useRemoveAbbreviation } from "./api";
@@ -155,16 +156,13 @@ export function AbbreviationsPage({
       id: "abbr",
       header: copy.abbreviation,
       rowHeader: true,
-      cell: (row) => <span className={styles.abbr}>{row.abbr}</span>,
-    },
-    {
-      id: "expansion",
-      header: copy.standsFor,
-      // Below 768px the source badge follows under the word, so the row fits the screen.
+      // Below 768px the word and the source follow under the abbreviation, so the row keeps its
+      // width for the text and the remove action stays on screen.
       cell: (row) => (
         <div className={styles.termCell}>
-          {row.expansion}
-          <span className={styles.phoneBadges}>
+          <span className={styles.abbr}>{row.abbr}</span>
+          <span className={cx(styles.phoneDetails, styles.badgeBox)}>
+            <span className={styles.phoneWord}>{row.expansion}</span>
             <SourceBadge
               row={row}
               organization={orgName(row.organization_id)}
@@ -172,6 +170,12 @@ export function AbbreviationsPage({
           </span>
         </div>
       ),
+    },
+    {
+      id: "expansion",
+      header: copy.standsFor,
+      hideBelow: 768,
+      cell: (row) => row.expansion,
     },
     {
       id: "source",

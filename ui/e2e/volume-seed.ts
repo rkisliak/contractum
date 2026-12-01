@@ -1443,6 +1443,7 @@ export async function ensureVolumeData(
   const longTemplate = await ensureTemplates(api, ledger, folders);
   const longTerm = await ensureLongTerm(api, ledger, org1);
   const longProposal = await ensureLongProposal(api, ledger, org1);
+  await ensureLongAbbreviation(api, ledger, org1);
   const card20 = await ensureCards(
     api,
     ledger,
@@ -1618,6 +1619,41 @@ async function ensureLongProposal(
   });
   bump(ledger.created, "terms");
   return (created.body as { proposal: { id: string } }).proposal.id;
+}
+
+// ---------- the long abbreviation ----------
+
+/** The longest short form (12 characters) and word (64 characters) the abbreviation API takes. */
+const LONG_ABBREVIATION = {
+  abbr: "volabbr12345",
+  expansion: `volexpansion${"x".repeat(52)}`,
+};
+
+/** One Organization abbreviation at the limits, so the Abbreviations tab has a row to remove. */
+async function ensureLongAbbreviation(
+  api: Client,
+  ledger: Ledger,
+  org: Folder,
+): Promise<void> {
+  const listed = await api.all<{
+    abbr: string;
+    organization_id: string | null;
+  }>(
+    `glossary/abbreviations?organization_id=${org.id}&q=${LONG_ABBREVIATION.abbr}`,
+  );
+  if (
+    listed.some(
+      (row) =>
+        row.abbr === LONG_ABBREVIATION.abbr && row.organization_id === org.id,
+    )
+  ) {
+    bump(ledger.existing, "abbreviations");
+    return;
+  }
+  await api.post(`glossary/organizations/${org.id}/abbreviations`, {
+    json: LONG_ABBREVIATION,
+  });
+  bump(ledger.created, "abbreviations");
 }
 
 // ---------- the long-id contract (kept from the tracer) ----------

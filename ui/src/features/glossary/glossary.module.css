@@ -96,6 +96,34 @@
   gap: var(--spacing-2);
 }
 
+/* A badge under a cell's text: a scroll container, so a long Organization name never sets the
+ * cell's minimum width; the badge then ends in its ellipsis inside the cell. */
+.badgeBox {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Below 768px the abbreviation's word and source, under the abbreviation (Abbreviations tab). */
+.phoneDetails {
+  display: none;
+}
+
+.phoneWord {
+  max-width: 100%;
+  color: var(--color-body);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .phoneDetails {
+    display: grid;
+    /* One track as wide as the cell, so a long word wraps instead of sizing the track. */
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: var(--spacing-1);
+  }
+}
+
 /* An abbreviation as it appears in column names: real code, so monospace. */
 .abbr {
   font-family: var(--font-family-monospace);

@@ -570,6 +570,68 @@ export const glossaryCopy = {
     noVersion: "This term has no version you can link.",
     propose: "Propose missing term",
     proposeTitle: "Propose a term",
+    /** Editor hints (PICK-03..05, PICK-07): warnings and info rows, never blocking. */
+    hints: {
+      source: "Glossary",
+      heading: "Glossary hints",
+      unnamed: "(no name)",
+      none: "none",
+      lookAlike: (
+        column: string,
+        term: string,
+        matchedOn: "name" | "synonym" | "abbreviation",
+        proposed: boolean,
+        others: number,
+        more: boolean,
+      ) =>
+        `Column ${column} looks like the glossary term ${term}${
+          proposed ? " (proposed, not approved yet)" : ""
+        }: it equals the term's ${matchedOn}. Link the column if it means the same.${
+          others > 0 || more
+            ? ` ${more ? "More" : String(others)} other term${
+                others === 1 && !more ? "" : "s"
+              } match too.`
+            : ""
+        }`,
+      drift: (
+        column: string,
+        field: string,
+        mine: string,
+        term: string,
+        version: string,
+        theirs: string,
+      ) =>
+        `Column ${column} has ${field} ${mine}, but the linked term ${term} (version ${version}) says ${theirs}.`,
+      proposed: (column: string, term: string) =>
+        `Column ${column} is linked to ${term}, which is not approved yet. Its meaning can change before an approver accepts it.`,
+      deprecated: (column: string, term: string) =>
+        `Column ${column} is linked to ${term}, which is deprecated. Link a current term instead.`,
+      notAvailable: (column: string) =>
+        `Column ${column} is linked to a glossary term that is not available to you.`,
+      outsideChain: (column: string, term: string) =>
+        `Column ${column} is linked to ${term}, which is outside this contract's folder and the folders above it.`,
+      cappedColumns: (limit: number) =>
+        `Glossary hints checked the first ${String(limit)} column names only. The other columns were not checked.`,
+      cappedBindings: (limit: number) =>
+        `Glossary hints checked the first ${String(limit)} term links only. The other links were not checked.`,
+      hoverBound: (
+        term: string,
+        version: string,
+        state: string,
+        meaning: string,
+      ) => `${term} · version ${version} · ${state}\n\n${meaning}`,
+      hoverOutside: (term: string) =>
+        `Linked to ${term}, a term outside this contract's folders.`,
+      hoverNotAvailable:
+        "Linked to a glossary term that is not available to you.",
+      hoverLookAlike: (
+        term: string,
+        state: string,
+        matchedOn: string,
+        meaning: string,
+      ) =>
+        `Looks like ${term} (${state}, equals its ${matchedOn}). Not linked.\n\n${meaning}`,
+    },
     refusals: {
       "not-parsed":
         "The draft does not parse as YAML or JSON. Fix the syntax first.",

@@ -67,6 +67,12 @@ export type GlossaryPanelProps = {
   /** Applies one edit to the editor as one undo step. */
   onEdit: (edit: TextEdit) => void;
   onClose: () => void;
+  /**
+   * The term shown in detail (controlled): set by the editor when a column-name suggestion is
+   * accepted. Leave it undefined to let the panel keep its own selection.
+   */
+  selectedTermId?: string | null;
+  onSelectedTermChange?: (termId: string | null) => void;
 };
 
 /**
@@ -115,11 +121,18 @@ export function GlossaryPanel({
   onEdit,
   cursor,
   refresh,
+  selectedTermId,
+  onSelectedTermChange,
 }: GlossaryPanelProps & { cursor: number | null; refresh: () => void }) {
   const ids = useId();
   const [query, setQuery] = useState("");
   const [state, setState] = useState<PickerState>("approved");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [ownSelected, setOwnSelected] = useState<string | null>(null);
+  const selected = selectedTermId === undefined ? ownSelected : selectedTermId;
+  const setSelected = (termId: string | null) => {
+    setOwnSelected(termId);
+    onSelectedTermChange?.(termId);
+  };
   const [status, setStatus] = useState("");
   const q = useDebouncedValue(query.trim(), SEARCH_DEBOUNCE_MS);
   const params: TermListParams = {

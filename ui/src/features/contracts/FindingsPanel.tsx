@@ -4,7 +4,7 @@
 // "Go to line N" button that moves the editor cursor there.
 import { AlertOctagon, AlertTriangle, Info } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Alert } from "@/components/Alert";
 import { Badge, type BadgeIntent } from "@/components/Badge";
 import { Button } from "@/components/Button";
@@ -47,6 +47,8 @@ export function FindingsPanel({
   onReveal,
   heading = "Findings",
   stale,
+  live = [],
+  liveLocate,
 }: {
   findings: UnifiedFinding[];
   locate?: (pointer: string) => TextRange | null;
@@ -54,10 +56,49 @@ export function FindingsPanel({
   heading?: string;
   /** Set when the buffer changed after these results were computed (quick 261119-wk8). */
   stale?: StaleFindings;
+  /**
+   * Rows computed in the browser for the current text (the glossary hints). They are listed in
+   * their group, never greyed or collapsed with stale results, and never decide what blocks.
+   */
+  live?: UnifiedFinding[];
+  /** Locates the live rows' pointers (they belong to the current text, not the report's). */
+  liveLocate?: (pointer: string) => TextRange | null;
 }) {
   const groups: FindingGroup[] = ["blocking", "warning", "info"];
   const [showPrevious, setShowPrevious] = useState(false);
   const collapsed = stale !== undefined && !showPrevious;
+  const row = (
+    finding: UnifiedFinding,
+    find: ((pointer: string) => TextRange | null) | undefined,
+  ) => (
+    <FindingRow
+      key={finding.id}
+      finding={finding}
+      locate={find}
+      onReveal={onReveal}
+    />
+  );
+  // Live rows on their own, under the normal group labels: before any report, or beside stale
+  // results (which keep their own "Earlier" groups).
+  const liveGroups = (
+    <>
+      {groups.map((group) => {
+        const rows = live.filter((finding) => finding.group === group);
+        if (rows.length === 0) return null;
+        return (
+          <FindingGroupTable
+            key={`live-${group}`}
+            group={group}
+            label={GROUP_LABEL[group]}
+            count={rows.length}
+          >
+            {rows.map((finding) => row(finding, liveLocate))}
+          </FindingGroupTable>
+        );
+      })}
+    </>
+  );
+  const separateLive = stale !== undefined || findings.length === 0;
   return (
     <section className={styles.findings} aria-label={heading}>
       <h2 className={styles.sectionHeading}>{heading}</h2>
@@ -98,110 +139,142 @@ export function FindingsPanel({
           </div>
         </>
       ) : null}
+      {separateLive ? liveGroups : null}
       {collapsed ? null : findings.length === 0 ? (
-        <p className={styles.muted}>
-          {stale
-            ? "The earlier results had no findings."
-            : "No findings. Every check passed."}
-        </p>
+        live.length > 0 && !stale ? null : (
+          <p className={styles.muted}>
+            {stale
+              ? "The earlier results had no findings."
+              : "No findings. Every check passed."}
+          </p>
+        )
       ) : (
         groups.map((group) => {
           const rows = findings.filter((finding) => finding.group === group);
-          if (rows.length === 0) return null;
+          const extra = separateLive
+            ? []
+            : live.filter((finding) => finding.group === group);
+          if (rows.length + extra.length === 0) return null;
           return (
-            <div key={group} className={stale ? styles.staleGroup : undefined}>
-              <h3 className={styles.groupHeading}>
-                {stale ? STALE_GROUP_LABEL[group] : GROUP_LABEL[group]} (
-                {rows.length})
-              </h3>
-              <div className={styles.tableScroll}>
-                <table className={styles.findingTable}>
-                  <thead>
-                    <tr>
-                      <th scope="col">Severity</th>
-                      <th scope="col">Source</th>
-                      <th scope="col">Message</th>
-                      <th scope="col">Location</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((finding) => {
-                      const range =
-                        finding.pointer !== null && locate
-                          ? locate(finding.pointer)
-                          : null;
-                      return (
-                        <tr key={finding.id}>
-                          <td>
-                            <Badge
-                              intent={GROUP_INTENT[group]}
-                              icon={GROUP_ICON[group]}
-                            >
-                              {finding.severity}
-                            </Badge>
-                          </td>
-                          <td>
-                            {finding.source}
-                            {finding.ruleKey ? (
-                              <>
-                                <br />
-                                <code className={styles.mono}>
-                                  {finding.ruleKey}
-                                </code>
-                              </>
-                            ) : null}
-                            {finding.mode === "warn" ? (
-                              <>
-                                <br />
-                                <span className={styles.muted}>
-                                  {finding.paused
-                                    ? "paused, does not block"
-                                    : "warn mode"}
-                                </span>
-                              </>
-                            ) : null}
-                          </td>
-                          <td>
-                            {range?.atParent ? "(at parent) " : ""}
-                            {finding.message}
-                          </td>
-                          <td>
-                            <code className={styles.mono}>
-                              {finding.pointer === null
-                                ? "location unavailable"
-                                : finding.pointer === ""
-                                  ? "/ (document)"
-                                  : finding.pointer}
-                            </code>
-                            {range && onReveal ? (
-                              <div>
-                                <Button
-                                  variant="ghost"
-                                  size="small"
-                                  onClick={() => {
-                                    onReveal(range);
-                                  }}
-                                >
-                                  Go to line {range.line}
-                                </Button>
-                              </div>
-                            ) : finding.pointer !== null && locate && !range ? (
-                              <div className={styles.muted}>
-                                location unavailable
-                              </div>
-                            ) : null}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <FindingGroupTable
+              key={group}
+              group={group}
+              label={stale ? STALE_GROUP_LABEL[group] : GROUP_LABEL[group]}
+              count={rows.length + extra.length}
+              stale={stale !== undefined}
+            >
+              {rows.map((finding) => row(finding, locate))}
+              {extra.map((finding) => row(finding, liveLocate))}
+            </FindingGroupTable>
           );
         })
       )}
     </section>
+  );
+}
+
+function FindingGroupTable({
+  group,
+  label,
+  count,
+  stale = false,
+  children,
+}: {
+  group: FindingGroup;
+  label: string;
+  count: number;
+  stale?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div data-group={group} className={stale ? styles.staleGroup : undefined}>
+      <h3 className={styles.groupHeading}>
+        {label} ({count})
+      </h3>
+      <div className={styles.tableScroll}>
+        <table className={styles.findingTable}>
+          <thead>
+            <tr>
+              <th scope="col">Severity</th>
+              <th scope="col">Source</th>
+              <th scope="col">Message</th>
+              <th scope="col">Location</th>
+            </tr>
+          </thead>
+          <tbody>{children}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function FindingRow({
+  finding,
+  locate,
+  onReveal,
+}: {
+  finding: UnifiedFinding;
+  locate?: (pointer: string) => TextRange | null;
+  onReveal?: (range: TextRange) => void;
+}) {
+  const range =
+    finding.pointer !== null && locate ? locate(finding.pointer) : null;
+  return (
+    <tr>
+      <td>
+        <Badge
+          intent={GROUP_INTENT[finding.group]}
+          icon={GROUP_ICON[finding.group]}
+        >
+          {finding.severity}
+        </Badge>
+      </td>
+      <td>
+        {finding.source}
+        {finding.ruleKey ? (
+          <>
+            <br />
+            <code className={styles.mono}>{finding.ruleKey}</code>
+          </>
+        ) : null}
+        {finding.mode === "warn" ? (
+          <>
+            <br />
+            <span className={styles.muted}>
+              {finding.paused ? "paused, does not block" : "warn mode"}
+            </span>
+          </>
+        ) : null}
+      </td>
+      <td>
+        {range?.atParent ? "(at parent) " : ""}
+        {finding.message}
+      </td>
+      <td>
+        <code className={styles.mono}>
+          {finding.pointer === null
+            ? "location unavailable"
+            : finding.pointer === ""
+              ? "/ (document)"
+              : finding.pointer}
+        </code>
+        {range && onReveal ? (
+          <div>
+            <Button
+              variant="ghost"
+              size="small"
+              onClick={() => {
+                onReveal(range);
+              }}
+            >
+              Go to line {range.line}
+            </Button>
+          </div>
+        ) : finding.pointer !== null && locate && !range ? (
+          <div className={styles.muted}>location unavailable</div>
+        ) : null}
+      </td>
+    </tr>
   );
 }
 

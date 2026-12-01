@@ -567,6 +567,37 @@ without a proposal.
 
 You see the button only where you may propose a term in at least one folder.
 
+### Glossary hints in the editor
+
+While you edit a draft, the editor compares your columns with the glossary. A hint is a yellow
+warning on the line and a row with the source **Glossary** in the findings below the editor. Hints
+show before any validation and stay current while older validation results are greyed out.
+
+Hints are warnings only. They never block **Save**, **Validate** or **Publish**. The hints use only
+the terms you may read in the contract's folder and the folders above it. They appear when you pause
+typing, and a draft that does not parse keeps its last hints.
+
+| Hint | When it shows |
+|------|---------------|
+| Looks like a term | A column without a glossary link has the name, a synonym or an abbreviation of a term. A proposed term is marked as not approved yet. Link the column if it means the same. |
+| Differs from its term | A linked column writes a logical type, format, classification or allowed values that differ from the linked term version. A field the column does not write is not compared. |
+| Not approved yet | The linked term is a proposal. Its meaning can still change. |
+| Deprecated | The linked term is deprecated. Link a current term instead. |
+| Not available to you | The link points to a term you cannot read, or to a version that was never approved. The hint names no term. |
+| Outside this contract's folders | The linked term lives in a folder that is not the contract's folder or above it. |
+
+Allowed values are compared as a set, in the `enum` list of an ODCS v3.2.0 draft and in the
+`invalidValues` quality check of an ODCS v3.1.0 draft. A draft with more than 1,000 column names or
+1,000 term links gets one info row that says the rest were not checked.
+
+Hover over the name of a linked column to read its term's name, version, state and meaning. Hover
+over a column that looks like a term to read that term's meaning.
+
+While you type a column name, the editor suggests terms after two characters. The list shows
+approved terms first, then proposed terms. Accepting a suggestion writes the term's name in snake
+case and opens the glossary panel with the term selected, so **Link to this column** is one click
+away.
+
 ### Manage published versions
 
 On the **Versions** tab, open the menu of a version row. Editors can also choose

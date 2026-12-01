@@ -49,7 +49,11 @@ import { locatePointer } from "@/features/editor/pointerMap";
 import { useCapabilities } from "@/features/access/useCapabilities";
 import { useFolderList } from "@/features/folders/api";
 import { glossaryCopy } from "@/features/glossary/copy";
+import { useTermSuggestionFetcher } from "@/features/glossary/api";
+import { parseDocumentModel } from "@/features/glossary/picker/documentModel";
+import { createGlossaryAssist } from "@/features/glossary/picker/glossaryAssist";
 import { GlossaryWorkspace } from "@/features/glossary/picker/GlossaryPanel";
+import { useGlossaryHints } from "@/features/glossary/picker/useGlossaryHints";
 import { isNotFound, problemOf } from "@/lib/unexpected";
 import { firstSemver } from "@/lib/text";
 import { contractName } from "./ContractLayout";
@@ -192,6 +196,8 @@ export function DraftEditor({
   const [expanded, setExpanded] = useState(false);
   // The Glossary panel beside the editor (Phase 21 field picker), on the page and full screen.
   const [glossaryOpen, setGlossaryOpen] = useState(false);
+  // The term the panel shows after a column-name suggestion was accepted (null: the panel's list).
+  const [pickedTerm, setPickedTerm] = useState<string | null>(null);
   const glossaryId = useId();
   const pageGlossaryButton = useRef<HTMLButtonElement | null>(null);
   const dialogGlossaryButton = useRef<HTMLButtonElement | null>(null);
@@ -240,14 +246,55 @@ export function DraftEditor({
     : null;
   const locate = (pointer: string) =>
     locatePointer(report?.text ?? text, pointer, language);
-  const markers = useMemo(
+  // Glossary hints (PICK-03..05, PICK-07): warnings computed in the browser for the current text.
+  // They show as markers and findings rows only; Save, Validate and Publish never read them.
+  const hints = useGlossaryHints(
+    text,
+    language,
+    caps.can("glossary:read-approved")
+      ? (contract.data?.folder_id ?? null)
+      : null,
+  );
+  const hintModel = hints.model;
+  const locateHint = useMemo(
     () =>
-      report && !stale
+      hintModel
+        ? (pointer: string) => locatePointer(hintModel.text, pointer, language)
+        : undefined,
+    [hintModel, language],
+  );
+  const markers = useMemo(
+    () => [
+      ...(report && !stale
         ? markersFor(findings, (pointer) =>
             locatePointer(report.text, pointer, language),
           )
-        : [],
-    [findings, report, stale, language],
+        : []),
+      ...(locateHint ? markersFor(hints.findings, locateHint) : []),
+    ],
+    [findings, report, stale, language, hints.findings, locateHint],
+  );
+  // The editor's completion and hover read the last hints: the providers are registered again
+  // only when the hints change (after a pause in typing), never on every render.
+  const fetchTerms = useTermSuggestionFetcher();
+  const hintMatches = hints.matches;
+  const assist = useMemo(
+    () =>
+      readOnly
+        ? undefined
+        : createGlossaryAssist({
+            getModel: (value) =>
+              hintModel?.text === value
+                ? hintModel
+                : parseDocumentModel(value, language),
+            getMatches: () => hintMatches,
+            fetchTerms,
+            onPick: (termId) => {
+              setPickedTerm(termId);
+              setGlossaryOpen(true);
+            },
+          }),
+    [readOnly, language, fetchTerms, hintModel, hintMatches],
   );
 
   async function put(body: string, ifMatch: string) {
@@ -597,6 +644,8 @@ export function DraftEditor({
       text={text}
       language={language}
       folderId={contract.data?.folder_id ?? null}
+      selectedTermId={pickedTerm}
+      onSelectedTermChange={setPickedTerm}
       cursorOffset={() => editorRef.current?.cursorOffset() ?? null}
       onEdit={(edit) => {
         editorRef.current?.applyEdit(edit);
@@ -613,6 +662,7 @@ export function DraftEditor({
     language,
     readOnly,
     markers,
+    assist,
     label: `Draft ${declared ?? ""} document`,
     onSave: () => {
       if (!readOnly && dirty) void save();
@@ -765,7 +815,7 @@ export function DraftEditor({
             <CodeEditor
               ref={editorRef}
               {...editorProps}
-              fit={report ? "tall" : "fill"}
+              fit={report || hints.findings.length > 0 ? "tall" : "fill"}
             />,
           )}
       {report ? (
@@ -791,6 +841,18 @@ export function DraftEditor({
                 }
               : undefined
           }
+          live={hints.findings}
+          liveLocate={locateHint}
+        />
+      ) : hints.findings.length > 0 ? (
+        <FindingsPanel
+          heading={glossaryCopy.picker.hints.heading}
+          findings={[]}
+          live={hints.findings}
+          liveLocate={locateHint}
+          onReveal={(range) => {
+            editorRef.current?.revealLine(range.line, range.column);
+          }}
         />
       ) : null}
 

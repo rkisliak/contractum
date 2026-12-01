@@ -57,6 +57,8 @@ export function registerAssist(
       );
       accepted.current = items;
       return {
+        // Ask again on the next keystroke: the suggestions come from a search of the typed text.
+        incomplete: true,
         suggestions: items.map((item, index) => {
           const start = model.getPositionAt(item.replace.offset);
           const end = model.getPositionAt(
@@ -66,6 +68,7 @@ export function registerAssist(
             label: item.label,
             kind: monaco.languages.CompletionItemKind.Field,
             insertText: item.insertText,
+            filterText: item.filterText,
             detail: item.detail,
             documentation:
               item.documentation === undefined

@@ -49,6 +49,11 @@ export type EditorSuggestion = {
   /** Plain text: shown escaped, never as Markdown or HTML. */
   documentation?: string;
   replace: { offset: number; length: number };
+  /**
+   * The text the editor filters this suggestion by (default: the label). A server-side search
+   * that matches synonyms sets it to the typed text, so the editor keeps what the server chose.
+   */
+  filterText?: string;
   /** Runs when the suggestion is accepted. */
   onAccept?: () => void;
 };

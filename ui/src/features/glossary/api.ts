@@ -2,12 +2,14 @@
 // invalidation refreshes the list, a term and its versions. The list is a keyset list without a
 // total (GET /glossary/terms answers only the terms the caller may see).
 import {
+  keepPreviousData,
   useMutation,
   useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
+import { useCallback } from "react";
 import type { paths } from "@/api/schema.gen";
 import type {
   GlossaryAbbreviation,
@@ -36,6 +38,7 @@ import type {
   GlossaryTermVersionListItem,
 } from "@/api/types";
 import { useCursorList } from "@/lib/useCursorList";
+import type { TermMatches, TermMatchesBody } from "./picker/glossaryHints";
 
 type ListQuery = NonNullable<
   paths["/api/v1/glossary/terms"]["get"]["parameters"]["query"]
@@ -68,6 +71,9 @@ export const glossaryKeys = {
   notices: ["glossary", "notices"] as const,
   abbreviations: (organizationId: string | null, q: string) =>
     ["glossary", "abbreviations", { organizationId, q }] as const,
+  termMatches: (body: TermMatchesBody | null) =>
+    ["glossary", "term-matches", body] as const,
+  suggestions: (q: string) => ["glossary", "suggestions", q] as const,
 };
 
 export const TERM_PAGE_SIZE = 50;
@@ -768,4 +774,79 @@ export function useRemoveAbbreviation(organizationId: string) {
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: glossaryKeys.all }),
   });
+}
+
+/** How long a term-matches answer or a suggestion list is reused before it is asked again. */
+const HINT_STALE_MS = 30_000;
+
+/**
+ * Look-alike terms per column name and the pinned spec per binding, for the editor's glossary
+ * hints. Pass `null` to ask nothing. The previous answer stays while a new one loads, so the
+ * hints do not flicker while the author types.
+ */
+export function useTermMatches(body: TermMatchesBody | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: glossaryKeys.termMatches(body),
+    enabled: body !== null,
+    queryFn: async (): Promise<TermMatches> => {
+      if (body === null) throw new Error("term matches without a body");
+      const { data } = await api.POST("/api/v1/glossary/term-matches", {
+        body,
+      });
+      if (data === undefined)
+        throw new Error("POST /glossary/term-matches had no body");
+      return data;
+    },
+    placeholderData: keepPreviousData,
+    staleTime: HINT_STALE_MS,
+    retry: false,
+  });
+}
+
+/** At most this many terms are suggested while typing a column name. */
+export const SUGGESTION_LIMIT = 10;
+/** A column-name prefix shorter than this asks nothing. */
+export const SUGGESTION_MIN_CHARS = 2;
+
+/**
+ * A fetcher for the editor's column-name suggestions: approved terms first, then proposed ones,
+ * matching `q` (name, synonym, abbreviation or meaning), at most SUGGESTION_LIMIT. Answers are
+ * cached per prefix, so typing back and forth asks the list route once per prefix.
+ */
+export function useTermSuggestionFetcher(): (
+  q: string,
+) => Promise<GlossaryTermListItem[]> {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useCallback(
+    (q: string) =>
+      queryClient.query({
+        queryKey: glossaryKeys.suggestions(q),
+        queryFn: async () => {
+          const page = async (state?: "proposed") => {
+            const { data } = await api.GET("/api/v1/glossary/terms", {
+              params: {
+                query: {
+                  q,
+                  limit: SUGGESTION_LIMIT,
+                  ...(state ? { state } : {}),
+                },
+              },
+            });
+            return data?.items ?? [];
+          };
+          const [approved, proposed] = await Promise.all([
+            page(),
+            page("proposed"),
+          ]);
+          const seen = new Set<string>();
+          return [...approved, ...proposed]
+            .filter((term) => !seen.has(term.id) && seen.add(term.id))
+            .slice(0, SUGGESTION_LIMIT);
+        },
+        staleTime: HINT_STALE_MS,
+      }),
+    [api, queryClient],
+  );
 }

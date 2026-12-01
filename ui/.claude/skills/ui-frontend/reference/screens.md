@@ -166,8 +166,10 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   applies at once, at most 200 characters), State (only the states the caller reads: Proposed and
   Rejected need `glossary:read` somewhere), Classification, PII, Scope (`FolderSelect`,
   `rootLabel` "Company-wide") and Owner (`PrincipalPicker` `compact`, users and groups), then a
-  ghost "Clear filters" only while something is set. A container query puts the search box on
-  its own row when the six do not fit, so a wrap never leaves one control alone. Below 768px the
+  ghost "Clear filters" only while something is set. Container queries on the toolbar frame
+  put the search box on its own row when the six do not fit (below 66.5rem, which includes 1440px
+  with the sidebar open) and the filters three to a row below 52rem, so a wrap never leaves one
+  control alone. Below 768px the
   five filters move into a `Drawer` ("Filters", end side, applied on "Show results") opened by a
   "Filters (n)" button beside the search box.
 - `AlphabetFilter` (under the toolbar) is a filter nav, never in-page anchors: All, A to Z and #

@@ -3,8 +3,9 @@
  * The toolbar is one row where it fits: Search terms (the widest), State, Classification, PII,
  * Scope, Owner and, while something is set, Clear filters. On a narrower content area the search
  * box takes the first row and the filters share the second, side by side: a container query on
- * the frame, so no control is ever left alone on a row by the wrap. Below 768px the filters move
- * into the drawer and a Filters button sits beside the search box. */
+ * the frame. Narrower still, the filters go three to a row, so the wrap never leaves one control
+ * alone on a row. Below 768px the filters move into the drawer and a Filters button sits beside
+ * the search box. */
 .stack {
   display: grid;
   gap: var(--spacing-4);
@@ -38,6 +39,11 @@
   max-width: 16rem;
 }
 
+/* Owner names are longer than the select values: the picker takes a larger share of the room. */
+.owner {
+  flex-grow: 2;
+}
+
 .action {
   flex: none;
 }
@@ -50,6 +56,15 @@
 @container (max-width: 66.5rem) {
   .search {
     flex-basis: 100%;
+  }
+}
+
+/* Too narrow for the five and Clear filters on one row (5 x 8rem, the gaps and the button):
+   three per row, so the last row holds two or three. A quarter basis fits three and never four. */
+@container (max-width: 52rem) {
+  .filter {
+    flex: 1 1 25%;
+    max-width: none;
   }
 }
 

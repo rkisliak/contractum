@@ -1,6 +1,6 @@
 /* TermBadges: one row of badges, 8px apart, wrapping as whole badges in a narrow cell. Tokens only. */
 .badges {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-2);

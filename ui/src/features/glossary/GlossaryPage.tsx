@@ -17,6 +17,7 @@ import {
   type PickedPrincipal,
 } from "@/features/admin/PrincipalPicker";
 import { FolderSelect } from "@/features/folders/FolderSelect";
+import { cx } from "@/lib/cx";
 import { AlphabetFilter } from "./AlphabetFilter";
 import { useTermList } from "./api";
 import {
@@ -96,6 +97,7 @@ function FilterFields({
   picked,
   onPick,
   fieldClass,
+  ownerClass,
 }: {
   idPrefix: string;
   filters: Filters;
@@ -105,6 +107,7 @@ function FilterFields({
   picked: PickedPrincipal | null;
   onPick: (value: PickedPrincipal | null) => void;
   fieldClass: string | undefined;
+  ownerClass: string | undefined;
 }) {
   const ownerValue = useOwnerValue(filters.owner, picked);
   const offered: string[] = readsAll
@@ -185,7 +188,7 @@ function FilterFields({
           }}
         />
       </div>
-      <div className={fieldClass}>
+      <div className={ownerClass}>
         <PrincipalPicker
           types={[...OWNER_TYPES]}
           compact={{
@@ -319,6 +322,7 @@ export function GlossaryPage({
                 picked={picked}
                 onPick={setPicked}
                 fieldClass={styles.filter}
+                ownerClass={cx(styles.filter, styles.owner)}
               />
               {filtered ? (
                 <div className={styles.action}>{clearButton}</div>
@@ -379,6 +383,7 @@ export function GlossaryPage({
             picked={picked}
             onPick={setPicked}
             fieldClass={undefined}
+            ownerClass={undefined}
           />
           <div className={styles.drawerActions}>
             <Button type="submit" variant="primary" size="small">

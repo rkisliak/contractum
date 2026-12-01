@@ -53,6 +53,11 @@
   }
 }
 
+/* A short value that must not break inside (a format, "Company-wide"). */
+.oneLine {
+  white-space: nowrap;
+}
+
 /* Secondary text in a cell: the format after the logical type ("string · email"). */
 .subtle {
   color: var(--color-body-subtle);

@@ -51,12 +51,21 @@ function TermCell({ term }: { term: GlossaryTermListItem }) {
   );
 }
 
+/** A format this short stays on one line ("C-NNNNNN" never breaks at its hyphen). */
+const SHORT_FORMAT = 24;
+
 function TypeCell({ term }: { term: GlossaryTermListItem }) {
+  const format = term.format;
   return (
     <span>
       {term.logical_type}
-      {term.format ? (
-        <span className={styles.subtle}> · {term.format}</span>
+      {format ? (
+        <span className={styles.subtle}>
+          {" · "}
+          <span className={cx(format.length <= SHORT_FORMAT && styles.oneLine)}>
+            {format}
+          </span>
+        </span>
       ) : null}
     </span>
   );
@@ -110,7 +119,15 @@ export function TermTable({
       id: "scope",
       header: glossaryCopy.scopeColumn,
       hideBelow: 1280,
-      cell: (row) => <Breakable text={scopeLabel(row.folder_id)} />,
+      cell: (row) => {
+        const label = scopeLabel(row.folder_id);
+        // "Company-wide" never breaks at its hyphen; a path wraps after its separators.
+        return label === glossaryCopy.companyWide ? (
+          <span className={styles.oneLine}>{label}</span>
+        ) : (
+          <Breakable text={label} />
+        );
+      },
     },
   ];
 

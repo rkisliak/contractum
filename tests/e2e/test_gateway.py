@@ -603,7 +603,8 @@ async def test_glossary_term_version_answers_at_its_stable_address_through_the_g
 ) -> None:
     """The second contracts prefix end to end: propose, approve, then the stable version address.
 
-    The Global admin approves its own proposal, which the platform allows and flags.
+    The Global admin approves its own proposal, which the platform allows and flags. The term is
+    company-wide, so it is deprecated at the end: every user of the stack would see it otherwise.
     """
     headers = {"Authorization": f"Bearer {admin_token}"}
     root = await _root_id(gateway, headers)
@@ -631,7 +632,19 @@ async def test_glossary_term_version_answers_at_its_stable_address_through_the_g
     )
     assert approved.status_code == 200, approved.text
     assert approved.json()["current_version"]["self_approved"] is True
+    try:
+        await _assert_stable_address(gateway, headers, term_id)
+    finally:
+        deprecated = await gateway.post(
+            f"/api/v1/glossary/terms/{term_id}/deprecate", headers=headers
+        )
+        assert deprecated.status_code == 200, deprecated.text
 
+
+async def _assert_stable_address(
+    gateway: httpx.AsyncClient, headers: dict[str, str], term_id: str
+) -> None:
+    """``/versions/1`` and ``/versions/1.0`` answer the approved version at its stable URL."""
     version = await gateway.get(f"/api/v1/glossary/terms/{term_id}/versions/1", headers=headers)
     assert version.status_code == 200, version.text
     assert version.json()["major"] == 1 and version.json()["version"] == "1.0"

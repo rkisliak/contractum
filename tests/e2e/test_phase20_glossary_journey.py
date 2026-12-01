@@ -31,7 +31,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections import Counter
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -202,7 +202,9 @@ async def _grant(
 
 
 @pytest_asyncio.fixture(scope="module")
-async def journey(gateway: httpx.AsyncClient, _admin_tokens: Any, users: Any) -> Journey:
+async def journey(
+    gateway: httpx.AsyncClient, _admin_tokens: Any, users: Any
+) -> AsyncIterator[Journey]:
     admin = _bearer(await _admin_tokens.get())
     roots = _ok(await gateway.get(FOLDERS, params={"limit": 1}, headers=admin))
     root = roots["items"][0]
@@ -236,7 +238,12 @@ async def journey(gateway: httpx.AsyncClient, _admin_tokens: Any, users: Any) ->
         manager=await persona("p20pm"),
     )
     await _grant(gateway, admin, org, world.org_admin, "org_admin")
-    return world
+    yield world
+    # The ROOT term is company-wide: deprecated afterwards, or every user of the stack would see a
+    # new "Ledger Account ..." term after each run. After the audit step, so its counts stay exact.
+    if "root" in world.ids:
+        admin = _bearer(await _admin_tokens.get())
+        _ok(await gateway.post(f"{GLOSSARY}/terms/{world.ids['root']}/deprecate", headers=admin))
 
 
 async def _propose(

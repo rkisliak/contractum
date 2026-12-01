@@ -293,7 +293,12 @@ function mergeCandidates(
  * status line), with `placeholder` for "no one chosen". The text follows `value`'s label, so a
  * filter restored from the URL shows its principal.
  */
-export type CompactPicker = { label: string; placeholder?: string };
+export type CompactPicker = {
+  label: string;
+  placeholder?: string;
+  /** A helper line under the field (the term form's Owner); filters leave it out. */
+  helper?: string;
+};
 
 export function PrincipalPicker({
   types,
@@ -431,6 +436,7 @@ export function PrincipalPicker({
         controlSize="small"
         value={search}
         placeholder={compact.placeholder}
+        helper={compact.helper}
         options={options}
         selectedKey={value === null ? null : `${value.type}|${value.id}`}
         status={status}

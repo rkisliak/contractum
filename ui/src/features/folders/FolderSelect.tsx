@@ -43,6 +43,7 @@ export function FolderSelect({
   placeholder,
   filter,
   helper,
+  error,
   controlSize = "small",
   labelHidden = false,
   rootLabel,
@@ -54,6 +55,8 @@ export function FolderSelect({
   placeholder?: string;
   filter?: (folder: Folder) => boolean;
   helper?: string;
+  /** A message that names the problem and the fix (a required folder left empty). */
+  error?: string;
   controlSize?: "small" | "default";
   labelHidden?: boolean;
   /** The ROOT option's label; default "Root (all organizations)" (the Glossary says "Company-wide"). */
@@ -69,6 +72,7 @@ export function FolderSelect({
       label={label}
       labelHidden={labelHidden}
       helper={helper}
+      error={error}
       controlSize={controlSize}
       value={value}
       placeholder={placeholder}

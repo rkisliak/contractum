@@ -209,6 +209,32 @@ versions. The history never shows example values.
 You see the **History** tab when you may read proposals in the term's folder. Editors, admins and
 the people who approve terms there see it. Readers do not.
 
+### Propose a term
+
+Editors, admins and the people who approve terms can propose a new term. Everyone else does not see
+the **Propose term** button.
+
+1. In the navigation panel, under **Glossary**, select **Terms**, then **Propose term**.
+2. Fill in the three sections: **Meaning**, **Technical spec** and **Governance**.
+3. Select **Submit for review**.
+
+The name, meaning, logical type, classification, personal data (PII) flag and owner are required.
+The other fields are optional. The classification and the PII flag have no default, so you choose
+them on purpose. The owner starts as you; you can pick another person or a group instead. The scope
+folder decides who can see the term and who approves it, and **Root** means company-wide. When you
+can propose in only one folder, the form picks it for you.
+
+Examples must be made-up values. Never paste real customer data: everyone who can read the term
+sees them.
+
+If you submit with a required field empty, a message at the top of the form says how many fields
+to fix and names each one. Select a name to jump to that field.
+
+The **ODCS column preview** shows the column your term becomes in a contract, and it changes as you
+type. The review date is set when someone approves the term: 12 months later, unless the approver
+picks another date. After you submit, the term page opens. The term is **Proposed** until someone
+approves it. If you leave the form with changes you have not submitted, it asks first.
+
 ### Which terms you see
 
 You see the approved terms of every folder you can read. You also see the terms of the folders

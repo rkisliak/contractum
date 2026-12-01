@@ -55,6 +55,7 @@ import { Route as AppFoldersFolderIdRuleSetsRouteImport } from './routes/_app/fo
 import { Route as AppFoldersFolderIdTemplatesRouteImport } from './routes/_app/folders/$folderId/templates'
 import { Route as AppGlossaryTermsIndexRouteImport } from './routes/_app/glossary/terms/index'
 import { Route as AppGlossaryTermsTermIdRouteImport } from './routes/_app/glossary/terms/$termId'
+import { Route as AppGlossaryTermsNewRouteImport } from './routes/_app/glossary/terms/new'
 import { Route as AppAdminEntraGroupsRegistrationIdRouteImport } from './routes/_app/admin/entra/groups/$registrationId'
 import { Route as AppAdminEntraServicePrincipalsRegistrationIdRouteImport } from './routes/_app/admin/entra/service-principals/$registrationId'
 import { Route as AppAdminEntraUsersEntraUserIdRouteImport } from './routes/_app/admin/entra/users/$entraUserId'
@@ -307,6 +308,11 @@ const AppGlossaryTermsTermIdRoute = AppGlossaryTermsTermIdRouteImport.update({
   path: '/glossary/terms/$termId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppGlossaryTermsNewRoute = AppGlossaryTermsNewRouteImport.update({
+  id: '/glossary/terms/new',
+  path: '/glossary/terms/new',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppAdminEntraGroupsRegistrationIdRoute =
   AppAdminEntraGroupsRegistrationIdRouteImport.update({
     id: '/admin/entra/groups/$registrationId',
@@ -405,6 +411,7 @@ export interface FileRoutesByFullPath {
   '/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
   '/glossary/terms/$termId': typeof AppGlossaryTermsTermIdRouteWithChildren
+  '/glossary/terms/new': typeof AppGlossaryTermsNewRoute
   '/admin/entra/': typeof AppAdminEntraIndexRoute
   '/admin/groups/': typeof AppAdminGroupsIndexRoute
   '/admin/pats/': typeof AppAdminPatsIndexRoute
@@ -459,6 +466,7 @@ export interface FileRoutesByTo {
   '/folders/$folderId/folders': typeof AppFoldersFolderIdFoldersRoute
   '/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
+  '/glossary/terms/new': typeof AppGlossaryTermsNewRoute
   '/admin/entra': typeof AppAdminEntraIndexRoute
   '/admin/groups': typeof AppAdminGroupsIndexRoute
   '/admin/pats': typeof AppAdminPatsIndexRoute
@@ -518,6 +526,7 @@ export interface FileRoutesById {
   '/_app/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/_app/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
   '/_app/glossary/terms/$termId': typeof AppGlossaryTermsTermIdRouteWithChildren
+  '/_app/glossary/terms/new': typeof AppGlossaryTermsNewRoute
   '/_app/admin/entra/': typeof AppAdminEntraIndexRoute
   '/_app/admin/groups/': typeof AppAdminGroupsIndexRoute
   '/_app/admin/pats/': typeof AppAdminPatsIndexRoute
@@ -577,6 +586,7 @@ export interface FileRouteTypes {
     | '/folders/$folderId/rule-sets'
     | '/folders/$folderId/templates'
     | '/glossary/terms/$termId'
+    | '/glossary/terms/new'
     | '/admin/entra/'
     | '/admin/groups/'
     | '/admin/pats/'
@@ -631,6 +641,7 @@ export interface FileRouteTypes {
     | '/folders/$folderId/folders'
     | '/folders/$folderId/rule-sets'
     | '/folders/$folderId/templates'
+    | '/glossary/terms/new'
     | '/admin/entra'
     | '/admin/groups'
     | '/admin/pats'
@@ -689,6 +700,7 @@ export interface FileRouteTypes {
     | '/_app/folders/$folderId/rule-sets'
     | '/_app/folders/$folderId/templates'
     | '/_app/glossary/terms/$termId'
+    | '/_app/glossary/terms/new'
     | '/_app/admin/entra/'
     | '/_app/admin/groups/'
     | '/_app/admin/pats/'
@@ -1041,6 +1053,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGlossaryTermsTermIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/glossary/terms/new': {
+      id: '/_app/glossary/terms/new'
+      path: '/glossary/terms/new'
+      fullPath: '/glossary/terms/new'
+      preLoaderRoute: typeof AppGlossaryTermsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/admin/entra/groups/$registrationId': {
       id: '/_app/admin/entra/groups/$registrationId'
       path: '/admin/entra/groups/$registrationId'
@@ -1214,6 +1233,7 @@ interface AppRouteChildren {
   AppAdminServiceAccountsServiceAccountIdRoute: typeof AppAdminServiceAccountsServiceAccountIdRoute
   AppAdminUsersUserIdRoute: typeof AppAdminUsersUserIdRoute
   AppGlossaryTermsTermIdRoute: typeof AppGlossaryTermsTermIdRouteWithChildren
+  AppGlossaryTermsNewRoute: typeof AppGlossaryTermsNewRoute
   AppAdminEntraIndexRoute: typeof AppAdminEntraIndexRoute
   AppAdminGroupsIndexRoute: typeof AppAdminGroupsIndexRoute
   AppAdminPatsIndexRoute: typeof AppAdminPatsIndexRoute
@@ -1251,6 +1271,7 @@ const AppRouteChildren: AppRouteChildren = {
     AppAdminServiceAccountsServiceAccountIdRoute,
   AppAdminUsersUserIdRoute: AppAdminUsersUserIdRoute,
   AppGlossaryTermsTermIdRoute: AppGlossaryTermsTermIdRouteWithChildren,
+  AppGlossaryTermsNewRoute: AppGlossaryTermsNewRoute,
   AppAdminEntraIndexRoute: AppAdminEntraIndexRoute,
   AppAdminGroupsIndexRoute: AppAdminGroupsIndexRoute,
   AppAdminPatsIndexRoute: AppAdminPatsIndexRoute,

@@ -582,6 +582,23 @@ async function explicitStates(
     await dismiss(page);
   });
 
+  // The term form's leave confirmation (the crawl never types into a form): a long typed name,
+  // then "Discard proposal", left unanswered (Escape keeps the form).
+  await attempt("the term form's leave confirmation", async () => {
+    await goto("/glossary/terms/new");
+    await page.getByLabel("Name", { exact: true }).fill("v".repeat(120));
+    await openButton(page, "Discard proposal");
+    const leave = page.getByRole("dialog", {
+      name: "Leave without submitting?",
+    });
+    await expect(leave).toBeVisible();
+    ctx.opened.add(await nameOfOverlay(leave));
+    await a("term form leave confirm");
+    await dismiss(page);
+    await a("/glossary/terms/new long name typed", true);
+    await page.getByLabel("Name", { exact: true }).fill("");
+  });
+
   // --- lists: Load more twice, then audited ---
   for (const url of [
     "/admin/users",

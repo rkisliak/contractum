@@ -75,6 +75,7 @@ export function TermTable({
   list,
   filtered,
   emptyBody,
+  emptyAction,
   clearFilters,
 }: {
   list: ReturnType<typeof useTermList>;
@@ -82,6 +83,8 @@ export function TermTable({
   filtered: boolean;
   /** The no-terms body for the caller (proposer or reader). */
   emptyBody: string;
+  /** The no-terms action for a proposer ("Propose term"). */
+  emptyAction?: ReactNode;
   clearFilters: ReactNode;
 }) {
   const pathOf = useFolderPathLabel();
@@ -149,6 +152,7 @@ export function TermTable({
         icon={BookOpenText}
         heading={glossaryCopy.emptyHeading}
         body={emptyBody}
+        action={emptyAction}
       />
     );
   return (

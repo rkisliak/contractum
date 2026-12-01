@@ -1,15 +1,18 @@
 // Glossary term reads over the typed client. Every query key starts with "glossary", so one
 // invalidation refreshes the list, a term and its versions. The list is a keyset list without a
 // total (GET /glossary/terms answers only the terms the caller may see).
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import type { paths } from "@/api/schema.gen";
 import type {
+  GlossaryChangeCheck,
+  GlossarySimilarItem,
   GlossaryTerm,
   GlossaryTermHistory,
   GlossaryTermHistoryItem,
   GlossaryTermList,
   GlossaryTermListItem,
+  GlossaryTermProposal,
   GlossaryTermVersion,
   GlossaryTermVersionList,
   GlossaryTermVersionListItem,
@@ -32,6 +35,11 @@ export const glossaryKeys = {
     ["glossary", "terms", "version", id, ref] as const,
   versions: (id: string) => ["glossary", "terms", "versions", id] as const,
   history: (id: string) => ["glossary", "terms", "history", id] as const,
+  similar: (name: string, folderId: string, excludeTermId: string | null) =>
+    ["glossary", "similar", { name, folderId, excludeTermId }] as const,
+  changeCheck: (id: string, body: GlossaryTermProposal | null) =>
+    ["glossary", "terms", "change-check", id, body] as const,
+  relatedOptions: (q: string) => ["glossary", "related-options", q] as const,
 };
 
 export const TERM_PAGE_SIZE = 50;
@@ -156,5 +164,135 @@ export function useTermHistory(id: string, enabled: boolean) {
         throw new Error("GET /glossary/terms/{id}/history had no body");
       return data;
     },
+  });
+}
+
+/** A name shorter than this asks nothing: the server answers an empty list below 3 characters. */
+export const SIMILAR_MIN_CHARS = 3;
+/** The related-terms search asks the list from this many characters on. */
+export const RELATED_MIN_CHARS = 2;
+export const RELATED_PAGE_SIZE = 20;
+
+/**
+ * Up to five terms the caller may see in the folder chain whose name or a synonym equals or
+ * resembles `name`. Asked only with a folder and at least three characters; `excludeTermId` leaves
+ * out the term being changed.
+ */
+export function useSimilarTerms(
+  name: string,
+  folderId: string,
+  excludeTermId: string | null = null,
+) {
+  const api = useApi();
+  const trimmed = name.trim();
+  return useQuery({
+    queryKey: glossaryKeys.similar(trimmed, folderId, excludeTermId),
+    enabled: folderId !== "" && trimmed.length >= SIMILAR_MIN_CHARS,
+    queryFn: async (): Promise<GlossarySimilarItem[]> => {
+      const { data } = await api.GET("/api/v1/glossary/similar", {
+        params: {
+          query: {
+            name: trimmed,
+            folder_id: folderId,
+            ...(excludeTermId === null
+              ? {}
+              : { exclude_term_id: excludeTermId }),
+          },
+        },
+      });
+      if (data === undefined)
+        throw new Error("GET /glossary/similar had no body");
+      return data.items;
+    },
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * The approved terms the caller may see whose name matches `q`, for the related-terms picker.
+ * Asked from two characters on, one page of 20.
+ */
+export function useRelatedTermOptions(q: string) {
+  const api = useApi();
+  const trimmed = q.trim();
+  return useQuery({
+    queryKey: glossaryKeys.relatedOptions(trimmed),
+    enabled: trimmed.length >= RELATED_MIN_CHARS,
+    queryFn: async (): Promise<GlossaryTermListItem[]> => {
+      const { data } = await api.GET("/api/v1/glossary/terms", {
+        params: { query: { q: trimmed, limit: RELATED_PAGE_SIZE } },
+      });
+      if (data === undefined)
+        throw new Error("GET /glossary/terms had no body");
+      return data.items;
+    },
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * What a change with `body` would be: minor or breaking, the reasons and the provisional version.
+ * Writes nothing. Pass `null` to ask nothing (the form is not changed or not complete yet).
+ */
+export function useChangeCheck(
+  termId: string,
+  body: GlossaryTermProposal | null,
+) {
+  const api = useApi();
+  return useQuery({
+    queryKey: glossaryKeys.changeCheck(termId, body),
+    enabled: body !== null,
+    queryFn: async (): Promise<GlossaryChangeCheck> => {
+      if (body === null) throw new Error("change check without a body");
+      const { data } = await api.POST(
+        "/api/v1/glossary/terms/{term_id}/change-check",
+        { params: { path: { term_id: termId } }, body },
+      );
+      if (data === undefined)
+        throw new Error("POST /glossary/terms/{id}/change-check had no body");
+      return data;
+    },
+    staleTime: 60_000,
+  });
+}
+
+/** Propose a new term in a folder; it starts as a proposal for the folder's approvers. */
+export function useProposeTerm() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      folderId: string;
+      body: GlossaryTermProposal;
+    }): Promise<GlossaryTerm> => {
+      const { data } = await api.POST(
+        "/api/v1/glossary/folders/{folder_id}/terms",
+        { params: { path: { folder_id: input.folderId } }, body: input.body },
+      );
+      if (data === undefined)
+        throw new Error("POST /glossary/folders/{id}/terms had no body");
+      return data;
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: glossaryKeys.all }),
+  });
+}
+
+/** Propose a change to an approved term: the full new content, classified by the server. */
+export function useProposeChange(termId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: GlossaryTermProposal): Promise<GlossaryTerm> => {
+      const { data } = await api.POST(
+        "/api/v1/glossary/terms/{term_id}/proposals",
+        { params: { path: { term_id: termId } }, body },
+      );
+      if (data === undefined)
+        throw new Error("POST /glossary/terms/{id}/proposals had no body");
+      return data;
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: glossaryKeys.all }),
   });
 }

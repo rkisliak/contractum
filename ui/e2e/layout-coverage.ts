@@ -104,6 +104,10 @@ export const ROUTES: Record<string, (d: Demo) => (string | null)[]> = {
     d.termVersions &&
       `/glossary/terms/${d.term.id}/versions?from=${d.termVersions.from}&to=${d.termVersions.to}`,
   ],
+  "glossary/terms/new": (d) => [
+    "/glossary/terms/new",
+    `/glossary/terms/new?folder=${d.acme.id}`,
+  ],
   "glossary/terms/$termId/history": (d) => [
     `/glossary/terms/${d.term.id}/history`,
   ],
@@ -200,6 +204,9 @@ export const OVERLAYS: Record<string, RegExp[]> = {
   "features/folders/RenameFolderDialog.tsx": [/^Rename /],
   // The phone toolbar's Filters button (the crawl opens it at 390; the button is hidden at 1440).
   "features/glossary/GlossaryPage.tsx": [/^Filters$/],
+  // The leave confirmation of the term form, opened by hand in layout.spec.ts and volume.spec.ts
+  // (the crawl never edits a form): a typed name, then "Discard proposal".
+  "features/glossary/TermForm.tsx": [/^Leave without submitting\?$/],
   "features/rule-sets/CreateRuleSetDialog.tsx": [/^Create rule set$/],
   "features/rule-sets/RuleDraftEditor.tsx": [
     /^Edit draft as JSON$/,
@@ -350,6 +357,7 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
   "glossary/terms/$termId/versions": (v) => [
     `/glossary/terms/${v.longTerm.id}/versions`,
   ],
+  "glossary/terms/new": () => ["/glossary/terms/new"],
   "glossary/terms/$termId/history": (v) => [
     `/glossary/terms/${v.longTerm.id}/history`,
   ],
@@ -389,5 +397,7 @@ export const POPUPS: Record<string, RegExp[]> = {
   "features/cards/CardMembers.tsx": [/^Search (users|groups|.+)s?$/],
   // The compact Owner filter of the terms toolbar (users and groups in one list).
   "features/glossary/GlossaryPage.tsx": [/^Owner$/],
+  // The term form's Owner (users and groups in one list).
+  "features/glossary/TermForm.tsx": [/^Owner$/],
   "features/access/EffectiveAccess.tsx": [/^Show access at$/],
 };

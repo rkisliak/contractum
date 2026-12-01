@@ -136,6 +136,101 @@ export const glossaryCopy = {
     notSet: "Not set",
     relatedHidden: "Term not available",
   },
+  form: {
+    newTitle: "Propose a term",
+    changeTitle: (name: string) => `Propose a change to ${name}`,
+    proposeTerm: "Propose term",
+    proposeChange: "Propose change",
+    meaningCard: "Meaning",
+    specCard: "Technical spec",
+    governanceCard: "Governance",
+    previewCard: "ODCS column preview",
+    previewHelper:
+      "This is what the field picker inserts into a contract once the term is approved.",
+    name: "Name",
+    nameHelper: "The business name, as people say it. Example: Customer ID.",
+    meaning: "Meaning",
+    meaningHelper:
+      "Plain language a new colleague understands. Say what it is, not how it is stored.",
+    /** The live counter under the meaning: "12 / 2,000". */
+    meaningCount: (count: number, max: number) =>
+      `${count.toLocaleString("en-GB")} / ${max.toLocaleString("en-GB")}`,
+    synonyms: "Synonyms",
+    synonymsHelper: "Other names people use. Press Enter after each.",
+    synonymItem: "synonym",
+    examples: "Examples",
+    examplesHelper:
+      "Made-up sample values only. Never paste real customer data.",
+    exampleItem: "example",
+    logicalType: "Logical type",
+    logicalTypePlaceholder: "Choose a type",
+    format: "Format",
+    formatHelper: "For example email, uuid or yyyy-MM-dd.",
+    allowedValues: "Allowed values",
+    allowedValuesHelper: "Leave empty when any value of the type is allowed.",
+    allowedValueItem: "allowed value",
+    unit: "Unit",
+    unitHelper: "For example EUR, kg or seconds.",
+    scope: "Scope folder",
+    scopePlaceholder: "Choose a folder",
+    scopeHelper:
+      "Who can see and use this term, and whose data stewards approve it. Root means company-wide.",
+    classification: "Classification",
+    pii: "Personal data (PII)",
+    piiHelper:
+      "Yes when the value can identify a person, alone or combined with other data.",
+    yes: "Yes",
+    no: "No",
+    owner: "Owner",
+    ownerHelper: "The person or group who answers questions about this term.",
+    related: "Related terms",
+    relatedHelper: "Approved terms you can see. Type at least 2 letters.",
+    relatedItem: "related term",
+    relatedSearching: "Searching terms…",
+    relatedNoMatch: "No approved terms match.",
+    reviewBy: "Review by",
+    reviewByText:
+      "Set when the term is approved: 12 months later by default. The approver can choose another date.",
+    submitNew: "Submit for review",
+    submitChange: "Submit change for review",
+    submitting: "Submitting…",
+    discard: "Discard proposal",
+    backToTerm: "Back to term",
+    /** The failed-submit summary: "Fix 6 fields to submit". */
+    fixFields: (count: number) =>
+      `Fix ${String(count)} ${count === 1 ? "field" : "fields"} to submit`,
+    submitted: (name: string) => `${name} submitted for review`,
+    leaveTitle: "Leave without submitting?",
+    leaveBody: "Your changes are not saved.",
+    keepEditing: "Keep editing",
+    leavePage: "Leave page",
+    notAvailableNew: "Proposing glossary terms",
+    notAvailableChange: "Proposing a change to this term",
+    errors: {
+      name: "Enter the name of the term.",
+      meaning: "Enter what the term means.",
+      logicalType: "Choose a logical type.",
+      scope: "Choose the folder the term belongs to.",
+      classification: "Choose a classification.",
+      pii: "Choose whether the term holds personal data.",
+      owner: "Choose the person or group who owns the term.",
+      duplicate: (value: string) => `“${value}” is already in the list.`,
+      tooMany: (max: number) => `You can add up to ${String(max)}.`,
+      tooLong: (max: number) => `Use at most ${String(max)} characters.`,
+      nameTaken: (scope: string) =>
+        `An approved term in ${scope} already uses this name. Choose another name, or propose a change to that term.`,
+    },
+    similarTitle: "Similar terms already exist",
+    similarReason: {
+      same_name: (scope: string) => `Same name in ${scope}`,
+      synonym_of: (name: string) => `Synonym of ${name}`,
+      similar_to: "Similar name",
+    },
+    /** The change hint: "Expected: breaking change, new version 3.0, because the logical type changed." */
+    changeHint: (change: string, version: string, reasons: string | null) =>
+      `Expected: ${change === "breaking" ? "breaking" : "minor"} change, new version ${version}${reasons === null ? "" : `, because ${reasons}`}.`,
+    loweredHint: "Only a Global admin can approve a lower classification.",
+  },
   history: {
     caption: "History",
     loading: "history",
@@ -263,4 +358,43 @@ const STATE_LABELS: Record<string, string> = {
 /** A state's label; an unknown future state reads in sentence case rather than as a raw id. */
 export function termStateLabel(state: string): string {
   return STATE_LABELS[state] ?? sentenceCase(state);
+}
+
+/** The logical types both ODCS 3.1.0 and 3.2.0 accept, in the order the form offers them. */
+export const LOGICAL_TYPES = [
+  "string",
+  "integer",
+  "number",
+  "boolean",
+  "date",
+  "timestamp",
+  "time",
+  "object",
+  "array",
+] as const;
+export type LogicalType = (typeof LOGICAL_TYPES)[number];
+
+/** Why the server expects a breaking change, as the end of the change hint sentence. */
+const BREAKING_REASONS: Record<string, string> = {
+  logical_type_changed: "the logical type changed",
+  format_changed: "the format changed",
+  unit_changed: "the unit changed",
+  classification_changed: "the classification changed",
+  pii_changed: "the personal data flag changed",
+  allowed_values_added: "allowed values were added",
+  allowed_values_removed: "allowed values were removed",
+};
+
+/**
+ * The breaking reasons of a change check as one phrase ("the logical type and the unit changed"
+ * reads as "the logical type changed and the unit changed"); null when none is known.
+ */
+export function breakingReasons(codes: readonly string[]): string | null {
+  const phrases = codes.flatMap((code) => {
+    const phrase = BREAKING_REASONS[code];
+    return phrase === undefined ? [] : [phrase];
+  });
+  if (phrases.length === 0) return null;
+  if (phrases.length === 1) return phrases[0] ?? null;
+  return `${phrases.slice(0, -1).join(", ")} and ${phrases.at(-1) ?? ""}`;
 }

@@ -4,9 +4,9 @@
 // default. Below it the A-Z strip, then the table. Every control writes its typed search param and
 // keeps the others, so a view can be bookmarked and shared. Below 768px the five filters move into
 // a "Filters" drawer beside the search box. Scope is a filter here, never a folder tree.
-import { SlidersHorizontal } from "lucide-react";
+import { Plus, SlidersHorizontal } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { Button } from "@/components/Button";
+import { Button, ButtonLink } from "@/components/Button";
 import { Drawer } from "@/components/Drawer";
 import { SelectField, TextField } from "@/components/form";
 import { PageHeader } from "@/components/PageHeader";
@@ -263,6 +263,18 @@ export function GlossaryPage({
   const list = useTermList(termListParams(search));
   const filtered = isFiltered(search);
   const count = filterCount(search);
+  // "Propose term" opens the form with the Scope filter's folder preselected.
+  const proposeLink = (
+    <ButtonLink
+      variant="primary"
+      size="small"
+      icon={Plus}
+      to="/glossary/terms/new"
+      search={{ folder: search.folder }}
+    >
+      {glossaryCopy.form.proposeTerm}
+    </ButtonLink>
+  );
   const clearButton = (
     <Button variant="ghost" size="small" onClick={clearAll}>
       {glossaryCopy.clearFilters}
@@ -275,6 +287,7 @@ export function GlossaryPage({
         title={glossaryCopy.title}
         description={glossaryCopy.description}
         breadcrumbs={[{ label: "Home", to: "/" }]}
+        actions={canPropose ? proposeLink : undefined}
       />
       <div className={styles.stack}>
         <div className={styles.toolbarFrame}>
@@ -352,6 +365,7 @@ export function GlossaryPage({
               ? glossaryCopy.emptyBodyProposer
               : glossaryCopy.emptyBodyReader
           }
+          emptyAction={canPropose ? proposeLink : undefined}
           clearFilters={
             <Button variant="secondary" size="small" onClick={clearAll}>
               {glossaryCopy.clearFilters}

@@ -72,6 +72,8 @@ export type ComboboxProps = {
   placeholder?: string;
   controlSize?: ControlSize;
   clearLabel?: string;
+  /** Marks the field "Optional" in its label, like every other form field. */
+  optional?: boolean;
 };
 
 type Placement = {
@@ -117,7 +119,7 @@ function ComboboxControl({
   clearLabel,
   listLabel,
   label,
-}: Omit<ComboboxProps, "id" | "helper" | "error">) {
+}: Omit<ComboboxProps, "id" | "helper" | "error" | "optional">) {
   const wiring = useFormFieldControl();
   const listId = useId();
   const optionPrefix = useId();
@@ -376,9 +378,21 @@ function ComboboxControl({
   );
 }
 
-export function Combobox({ id, helper, error, ...rest }: ComboboxProps) {
+export function Combobox({
+  id,
+  helper,
+  error,
+  optional,
+  ...rest
+}: ComboboxProps) {
   return (
-    <FormField id={id} label={rest.label} helper={helper} error={error}>
+    <FormField
+      id={id}
+      label={rest.label}
+      helper={helper}
+      error={error}
+      optional={optional}
+    >
       <ComboboxControl {...rest} />
     </FormField>
   );

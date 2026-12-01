@@ -1,0 +1,140 @@
+/*
+ * The term form page (UI-SPEC "Term form"). Tokens only. One column below 1280px: the three
+ * section cards, then the ODCS preview, then the change hint and the action bar. From 1280px a
+ * grid `minmax(0, 3fr) minmax(320px, 2fr)`: the form on the left, the preview on the right, sticky
+ * under the top bar in its own column (so it never covers the focused field). 24px between cards,
+ * 16px between fields. Below 640px the buttons are full width, primary first.
+ */
+.form {
+  display: grid;
+  gap: var(--spacing-6);
+  grid-template-areas:
+    "main"
+    "preview"
+    "tail";
+  min-width: 0;
+}
+
+@media (min-width: 1280px) {
+  .form {
+    grid-template-areas:
+      "main preview"
+      "tail preview";
+    grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+
+  .preview {
+    position: sticky;
+    top: calc(var(--size-topbar) + var(--spacing-6));
+  }
+}
+
+.main {
+  display: grid;
+  grid-area: main;
+  gap: var(--spacing-6);
+  min-width: 0;
+}
+
+.preview {
+  grid-area: preview;
+  min-width: 0;
+}
+
+.tail {
+  display: grid;
+  grid-area: tail;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+.fields {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+.nameField,
+.meaningField,
+.related,
+.owner {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+
+.counter {
+  /* Sits under the meaning's helper, at the end of the line. */
+  margin-block-start: calc(var(--spacing-1) - var(--spacing-2));
+  color: var(--color-body);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.fact {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+
+.factLabel {
+  color: var(--color-heading);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-component);
+}
+
+.factText {
+  color: var(--color-body);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
+}
+
+.focusTarget {
+  min-width: 0;
+}
+
+.summaryList {
+  display: grid;
+  gap: var(--spacing-1);
+  margin: 0;
+  padding-inline-start: var(--spacing-4);
+}
+
+.summaryLink {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+
+@media (max-width: 639px) {
+  .actions {
+    flex-direction: column;
+  }
+
+  .actions > * {
+    width: 100%;
+  }
+}
+
+.live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

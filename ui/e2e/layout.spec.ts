@@ -252,6 +252,27 @@ async function explicitStates(page: Page, width: Width): Promise<void> {
   await audit(page, width, "mail reset confirm", false);
   await dismiss(page);
 
+  // The term form: its leave confirmation (a typed name, then "Discard proposal", left unanswered)
+  // and a submit with every required field empty (the summary and the field errors).
+  await page.goto("/glossary/terms/new");
+  await settle(page);
+  const termName = page.getByLabel("Name", { exact: true });
+  await termName.fill("Layout probe");
+  await page.getByRole("button", { name: "Discard proposal" }).click();
+  const leave = page.getByRole("dialog", { name: "Leave without submitting?" });
+  await expect(leave).toBeVisible();
+  opened.add(await nameOfOverlay(leave));
+  await audit(page, width, "term form leave confirm", false);
+  await dismiss(page);
+  await termName.fill("");
+  await page.getByRole("button", { name: "Submit for review" }).click();
+  await expect(page.getByText(/^Fix \d+ fields to submit$/)).toBeVisible();
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    document.getElementById("main-content")?.scrollTo(0, 0);
+  });
+  await audit(page, width, "/glossary/terms/new invalid submit");
+
   // The audit event drawer.
   await page.goto("/audit");
   await settle(page);

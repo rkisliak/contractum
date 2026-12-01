@@ -1,9 +1,10 @@
 /*
  * The term form page (UI-SPEC "Term form"). Tokens only. One column below 1280px: the three
  * section cards, then the ODCS preview, then the change hint and the action bar. From 1280px a
- * grid `minmax(0, 3fr) minmax(320px, 2fr)`: the form on the left, the preview on the right, sticky
- * under the top bar in its own column (so it never covers the focused field). 24px between cards,
- * 16px between fields. Below 640px the buttons are full width, primary first.
+ * grid `minmax(0, 3fr) minmax(320px, 2fr)`: the form on the left, the preview column on the right
+ * at the form's full height, its card sticky under the top bar in its own column (so it never
+ * covers the focused field); the hint and the action bar sit under the form column. 24px between
+ * cards, 16px between fields. Below 640px the buttons are full width, primary first.
  */
 .form {
   display: grid;
@@ -19,13 +20,13 @@
   .form {
     grid-template-areas:
       "main preview"
-      "tail preview";
+      "tail .";
     grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
-    grid-template-rows: auto 1fr;
-    align-items: start;
   }
 
-  .preview {
+  /* The preview column runs the full height of the form column (equal heights), and the card
+   * inside it sticks under the top bar while the form scrolls. */
+  .previewSticky {
     position: sticky;
     top: calc(var(--size-topbar) + var(--spacing-6));
   }

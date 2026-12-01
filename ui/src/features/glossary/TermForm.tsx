@@ -583,7 +583,8 @@ export function TermForm({
   return (
     <>
       <form className={styles.form} noValidate onSubmit={onSubmit}>
-        <div className={styles.main}>
+        {/* The form column and the preview column are the page's two primary blocks. */}
+        <div className={styles.main} data-primary-block="">
           {summary && shownErrors.length > 0 ? (
             <div ref={summaryRef} tabIndex={-1} className={styles.focusTarget}>
               <Alert intent="danger" title={copy.fixFields(shownErrors.length)}>
@@ -812,8 +813,12 @@ export function TermForm({
           </Card>
         </div>
 
-        <aside className={styles.preview} aria-label={copy.previewCard}>
-          {preview}
+        <aside
+          className={styles.preview}
+          aria-label={copy.previewCard}
+          data-primary-block=""
+        >
+          <div className={styles.previewSticky}>{preview}</div>
         </aside>
 
         <div className={styles.tail}>

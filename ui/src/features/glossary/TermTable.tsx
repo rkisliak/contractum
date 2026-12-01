@@ -35,7 +35,10 @@ function TermCell({ term }: { term: GlossaryTermListItem }) {
         {term.name}
       </Link>
       {term.meaning_preview ? (
-        <p className={styles.meaning}>{term.meaning_preview}</p>
+        // Clamped to one line (two on phones): the full preview is the hover text.
+        <p className={styles.meaning} title={term.meaning_preview}>
+          {term.meaning_preview}
+        </p>
       ) : null}
       {match ? (
         <p className={styles.matched}>

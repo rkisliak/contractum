@@ -77,6 +77,9 @@ STRUCTURAL_MESSAGES: Mapping[str, str] = {
     "anyOf": _NO_MATCH,
 }
 
+# Sort depth of a non-blocking native finding: after every rule set's findings.
+_ADVISORY_DEPTH: Final = 1 << 30
+
 # The rule-set id of an attachment that could not be resolved is reported as an error finding.
 UNRESOLVABLE: ErrorCode = "unresolvable_rule_set"
 
@@ -114,6 +117,36 @@ class ValidationFindingOut(_Out):
     location: ValidationLocationOut
     blocking: bool
     error_code: ErrorCode | None
+
+
+def native_finding(
+    rule_key: str,
+    message: str,
+    pointer: str,
+    path: str,
+    *,
+    outcome: Literal["fail", "error"] = "fail",
+    severity: Literal["error", "warning", "info"] = "error",
+    mode: Mode = "enforce",
+    enforce_at: datetime | None = None,
+    blocking: bool = True,
+) -> ValidationFindingOut:
+    """A platform finding (``source: native``, no rule set). Blocking unless told otherwise."""
+    return ValidationFindingOut(
+        rule_set=ValidationRuleSetRefOut(
+            id=None, name=None, folder_id=None, folder_kind=None, scope=None, version=None
+        ),
+        source=NATIVE_SOURCE,
+        mode=mode,
+        enforce_at=enforce_at,
+        rule_key=rule_key,
+        severity=severity,
+        outcome=outcome,
+        message=message,
+        location=ValidationLocationOut(pointer=pointer, path=path),
+        blocking=blocking,
+        error_code=None,
+    )
 
 
 class ValidationRuleSetCountsOut(_Out):
@@ -418,9 +451,10 @@ def build_report(
 ) -> ValidationReportOut:
     """Build the one report shape. Deterministic: the same input gives byte-identical output.
 
-    ``native_findings`` are the platform's own (already blocking) findings; like an unresolvable
-    attachment they are listed first, so the findings cap never hides them, and they count toward
-    ``blocking_count``.
+    ``native_findings`` are the platform's own findings. The blocking ones are listed first, like
+    an unresolvable attachment, so the findings cap never hides them, and they count toward
+    ``blocking_count``; the advisory ones (the glossary switch's warnings and notes) are listed
+    last, so many of them never push a rule's finding past the cap.
     """
     by_unit = {result.id: result for result in results}
     keyed: list[tuple[tuple[object, ...], ValidationFindingOut]] = []
@@ -463,7 +497,7 @@ def build_report(
         keyed.append((_sort_key(finding, -1), finding))
 
     for native in native_findings:
-        keyed.append((_sort_key(native, -1), native))
+        keyed.append((_sort_key(native, -1 if native.blocking else _ADVISORY_DEPTH), native))
 
     keyed.sort(key=lambda pair: pair[0])
     all_findings = [finding for _, finding in keyed]

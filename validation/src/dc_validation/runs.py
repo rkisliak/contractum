@@ -51,6 +51,8 @@ from dc_validation.facts import (
     glossary_section,
     summarise_refs,
 )
+from dc_validation.glossary import glossary_findings, load_policy_rows
+from dc_validation.glossary_policy import resolve_glossary_policy
 from dc_validation.ingest import parse_document
 from dc_validation.models import RuleSetVersion, ValidationRun
 from dc_validation.report import (
@@ -493,6 +495,10 @@ async def execute_run(
         unresolved: list[UnresolvedAttachment] = list(unresolved_explicit)
         bodies = await _rule_bodies(session, resolved)
         deprecated = _deprecated([*mandatory_candidates, *candidates.values()])
+        # MAND-02: the switches of the folder and its ancestors (the PDP's chain, never the body).
+        glossary_policy = resolve_glossary_policy(
+            await load_policy_rows(session, (*ancestors, facts.id)), now
+        )
     # The session is closed: no transaction is open while the sandbox evaluates (D-137).
 
     units, bindings = _units(resolved, bodies)
@@ -525,6 +531,13 @@ async def execute_run(
         sent_terms=request.term_facts,
     )
     results = await _evaluate(sandbox, units, parsed.document, ctx, compared, refs)
+    switch_findings = glossary_findings(
+        parsed.document,
+        refs.get("terms", {}),
+        {key: value.since for key, value in (request.term_keys or {}).items()},
+        glossary_policy,
+        now,
+    )
     report = build_report(
         structural,
         resolved,
@@ -532,7 +545,7 @@ async def execute_run(
         list(results.values()),
         unresolved,
         max_findings=settings.max_findings,
-        native_findings=compat.findings,
+        native_findings=[*compat.findings, *switch_findings],
         compatibility=compat.section,
         ref_facts=summarise_refs(refs),
         glossary=glossary_section(parsed.document, refs),

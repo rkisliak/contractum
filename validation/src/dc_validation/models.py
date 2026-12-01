@@ -5,6 +5,8 @@ A rule set is one editable draft (``RuleSet.draft_*``) plus immutable numbered v
 (D-109). Its holder is a ``scope``: a ``folder`` (``folder_id`` and ``folder_kind`` set) or the
 ``platform`` (both NULL: the seeded structural set, which cannot know identity's ROOT id).
 
+``GlossaryPolicy`` is a folder's mandatory glossary-binding switch (MAND-02).
+
 Audit snapshots are built from ``__audit_fields__``; ``draft_rules`` and ``rules`` (conditions and
 fixtures) are never listed, so an event carries rule keys and hashes only (D-117).
 """
@@ -208,6 +210,44 @@ class ValidationRun(ValidationBase):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False
     )
+
+
+GLOSSARY_POLICY_MODES = ("matching", "every")
+
+
+class GlossaryPolicy(ValidationBase, AuditColumnsMixin):
+    """A folder's mandatory-binding switch (MAND-02, MAND-03): one row per folder that set it.
+
+    It applies to the folder and below; the strongest level in the folder chain wins
+    (``glossary_policy.resolve_glossary_policy``). ``matching_enforce_at`` is set for both modes
+    (``every`` includes ``matching``) and kept when a folder strengthens ``matching`` to ``every``;
+    ``every_enforce_at`` is set only for ``every``. ``grace_days`` is the governance grace at the
+    time of the write, also the grace of a match created by a newly approved name or synonym.
+    """
+
+    __tablename__ = "glossary_policy"
+    __table_args__ = (
+        CheckConstraint("mode IN ('matching', 'every')", name="mode_known"),
+        CheckConstraint("grace_days >= 0", name="grace_days_not_negative"),
+        CheckConstraint("(mode = 'every') = (every_enforce_at IS NOT NULL)", name="every_stamped"),
+    )
+    __audit_fields__: ClassVar[tuple[str, ...]] = (
+        "folder_id",
+        "mode",
+        "matching_enforce_at",
+        "every_enforce_at",
+        "grace_days",
+        "revision",
+    )
+
+    folder_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    mode: Mapped[str] = mapped_column(Text, nullable=False)
+    matching_enforce_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    every_enforce_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    grace_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
 
 
 class OutboxEvent(OutboxMixin, ValidationBase):

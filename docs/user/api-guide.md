@@ -1305,6 +1305,21 @@ Reports also carry a `glossary` section with one row for each column binding, in
 - The section holds ids, versions and states only, never a term's meaning.
 - `ref_facts.terms` counts the bindings per state.
 
+Four `native` findings report on how columns are bound to glossary terms. Two of them depend on a
+folder's switch that makes binding mandatory:
+
+| `rule_key` | Severity | When |
+| --- | --- | --- |
+| `glossary-binding-suggested` | `warning` | No switch applies, and an unbound column's name equals the name or a synonym of an approved term. It never blocks. |
+| `glossary-binding-required` | `error` | The switch asks for a binding, and the column has none and is not marked intentionally not bound. |
+| `glossary-binding-proposed` | `error` | The switch is on, and a column is bound to a term that was never approved. |
+| `glossary-binding-optout` | `info` | The column is marked intentionally not bound. It never blocks. |
+
+- `glossary-binding-required` and `glossary-binding-proposed` are in `warn` mode during the grace
+  period. In that case `enforce_at` says when they start to block.
+- A blocking one is listed first. The others come after the rule findings, so many of them never
+  push a rule finding past the findings cap.
+
 To read the report a version was published with, call
 `GET /api/v1/contracts/contracts/{contract_id}/versions/{ref}/validation-report`.
 

@@ -282,8 +282,8 @@ must not be taken in the folder chain.
 ### Follow your proposals
 
 The Glossary pages have tabs under the title. **Terms** is always there, and with **Terms** alone no
-tabs are shown. **Review overdue** appears when you may propose or approve terms, and **My
-proposals** when you may propose terms.
+tabs are shown. **Review overdue** appears when you may propose or approve terms, and
+**My proposals** when you may propose terms.
 
 The proposals tab lists every term and change you proposed, newest first. Each row shows the term,
 **New term** or the version the change applies to, the kind of change, the scope, the state and the

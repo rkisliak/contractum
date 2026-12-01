@@ -18,12 +18,14 @@ import logging
 import time
 import uuid
 from collections.abc import Callable
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from dc_auth.authorizer import FolderFacts
 from dc_auth.principal import Principal
 from dc_core.problems import ProblemError
 from dc_odcs import (
+    MAX_MATCH_KEY_CHARS,
     MAX_REFS,
     MAX_VERSION_CHARS,
     TERM_FACT_KEY_PATTERN,
@@ -120,6 +122,20 @@ class ValidationTermFactIn(BaseModel):
 
 # The ``term_facts`` member of the run request; at most ``MAX_TERM_BINDINGS`` entries.
 TermFactsIn = dict[_TermFactKey, ValidationTermFactIn]
+
+
+class ValidationTermKeyIn(BaseModel):
+    """One matching key contracts found (MAND-01 to MAND-03): when an approved term first had it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    since: datetime
+
+
+# A column key (``dc_odcs.match_key``), cut to ``MAX_MATCH_KEY_CHARS`` on both sides.
+_TermMatchKey = Annotated[str, StringConstraints(min_length=1, max_length=MAX_MATCH_KEY_CHARS)]
+# The ``term_keys`` member of the run request; at most ``MAX_TERM_BINDINGS`` entries.
+TermKeysIn = dict[_TermMatchKey, ValidationTermKeyIn]
 
 
 RefState = Literal["found", "not_found", "unverifiable"]
@@ -374,6 +390,8 @@ async def build_refs(
 __all__ = [
     "MAX_LINK_FACTS",
     "TermFactsIn",
+    "TermKeysIn",
+    "ValidationTermKeyIn",
     "PrincipalCache",
     "ValidationLinkFactIn",
     "ValidationRefFactsIn",

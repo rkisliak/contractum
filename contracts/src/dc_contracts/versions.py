@@ -28,7 +28,14 @@ from typing import Any, Protocol
 import structlog
 from dc_core.problems import ProblemError
 from dc_core.uow import UnitOfWork
-from dc_odcs import ParsedContract, TooManyLinks, extract_search_fields, too_many_links
+from dc_odcs import (
+    ParsedContract,
+    TooManyLinks,
+    extract_search_fields,
+    is_opted_out,
+    iter_properties,
+    too_many_links,
+)
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -448,7 +455,7 @@ async def _resolve_terms(ctx: GateContext, session: AsyncSession) -> TermFacts |
             "The glossary terms this document binds could not be checked; the contract was not "
             "published. Retry later.",
         ) from exc
-    if not within_budget(facts.facts):
+    if not within_budget(facts.facts, facts.keys):
         raise glossary_facts_too_large()
     return facts
 
@@ -511,6 +518,7 @@ async def publish_draft(
             stable_major_floor=baseline.floor if baseline is not None else None,
             ref_facts=ref_facts,
             term_facts=term_facts.facts if term_facts is not None else None,
+            term_keys=term_facts.keys if term_facts is not None else None,
         )
         # WR-04: end the read-only transaction so no pooled connection sits idle in transaction
         # across the remote call (up to the publish timeout). The locked section begins again.
@@ -637,6 +645,10 @@ async def publish_draft(
             # D-163: which version each of them pins, so the consumer can diff each pinned version
             # against this one off the publish path (identifiers only; a redelivery plans the same).
             "notify_pins": await pins_for_contract(session, contract.id),
+            # MAND-04: how many columns the author marked intentionally not bound (a count only).
+            "glossary_optouts": sum(
+                1 for _pointer, prop in iter_properties(parsed.document) if is_opted_out(prop)
+            ),
         },
         scope_path=contract.ancestor_ids,
         aggregate_version=draft.version_no,

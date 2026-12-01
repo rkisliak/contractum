@@ -304,6 +304,10 @@ class GlossaryTermKey(ContractsBase, AuditColumnsMixin):
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     key: Mapped[str] = mapped_column(Text, nullable=False)
     display: Mapped[str] = mapped_column(Text, nullable=False)
+    # When an approved version of the term first had this name or synonym key (migration 0025):
+    # kept across approvals that keep the key, stamped for a new key, null while the head is a
+    # proposal and on abbreviation rows. A mandatory-binding match warns until this plus the grace.
+    approved_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class GlossaryAbbreviation(ContractsBase, AuditColumnsMixin):

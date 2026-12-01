@@ -126,6 +126,9 @@ class GateContext:
     # BIND-02: structural facts about the document's glossary bindings (``glossary.facts``),
     # keyed by ``dc_odcs.term_fact_key``; resolved in the same unlocked read block.
     term_facts: dict[str, dict[str, Any]] | None = None
+    # MAND-01 to MAND-03: the document's column keys that equal an approved term's name or synonym
+    # key in the chain, ``{key: {"since": iso}}``; sent inside the same budget as ``term_facts``.
+    term_keys: dict[str, dict[str, str]] | None = None
     term_resolver: TermFactsResolver | None = field(default=None, repr=False)
 
 
@@ -223,8 +226,10 @@ class ValidationClient:
         if ctx.ref_facts is not None:
             payload["ref_facts"] = {"contracts": ctx.ref_facts}
         if ctx.term_facts is not None:
-            if within_budget(ctx.term_facts):
+            if within_budget(ctx.term_facts, ctx.term_keys):
                 payload["term_facts"] = ctx.term_facts
+                if ctx.term_keys:
+                    payload["term_keys"] = ctx.term_keys
             elif mode == "publish":
                 # publish_draft refuses this before the gate; never publish on missing facts.
                 raise glossary_facts_too_large()
@@ -554,11 +559,13 @@ async def _save_mode_run(
         # BIND-02: structural term facts in the contract folder's chain (no caller identity).
         # Advisory here: a failure sends no facts and every binding is unverifiable.
         term_facts: dict[str, dict[str, Any]] | None = None
+        term_keys: dict[str, dict[str, str]] | None = None
         try:
             resolved = await draft_term_resolver(
                 contract_id, draft_id, chain_of(facts.ancestor_ids, facts.id)
             )(session)
             term_facts = resolved.facts
+            term_keys = resolved.keys
         except Exception as exc:
             _log.warning("term_facts_unavailable", error=type(exc).__name__)
             await session.rollback()
@@ -573,6 +580,7 @@ async def _save_mode_run(
         stable_major_floor=baseline.floor if baseline is not None else None,
         ref_facts=link_facts.facts,
         term_facts=term_facts,
+        term_keys=term_keys,
     )
     return await client.run(ctx, raw, media_type, "save")
 

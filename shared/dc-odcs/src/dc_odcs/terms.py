@@ -35,6 +35,11 @@ stack, and ``extract_term_bindings`` raises :class:`~dc_odcs.errors.TooManyLinks
 :data:`MAX_TERM_BINDINGS` instead of returning a shortened list. The binding pattern is anchored on
 the whole URL, so it never overlaps the contract link rules of ``dc_odcs.refs``;
 ``tests/golden/term_bindings.json`` pins both directions.
+
+Matching (the mandatory-binding switch). ``column_match_keys`` gives each named column one key,
+compared by equality with the name and synonym keys of approved terms: a generic column name
+(:data:`RESERVED_COLUMN_KEYS`) only in its object-qualified form, such as ``customer id``.
+``is_opted_out`` recognises the "intentionally not bound" ``customProperties`` marker.
 """
 
 from __future__ import annotations
@@ -45,7 +50,7 @@ import unicodedata
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 from dc_odcs.errors import TooManyLinks
 
@@ -316,19 +321,58 @@ def term_fact_key(term_id: str, major: int) -> str:
     return f"{term_id.lower()}/{major}"
 
 
-def _children(node: dict[str, Any], pointer: str) -> list[tuple[str, dict[str, Any]]]:
-    """The nested properties of a property, in key order: ``properties[]`` and ``items``."""
-    out: list[tuple[str, dict[str, Any]]] = []
+def _property_name(node: dict[str, Any]) -> str | None:
+    name = node.get("name")
+    return name if isinstance(name, str) and name else None
+
+
+def _children(
+    node: dict[str, Any], pointer: str, parent: str | None
+) -> list[tuple[str, dict[str, Any], str | None]]:
+    """The nested properties of a property, in key order: ``properties[]`` and ``items``.
+
+    Each child carries the name of its nearest named ancestor (the property itself when it has a
+    name, else the ancestor it inherited): the object that qualifies a reserved column name.
+    """
+    owner = _property_name(node) or parent
+    out: list[tuple[str, dict[str, Any], str | None]] = []
     for key, value in node.items():
         if key == "properties" and isinstance(value, list):
             out.extend(
-                (f"{pointer}/properties/{index}", child)
+                (f"{pointer}/properties/{index}", child, owner)
                 for index, child in enumerate(value)
                 if isinstance(child, dict)
             )
         elif key == "items" and isinstance(value, dict):
-            out.append((f"{pointer}/items", value))
+            out.append((f"{pointer}/items", value, owner))
     return out
+
+
+def _walk(document: Any) -> Iterator[tuple[str, dict[str, Any], str | None]]:
+    """``(pointer, property, owner name)`` for every schema property, in document order."""
+    if not isinstance(document, dict):
+        return
+    schema = document.get("schema")
+    if not isinstance(schema, list):
+        return
+    stack: list[tuple[str, dict[str, Any], str | None]] = []
+    for index in range(len(schema) - 1, -1, -1):
+        element = schema[index]
+        if not isinstance(element, dict):
+            continue
+        properties = element.get("properties")
+        if not isinstance(properties, list):
+            continue
+        owner = _property_name(element)
+        for position in range(len(properties) - 1, -1, -1):
+            prop = properties[position]
+            if isinstance(prop, dict):
+                stack.append((f"/schema/{index}/properties/{position}", prop, owner))
+    while stack:
+        pointer, prop, owner = stack.pop()
+        yield pointer, prop, owner
+        # reversed, so the first child is popped first (document order)
+        stack.extend(reversed(_children(prop, pointer, owner)))
 
 
 def iter_properties(document: Any) -> Iterator[tuple[str, dict[str, Any]]]:
@@ -339,28 +383,8 @@ def iter_properties(document: Any) -> Iterator[tuple[str, dict[str, Any]]]:
     not properties. An explicit stack, never recursion, so a deeply nested document cannot exhaust
     the interpreter stack. Any shape is accepted; what is not a mapping is skipped.
     """
-    if not isinstance(document, dict):
-        return
-    schema = document.get("schema")
-    if not isinstance(schema, list):
-        return
-    stack: list[tuple[str, dict[str, Any]]] = []
-    for index in range(len(schema) - 1, -1, -1):
-        element = schema[index]
-        if not isinstance(element, dict):
-            continue
-        properties = element.get("properties")
-        if not isinstance(properties, list):
-            continue
-        for position in range(len(properties) - 1, -1, -1):
-            prop = properties[position]
-            if isinstance(prop, dict):
-                stack.append((f"/schema/{index}/properties/{position}", prop))
-    while stack:
-        pointer, prop = stack.pop()
+    for pointer, prop, _owner in _walk(document):
         yield pointer, prop
-        # reversed, so the first child is popped first (document order)
-        stack.extend(reversed(_children(prop, pointer)))
 
 
 def extract_term_bindings(
@@ -395,3 +419,80 @@ def extract_term_bindings(
                 )
             )
     return bindings
+
+
+# Deterministic matching for the mandatory-binding switch (Phase 22, MAND-01 to MAND-04). A column
+# matches a term only when its key equals the key of the term's approved name or of a synonym:
+# never an abbreviation spelling, never a fuzzy match. Both sides cut the key the same way, so a
+# key stored by contracts (``glossary_term_key``) and a column key computed here compare equal.
+MAX_MATCH_KEY_CHARS = 256
+# Generic column names that match only in their object-qualified form: a column ``id`` of the
+# object ``customer`` is ``customer id`` and matches only a term named or synonymised "Customer ID".
+RESERVED_COLUMN_KEYS = frozenset({"id", "name", "status", "code"})
+# The audited "intentionally not bound" marker, kept in the author's bytes as one entry of the
+# property's ``customProperties`` (valid ODCS 3.1 and 3.2 ``CustomProperty``); a ``description``
+# may carry the reason.
+OPT_OUT_PROPERTY = "glossaryBinding"
+OPT_OUT_VALUE = "intentionallyUnbound"
+
+
+class ColumnMatchKey(NamedTuple):
+    """One column's matching key: the property pointer, the key and whether it is qualified."""
+
+    pointer: str
+    key: str
+    qualified: bool
+
+
+def match_key(text: str) -> str:
+    """``normalise_name`` cut to :data:`MAX_MATCH_KEY_CHARS`; ``""`` for a name too long to key."""
+    try:
+        return normalise_name(text)[:MAX_MATCH_KEY_CHARS].rstrip()
+    except ValueError:
+        return ""
+
+
+def column_match_keys(document: Any) -> list[ColumnMatchKey]:
+    """The matching key of every named schema property of ``document``, in document order.
+
+    A column's key is :func:`match_key` of its name. A reserved key (:data:`RESERVED_COLUMN_KEYS`)
+    is replaced by the key of ``"<owner> <name>"``, where the owner is the nearest named ancestor
+    (the parent property, else the schema object), and marked ``qualified``; a reserved column
+    with no owner yields nothing. A property without a usable name yields nothing.
+    """
+    out: list[ColumnMatchKey] = []
+    for pointer, prop, owner in _walk(document):
+        name = _property_name(prop)
+        if name is None:
+            continue
+        key = match_key(name)
+        if not key:
+            continue
+        if key not in RESERVED_COLUMN_KEYS:
+            out.append(ColumnMatchKey(pointer, key, False))
+            continue
+        if owner is None:
+            continue
+        qualified = match_key(f"{owner} {name}")
+        if qualified and qualified not in RESERVED_COLUMN_KEYS:
+            out.append(ColumnMatchKey(pointer, qualified, True))
+    return out
+
+
+def is_opted_out(prop: Any) -> bool:
+    """Whether a schema property carries the "intentionally not bound" marker.
+
+    True only for a ``customProperties`` entry whose ``property`` is :data:`OPT_OUT_PROPERTY` and
+    whose ``value`` is :data:`OPT_OUT_VALUE`, both exactly.
+    """
+    if not isinstance(prop, dict):
+        return False
+    entries = prop.get("customProperties")
+    if not isinstance(entries, list):
+        return False
+    return any(
+        isinstance(entry, dict)
+        and entry.get("property") == OPT_OUT_PROPERTY
+        and entry.get("value") == OPT_OUT_VALUE
+        for entry in entries
+    )

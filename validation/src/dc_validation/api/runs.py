@@ -73,9 +73,10 @@ _ENVELOPE_SLACK = 64 * 1024
 # a non-BMP character is two ``\uXXXX`` escapes), a pinned version of at most MAX_VERSION_CHARS
 # plain characters and the fixed members (state, flags, punctuation).
 _REF_FACTS_SLACK = MAX_LINK_FACTS * (12 * MAX_LINK_KEY_CHARS + MAX_VERSION_CHARS + 128)
-# ``term_facts`` on top (BIND-02): contracts sends them only when their ASCII-escaped compact JSON
-# (``{"term_facts": ...}``) is at most ``dc_odcs.TERM_WIRE_MAX_BYTES``; a save over it sends none
-# and a publish over it is refused. 64 KiB covers the separator. The coupling test is
+# ``term_facts`` and ``term_keys`` on top (BIND-02, MAND-01): contracts sends them only when their
+# ASCII-escaped JSON (``{"term_facts": ..., "term_keys": ...}``, the run request's own encoding) is
+# at most ``dc_odcs.TERM_WIRE_MAX_BYTES``; a save over it sends neither and a publish over it is
+# refused. 64 KiB covers the separators. The coupling test is
 # ``tests/repo/test_term_wire_caps_coupling.py``.
 _TERM_SLACK = TERM_WIRE_MAX_BYTES + 64 * 1024
 

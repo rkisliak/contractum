@@ -205,7 +205,14 @@ The platform libraries every service builds on. Each is its own uv workspace mem
   `tests/golden/term_bindings.json` pins it against the contract link rules. The term-fact wire
   constants shared by contracts and validation: `term_fact_key(term_id, major)` (the canonical
   `"<lowercase uuid>/<major>"`), `TERM_FACT_KEY_PATTERN`, `TERM_FACT_STATES` and
-  `TERM_WIRE_MAX_BYTES` (2 MiB, the most `term_facts` contracts sends in one run request).
+  `TERM_WIRE_MAX_BYTES` (2 MiB, the most `term_facts` and `term_keys` contracts sends in one run
+  request). The matching helpers of the mandatory-binding switch: `match_key` (`normalise_name`
+  cut to `MAX_MATCH_KEY_CHARS` = 256, the cut of contracts' stored term keys), `column_match_keys`
+  (one `ColumnMatchKey(pointer, key, qualified)` per named property; a name in
+  `RESERVED_COLUMN_KEYS` (`id`, `name`, `status`, `code`) yields only the key of
+  `"<owner> <name>"`, the owner being the nearest named parent property or schema object) and
+  `is_opted_out` (the `customProperties` entry `OPT_OUT_PROPERTY` = `glossaryBinding` with
+  `OPT_OUT_VALUE` = `intentionallyUnbound`).
 
 ### dc-rules
 

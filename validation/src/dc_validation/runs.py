@@ -45,6 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from dc_validation.compat import BaselineRef, build_compatibility, floor_from_version, version_text
 from dc_validation.facts import (
     TermFactsIn,
+    TermKeysIn,
     ValidationRefFactsIn,
     build_refs,
     glossary_section,
@@ -135,6 +136,9 @@ class ValidationRunIn(BaseModel):
     # What contracts resolved the document's glossary bindings to (BIND-02), keyed by
     # ``"<term uuid>/<major>"``. A binding without a fact here is unverifiable.
     term_facts: TermFactsIn | None = Field(default=None, max_length=MAX_TERM_BINDINGS)
+    # The document's column keys that equal an approved term's name or synonym key in the chain,
+    # with the time the key was first approved (MAND-01 to MAND-03). No key means no match.
+    term_keys: TermKeysIn | None = Field(default=None, max_length=MAX_TERM_BINDINGS)
 
 
 @dataclass(frozen=True)
@@ -164,6 +168,7 @@ class RunRequest:
     derive_floor: bool = False
     ref_facts: ValidationRefFactsIn | None = None
     term_facts: TermFactsIn | None = None
+    term_keys: TermKeysIn | None = None
 
 
 class ValidationRunOut(BaseModel):
@@ -312,6 +317,7 @@ def decode_request(body: ValidationRunIn) -> RunRequest:
         stable_major_floor=body.stable_major_floor,
         ref_facts=body.ref_facts,
         term_facts=body.term_facts,
+        term_keys=body.term_keys,
     )
 
 

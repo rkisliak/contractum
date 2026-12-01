@@ -18,17 +18,24 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable, Mapping
+from datetime import datetime
 
-from dc_odcs.terms import BUILTIN_ABBREVIATIONS, abbreviation_variants, normalise_name
-from sqlalchemy import ColumnElement, delete, select
+from dc_odcs.terms import (
+    BUILTIN_ABBREVIATIONS,
+    MAX_MATCH_KEY_CHARS,
+    abbreviation_variants,
+    normalise_name,
+)
+from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermKey, GlossaryTermVersion
 
 # A key is cut to this many characters. NFKC can expand one character of a name to 18, and the
 # btree index on the key refuses an entry above about 2700 bytes; 256 characters (at most 1024
-# bytes) keep every insert valid and still hold any real name.
-MAX_KEY_CHARS = 256
+# bytes) keep every insert valid and still hold any real name. The column keys of the mandatory
+# switch (``dc_odcs.column_match_keys``) are cut the same way, so both sides compare equal.
+MAX_KEY_CHARS = MAX_MATCH_KEY_CHARS
 # The kinds that come from the version itself, and the kind derived from them.
 BASE_KINDS = ("name", "synonym")
 ABBREVIATION_KIND = "abbreviation"
@@ -115,8 +122,26 @@ async def rebuild_term_keys(
     ``organization_abbreviations`` is the list of the term's own Organization
     (``abbreviations.organization_abbreviations``), read under the term's lock or the
     Organization list's shared lock, so a concurrent list change cannot be missed.
+
+    ``approved_since`` (MAND-03): while the head is an approved version, a name or synonym key
+    keeps the date an earlier approved version already gave it and a new key gets the
+    transaction's ``now()``; while the head is a proposal, and on abbreviation rows, it is null.
     """
     head_id = term.current_version_id or term.latest_version_id
+    previous: dict[str, datetime] = {}
+    if term.current_version_id is not None:
+        previous = {
+            row.key: row.approved_since
+            for row in (
+                await session.execute(
+                    select(GlossaryTermKey.key, GlossaryTermKey.approved_since).where(
+                        GlossaryTermKey.term_id == term.id,
+                        GlossaryTermKey.kind.in_(BASE_KINDS),
+                        GlossaryTermKey.approved_since.is_not(None),
+                    )
+                )
+            ).all()
+        }
     await session.execute(delete(GlossaryTermKey).where(GlossaryTermKey.term_id == term.id))
     if head_id is None:
         return []
@@ -126,6 +151,11 @@ async def rebuild_term_keys(
     rows = build_term_keys(
         version, organization_abbreviations, organization_id=term.organization_id
     )
+    if term.current_version_id is not None:
+        now = (await session.execute(select(func.now()))).scalar_one()
+        for row in rows:
+            if row.kind in BASE_KINDS:
+                row.approved_since = previous.get(row.key, now)
     session.add_all(rows)
     await session.flush()
     return rows

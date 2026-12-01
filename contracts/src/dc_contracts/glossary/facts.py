@@ -30,6 +30,13 @@ All the distinct pairs of a document are answered by one set-based statement. Pu
 resolver again under its lock (``recheck_term_facts``): the bound ``glossary_term`` rows are locked
 ``FOR SHARE`` in id order, which waits for any approve or deprecate holding them ``FOR UPDATE``,
 and any difference in ``(state, version)`` since the gate is a 409 ``glossary-changed``.
+
+Matching keys for the mandatory-binding switch (MAND-01 to MAND-03) travel next to the facts as
+``term_keys``: ``resolve_term_keys`` answers only the document's own column keys
+(``dc_odcs.column_match_keys``) that equal a name or synonym key of an approved term in the same
+chain, each with the earliest ``approved_since``. Never an abbreviation, a proposed or deprecated
+term or a term outside the chain, so the keys reveal nothing beyond the facts. Facts and keys
+share one wire budget (``TERM_WIRE_MAX_BYTES``).
 """
 
 from __future__ import annotations
@@ -37,15 +44,23 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Any
 
-from dc_odcs import TERM_WIRE_MAX_BYTES, TermBinding, extract_term_bindings, term_fact_key
-from sqlalchemy import Integer, and_, column, select, true, values
+from dc_odcs import (
+    MAX_TERM_BINDINGS,
+    TERM_WIRE_MAX_BYTES,
+    TermBinding,
+    column_match_keys,
+    extract_term_bindings,
+    term_fact_key,
+)
+from sqlalchemy import Integer, and_, column, func, select, true, values
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
+from dc_contracts.glossary.keys import BASE_KINDS
+from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermKey, GlossaryTermVersion
 from dc_contracts.glossary.service import RELEASED_VERSION_STATES
 from dc_contracts.models import ContractVersion
 
@@ -60,13 +75,15 @@ class TermFacts:
 
     ``facts`` is keyed by ``term_fact_key``; ``bindings`` are the document's bindings in document
     order; ``term_ids`` are the distinct bound term ids in id order (the rows the publish locks);
-    ``chain_ids`` is the folder chain the facts were resolved in (the re-check uses the same one).
+    ``chain_ids`` is the folder chain the facts were resolved in (the re-check uses the same one);
+    ``keys`` are the matching keys sent as ``term_keys`` (``resolve_term_keys``).
     """
 
     facts: dict[str, dict[str, Any]]
     bindings: tuple[TermBinding, ...] = ()
     term_ids: tuple[uuid.UUID, ...] = ()
     chain_ids: tuple[uuid.UUID, ...] = ()
+    keys: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 def chain_of(ancestor_ids: Sequence[uuid.UUID], folder_id: uuid.UUID) -> tuple[uuid.UUID, ...]:
@@ -77,19 +94,29 @@ def chain_of(ancestor_ids: Sequence[uuid.UUID], folder_id: uuid.UUID) -> tuple[u
     return tuple(chain)
 
 
-def wire_size(facts: dict[str, dict[str, Any]]) -> int:
-    """Bytes of ``{"term_facts": facts}`` encoded exactly as the run request encodes its payload.
+def wire_size(
+    facts: dict[str, dict[str, Any]], keys: dict[str, dict[str, str]] | None = None
+) -> int:
+    """Bytes of ``{"term_facts": facts, "term_keys": keys}`` as the run request encodes them.
 
     ``ValidationClient.run`` sends ``json.dumps(payload)``: ASCII escapes and the default
     ``", "`` and ``": "`` separators. Measuring with compact separators would undercount a fact
-    with many short allowed values by up to a quarter, past validation's slack.
+    with many short allowed values by up to a quarter, past validation's slack. ``term_keys`` is
+    sent (and counted) only when it is not empty.
     """
-    return len(json.dumps({"term_facts": facts}, ensure_ascii=True))
+    payload: dict[str, Any] = {"term_facts": facts}
+    if keys:
+        payload["term_keys"] = keys
+    return len(json.dumps(payload, ensure_ascii=True))
 
 
-def within_budget(facts: dict[str, dict[str, Any]]) -> bool:
-    """Whether ``facts`` fit ``dc_odcs.TERM_WIRE_MAX_BYTES`` on the wire."""
-    return wire_size(facts) <= TERM_WIRE_MAX_BYTES
+def within_budget(
+    facts: dict[str, dict[str, Any]], keys: dict[str, dict[str, str]] | None = None
+) -> bool:
+    """Whether ``facts`` and ``keys`` fit ``dc_odcs.TERM_WIRE_MAX_BYTES`` and the key count cap."""
+    if keys is not None and len(keys) > MAX_TERM_BINDINGS:
+        return False
+    return wire_size(facts, keys) <= TERM_WIRE_MAX_BYTES
 
 
 def _pair_values(pairs: Sequence[tuple[uuid.UUID, int]]) -> Any:
@@ -191,6 +218,38 @@ async def facts_for_bindings(
     )
 
 
+async def resolve_term_keys(
+    session: AsyncSession, document: Any, chain_ids: Sequence[uuid.UUID]
+) -> dict[str, dict[str, str]]:
+    """``{key: {"since": iso}}`` for the document's column keys an approved term in the chain has.
+
+    One statement over ``glossary_term_key`` (kinds ``name`` and ``synonym`` only) joined to the
+    approved terms whose folder is in ``chain_ids``; ``since`` is the earliest ``approved_since``
+    of the key (ISO 8601). A key with no approval date is left out.
+    """
+    wanted = sorted({found.key for found in column_match_keys(document)})
+    if not wanted or not chain_ids:
+        return {}
+    since = func.min(GlossaryTermKey.approved_since)
+    rows = (
+        await session.execute(
+            select(GlossaryTermKey.key, since.label("since"))
+            .join(GlossaryTerm, GlossaryTerm.id == GlossaryTermKey.term_id)
+            .where(
+                GlossaryTermKey.key.in_(wanted),
+                GlossaryTermKey.kind.in_(BASE_KINDS),
+                GlossaryTermKey.approved_since.is_not(None),
+                GlossaryTermKey.version_id == GlossaryTerm.current_version_id,
+                GlossaryTerm.state == "approved",
+                GlossaryTerm.folder_id.in_(list(chain_ids)),
+            )
+            .group_by(GlossaryTermKey.key)
+            .order_by(GlossaryTermKey.key)
+        )
+    ).all()
+    return {row.key: {"since": row.since.isoformat()} for row in rows}
+
+
 async def resolve_term_facts(
     session: AsyncSession, document: Any, chain_ids: Sequence[uuid.UUID]
 ) -> TermFacts:
@@ -239,7 +298,7 @@ TermFactsResolver = Callable[[AsyncSession], Awaitable[TermFacts]]
 def draft_term_resolver(
     contract_id: uuid.UUID, draft_id: uuid.UUID, chain_ids: Sequence[uuid.UUID]
 ) -> TermFactsResolver:
-    """A resolver for the stored draft's bindings, for the unlocked read block of a run."""
+    """A resolver for the stored draft's bindings and matching keys, for a run's unlocked block."""
     chain = tuple(chain_ids)
 
     async def _resolve(session: AsyncSession) -> TermFacts:
@@ -253,7 +312,8 @@ def draft_term_resolver(
         ).scalar_one_or_none()
         if document is None:
             return TermFacts(facts={})
-        return await resolve_term_facts(session, document, chain)
+        facts = await resolve_term_facts(session, document, chain)
+        return replace(facts, keys=await resolve_term_keys(session, document, chain))
 
     return _resolve
 
@@ -266,6 +326,7 @@ __all__ = [
     "facts_for_bindings",
     "recheck_term_facts",
     "resolve_term_facts",
+    "resolve_term_keys",
     "within_budget",
     "wire_size",
 ]

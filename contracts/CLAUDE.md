@@ -143,6 +143,10 @@ serves them back, byte for byte.
     the term's own Organization's abbreviation spellings, passed in by the caller) of the head
     version inside `propose_term`, `propose_again` and `approve_proposal`;
     `rebuild_organization_keys` rewrites one Organization's abbreviation rows after a list change.
+  - `glossary_term_key.approved_since` (migration 0025, backfilled with the migration time for
+    approved terms): under an approved head, a name or synonym key keeps the date an earlier
+    approved version gave it and a new key gets `now()`; a proposal head and abbreviation rows
+    keep null. Keys are cut to `dc_odcs.MAX_MATCH_KEY_CHARS` (`MAX_KEY_CHARS`).
 - `/terms/{term_id}/versions/{major}` is written into published contracts: never change what it
   resolves to (the newest approved or superseded minor of that major).
 - `glossary/history.py` feeds the term page's tabs:
@@ -283,6 +287,15 @@ serves them back, byte for byte.
   set sends none); publish (`draft_term_resolver` on the `GateContext`, resolved in
   `versions._resolve_terms`) is strict: a failure is 503 `glossary-unavailable`, over budget 422
   `glossary-facts-too-large`, both before any lock.
+- Matching keys (MAND-01 to MAND-03, `glossary/facts.py` `resolve_term_keys`): one statement
+  answers the document's own column keys (`dc_odcs.column_match_keys`) that equal a `name` or
+  `synonym` key of an approved term in the chain, as `{key: {"since": iso}}` with the earliest
+  `approved_since`. Never an abbreviation, a proposed or deprecated term or a term outside the
+  chain. `draft_term_resolver` returns them as `TermFacts.keys`; every run sends them as
+  `term_keys` (`GateContext.term_keys`) inside the same budget as `term_facts` (`within_budget`
+  counts both and refuses more than `MAX_TERM_BINDINGS` keys). Validation turns them into the
+  glossary switch findings. The publish event's `after` carries `glossary_optouts`, the count of
+  properties marked intentionally not bound (`dc_odcs.is_opted_out`).
 - Where used (`glossary/usage.py`, table `contract_term_binding`, migration 0023): one row per
   binding of each published version (contract, version, folder, `ancestor_ids` GIN,
   Organization, term id and major, `resolved_version`, pointers, column name, `backfilled`),
@@ -628,7 +641,8 @@ lint-imports` enforces it.
   `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
   `test_term_facts.py` (term fact states, one statement, the chain, two publishers alike),
   `test_publish_term_recheck.py` (the publish re-check race, 503, 422, the where-used rows),
-  `test_migration_0023.py` (the where-used table and its backfill),
+  `test_migration_0023.py` (the where-used table and its backfill), `test_term_keys.py`
+  (approval dates and matching keys), `test_migration_0025.py` (the key approval date backfill),
   `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_term_matches.py`,
   `test_glossary_compat.py`, `test_glossary_cursor.py`, `test_glossary_history.py`,
   `test_glossary_queue.py` and

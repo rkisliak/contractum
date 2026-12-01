@@ -134,9 +134,22 @@ function ErrorsTable({
     {
       id: "field",
       header: copy.field,
+      hideBelow: 768,
       cell: (item) => item.field ?? copy.wholeRow,
     },
-    { id: "problem", header: copy.problem, cell: (item) => item.problem },
+    {
+      id: "problem",
+      header: copy.problem,
+      // Below 768px the field leads the problem, so the problem text keeps the width.
+      cell: (item) => (
+        <div className={styles.problemCell}>
+          <span className={styles.phoneField}>
+            {item.field ?? copy.wholeRow}
+          </span>
+          {item.problem}
+        </div>
+      ),
+    },
   ];
   return (
     <DataTable

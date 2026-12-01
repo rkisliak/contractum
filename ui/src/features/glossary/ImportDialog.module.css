@@ -89,6 +89,25 @@
   min-width: 0;
 }
 
+/* A problem cell: below 768px the field name leads it, as the Field column is left out. */
+.problemCell {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.phoneField {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .phoneField {
+    display: block;
+    color: var(--color-heading);
+    font-weight: var(--font-weight-medium);
+  }
+}
+
 /* "Fix the 2 rows in your file, then check it again.", before the footer actions. */
 .footerNote {
   flex: 1 1 16rem;

@@ -365,10 +365,11 @@ describe("Checked state", () => {
       name: "Rows with errors",
     });
     const rows = within(errors).getAllByRole("row").slice(1);
+    // The field is in its column and, for phones, before the problem (hidden here).
     expect(rows.map((row) => row.textContent)).toEqual([
-      "1Customer IDownerNo single active user or group has this name.",
-      "1Customer IDWhole rowThe row has more cells than the header.",
-      "2Order totallogical_typeUse one of: string, integer.",
+      "1Customer IDownerownerNo single active user or group has this name.",
+      "1Customer IDWhole rowWhole rowThe row has more cells than the header.",
+      "2Order totallogical_typelogical_typeUse one of: string, integer.",
     ]);
     const warnings = within(dialog).getByRole("table", {
       name: "Rows with warnings",
@@ -474,7 +475,7 @@ describe("Checked state", () => {
       name: "Rows with errors",
     });
     expect(within(errors).getAllByRole("row")[1]?.textContent).toBe(
-      "2Order totalnameDuplicate name in this file.",
+      "2Order totalnamenameDuplicate name in this file.",
     );
     expect(
       within(dialog).getByText(

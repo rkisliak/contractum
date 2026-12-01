@@ -7,6 +7,11 @@
 - A partition above ``glossary_detect_max_keys`` keys is grouped on its first keys only.
 - ``wake()`` starts a pass before the interval ends; with the loop off the detector still exists.
 - A folder purge removes the folder's candidate data and never blocks.
+- Look-alike spellings cluster per Organization; an Organization abbreviation joins more keys on
+  the next pass, and another Organization's list has no effect.
+- Keys of approved terms in the partition chain are skipped; a proposed term's key is not.
+- A dismissed candidate stays dismissed over re-scans and takes its new look-alike keys.
+- A generic name alone gives no candidate, and type families stay apart.
 """
 
 from __future__ import annotations
@@ -32,7 +37,7 @@ def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def document(table: str, columns: list[str]) -> bytes:
+def document(table: str, columns: list[str] | list[tuple[str, str]]) -> bytes:
     lines = [
         "apiVersion: v3.2.0",
         "kind: DataContract",
@@ -44,12 +49,15 @@ def document(table: str, columns: list[str]) -> bytes:
         f"  - name: {table}",
         "    properties:",
     ]
-    for name in columns:
-        lines += [f"      - name: {name}", "        logicalType: string"]
+    for column in columns:
+        name, logical = column if isinstance(column, tuple) else (column, "string")
+        lines += [f"      - name: {name}", f"        logicalType: {logical}"]
     return ("\n".join(lines) + "\n").encode()
 
 
-async def published(stack: Any, folder: str, table: str, columns: list[str]) -> str:
+async def published(
+    stack: Any, folder: str, table: str, columns: list[str] | list[tuple[str, str]]
+) -> str:
     contract_id, draft_id, etag = await stack.create_contract(folder, document(table, columns))
     response = await stack.publish(contract_id, draft_id, etag)
     assert response.status_code == 201, response.text
@@ -230,3 +238,153 @@ async def test_a_folder_purge_removes_candidate_data_and_never_blocks(
             "glossary_detect_partition",
         ):
             assert sql(stack.contracts_db_url, f"SELECT 1 FROM {table}") == [], table  # noqa: S608
+
+
+GLOSSARY = "/api/v1/glossary"
+
+
+def owned(stack: Any, sql: Sql, partition: str) -> dict[str, list[str]]:
+    """Candidate id to its sorted keys in one partition."""
+    rows = sql(
+        stack.contracts_db_url,
+        "SELECT candidate_id, key FROM glossary_candidate_key WHERE partition_folder_id = %s"
+        " ORDER BY key",
+        partition,
+    )
+    result: dict[str, list[str]] = {}
+    for row in rows:
+        result.setdefault(str(row["candidate_id"]), []).append(str(row["key"]))
+    return result
+
+
+def groups(stack: Any, sql: Sql, partition: str) -> list[list[str]]:
+    return sorted(owned(stack, sql, partition).values())
+
+
+async def term(stack: Any, name: str, folder: str, *, approve: bool) -> str:
+    admin = bearer(stack.admin_token)
+    me = await stack.identity.get("/api/v1/identity/me", headers=admin)
+    body = {
+        "name": name,
+        "meaning": f"The {name.lower()} as the business records it.",
+        "logical_type": "string",
+        "classification": "internal",
+        "pii": False,
+        "owner": {"type": "user", "id": str(me.json()["principal_id"])},
+    }
+    made = await stack.client.post(f"{GLOSSARY}/folders/{folder}/terms", headers=admin, json=body)
+    assert made.status_code == 201, made.text
+    if approve:
+        proposal = made.json()["proposal"]["id"]
+        decided = await stack.client.post(f"{GLOSSARY}/proposals/{proposal}/approve", headers=admin)
+        assert decided.status_code == 200, decided.text
+    return str(made.json()["id"])
+
+
+async def test_look_alikes_cluster_and_an_organization_abbreviation_joins_more(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    async with make_stack() as stack:
+        acme = await stack.chain()
+        acme_other = await stack.team_in_org(acme.org, "other")
+        globex = await stack.chain()
+        globex_other = await stack.team_in_org(globex.org, "other")
+        await published(stack, acme.team, "a", ["cust_email", "kd_nummer"])
+        await published(stack, acme_other, "b", ["customer_email", "kunde_nummer"])
+        await published(stack, globex.team, "c", ["kd_nummer"])
+        await published(stack, globex_other, "d", ["kunde_nummer"])
+        det = stack.contracts_app.state.candidate_detector
+        await det.pass_once()
+        assert groups(stack, sql, acme.org) == [["cust email", "customer email"]]
+        assert groups(stack, sql, globex.org) == []
+
+        added = await stack.client.post(
+            f"{GLOSSARY}/organizations/{acme.org}/abbreviations",
+            headers=bearer(stack.admin_token),
+            json={"abbr": "kd", "expansion": "kunde"},
+        )
+        assert added.status_code == 201, added.text
+        dirty = sql(
+            stack.contracts_db_url,
+            "SELECT dirty FROM glossary_detect_partition WHERE partition_folder_id = %s",
+            acme.org,
+        )
+        assert dirty == [{"dirty": True}]
+        # Every partition is grouped again; only Acme's list knows "kd".
+        sql(stack.contracts_db_url, "UPDATE glossary_detect_partition SET dirty = true")
+        await det.pass_once()
+        assert groups(stack, sql, acme.org) == [
+            ["cust email", "customer email"],
+            ["kd nummer", "kunde nummer"],
+        ]
+        assert groups(stack, sql, globex.org) == []
+
+
+async def test_approved_term_keys_are_skipped_and_proposed_ones_are_not(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        other = await stack.team_in_org(chain.org, "other")
+        await term(stack, "Invoice Total", chain.org, approve=True)
+        await term(stack, "Loyalty Tier", stack.root_id, approve=True)
+        await term(stack, "Ship Mode", chain.org, approve=False)
+        columns = ["invoice_total", "loyalty_tier", "ship_mode"]
+        await published(stack, chain.team, "a", columns)
+        await published(stack, other, "b", ["inv_total", "loyalty_tier", "ship_mode"])
+        await stack.contracts_app.state.candidate_detector.pass_once()
+        assert groups(stack, sql, chain.org) == [["ship mode"]]
+
+
+async def test_a_dismissed_candidate_stays_dismissed_and_takes_new_look_alikes(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        other = await stack.team_in_org(chain.org, "other")
+        third = await stack.team_in_org(chain.org, "third")
+        await published(stack, chain.team, "a", ["cust_email"])
+        await published(stack, other, "b", ["customer_email"])
+        det = stack.contracts_app.state.candidate_detector
+        await det.pass_once()
+        [(candidate, keys)] = owned(stack, sql, chain.org).items()
+        assert keys == ["cust email", "customer email"]
+        # The dismiss route comes later; set the state the way it will.
+        sql(
+            stack.contracts_db_url,
+            "UPDATE glossary_candidate SET state = 'dismissed' WHERE id = %s",
+            candidate,
+        )
+        await published(stack, third, "c", ["customerEmailAddress"])
+        passes = []
+        for _ in range(2):
+            sql(stack.contracts_db_url, "UPDATE glossary_detect_partition SET dirty = true")
+            passes.append(await det.pass_once())
+        assert passes == [(1, 0), (0, 0)]  # no new candidate on either pass
+        assert owned(stack, sql, chain.org) == {
+            candidate: ["cust email", "customer email", "customer email address"]
+        }
+        states = sql(stack.contracts_db_url, "SELECT id, state FROM glossary_candidate")
+        assert states == [{"id": uuid.UUID(candidate), "state": "dismissed"}]
+
+
+async def test_generic_names_give_nothing_and_type_families_stay_apart(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        teams = [chain.team] + [await stack.team_in_org(chain.org, f"t{n}") for n in range(3)]
+        await published(stack, teams[0], "a", [("id", "integer"), ("order_status", "string")])
+        await published(stack, teams[1], "b", [("id", "integer"), ("order_status", "integer")])
+        await published(stack, teams[2], "c", [("id", "integer"), ("orderStatus", "string")])
+        await published(stack, teams[3], "d", [("id", "integer"), ("OrderStatus", "integer")])
+        await stack.contracts_app.state.candidate_detector.pass_once()
+        rows = sql(
+            stack.contracts_db_url,
+            "SELECT candidate_id, key, type_family FROM glossary_candidate_key ORDER BY key",
+        )
+        assert {row["key"] for row in rows} == {"order status"}
+        by_candidate: dict[str, set[str]] = {}
+        for row in rows:
+            by_candidate.setdefault(str(row["candidate_id"]), set()).add(row["type_family"])
+        assert sorted(map(sorted, by_candidate.values())) == [["integer"], ["string"]]

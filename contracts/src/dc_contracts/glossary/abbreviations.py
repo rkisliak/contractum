@@ -64,6 +64,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dc_contracts.glossary.candidates import mark_dirty
 from dc_contracts.glossary.events import (
     ABBREVIATION_ADDED,
     ABBREVIATION_AGGREGATE,
@@ -389,6 +390,8 @@ async def add_abbreviation(
     session.add(row)
     await session.flush()
     await rebuild_organization_keys(session, organization.id, {**current, abbr: expansion})
+    # The candidate detector clusters this Organization again with the new list.
+    await mark_dirty(session, [organization.id])
     uow.audit(
         ABBREVIATION_ADDED,
         ABBREVIATION_AGGREGATE,
@@ -422,6 +425,7 @@ async def remove_abbreviation(
     await session.flush()
     remaining = await organization_abbreviations(session, organization.id)
     await rebuild_organization_keys(session, organization.id, remaining)
+    await mark_dirty(session, [organization.id])
     uow.audit(
         ABBREVIATION_REMOVED,
         ABBREVIATION_AGGREGATE,

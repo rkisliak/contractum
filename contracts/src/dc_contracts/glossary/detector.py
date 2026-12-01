@@ -10,10 +10,14 @@ scheduler. One replica runs it at a time (session advisory lock ``dc-glossary-de
    unchanged contract is never read again). Each document's columns are extracted off the event
    loop; the contract's evidence rows are replaced, its watermark moves and its partition is
    marked dirty.
-3. Groups (``detect_once``): each dirty partition is grouped by exact (key, type family) on at
-   most ``glossary_detect_max_keys`` distinct keys in key order. A group with evidence from at
-   least two distinct sources (a contract, or an uploaded (folder, table)) is filed through
-   ``candidates.assign_clusters``.
+3. Clusters (``detect_once``): each dirty partition is read on at most
+   ``glossary_detect_max_keys`` distinct keys in key order, with the partition's merged
+   abbreviation list (built-in plus the Organization list, read under the list's shared lock).
+   Keys that equal a key of an approved term of the partition chain (the Organization's terms and
+   ROOT terms), directly or through an abbreviation spelling, are left out. ``clustering.cluster``
+   groups the rest; a cluster with evidence from at least two distinct sources (a contract, or an
+   uploaded (folder, table)) is filed through ``candidates.assign_clusters``, which keeps each
+   key with its owner, so a dismissed candidate stays dismissed and takes its new look-alikes.
 
 Only a property's ``name``, ``logicalType``, ``physicalType`` and ``description`` (cut at 1000
 characters) are read; examples, quality rules and every other value are never touched. The
@@ -24,21 +28,24 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import structlog
 from dc_core.app import LifespanHook
-from dc_odcs.terms import iter_properties, normalise_name
+from dc_odcs.terms import abbreviation_variants, iter_properties, normalise_name
 from fastapi import FastAPI
 from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from dc_contracts.advisory_lock import close_session_lock, try_session_lock
+from dc_contracts.glossary.abbreviations import organization_abbreviations, share_organization_list
 from dc_contracts.glossary.candidates import assign_clusters, mark_dirty, type_family
+from dc_contracts.glossary.clustering import Observation, cluster
+from dc_contracts.glossary.keys import MAX_KEY_CHARS, merged_abbreviations
 from dc_contracts.glossary.models import MAX_EVIDENCE_DESCRIPTION_CHARS
 from dc_contracts.settings import ContractsSettings
 
@@ -110,7 +117,9 @@ _KEY_COUNT = text(
     "SELECT count(DISTINCT key) FROM glossary_candidate_evidence"
     " WHERE partition_folder_id = :partition"
 )
-_GROUPS = text(
+# One row per (key, type family): a spelling, a description and at most two distinct sources
+# (enough to decide the two-source minimum of a cluster exactly).
+_NODES = text(
     """
     WITH keys AS (
         SELECT key FROM glossary_candidate_evidence
@@ -118,15 +127,31 @@ _GROUPS = text(
         GROUP BY key
         ORDER BY key COLLATE "C"
         LIMIT :max_keys
+    ),
+    tagged AS (
+        SELECT e.key, e.type_family, e.column_name, e.description,
+               CASE WHEN e.source = 'contract' THEN 'c:' || e.contract_id::text
+                    ELSE 'u:' || e.folder_id::text || ':' || coalesce(e.table_name, '')
+               END AS source_key
+        FROM glossary_candidate_evidence e JOIN keys ON keys.key = e.key
+        WHERE e.partition_folder_id = :partition
     )
-    SELECT e.key, e.type_family
-    FROM glossary_candidate_evidence e JOIN keys ON keys.key = e.key
-    WHERE e.partition_folder_id = :partition
-    GROUP BY e.key, e.type_family
-    HAVING count(DISTINCT CASE WHEN e.source = 'contract' THEN 'c:' || e.contract_id::text
-                               ELSE 'u:' || e.folder_id::text || ':' || coalesce(e.table_name, '')
-                          END) >= :min_sources
-    ORDER BY e.key COLLATE "C", e.type_family
+    SELECT key, type_family,
+           min(column_name COLLATE "C") AS spelling,
+           min(description COLLATE "C") AS description,
+           (array_agg(DISTINCT source_key ORDER BY source_key))[1:2] AS sources
+    FROM tagged
+    GROUP BY key, type_family
+    ORDER BY key COLLATE "C", type_family
+    """
+)
+# Keys of approved terms in the partition chain: the Organization's terms and ROOT terms.
+_APPROVED_KEYS = text(
+    """
+    SELECT DISTINCT k.key
+    FROM glossary_term_key k JOIN glossary_term t ON t.id = k.term_id
+    WHERE t.state = 'approved'
+      AND (t.organization_id = :partition OR t.organization_id IS NULL)
     """
 )
 _CLEAN = text(
@@ -201,6 +226,19 @@ def extract_columns(document: Any) -> list[ObservedColumn]:
             )
         )
     return columns
+
+
+def is_approved(key: str, abbreviations: Mapping[str, str], approved: frozenset[str]) -> bool:
+    """Whether a column key, or one of its abbreviation spellings, is an approved term's key."""
+    if not approved:
+        return False
+    cut = key[:MAX_KEY_CHARS].rstrip()
+    if cut in approved:
+        return True
+    return any(
+        variant[:MAX_KEY_CHARS].rstrip() in approved
+        for variant in abbreviation_variants(cut, abbreviations)
+    )
 
 
 class CandidateDetector:
@@ -281,14 +319,35 @@ class CandidateDetector:
             if total > max_keys:
                 # Counts only: never a key or a folder name.
                 _log.warning("glossary_detect_key_budget", keys=total, budget=max_keys)
-            groups = (
-                await session.execute(
-                    _GROUPS,
-                    {"partition": partition, "max_keys": max_keys, "min_sources": MIN_SOURCES},
-                )
+            await share_organization_list(session, partition)
+            abbreviations = merged_abbreviations(
+                await organization_abbreviations(session, partition)
+            )
+            approved = frozenset(
+                str(key)
+                for key in (await session.execute(_APPROVED_KEYS, {"partition": partition}))
+                .scalars()
+                .all()
+            )
+            rows = (
+                await session.execute(_NODES, {"partition": partition, "max_keys": max_keys})
             ).all()
+            observations = [
+                Observation(
+                    key=str(row.key),
+                    spelling=str(row.spelling),
+                    type_family=str(row.type_family),
+                    description=row.description,
+                    sources=frozenset(row.sources),
+                )
+                for row in rows
+                if not is_approved(str(row.key), abbreviations, approved)
+            ]
+            clusters = await asyncio.to_thread(cluster, observations, abbreviations)
             created = await assign_clusters(
-                session, partition, [[(str(row.key), str(row.type_family))] for row in groups]
+                session,
+                partition,
+                [list(item.members) for item in clusters if len(item.sources) >= MIN_SOURCES],
             )
             await session.execute(_CLEAN, {"partition": partition, "started": started})
         return created

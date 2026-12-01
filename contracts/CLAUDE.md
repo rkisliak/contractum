@@ -244,11 +244,23 @@ serves them back, byte for byte.
     `detector_hook` only when `DC_GLOSSARY_DETECT_ENABLED`) runs a pass every
     `DC_GLOSSARY_DETECT_INTERVAL_S` under the session advisory lock `dc-glossary-detect`: prune the
     evidence of contracts without a Latest, scan at most `DC_GLOSSARY_DETECT_BATCH_VERSIONS` Latest
-    versions whose id differs from the `glossary_detect_scan` watermark, then group each dirty
-    partition (`contract.organization_id`) by exact (key, type family) on at most
-    `DC_GLOSSARY_DETECT_MAX_KEYS` keys; a group with two or more sources is filed.
+    versions whose id differs from the `glossary_detect_scan` watermark, then cluster each dirty
+    partition (`contract.organization_id`) on at most `DC_GLOSSARY_DETECT_MAX_KEYS` keys with
+    the merged abbreviation list (read under `share_organization_list`), leaving out keys (or
+    abbreviation spellings) of approved terms of the Organization or ROOT (`is_approved`); a
+    cluster with two or more sources is filed. Adding or removing an abbreviation marks the
+    Organization dirty.
     `extract_columns` reads only a property's `name`, `logicalType`, `physicalType` and
     `description` (cut at 1000), never `examples` or a value. No audit event (derived rows).
+  - `glossary/clustering.py` (pure, no database): `canonical_key` (abbreviations expanded,
+    `CANONICAL_PHRASES` folded, idempotent), `GENERIC_KEYS`, `cluster(observations,
+    abbreviations)`: blocking by type family and shared non-generic word (`TOKEN_BLOCK_CAP`),
+    `rapidfuzz` (`rapidfuzz==3.14.7`, no extras) `fuzz.token_sort_ratio` with `score_cutoff`
+    (`NAME_THRESHOLD` 90, `GREY_THRESHOLD` 80, descriptions by `token_set_ratio` at
+    `DESCRIPTION_THRESHOLD` 70), short single words by equality only, union-find, the chaining
+    guard `MAX_CLUSTER_KEYS` (25), sorted output. Never call `process.cdist` or `cpdist`
+    (numpy). `tests/unit/test_candidate_clustering_precision.py` pins precision >= 0.90 and
+    recall >= 0.70 on `tests/unit/fixtures/candidate_clusters.json`; retune only against it.
   - `glossary/candidates.py`: `type_family`, `mark_dirty`, `assign_clusters` (an owned key files
     the cluster under the lowest-id owner whatever its state, following `merged_into_id`; never
     merges two candidates), `load_candidate_scopes` (`contract:read-published` and

@@ -602,7 +602,7 @@ answer reveals the number of hidden contracts.
 Auto-detection turns column names that published contracts share into glossary candidates. A
 candidate is only a suggestion: it never becomes a term or binds a column on its own.
 
-![Flowchart: the CandidateDetector task wakes every DC_GLOSSARY_DETECT_INTERVAL_S. Only the replica that holds the advisory lock dc-glossary-detect works; another replica waits. A pass prunes the evidence of contracts without a Latest, scans at most BATCH_VERSIONS Latest versions whose id differs from the watermark, reads only each column's name, types and description, and stores the evidence per Organization. It then groups each dirty partition by key and type family on at most MAX_KEYS keys and files groups with two or more sources as candidates. The list route shows only evidence in folders where the caller may read published contracts](../../images/diagrams/03-contracts-and-lifecycle-10.png)
+![Flowchart: the CandidateDetector task wakes every DC_GLOSSARY_DETECT_INTERVAL_S. Only the replica that holds the advisory lock dc-glossary-detect works; another replica waits. A pass prunes the evidence of contracts without a Latest, scans at most BATCH_VERSIONS Latest versions whose id differs from the watermark, reads only each column's name, types and description, and stores the evidence per Organization. It then clusters each dirty partition on at most MAX_KEYS keys, with abbreviations, a generic-name stoplist, type families and fuzzy name scores, skips the keys of approved terms, and files clusters with two or more sources as candidates. The list route shows only evidence in folders where the caller may read published contracts](../../images/diagrams/03-contracts-and-lifecycle-10.png)
 
 - **One replica.** `CandidateDetector` is an asyncio task of the contracts service. It runs a
   pass every `DC_GLOSSARY_DETECT_INTERVAL_S` (900 s) under the session advisory lock
@@ -617,15 +617,39 @@ candidate is only a suggestion: it never becomes a term or binds a column on its
 - **Partitions.** Evidence belongs to the contract's Organization, or to ROOT for a contract at
   ROOT. A changed partition is marked dirty and grouped again on its first
   `DC_GLOSSARY_DETECT_MAX_KEYS` (20000) distinct keys in key order.
-- **Candidates.** Columns with the same normalised key and type family form a group. A group with
-  evidence from at least two sources becomes a candidate. `glossary_candidate_key` gives each key
-  one owner, so later evidence joins the existing candidate whatever its state. The detector never
-  merges two candidates and writes no audit event: its rows are derived data.
+- **Clustering.** Each dirty partition is clustered with its own abbreviation list: the built-in
+  list plus the Organization's list, read under the list's shared lock. Another Organization's
+  list never applies. The steps:
+  1. A canonical key replaces each short form by its word and folds a few fixed phrases
+     ("email address" to "email", "phone number" to "phone"). `cust_email_addr`,
+     `customerEmail` and `customer_email` meet on `customer email`.
+  2. Keys that equal a key of an approved term of the Organization or of ROOT, directly or through
+     an abbreviation spelling, are left out. A proposed term's key does not count.
+  3. Only columns of the same type family are compared, so `status` as text and as a number
+     stay apart. The `unknown` family joins equal canonical keys only.
+  4. Two names are compared only when they share a word that is not generic. Their score is
+     `rapidfuzz` `token_sort_ratio` on the canonical keys: 90 or more joins them. A score from 80
+     to 89 joins them only when both descriptions score 70 or more with `token_set_ratio`. A
+     one-word key of four characters or fewer joins only an equal key.
+  5. A cluster of more than 25 keys is split back into groups of equal canonical keys. A cluster
+     made only of generic names (`id`, `name`, `status`, `type`, `code`, `value`, `created at`
+     and the rest of `GENERIC_KEYS`) is dropped, while `customer id` stays.
+- **Measured precision.** The thresholds were tuned once on a labelled fixture of 192 columns
+  (34 gold clusters, 55 generic or noise columns, 14 homonym traps such as interest rate and
+  conversion rate). Pairwise precision is 1.000 and recall 0.912; a unit test fails below 0.90
+  precision or 0.70 recall.
+- **Candidates.** A cluster with evidence from at least two sources (a contract, or an uploaded
+  folder and table) becomes a candidate. `glossary_candidate_key` gives each key one owner, so
+  later evidence joins the existing candidate whatever its state: a dismissed candidate stays
+  dismissed and takes its new look-alike keys. The detector never merges two candidates and writes
+  no audit event: its rows are derived data. Adding or removing an Organization abbreviation marks
+  the partition for clustering again.
 - **Visibility.** A caller sees a candidate only through evidence in folders where it may read
   published contracts. The label, the type and the evidence come from those rows only, lists have
   no counts, and a hidden candidate answers 404 like an unknown one.
 
 *Where in the code:* `contracts/src/dc_contracts/glossary/detector.py`,
+`contracts/src/dc_contracts/glossary/clustering.py`,
 `contracts/src/dc_contracts/glossary/candidates.py` and
 `contracts/src/dc_contracts/api/glossary_candidates.py`.
 

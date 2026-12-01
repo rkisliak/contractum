@@ -9,6 +9,7 @@ const BLOCKER_NOUNS: Record<FolderBlocker["kind"], [string, string]> = {
   templates: ["template", "templates"],
   rule_sets: ["rule set", "rule sets"],
   subscriber_cards: ["subscriber card", "subscriber cards"],
+  glossary_terms: ["glossary term", "glossary terms"],
   groups: ["group", "groups"],
   service_accounts: ["service account", "service accounts"],
   entra_registrations: ["Entra registration", "Entra registrations"],
@@ -19,6 +20,10 @@ const PURGE_NOUNS: Record<FolderPurge["kind"], [string, string]> = {
   archived_subscriber_cards: [
     "archived subscriber card",
     "archived subscriber cards",
+  ],
+  glossary_terms_withdrawn: [
+    "rejected or withdrawn glossary term",
+    "rejected or withdrawn glossary terms",
   ],
   unused_rule_sets: ["unused rule set", "unused rule sets"],
 };

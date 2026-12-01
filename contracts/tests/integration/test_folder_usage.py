@@ -646,3 +646,47 @@ async def test_the_purge_bypass_never_reaches_an_approved_term(
         assert count(stack, sql, "glossary_term", "folder_id = %s", chain.team) == 2
         assert count(stack, sql, "glossary_term_version", "term_id = %s", approved["id"]) == 2
         assert count(stack, sql, "glossary_term_version", "term_id = %s", deprecated["id"]) == 1
+
+
+async def test_identity_refuses_a_folder_with_live_terms_and_purges_never_approved_ones(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    """The whole delete through identity against the real contracts usage and purge routes."""
+    async with make_stack() as stack:
+        wire_identity(stack)
+        chain = await stack.chain()
+        glossary = Glossary(stack, chain)
+        admin = bearer(stack.admin_token)
+        withdrawn, _versions = await glossary.rejected_then_withdrawn(chain.team, "Leftover ID")
+        live = await glossary.propose(chain.team, "Pending ID")
+
+        refused = await stack.identity.delete(
+            f"/api/v1/identity/folders/{chain.team}", headers=admin
+        )
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["type"] == "urn:dc:problem:folder-not-empty"
+        assert refused.json()["blockers"] == [{"kind": "glossary_terms", "count": 1}]
+        assert count(stack, sql, "glossary_term", "id = %s", withdrawn) == 1
+
+        # The pending proposal is withdrawn: now no term in the folder was ever approved.
+        await glossary_post(stack, f"/proposals/{live['proposal']['id']}/withdraw", glossary.editor)
+        check = await stack.identity.get(
+            f"/api/v1/identity/folders/{chain.team}/deletion-check", headers=admin
+        )
+        assert check.status_code == 200, check.text
+        assert check.json()["deletable"] is True
+        assert check.json()["purges"] == [{"kind": "glossary_terms_withdrawn", "count": 2}]
+
+        deleted = await stack.identity.delete(
+            f"/api/v1/identity/folders/{chain.team}", headers=admin
+        )
+        assert deleted.status_code == 204, deleted.text
+        assert count(stack, sql, "glossary_term", "folder_id = %s", chain.team) == 0
+        assert count(stack, sql, "glossary_term_version", "term_id = %s", withdrawn) == 0
+        identity_event = sql(
+            stack.identity_db_url,
+            "SELECT before FROM outbox WHERE action = 'folder.deleted' AND aggregate_id = %s",
+            chain.team,
+        )
+        assert len(identity_event) == 1
+        assert identity_event[0]["before"]["purged"]["glossary_terms_withdrawn"] == 2

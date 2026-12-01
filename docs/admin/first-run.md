@@ -125,7 +125,11 @@ The slug is part of the folder path and never changes. The display name can chan
 | Project | Global admin, Org admin |
 | Team | Global admin, Org admin, Project admin |
 
-Only a Global admin can archive a folder or delete an empty one.
+Only a Global admin can archive a folder or delete an empty one. A folder is empty when nothing
+live is left in it: no subfolders, contracts, templates, subscriber cards, glossary terms or
+mandatory rule sets. The **Delete folder** action in the folder menu names what still blocks it.
+Its confirmation lists what goes with the folder for good: deleted contracts, archived cards,
+unused rule sets and glossary terms that were rejected or withdrawn and never approved.
 
 Through the API, call `POST /api/v1/identity/folders` with `parent_id`, `slug` and `display_name`.
 

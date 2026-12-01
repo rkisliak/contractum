@@ -7072,6 +7072,7 @@
               "templates",
               "rule_sets",
               "subscriber_cards",
+              "glossary_terms",
               "groups",
               "service_accounts",
               "entra_registrations"
@@ -7298,6 +7299,7 @@
             "enum": [
               "deleted_contracts",
               "archived_subscriber_cards",
+              "glossary_terms_withdrawn",
               "unused_rule_sets"
             ],
             "title": "Kind",

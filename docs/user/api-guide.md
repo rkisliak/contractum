@@ -1031,7 +1031,7 @@ can return.
 | Type | Status | Meaning |
 | --- | --- | --- |
 | `urn:dc:problem:folder-archived` | 409 | The folder, or one above it, is archived and read-only. |
-| `urn:dc:problem:folder-not-empty` | 409 | The folder still holds live content. `blockers` lists each kind with a count. |
+| `urn:dc:problem:folder-not-empty` | 409 | The folder still holds live content, such as a contract or a glossary term. `blockers` lists each kind with a count. |
 | `urn:dc:problem:block-inheritance-not-allowed` | 422 | Only Organization and Team folders can block inheritance. |
 | `urn:dc:problem:role-level-mismatch` | 422 | This role cannot be granted at this kind of folder. |
 | `urn:dc:problem:grant-ceiling-exceeded` | 403 | The role is above what you may grant at this folder. |

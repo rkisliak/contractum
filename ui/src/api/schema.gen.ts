@@ -6264,7 +6264,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "archived_ancestor" | "subfolders" | "contracts" | "templates" | "rule_sets" | "subscriber_cards" | "groups" | "service_accounts" | "entra_registrations";
+            kind: "archived_ancestor" | "subfolders" | "contracts" | "templates" | "rule_sets" | "subscriber_cards" | "glossary_terms" | "groups" | "service_accounts" | "entra_registrations";
         };
         /** IdentityFolderCreateIn */
         IdentityFolderCreateIn: {
@@ -6353,7 +6353,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "deleted_contracts" | "archived_subscriber_cards" | "unused_rule_sets";
+            kind: "deleted_contracts" | "archived_subscriber_cards" | "glossary_terms_withdrawn" | "unused_rule_sets";
         };
         /** IdentityGrantCreateIn */
         IdentityGrantCreateIn: {

@@ -401,8 +401,8 @@ approves it.
 ### Candidate terms
 
 A candidate term is a column name that keeps coming back across contracts. Contractum finds
-candidates for data stewards, the people who curate the glossary. A candidate is never an active
-term. Nothing binds to it and nobody approves it until a steward promotes it to a proposal.
+candidates for the people who curate the glossary. A candidate is never an active term. Nothing
+binds to it and nobody approves it until a curator promotes it to a proposal.
 
 Contractum looks at the column names and types of published contracts and of uploaded table lists.
 It never reads data values. Columns with the same meaning, such as `customer_id` and `cust_id`,

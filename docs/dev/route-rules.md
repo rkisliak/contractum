@@ -1244,7 +1244,7 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
   - The body is the full new content, with the fields and limits of a new term. The folder is not
     part of it: a term never moves.
   - The term row is locked first. A deprecated term is 409 `term-deprecated`. A term with a
-    pending proposal is 409 `term-has-pending-proposal`, also when it was never approved; the
+    pending proposal, including a new term's first one, is 409 `term-has-pending-proposal`. The
     partial unique index on pending versions answers the same 409. Any other term that is not
     approved is 409 `term-not-approved`.
   - The server classifies the change against the current approved version. Breaking: logical

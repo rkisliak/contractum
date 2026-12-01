@@ -332,6 +332,49 @@ POST /api/v1/glossary/proposals/{version_id}/approve
   approval is marked `self_approved` on the version and in the audit trail.
 - The first approved version is 1.0. Without `review_by`, the term is due for review 12 months
   after the approval.
+- For a change, `change_type` takes `minor` or `breaking`. Without it, the server's verdict
+  applies. The approver may raise a minor change to breaking, but never lower a breaking change
+  (422 `change-type-too-low`). A new term takes no `change_type`.
+- The final number follows the current approved version: 1.1 becomes 1.2 for a minor change and
+  2.0 for a breaking one. The earlier version becomes `superseded` and stays readable.
+- A change that lowers the classification, or turns PII from yes to no, is marked
+  `classification_lowered`. Only a Global admin approves it (403
+  `classification-downgrade-refused` for anyone else). The mark stays on the version and in the
+  audit trail.
+
+Propose a change to an approved term:
+
+```text
+POST /api/v1/glossary/terms/{term_id}/proposals
+```
+
+- Send the full new content, with the same fields and limits as a new term. A term never moves to
+  another folder.
+- Every change is a new version that needs approval. The approved version never changes, and its
+  address keeps answering while the change waits.
+- A term holds one open proposal at a time. A second one is 409 `term-has-pending-proposal`. A
+  deprecated term is 409 `term-deprecated`, and a term that was never approved is 409
+  `term-not-approved`.
+- The server decides how big the change is, against the current approved version:
+  - Breaking (a new major version, such as 2.0): the logical type, format, unit, classification
+    or PII flag changes, or an allowed value is added or removed.
+  - Minor (such as 1.1): the name, meaning, synonyms, examples, related terms or owner changes.
+  - The order of a list does not count. Content equal to the approved version is 422.
+- The answer is 201. The `proposal` carries a provisional version number, `computed_change` and
+  `reason_codes`, such as `["logical_type_changed"]`.
+
+Ask what a change would be, before you submit it:
+
+```text
+POST /api/v1/glossary/terms/{term_id}/change-check
+```
+
+```json
+{"change": "minor", "reason_codes": ["meaning_changed"], "classification_lowered": false,
+ "provisional_version": "1.1"}
+```
+
+The body is the same as for a change proposal. Nothing is saved, and the owner is not checked.
 
 Read a term and its versions:
 

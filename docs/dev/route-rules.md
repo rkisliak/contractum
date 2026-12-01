@@ -1559,7 +1559,7 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
   - The policy, the folder-kind check and the archived check of the add route. A row of another
     Organization, or an unknown id, is the uniform 404. Built-in rows have no id, so they cannot
     be removed.
-  - 204. The Organization's terms lose the short form's keys in the same transaction. Audit
+  - Answers 204. The Organization's terms lose the short form's keys in the same transaction. Audit
     `glossary_abbreviation.removed`, whose `before` holds the removed row.
   - A list change takes a transaction-scoped advisory lock on the Organization's list. It then
     takes a share lock on each of its terms. A new term reads the list under that advisory lock in

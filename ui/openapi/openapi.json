@@ -3542,6 +3542,26 @@
         "title": "GlossaryChangeCheckOut",
         "type": "object"
       },
+      "GlossaryDeprecateIn": {
+        "additionalProperties": false,
+        "description": "Optional successor: another approved term you can see, shown to readers of the deprecated\nterm.",
+        "properties": {
+          "replaced_by_term_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By Term Id"
+          }
+        },
+        "title": "GlossaryDeprecateIn",
+        "type": "object"
+      },
       "GlossaryOwnerIn": {
         "additionalProperties": false,
         "description": "The person or group who answers questions about the term, as a typed principal id.",
@@ -3585,6 +3605,23 @@
           "id"
         ],
         "title": "GlossaryOwnerOut",
+        "type": "object"
+      },
+      "GlossaryRejectIn": {
+        "additionalProperties": false,
+        "description": "Why the proposal is rejected (1 to 1000 characters). The proposer sees it on the version;\nthe audit event never carries it.",
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "GlossaryRejectIn",
         "type": "object"
       },
       "GlossaryTermChangeIn": {
@@ -19609,6 +19646,264 @@
         ]
       }
     },
+    "/api/v1/glossary/proposals/{version_id}/reject": {
+      "post": {
+        "description": "Reject a pending proposal with a reason the proposer sees. A never-approved term becomes\nrejected and can be proposed again; an approved term keeps its approved version.",
+        "operationId": "reject_glossary_proposal_api_v1_glossary_proposals__version_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GlossaryRejectIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryTermOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not a data steward here, an access token instead of a sign-in, or the caller's own proposal"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Proposal not found, or not visible to the caller"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The proposal was already decided, or the folder is archived"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The reason is missing, empty or longer than 1000 characters"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A dependency (such as the authorization service) is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Reject a glossary term proposal",
+        "tags": [
+          "glossary"
+        ]
+      }
+    },
+    "/api/v1/glossary/proposals/{version_id}/withdraw": {
+      "post": {
+        "description": "Take back your own pending proposal (a new term or a change). A never-approved term\nbecomes withdrawn and can be proposed again; a change frees the term for a new proposal.",
+        "operationId": "withdraw_glossary_proposal_api_v1_glossary_proposals__version_id__withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryTermOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The caller may read the folder but not propose there, or the proposal is someone else's"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Proposal not found, or not visible to the caller"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The proposal was already decided, or the folder is archived"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A dependency (such as the authorization service) is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Withdraw your own glossary term proposal",
+        "tags": [
+          "glossary"
+        ]
+      }
+    },
     "/api/v1/glossary/terms": {
       "get": {
         "description": "The terms you may see, by name, or by relevance when ``q`` is set, in keyset pages.",
@@ -20124,9 +20419,155 @@
         ]
       }
     },
+    "/api/v1/glossary/terms/{term_id}/deprecate": {
+      "post": {
+        "description": "Deprecate an approved term for good, optionally naming its successor. It keeps answering\nat its address, frees its name and synonyms, and is never deleted. Deprecating a deprecated\nterm changes nothing.",
+        "operationId": "deprecate_glossary_term_api_v1_glossary_terms__term_id__deprecate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "term_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Term Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GlossaryDeprecateIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryTermOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The caller may read the term's folder but not deprecate there"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Term not found, or not visible to the caller"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The term is not approved or has an open proposal, or the folder is archived"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The successor is not another approved term you can see"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Authorization is temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Deprecate a glossary term",
+        "tags": [
+          "glossary"
+        ]
+      }
+    },
     "/api/v1/glossary/terms/{term_id}/proposals": {
       "post": {
-        "description": "Propose a new version of an approved term; the server classifies it minor or breaking.",
+        "description": "Propose a new version of an approved term; the server classifies it minor or breaking. A\nrejected or withdrawn term that was never approved is proposed again here, as a new term.",
         "operationId": "propose_glossary_change_api_v1_glossary_terms__term_id__proposals_post",
         "parameters": [
           {
@@ -20257,7 +20698,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Propose a change to a glossary term",
+        "summary": "Propose a change to a glossary term, or propose it again",
         "tags": [
           "glossary"
         ]

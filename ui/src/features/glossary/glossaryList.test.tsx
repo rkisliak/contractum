@@ -66,6 +66,7 @@ function item(
     review_by: "2027-12-01",
     overdue: false,
     folder_id: "acme-id",
+    organization_id: "acme-id",
     matched: null,
     ...overrides,
   };
@@ -852,6 +853,50 @@ describe("terms toolbar and filters", () => {
     ).toBeVisible();
   });
 
+  it("names a company-wide term for a Team member whose folder list leaves Root out", async () => {
+    const ledger = makeFolder({
+      id: "ledger-id",
+      slug: "ledger",
+      display_name: "Ledger",
+      path: "acme/payments/ledger",
+    });
+    renderApp("/glossary/terms", {
+      folders: [ledger],
+      permissions: READER,
+      handlers: [
+        http.get("*/api/v1/glossary/terms", () =>
+          page(
+            [
+              item({
+                id: "term-2",
+                name: "Country",
+                folder_id: "root-unseen",
+                organization_id: null,
+              }),
+              item(),
+            ],
+            null,
+          ),
+        ),
+      ],
+    });
+    const country = (
+      await screen.findByRole("link", { name: "Country" })
+    ).closest("tr") as HTMLElement;
+    await waitFor(() => {
+      expect(
+        within(country).getAllByRole("cell", { hidden: true })[3],
+      ).toHaveTextContent("Company-wide");
+    });
+    // A folder above the member's own stays unnamed (D-35).
+    const customer = screen
+      .getByRole("link", { name: "Customer ID" })
+      .closest("tr") as HTMLElement;
+    expect(
+      within(customer).getAllByRole("cell", { hidden: true })[3],
+    ).toHaveTextContent("Folder you cannot see");
+  });
+
   it("renders the badges, the Type and Scope columns and the phone copy of the classification", async () => {
     renderApp("/glossary/terms", {
       folders,
@@ -873,6 +918,7 @@ describe("terms toolbar and filters", () => {
                 classification: "public",
                 pii: false,
                 folder_id: ROOT_ID,
+                organization_id: null,
               }),
             ],
             null,

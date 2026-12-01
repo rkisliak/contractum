@@ -4991,7 +4991,7 @@
         "type": "object"
       },
       "GlossaryTermListItemOut": {
-        "description": "One term in a list: the head version's summary (approved, else the newest proposal).",
+        "description": "One term in a list: the head version's summary (approved, else the newest proposal).\n``organization_id`` is the Organization the term's folder belongs to, null for a company-wide\nterm at ROOT, as on the term itself; a reader who cannot see the term's folder still knows a\ncompany-wide term by it.",
         "properties": {
           "classification": {
             "title": "Classification",
@@ -5040,6 +5040,18 @@
             "title": "Name",
             "type": "string"
           },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
           "overdue": {
             "title": "Overdue",
             "type": "boolean"
@@ -5077,6 +5089,7 @@
           "review_by",
           "overdue",
           "folder_id",
+          "organization_id",
           "matched"
         ],
         "title": "GlossaryTermListItemOut",

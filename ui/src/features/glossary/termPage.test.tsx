@@ -89,6 +89,32 @@ describe("term page header", () => {
     expect(facts).toHaveTextContent(/^Owner Ada Lovelace·Company-wide$/);
   });
 
+  it("names a company-wide term for a reader who cannot see Root", async () => {
+    renderApp("/glossary/terms/term-1", {
+      folders: [acme],
+      permissions: READER,
+      handlers: [
+        http.get("*/api/v1/glossary/terms/:id", () =>
+          HttpResponse.json(
+            termFixture({
+              folder_id: "root-unseen",
+              organization_id: null,
+              review_by: null,
+            }),
+          ),
+        ),
+        http.post("*/api/v1/identity/principals/names", () =>
+          HttpResponse.json({
+            items: [{ id: "local:ada", display_name: NAMES["local:ada"] }],
+          }),
+        ),
+      ],
+    });
+    await heading();
+    const facts = (await screen.findByText("Owner Ada Lovelace")).closest("p");
+    expect(facts).toHaveTextContent(/^Owner Ada Lovelace·Company-wide$/);
+  });
+
   it("offers Overview and Versions as tabs", async () => {
     renderTerm(termFixture());
     await heading();

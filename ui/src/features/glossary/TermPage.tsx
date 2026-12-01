@@ -164,7 +164,7 @@ function FactRow({ term }: { term: GlossaryTerm }) {
   const scopeOf = useScopeLabel();
   const facts = [
     ...(version ? [copy.ownerFact(owner)] : []),
-    scopeOf(term.folder_id),
+    scopeOf(term.folder_id, term.organization_id),
     ...(term.review_by ? [copy.reviewByFact(formatDay(term.review_by))] : []),
   ];
   return (

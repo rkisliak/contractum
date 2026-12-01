@@ -516,6 +516,9 @@ GET /api/v1/glossary/terms?letter=C&classification=confidential&pii=true
 - Each item carries the name, the start of the meaning, the type, the classification, the PII
   flag, the state, the review date and `overdue`. `overdue` is true when the review date has
   passed.
+- Each item also carries its `folder_id` and `organization_id`, like the term itself.
+  `organization_id` is `null` for a company-wide term at ROOT, so you can tell one apart even
+  when you cannot read the ROOT folder.
 - Pages hold up to `limit` terms (default 50, at most 100). Pass `next_cursor` as `cursor` for the
   next page; a changed cursor is 422. The answer has no total, and nothing counts terms you
   cannot see.

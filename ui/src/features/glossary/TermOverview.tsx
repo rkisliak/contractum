@@ -30,10 +30,18 @@ import styles from "./TermPage.module.css";
 
 const copy = glossaryCopy.overview;
 
-/** A folder as a term scope: Root reads "Company-wide", any other folder its path. */
-export function useScopeLabel(): (folderId: string) => string {
+/**
+ * A folder as a term scope: Root reads "Company-wide", any other folder its path. A term's
+ * `organization_id` of null also marks Root, so a reader whose folder list leaves Root out (a Team
+ * member) still reads "Company-wide" rather than "Folder you cannot see".
+ */
+export function useScopeLabel(): (
+  folderId: string,
+  organizationId?: string | null,
+) => string {
   const pathOf = useFolderPathLabel();
-  return (folderId) => {
+  return (folderId, organizationId) => {
+    if (organizationId === null) return glossaryCopy.companyWide;
     const path = pathOf(folderId);
     return path === "Root" ? glossaryCopy.companyWide : path;
   };
@@ -203,7 +211,13 @@ function GovernanceCard({
     ],
     [copy.pii, version.pii ? copy.yes : copy.no],
     [copy.owner, <OwnerName key="owner" owner={version.owner} />],
-    [copy.scope, <Breakable key="scope" text={scopeOf(term.folder_id)} />],
+    [
+      copy.scope,
+      <Breakable
+        key="scope"
+        text={scopeOf(term.folder_id, term.organization_id)}
+      />,
+    ],
   ];
   if (term.review_by) rows.push([copy.reviewBy, formatDay(term.review_by)]);
   // Only an approved version has an approver; a proposal shown to its readers has none yet.

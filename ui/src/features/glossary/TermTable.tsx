@@ -14,7 +14,7 @@ import { Breakable } from "@/components/Breakable";
 import { DataTable, type Column } from "@/components/DataTable";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { EmptyState, Skeleton } from "@/components/states";
-import { useFolderPathLabel } from "@/features/folders/FolderSelect";
+import { useScopeLabel } from "./TermOverview";
 import { cx } from "@/lib/cx";
 import { problemOf } from "@/lib/unexpected";
 import type { useTermList } from "./api";
@@ -90,11 +90,7 @@ export function TermTable({
   emptyAction?: ReactNode;
   clearFilters: ReactNode;
 }) {
-  const pathOf = useFolderPathLabel();
-  const scopeLabel = (folderId: string) => {
-    const path = pathOf(folderId);
-    return path === "Root" ? glossaryCopy.companyWide : path;
-  };
+  const scopeLabel = useScopeLabel();
   const columns: Column<GlossaryTermListItem>[] = [
     {
       id: "term",
@@ -126,7 +122,7 @@ export function TermTable({
       header: glossaryCopy.scopeColumn,
       hideBelow: 1280,
       cell: (row) => {
-        const label = scopeLabel(row.folder_id);
+        const label = scopeLabel(row.folder_id, row.organization_id);
         // "Company-wide" never breaks at its hyphen; a path wraps after its separators.
         return label === glossaryCopy.companyWide ? (
           <span className={styles.oneLine}>{label}</span>

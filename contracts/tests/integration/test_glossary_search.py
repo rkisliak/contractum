@@ -221,6 +221,11 @@ async def test_search_finds_names_with_typos_synonyms_abbreviations_and_meanings
         assert order["meaning_preview"] == LONG_MEANING[:200]
         assert order["state"] == "approved" and order["overdue"] is False
         assert order["folder_id"] == chain.team and order["logical_type"] == "string"
+        assert order["organization_id"] == chain.org
+        # A company-wide term at ROOT has no Organization: a reader knows it by that alone.
+        await create(stack, stack.root_id, term_body("Region Code", owner))
+        region = next(i for i in (await page(stack, reader))["items"] if i["name"] == "Region Code")
+        assert region["folder_id"] == stack.root_id and region["organization_id"] is None
         assert set(order) == {
             "id",
             "name",
@@ -233,6 +238,7 @@ async def test_search_finds_names_with_typos_synonyms_abbreviations_and_meanings
             "review_by",
             "overdue",
             "folder_id",
+            "organization_id",
             "matched",
         }
         # A review date before today (UTC) makes the term overdue.

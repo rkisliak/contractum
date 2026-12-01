@@ -5519,6 +5519,9 @@ export interface components {
         /**
          * GlossaryTermListItemOut
          * @description One term in a list: the head version's summary (approved, else the newest proposal).
+         *     ``organization_id`` is the Organization the term's folder belongs to, null for a company-wide
+         *     term at ROOT, as on the term itself; a reader who cannot see the term's folder still knows a
+         *     company-wide term by it.
          */
         GlossaryTermListItemOut: {
             /** Classification */
@@ -5542,6 +5545,8 @@ export interface components {
             meaning_preview: string;
             /** Name */
             name: string;
+            /** Organization Id */
+            organization_id: string | null;
             /** Overdue */
             overdue: boolean;
             /** Pii */

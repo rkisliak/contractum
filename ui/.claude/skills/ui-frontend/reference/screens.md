@@ -188,7 +188,10 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   (the name link, the meaning clamped to one line, two on phones, the synonym or abbreviation that
   matched, and on phones the classification badges), Type ("string · email", from 1280px),
   Classification (from 768px), State and Scope (`Breakable` path, Root reads "Company-wide", from
-  1280px), with "Load more terms" (`DataTable` `loadMore.label`) and no total.
+  1280px), with "Load more terms" (`DataTable` `loadMore.label`) and no total. The scope comes
+  from `useScopeLabel()(folderId, organizationId)`: an `organization_id` of null is Root, so a
+  Team member, whose folder list leaves Root out, still reads "Company-wide" (the list item, the
+  term page fact row and the Overview's Governance card pass it).
 - `TermBadges` renders state, "Version x.y", classification, PII (only when yes) and Review
   overdue (only when overdue) in that order from the `statusBadges` rows; pass only the facts a
   place shows. There is no "No PII" badge.

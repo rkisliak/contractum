@@ -399,7 +399,10 @@ class GlossaryTermMatchOut(BaseModel):
 
 
 class GlossaryTermListItemOut(BaseModel):
-    """One term in a list: the head version's summary (approved, else the newest proposal)."""
+    """One term in a list: the head version's summary (approved, else the newest proposal).
+    ``organization_id`` is the Organization the term's folder belongs to, null for a company-wide
+    term at ROOT, as on the term itself; a reader who cannot see the term's folder still knows a
+    company-wide term by it."""
 
     id: uuid.UUID
     name: str
@@ -412,6 +415,7 @@ class GlossaryTermListItemOut(BaseModel):
     review_by: date | None
     overdue: bool
     folder_id: uuid.UUID
+    organization_id: uuid.UUID | None
     matched: GlossaryTermMatchOut | None
 
 
@@ -753,6 +757,7 @@ def _list_item(hit: TermHit, today: date) -> GlossaryTermListItemOut:
         review_by=term.review_by,
         overdue=is_overdue(term.review_by, today),
         folder_id=term.folder_id,
+        organization_id=term.organization_id,
         matched=matched,
     )
 

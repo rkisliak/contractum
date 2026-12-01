@@ -38,6 +38,7 @@ const term: GlossaryTermListItem = {
   review_by: null,
   overdue: false,
   folder_id: "acme-id",
+  organization_id: "acme-id",
   matched: null,
 };
 

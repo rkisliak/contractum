@@ -391,8 +391,9 @@ Glossary updates appear in the app only. Contractum sends no e-mail about them. 
 ### Which terms you see
 
 You see the approved terms of every folder you can read. You also see the terms of the folders
-above them, up to the company-wide terms at Root. A term you cannot see opens the same "does not
-exist" page as a term that does not exist.
+above them, up to the company-wide terms at Root. Their scope reads **Company-wide** for a term at
+Root, and **Folder you cannot see** for a folder above yours that you cannot open. A term you
+cannot see opens the same "does not exist" page as a term that does not exist.
 
 Terms are not listed on folder pages. The folder of a term only decides who can see it and who
 approves it.

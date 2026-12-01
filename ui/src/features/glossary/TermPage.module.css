@@ -75,8 +75,11 @@
   }
 }
 
+/* Every stack below has one shrinkable column, so a long unbroken value (a 120-character synonym, a
+   200-character example) ends in its badge's ellipsis instead of widening the card. */
 .cardStack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--spacing-6);
 }
 
@@ -94,6 +97,7 @@
 
 .values {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--spacing-2);
 }
 
@@ -109,20 +113,28 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--spacing-1);
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.chips > li {
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* Side-card facts: the label above its value, so a narrow column never squeezes either. */
 .factList {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--spacing-4);
   margin: 0;
 }
 
 .factItem {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--spacing-1);
   min-width: 0;
 }

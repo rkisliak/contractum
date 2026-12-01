@@ -62,6 +62,10 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dc_contracts.glossary.abbreviations import (
+    organization_abbreviations,
+    share_organization_list,
+)
 from dc_contracts.glossary.compat import (
     ChangeType,
     Classification,
@@ -414,8 +418,12 @@ async def insert_proposed_term(
     await session.flush()
     term.latest_version_id = version.id
     await session.flush()
-    # A never-approved term is found by its proposal's name and synonyms.
-    await rebuild_term_keys(session, term)
+    # A never-approved term is found by its proposal's name and synonyms. A new term holds no
+    # row lock a list change waits for, so it reads its Organization's list under the list's
+    # shared lock.
+    await share_organization_list(session, term.organization_id)
+    abbreviations = await organization_abbreviations(session, term.organization_id)
+    await rebuild_term_keys(session, term, abbreviations)
     return term, version
 
 
@@ -598,7 +606,9 @@ async def propose_again(
     term.name_key = name_key
     term.initial = name_initial(content.name)
     await session.flush()
-    await rebuild_term_keys(session, term)
+    # The term's row lock keeps a change of its Organization's list waiting (or makes this wait).
+    abbreviations = await organization_abbreviations(session, term.organization_id)
+    await rebuild_term_keys(session, term, abbreviations)
     await session.refresh(term)
     await session.refresh(version)
     uow.audit(
@@ -849,8 +859,10 @@ async def approve_proposal(
     term.name_key = name_key_of(version.name)
     term.initial = name_initial(version.name)
     await session.flush()
-    # Search now finds the term by the approved version's name and synonyms.
-    await rebuild_term_keys(session, term)
+    # Search now finds the term by the approved version's name and synonyms. The term's row lock
+    # keeps a change of its Organization's list waiting (or makes this wait).
+    abbreviations = await organization_abbreviations(session, term.organization_id)
+    await rebuild_term_keys(session, term, abbreviations)
     await session.refresh(term)
     await session.refresh(version)
     uow.audit(

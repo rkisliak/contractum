@@ -462,7 +462,10 @@ its second prefix, `/api/v1/glossary` (the routes below start with it, not with
   the caller may read them. Anything hidden is the uniform 404.
 - **Search.** `GET /terms` applies the same rule in SQL and answers keyset pages with no total.
   Each term has key rows in `glossary_term_key`: its name, its synonyms and their abbreviation
-  spellings, rebuilt whenever the term is proposed or approved. A query of three or more characters
+  spellings, rebuilt whenever the term is proposed or approved. The spellings come from the
+  built-in list and the term's own Organization's list (`abbreviations.py`). A change to that list
+  rewrites the abbreviation rows of the Organization's terms in the same transaction, under a lock
+  that new proposals and approvals of those terms respect. A query of three or more characters
   is compared with those keys by `pg_trgm` word similarity, and with the meaning by English text
   search. A shorter query matches the start of a name.
 
@@ -472,7 +475,8 @@ Each write records one outbox event (`glossary_term.proposed`, `glossary_term.ve
 synonyms, allowed values or a rejection reason.
 
 *Where in the code:* `contracts/src/dc_contracts/glossary/` (`service.py`, `compat.py`,
-`visibility.py`, `search.py`, `keys.py`, `matcher.py`, `models.py`, `events.py`) and
+`visibility.py`, `search.py`, `keys.py`, `abbreviations.py`, `matcher.py`, `models.py`,
+`events.py`) and
 `api/glossary.py`.
 
 ## How do consuming teams learn about changes?

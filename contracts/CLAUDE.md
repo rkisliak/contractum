@@ -126,8 +126,9 @@ serves them back, byte for byte.
     (`websearch_to_tsquery('english', q)`); 1-2 characters: escaped name prefix.
   - Strict cursors: `n:` (name key, id) without `q`, `r:` (rank bucket, name key, id) with it.
   - `glossary/keys.py` `rebuild_term_keys` writes the key rows (name, synonyms, built-in plus
-    Organization abbreviation spellings) of the head version inside `propose_term` and
-    `approve_proposal`.
+    the term's own Organization's abbreviation spellings, passed in by the caller) of the head
+    version inside `propose_term`, `propose_again` and `approve_proposal`;
+    `rebuild_organization_keys` rewrites one Organization's abbreviation rows after a list change.
 - `/terms/{term_id}/versions/{major}` is written into published contracts: never change what it
   resolves to (the newest approved or superseded minor of that major).
 - `glossary/history.py` feeds the term page's tabs:
@@ -200,6 +201,24 @@ serves them back, byte for byte.
     `glossary_import.completed` event (aggregate `glossary_import`): `folder_id`, `count`, at most
     200 ids under `history.IMPORT_TERM_IDS_KEY`, `content_sha256`. `uow.audit` is once per unit, so
     never add a per-term event here.
+- `glossary/abbreviations.py` backs the abbreviation lists (D-19: a term expands with its own
+  Organization's list plus `dc_odcs.terms.BUILTIN_ABBREVIATIONS` only):
+  - `list_abbreviations` backs `GET /abbreviations` (`glossary:list`): the built-in rows (a SQL
+    `VALUES` list) plus the rows of the Organizations in `readable_organizations_clause` (read or
+    read-approved scope, or an ancestor of it; an Organization's chain is ROOT and itself, and ROOT
+    never blocks). Strict `b:<abbr>:<uuid>` cursor (nil uuid for a built-in row), `C` collation.
+  - `add_abbreviation` and `remove_abbreviation` back `POST` and `DELETE
+    /organizations/{organization_id}/abbreviations[/{abbreviation_id}]` (`glossary:curate` at the
+    path folder, then `kind == "organization"` else the 404, then 409 `folder-archived`). 409
+    `abbreviation-exists` for a built-in or listed short form. One event each
+    (`glossary_abbreviation.added` / `.removed`, scope the Organization's chain).
+  - Lock order of a list change: `lock_organization_list` (transaction advisory lock on the list,
+    then `FOR SHARE` on the Organization's terms in id order), then the write, then
+    `keys.rebuild_organization_keys` (one read of the name and synonym keys, one delete and one
+    batched insert of the abbreviation rows). `insert_proposed_term` takes the list lock shared
+    (`share_organization_list`) before reading the list; approvals and propose-again read it
+    under the term lock. Never read the list for a key rebuild outside one of those locks.
+    `test_glossary_abbreviations.py` races both cases.
 - Tables (migration 0020): `glossary_term`, `glossary_term_version` (content immutable by trigger),
   `glossary_term_key`, `glossary_abbreviation`, `glossary_notice_dismissal`. Actions are the
   constants in `glossary/events.py`; events never carry the meaning, examples, synonyms, allowed
@@ -543,7 +562,8 @@ lint-imports` enforces it.
   `test_glossary_queue.py` (who sees which proposals, the capped count, the review page hints),
   `test_glossary_review_by.py` (the overdue list, who may confirm), `test_glossary_my_proposals.py`
   (my proposals, notices, dismissal), `test_glossary_import.py` (dry run, row errors, owners by
-  name, all or nothing, one event, refusals),
+  name, all or nothing, one event, refusals), `test_glossary_abbreviations.py` (lists read inside
+  their Organization, curation, search keys, list changes racing term writes),
   `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
   `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_compat.py`,
   `test_glossary_cursor.py`, `test_glossary_history.py`, `test_glossary_queue.py` and

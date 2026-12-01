@@ -1526,6 +1526,44 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
   - A version the caller did not propose, or one nobody decided, is the uniform 404.
   - Inserts a `glossary_notice_dismissal` row for the caller with `ON CONFLICT DO NOTHING`, so a
     second dismissal is the same 200. The row is a preference: no audit event.
+- `GET /api/v1/glossary/abbreviations`
+  - Checked at the principal level (`glossary:list`). Lists the 27 built-in rows (`source`
+    `builtin`, no `id`, `organization_id`, `added_by` or `added_at`) and the rows of every
+    Organization whose terms the caller reads: the caller may read approved terms or proposals in
+    the Organization folder, or the folder lies above that scope. Trimmed in SQL; another
+    Organization's rows never appear. An identity outage is 503.
+  - `organization_id` keeps the built-in rows and that Organization's rows. An Organization the
+    caller cannot read adds no rows, so it answers like one without a list, never 403. `q` (1 to
+    64 characters) keeps rows whose abbreviation or word contains it, case-insensitively.
+  - Order: abbreviation (byte order), then the built-in row, then the Organization id. `limit`
+    (1 to 100, default 50) and `cursor`; a changed cursor is 422. The answer is
+    `{items, next_cursor}`, with no total.
+- `POST /api/v1/glossary/organizations/{organization_id}/abbreviations`
+  - Checked at the path folder (`glossary:curate`), held by Data Stewards and the Global admin.
+    A reader or an Organization admin of the folder gets 403, anyone else the uniform 404. A
+    folder that is not an Organization (a Project, a Team, ROOT) is the same 404. An archived
+    Organization is 409 `folder-archived`.
+  - Body `{abbr, expansion}`, no other field. `abbr` is 1 to 12 lowercase letters or digits.
+    `expansion` (at most 64 characters) is normalised like a term name and must then be one word
+    of letters or digits, different from `abbr`; "Settlements" is stored as `settlement`.
+    Anything else is 422.
+  - An `abbr` in the built-in list or already in the Organization's list is 409
+    `abbreviation-exists`. Two Organizations may use one `abbr` for different words.
+  - 201 with the new row. In the same transaction the abbreviation keys of every term of the
+    Organization are rebuilt, so the next search finds them by the new short form; no other
+    Organization's keys change. Audit `glossary_abbreviation.added` (type
+    `glossary_abbreviation`, keyed by the row id, scope the Organization's chain) with the
+    abbreviation, the word and the Organization id.
+- `DELETE /api/v1/glossary/organizations/{organization_id}/abbreviations/{abbreviation_id}`
+  - The policy, the folder-kind check and the archived check of the add route. A row of another
+    Organization, or an unknown id, is the uniform 404. Built-in rows have no id, so they cannot
+    be removed.
+  - 204. The Organization's terms lose the short form's keys in the same transaction. Audit
+    `glossary_abbreviation.removed`, whose `before` holds the removed row.
+  - A list change takes a transaction-scoped advisory lock on the Organization's list and then a
+    share lock on each of its terms; a new term reads the list under that advisory lock in shared
+    mode, and an approval reads it under the term's own lock. So a list change and a term write
+    never miss each other.
 
 ## Subscriber card routes
 

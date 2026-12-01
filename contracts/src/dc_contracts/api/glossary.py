@@ -39,6 +39,12 @@ version, for the owner or a holder of ``glossary:approve`` at the term's folder.
 ``POST /notices/{version_id}/dismiss`` hides one notice for the caller. Both writes pass the
 principal-level ``glossary:write`` gate, which a read-only token does not hold.
 
+``GET /abbreviations`` lists the built-in abbreviations and the lists of the Organizations whose
+terms the caller reads (``dc_contracts.glossary.abbreviations``). ``POST`` and ``DELETE`` under
+``/organizations/{organization_id}/abbreviations`` change one Organization's list; they need
+``glossary:curate`` at that folder, which must be an Organization (else the 404 of an unknown
+folder), and each rebuilds the Organization's search keys in the same transaction.
+
 ``/terms/{term_id}/versions/{ref}`` is the stable address a contract keeps. ``ref`` is ``<major>``
 (the newest approved minor of that major) or ``<major>.<minor>``; anything else is the 404.
 """
@@ -50,7 +56,7 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from dc_auth.authorizer import AuthorizerUnavailable, GranteeAuthorizer, Outcome
+from dc_auth.authorizer import AuthorizerUnavailable, FolderFacts, GranteeAuthorizer, Outcome
 from dc_auth.authz_wire import PrincipalRef
 from dc_auth.deps import UnitOfWorkDep, current_decision, recorded_refusal, require
 from dc_core.app import read_session
@@ -72,6 +78,21 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dc_contracts.glossary import history, personal, queue
+from dc_contracts.glossary.abbreviations import (
+    ABBR_MAX_CHARS,
+    ABBR_PATTERN,
+    EXPANSION_INPUT_MAX_CHARS,
+    EXPANSION_SAME_AS_ABBR,
+    AbbreviationRow,
+    AbbreviationSource,
+    add_abbreviation,
+    list_abbreviations,
+    normalise_expansion,
+    remove_abbreviation,
+)
+from dc_contracts.glossary.abbreviations import DEFAULT_LIMIT as ABBREVIATION_DEFAULT_LIMIT
+from dc_contracts.glossary.abbreviations import MAX_LIMIT as ABBREVIATION_MAX_LIMIT
+from dc_contracts.glossary.abbreviations import MAX_Q_LENGTH as ABBREVIATION_MAX_Q_LENGTH
 from dc_contracts.glossary.compat import ChangeType
 from dc_contracts.glossary.fields import (
     MAX_ALLOWED_VALUES,
@@ -663,6 +684,54 @@ class GlossaryImportOut(BaseModel):
     term_ids: list[uuid.UUID]
     errors: list[GlossaryImportRowErrorOut]
     warnings: list[GlossaryImportWarningOut]
+
+
+AbbreviationText = Annotated[
+    str, StringConstraints(min_length=1, max_length=ABBR_MAX_CHARS, pattern=ABBR_PATTERN)
+]
+ExpansionText = Annotated[
+    str,
+    StringConstraints(min_length=1, max_length=EXPANSION_INPUT_MAX_CHARS),
+    AfterValidator(normalise_expansion),
+]
+
+
+class GlossaryAbbreviationIn(BaseModel):
+    """A short form for the Organization's list: ``abbr`` as it appears in column names
+    (lowercase letters and digits, 1 to 12) and the one word it stands for (stored normalised,
+    so "Settlements" becomes "settlement")."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    abbr: AbbreviationText
+    expansion: ExpansionText
+
+    @model_validator(mode="after")
+    def _differs(self) -> GlossaryAbbreviationIn:
+        if self.abbr == self.expansion:
+            raise ValueError(EXPANSION_SAME_AS_ABBR)
+        return self
+
+
+class GlossaryAbbreviationOut(BaseModel):
+    """One short form search and matching expand. A built-in row (``source`` ``builtin``) has no
+    id, Organization, author or date and cannot be removed; an Organization row applies to that
+    Organization's terms only."""
+
+    id: uuid.UUID | None
+    abbr: str
+    expansion: str
+    source: AbbreviationSource
+    organization_id: uuid.UUID | None
+    added_by: str | None
+    added_at: datetime | None
+
+
+class GlossaryAbbreviationListOut(BaseModel):
+    """One page of abbreviations by short form. No total."""
+
+    items: list[GlossaryAbbreviationOut]
+    next_cursor: str | None
 
 
 def _list_item(hit: TermHit, today: date) -> GlossaryTermListItemOut:
@@ -1914,3 +1983,138 @@ async def import_glossary_terms(
     # Commit before answering: the client only sees 201 once the terms and the event are durable.
     await uow.commit()
     return _import_out(plan, result)
+
+
+def _abbreviation_out(row: AbbreviationRow) -> GlossaryAbbreviationOut:
+    return GlossaryAbbreviationOut(
+        id=row.id,
+        abbr=row.abbr,
+        expansion=row.expansion,
+        source=row.source,
+        organization_id=row.organization_id,
+        added_by=row.added_by,
+        added_at=row.added_at,
+    )
+
+
+@router.get(
+    "/abbreviations",
+    summary="List the abbreviations search and matching expand",
+    response_model=GlossaryAbbreviationListOut,
+    dependencies=[require("glossary:list")],
+    responses={
+        422: {"description": "Invalid query, limit or cursor"},
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def list_glossary_abbreviations(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+    organization_id: Annotated[
+        uuid.UUID | None,
+        Query(description="Keep the built-in rows and this Organization's rows only"),
+    ] = None,
+    q: Annotated[
+        str | None,
+        Query(
+            min_length=1,
+            max_length=ABBREVIATION_MAX_Q_LENGTH,
+            description="Part of the abbreviation or of the word it stands for",
+        ),
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=ABBREVIATION_MAX_LIMIT)] = ABBREVIATION_DEFAULT_LIMIT,
+    cursor: Annotated[str | None, Query()] = None,
+) -> GlossaryAbbreviationListOut:
+    """The built-in abbreviations and the lists of the Organizations whose terms you may read, by
+    abbreviation, in keyset pages. Another Organization's list is never shown: an Organization
+    you cannot read lists like one without a list."""
+    scopes = await load_term_scopes(request)
+    page = await list_abbreviations(
+        session, scopes, organization_id=organization_id, q=q, limit=limit, cursor=cursor
+    )
+    return GlossaryAbbreviationListOut(
+        items=[_abbreviation_out(row) for row in page.items], next_cursor=page.next_cursor
+    )
+
+
+async def _path_organization_id(organization_id: uuid.UUID) -> uuid.UUID:
+    return organization_id
+
+
+def _organization_facts(request: Request) -> FolderFacts:
+    """The path folder, which must be an Organization (else the 404) that is not archived."""
+    facts = current_decision(request).folder
+    if facts is None or facts.kind != "organization":
+        raise not_found()
+    if facts.archived:
+        raise _archived()
+    return facts
+
+
+@router.post(
+    "/organizations/{organization_id}/abbreviations",
+    summary="Add an abbreviation to an Organization's list",
+    status_code=201,
+    response_model=GlossaryAbbreviationOut,
+    dependencies=[require("glossary:curate", target=_path_organization_id)],
+    responses={
+        403: {"description": "The caller can read the folder but may not curate its glossary"},
+        404: {"description": "Not an Organization folder, or not visible to the caller"},
+        409: {
+            "description": "The abbreviation is in the built-in list or the Organization's list "
+            "already (abbreviation-exists), or the folder is archived"
+        },
+        422: {"description": "The abbreviation or the word it stands for is invalid"},
+    },
+)
+async def add_glossary_abbreviation(
+    organization_id: uuid.UUID,
+    body: GlossaryAbbreviationIn,
+    request: Request,
+    uow: UnitOfWorkDep,
+) -> GlossaryAbbreviationOut:
+    """Add a short form to the Organization's list. Search and matching of the Organization's
+    terms read it from the next request on; other Organizations never do."""
+    facts = _organization_facts(request)
+    row = await add_abbreviation(uow, facts, body.abbr, body.expansion)
+    # Commit before answering: the client only sees 201 once the row, keys and event are durable.
+    await uow.commit()
+    return GlossaryAbbreviationOut(
+        id=row.id,
+        abbr=row.abbr,
+        expansion=row.expansion,
+        source="organization",
+        organization_id=row.organization_id,
+        added_by=row.created_by,
+        added_at=row.created_at,
+    )
+
+
+@router.delete(
+    "/organizations/{organization_id}/abbreviations/{abbreviation_id}",
+    summary="Remove an abbreviation from an Organization's list",
+    status_code=204,
+    response_class=Response,
+    dependencies=[require("glossary:curate", target=_path_organization_id)],
+    responses={
+        403: {"description": "The caller can read the folder but may not curate its glossary"},
+        404: {
+            "description": "Not an Organization folder, not visible to the caller, or no such "
+            "abbreviation in its list"
+        },
+        409: {"description": "Folder is archived"},
+    },
+)
+async def remove_glossary_abbreviation(
+    organization_id: uuid.UUID,
+    abbreviation_id: uuid.UUID,
+    request: Request,
+    uow: UnitOfWorkDep,
+) -> Response:
+    """Remove a short form from the Organization's list. Built-in abbreviations cannot be
+    removed."""
+    facts = _organization_facts(request)
+    if await remove_abbreviation(uow, facts, abbreviation_id) is None:
+        raise not_found()
+    await uow.commit()
+    return Response(status_code=204)

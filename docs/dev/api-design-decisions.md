@@ -716,6 +716,12 @@ shape them.
   the page, so it shows only first letters of terms the caller could list anyway. Each term
   stores its search keys (name, synonyms and their abbreviation spellings) at proposal and at
   approval, so a query never looks up an Organization's abbreviation list.
+- **Abbreviations stay in their Organization.** A term's abbreviation spellings come from the
+  built-in list and its own Organization's list only, never from another Organization's list or
+  from a list above a ROOT term. A change to an Organization's list rewrites that Organization's
+  abbreviation keys in the same transaction, so search changes at once and only there. The list
+  route shows only the lists of Organizations whose terms the caller reads, and an unreadable
+  Organization answers like one without a list.
 
 Four eyes is data, not a role check. Approving one's own proposal needs `glossary:approve-own`,
 which only the Global admin holds. Such an approval is flagged on the version and in its event.

@@ -620,7 +620,7 @@ candidate is only a suggestion: it never becomes a term or binds a column on its
 - **Clustering.** Each dirty partition is clustered with its own abbreviation list: the built-in
   list plus the Organization's list, read under the list's shared lock. Another Organization's
   list never applies. The steps:
-  1. A canonical key replaces each short form by its word and folds a few fixed phrases
+  1. A canonical key replaces each short form by its word and folds five fixed phrases
      ("email address" to "email", "phone number" to "phone"). `cust_email_addr`,
      `customerEmail` and `customer_email` meet on `customer email`.
   2. Keys that equal a key of an approved term of the Organization or of ROOT, directly or through

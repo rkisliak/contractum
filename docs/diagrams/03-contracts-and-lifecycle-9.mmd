@@ -1,0 +1,21 @@
+flowchart TB
+    subgraph browser ["Draft editor in the browser"]
+        direction LR
+        PANEL["Glossary panel<br/>inserts a column or<br/>binds the one under the cursor"]:::client
+        BUF["Editor buffer<br/>authoritativeDefinitions entry<br/>/glossary/terms/{id}/versions/{major}"]:::client
+        HINTS["Editor hints<br/>look-alike, drift,<br/>binding state"]:::client
+        PANEL -- "one text edit" --> BUF
+        BUF -- "after a pause" --> HINTS
+    end
+    TM["POST /api/v1/glossary/term-matches<br/>visible terms in the folder<br/>and the folders above it"]:::service
+    GATE["Ingest gate<br/>Over 1000 bindings?"]:::decision
+    X["422 too-many-links"]:::refusal
+    DB[("contract_version<br/>raw_document<br/>the author's bytes")]:::datastore
+    PUB["Publish<br/>resolve every binding<br/>to its term version"]:::service
+    VAL["validation<br/>term facts"]:::service
+    HINTS -- "column names, bindings" --> TM
+    BUF -- "save" --> GATE
+    GATE -. "yes" .-> X
+    GATE -- "no" --> DB
+    DB --> PUB
+    PUB -- "term_facts" --> VAL

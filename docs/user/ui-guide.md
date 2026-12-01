@@ -573,9 +573,9 @@ While you edit a draft, the editor compares your columns with the glossary. A hi
 warning on the line and a row with the source **Glossary** in the findings below the editor. Hints
 show before any validation and stay current while older validation results are greyed out.
 
-Hints are warnings only. They never block **Save**, **Validate** or **Publish**. The hints use only
-the terms you may read in the contract's folder and the folders above it. They appear when you pause
-typing, and a draft that does not parse keeps its last hints.
+Hints are warnings only. They never block **Save draft**, **Validate draft** or **Publish**. The
+hints use only the terms you may read in the contract's folder and the folders above it. They appear
+when you pause typing, and a draft that does not parse keeps its last hints.
 
 | Hint | When it shows |
 |------|---------------|

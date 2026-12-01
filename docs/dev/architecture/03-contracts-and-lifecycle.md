@@ -428,6 +428,14 @@ its second prefix, `/api/v1/glossary` (the routes below start with it, not with
   `POST /proposals/{version_id}/approve` approves. The approver is a Data Steward of the folder or
   above, or a Global admin; only the Global admin may approve its own proposal, and that approval
   is flagged. The approval locks the term row first, so two approvers take turns.
+- **Changes.** An approved term changes only through `POST /terms/{term_id}/proposals`, a new
+  version that needs approval. `glossary/compat.py` classifies it against the current approved
+  version from one rule table: technical and governance fields are breaking, meaning and ownership
+  fields are minor. A term holds one pending proposal (checked under the term lock, with a partial
+  unique index behind it). The approver may raise the change type, never lower it, and the final
+  number follows the current approved version. A lower classification is flagged and needs
+  `glossary:approve-downgrade`, which only the Global admin holds.
+  `POST /terms/{term_id}/change-check` answers the same verdict without writing.
 - **Folder scope.** The folder decides who sees a term and whose stewards approve it. A term at
   ROOT is company-wide; a term in an Organization, Project or Team is local. `folder_id`, `ancestor_ids` and
   `organization_id` come from identity's folder facts.
@@ -442,11 +450,11 @@ its second prefix, `/api/v1/glossary` (the routes below start with it, not with
   is compared with those keys by `pg_trgm` word similarity, and with the meaning by English text
   search. A shorter query matches the start of a name.
 
-Each write records one outbox event (`glossary_term.proposed`, `glossary_term.version_approved`)
-without the meaning, examples, synonyms or allowed values.
+Each write records one outbox event (`glossary_term.proposed`, `glossary_term.version_proposed`,
+`glossary_term.version_approved`) without the meaning, examples, synonyms or allowed values.
 
-*Where in the code:* `contracts/src/dc_contracts/glossary/` (`service.py`, `visibility.py`,
-`search.py`, `keys.py`, `models.py`, `events.py`) and `api/glossary.py`.
+*Where in the code:* `contracts/src/dc_contracts/glossary/` (`service.py`, `compat.py`,
+`visibility.py`, `search.py`, `keys.py`, `models.py`, `events.py`) and `api/glossary.py`.
 
 ## How do consuming teams learn about changes?
 

@@ -720,6 +720,12 @@ shape them.
 Four eyes is data, not a role check. Approving one's own proposal needs `glossary:approve-own`,
 which only the Global admin holds. Such an approval is flagged on the version and in its event.
 
+The server decides the size of a change. A change proposal is classified against the current
+approved version by the term's own rule table, apart from the contract diff. The approver may
+raise a minor change to breaking but never lower it, so a breaking change cannot slip into an
+address that contracts keep. A lower classification, or PII turned off, needs
+`glossary:approve-downgrade`, again a permission only the Global admin holds, and stays flagged.
+
 ## Where contracts live
 
 A contract can be created in, and lives in, a folder of any kind, from ROOT down to a

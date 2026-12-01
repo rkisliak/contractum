@@ -9,6 +9,7 @@ dependencies = [
   "dc-odcs",
   "semver==3.2.0",
   "cryptography==50.0.2",
+  "rapidfuzz==3.14.7",
 ]
 
 [tool.uv.sources]

@@ -237,6 +237,26 @@ serves them back, byte for byte.
     (`share_organization_list`) before reading the list; approvals and propose-again read it
     under the term lock. Never read the list for a key rebuild outside one of those locks.
     `test_glossary_abbreviations.py` races both cases.
+- Auto-detection (migration 0026, tables `glossary_candidate`, `glossary_candidate_key`,
+  `glossary_candidate_evidence`, `glossary_candidate_upload`, `glossary_detect_scan`,
+  `glossary_detect_partition`):
+  - `glossary/detector.py`: `CandidateDetector` (`app.state.candidate_detector`, started by
+    `detector_hook` only when `DC_GLOSSARY_DETECT_ENABLED`) runs a pass every
+    `DC_GLOSSARY_DETECT_INTERVAL_S` under the session advisory lock `dc-glossary-detect`: prune the
+    evidence of contracts without a Latest, scan at most `DC_GLOSSARY_DETECT_BATCH_VERSIONS` Latest
+    versions whose id differs from the `glossary_detect_scan` watermark, then group each dirty
+    partition (`contract.organization_id`) by exact (key, type family) on at most
+    `DC_GLOSSARY_DETECT_MAX_KEYS` keys; a group with two or more sources is filed.
+    `extract_columns` reads only a property's `name`, `logicalType`, `physicalType` and
+    `description` (cut at 1000), never `examples` or a value. No audit event (derived rows).
+  - `glossary/candidates.py`: `type_family`, `mark_dirty`, `assign_clusters` (an owned key files
+    the cluster under the lowest-id owner whatever its state, following `merged_into_id`; never
+    merges two candidates), `load_candidate_scopes` (`contract:read-published` and
+    `glossary:curate`, 503 on doubt), `visible_evidence_clause`, `list_candidates` (strict `g:`
+    cursor, no count) and `get_candidate` (unknown and hidden are both `None`).
+  - `api/glossary_candidates.py`: `GET /candidates` and `GET /candidates/{candidate_id}`
+    (`glossary:list`, trimmed to visible evidence; label, type and evidence from visible rows
+    only; the one 404).
 - Tables (migration 0020): `glossary_term`, `glossary_term_version` (content immutable by trigger),
   `glossary_term_key`, `glossary_abbreviation`, `glossary_notice_dismissal`. Actions are the
   constants in `glossary/events.py`; events never carry the meaning, examples, synonyms, allowed
@@ -497,6 +517,10 @@ serves them back, byte for byte.
   (`glossary_abbreviations`, kept while a term of the Organization is left below) are leftovers.
 - The purge deletes `contract_term_binding` rows with the contract's references, before the
   versions.
+- The purge also deletes the folder's glossary candidate data (`_purge_candidates`): evidence
+  in the folder or below it, its candidate uploads and, for a partition folder, the partition's
+  keys, candidates and partition row; other touched partitions are marked dirty. Candidate
+  data never blocks and is no usage key, so identity needs no change.
 - The purge removes the leftovers and their history in one transaction under the
   transaction-local `dc.folder_purge` setting that migrations 0017 and 0020 teach the version, pin
   and glossary delete triggers (honoured only for soft-deleted contracts, for ended pins of
@@ -533,7 +557,10 @@ lint-imports` enforces it.
 - `src/dc_contracts/ingest.py` (capped body read, parse and structural report off the event loop),
   `repo.py`, `search.py` (`scope_clause`), `convert.py` (YAML/JSON conversion on `Accept`),
   `models.py`, `settings.py` (`DC_MAX_DOCUMENT_BYTES`, default 1048576;
-  `DC_GLOSSARY_IMPORT_MAX_BYTES`, default 1048576; `DC_GLOSSARY_IMPORT_MAX_ROWS`, default 500).
+  `DC_GLOSSARY_IMPORT_MAX_BYTES`, default 1048576; `DC_GLOSSARY_IMPORT_MAX_ROWS`, default 500;
+  `DC_GLOSSARY_DETECT_ENABLED`, default true; `DC_GLOSSARY_DETECT_INTERVAL_S`, default 900;
+  `DC_GLOSSARY_DETECT_BATCH_VERSIONS`, default 100; `DC_GLOSSARY_DETECT_MAX_KEYS`, default
+  20000).
 - `src/dc_contracts/drafts.py` (draft save under `If-Match`), `versions.py` (publish, create draft,
   promote, unpublish, republish, deprecate, delete and restore, lock order, `PublishGate`),
   `lifecycle.py` (SemVer rules, derived status), `notation.py` (`get_adapter`, in-place

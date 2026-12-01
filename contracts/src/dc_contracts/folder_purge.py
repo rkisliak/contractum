@@ -38,7 +38,12 @@ has ended, so a live contract's immutable rows are never reachable):
    its versions, then the term (migration 0020's delete triggers honour the same setting, and only
    for a term with no approved or superseded version, so an approved term is never reachable; the
    term's version pointers clear themselves, ``ON DELETE SET NULL``);
-9. the folder's abbreviation list, when the folder is an Organization (no trigger guards it).
+9. the folder's abbreviation list, when the folder is an Organization (no trigger guards it);
+10. the glossary candidate data of the folder (derived, never a blocker or a leftover kind): the
+    evidence rows whose folder is the folder or below it, the candidate uploads of those folders,
+    and, when the folder is a candidate partition (an Organization), the partition's keys,
+    candidates and partition row. The other partitions touched are marked dirty, so the next
+    detector pass groups them again. A candidate's link to a purged term is cleared before step 8.
 
 Lock order: the folder's contract rows, its card rows, the Organization list's advisory lock,
 then the folder's term rows, each ``FOR UPDATE`` in id order. A list change takes the list lock
@@ -60,13 +65,19 @@ from typing import Any, cast
 
 from dc_core.problems import ProblemError
 from dc_core.uow import UnitOfWork
-from sqlalchemy import CursorResult, delete, exists, func, select, text, update
+from sqlalchemy import CursorResult, delete, exists, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dc_contracts.glossary.abbreviations import hold_organization_list
+from dc_contracts.glossary.candidates import mark_dirty
 from dc_contracts.glossary.keys import organization_terms
 from dc_contracts.glossary.models import (
     GlossaryAbbreviation,
+    GlossaryCandidate,
+    GlossaryCandidateEvidence,
+    GlossaryCandidateKey,
+    GlossaryCandidateUpload,
+    GlossaryDetectPartition,
     GlossaryNoticeDismissal,
     GlossaryTerm,
     GlossaryTermKey,
@@ -294,6 +305,11 @@ async def purge_folder(
         await session.execute(delete(Contract).where(Contract.id.in_(contract_ids)))
         await session.execute(delete(SubscriberCard).where(SubscriberCard.id.in_(card_ids)))
     if term_ids:
+        await session.execute(
+            update(GlossaryCandidate)
+            .where(GlossaryCandidate.term_id.in_(term_ids))
+            .values(term_id=None)
+        )
         await _purge_terms(session, term_ids)
     abbreviations = 0
     if usage["glossary_abbreviations"]:
@@ -301,6 +317,8 @@ async def purge_folder(
             session,
             delete(GlossaryAbbreviation).where(GlossaryAbbreviation.organization_id == folder_id),
         )
+
+    await _purge_candidates(session, folder_id)
 
     counts = {
         "deleted_contracts": len(contract_ids),
@@ -321,6 +339,60 @@ async def purge_folder(
     )
     await uow.commit()
     return counts
+
+
+async def _purge_candidates(session: AsyncSession, folder_id: uuid.UUID) -> None:
+    """Step 10: the folder's candidate evidence and uploads, and its partition if it is one."""
+    inside = or_(
+        GlossaryCandidateEvidence.folder_id == folder_id,
+        GlossaryCandidateEvidence.folder_ancestor_ids.contains([folder_id]),
+    )
+    touched = set(
+        (
+            await session.execute(
+                delete(GlossaryCandidateEvidence)
+                .where(inside)
+                .returning(GlossaryCandidateEvidence.partition_folder_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    uploads = select(GlossaryCandidateUpload.id).where(
+        or_(
+            GlossaryCandidateUpload.folder_id == folder_id,
+            GlossaryCandidateUpload.partition_folder_id == folder_id,
+        )
+    )
+    await session.execute(
+        delete(GlossaryCandidateEvidence).where(GlossaryCandidateEvidence.upload_id.in_(uploads))
+    )
+    await session.execute(
+        delete(GlossaryCandidateUpload).where(GlossaryCandidateUpload.id.in_(uploads))
+    )
+    await session.execute(
+        delete(GlossaryCandidateEvidence).where(
+            GlossaryCandidateEvidence.partition_folder_id == folder_id
+        )
+    )
+    await session.execute(
+        delete(GlossaryCandidateKey).where(GlossaryCandidateKey.partition_folder_id == folder_id)
+    )
+    await session.execute(
+        update(GlossaryCandidate)
+        .where(GlossaryCandidate.partition_folder_id == folder_id)
+        .values(merged_into_id=None)
+    )
+    await session.execute(
+        delete(GlossaryCandidate).where(GlossaryCandidate.partition_folder_id == folder_id)
+    )
+    await session.execute(
+        delete(GlossaryDetectPartition).where(
+            GlossaryDetectPartition.partition_folder_id == folder_id
+        )
+    )
+    touched.discard(folder_id)
+    await mark_dirty(session, sorted(touched, key=str))
 
 
 async def _purge_terms(session: AsyncSession, term_ids: Sequence[uuid.UUID]) -> None:

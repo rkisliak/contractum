@@ -131,6 +131,8 @@ mandatory rule sets. The **Delete folder** action in the folder menu names what 
 Its confirmation lists what goes with the folder for good: deleted contracts, archived cards,
 unused rule sets, glossary terms that were rejected or withdrawn and never approved, and an
 Organization's glossary abbreviations. The abbreviations never block a delete.
+Auto-detected glossary candidates and uploaded candidate sources of the folder are removed with
+it too, and they never block a delete either.
 
 Through the API, call `POST /api/v1/identity/folders` with `parent_id`, `slug` and `display_name`.
 

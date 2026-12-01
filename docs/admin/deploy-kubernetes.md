@@ -519,7 +519,7 @@ for an administrator.
 
 ### Other values
 
-**Glossary candidates.** The contracts service looks for column names that several published
+**Glossary candidates.** The contracts service looks for column names that two or more published
 contracts share and lists them as glossary candidates. One replica does this at a time.
 
 - `contracts.glossaryDetect.enabled` (default `true`) sets `DC_GLOSSARY_DETECT_ENABLED`. With

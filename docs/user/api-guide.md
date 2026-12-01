@@ -1094,7 +1094,7 @@ block. The publish event counts the marked columns. The findings are listed unde
 
 ### Glossary candidates
 
-Contractum looks for column names that several published contracts share and lists them as
+Contractum looks for column names that two or more published contracts share and lists them as
 glossary candidates. A candidate is a suggestion for a new term. It never becomes a term, and it
 never binds a column, until a steward acts on it.
 

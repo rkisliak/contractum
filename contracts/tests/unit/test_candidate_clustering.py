@@ -41,13 +41,20 @@ def _keys(clusters: list[Cluster]) -> list[set[str]]:
 
 
 def test_canonical_key_expands_abbreviations_across_spelling_styles() -> None:
-    assert canonical_key("cust email addr", ABBREVIATIONS) == "customer email address"
-    assert canonical_key(normalise_name("customerEmailAddress"), ABBREVIATIONS) == (
-        "customer email address"
-    )
+    assert canonical_key("acct nbr", ABBREVIATIONS) == "account number"
     assert canonical_key(normalise_name("cust_email_addr"), ABBREVIATIONS) == canonical_key(
         normalise_name("customerEmailAddress"), ABBREVIATIONS
     )
+    assert canonical_key(normalise_name("cust_email"), ABBREVIATIONS) == canonical_key(
+        normalise_name("customer_email_addr"), ABBREVIATIONS
+    )
+
+
+def test_canonical_key_folds_the_fixed_phrases() -> None:
+    assert canonical_key("customer email address", ABBREVIATIONS) == "customer email"
+    assert canonical_key("phone nbr", ABBREVIATIONS) == "phone"
+    assert canonical_key("contact telephone number", ABBREVIATIONS) == "contact phone"
+    assert canonical_key("e mail", ABBREVIATIONS) == "email"
 
 
 def test_canonical_key_expands_a_multi_word_abbreviation() -> None:
@@ -210,3 +217,24 @@ def test_observations_of_one_key_merge_their_sources() -> None:
     [only] = cluster(observations, ABBREVIATIONS)
     assert only.members == (("customer id", "integer"),)
     assert only.sources == frozenset({"a", "b"})
+
+
+def test_canonical_key_is_bounded_on_a_long_chain_or_a_growing_list() -> None:
+    chain = {f"w{n}": f"w{n + 1}" for n in range(clustering.MAX_CANONICAL_ROUNDS + 2)}
+    assert canonical_key("w0", chain) == f"w{clustering.MAX_CANONICAL_ROUNDS}"
+    growing = {"ab": "ab ab"}
+    assert len(canonical_key("ab", growing)) <= clustering.MAX_CANONICAL_CHARS
+
+
+def test_an_oversized_block_takes_no_fuzzy_link(monkeypatch: pytest.MonkeyPatch) -> None:
+    observations = [_obs("currency_code", "string", "a"), _obs("currency_cd", "string", "b")]
+    monkeypatch.setattr(clustering, "TOKEN_BLOCK_CAP", 1)
+    assert len(cluster(observations, ABBREVIATIONS)) == 2
+
+
+def test_union_find_keeps_the_lowest_index_as_root_and_compresses_paths() -> None:
+    links = clustering._UnionFind(4)
+    links.union(2, 3)
+    links.union(1, 2)
+    links.union(0, 1)
+    assert [links.find(index) for index in (3, 2, 1, 0)] == [0, 0, 0, 0]

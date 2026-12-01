@@ -197,6 +197,8 @@ def test_a_non_superuser_owner_migrates_up_and_down_and_creates_pg_trgm(
     with _connect(owner_db_url) as conn:
         assert _tables(conn) == set(TABLES)
         assert _has_pg_trgm(conn)
+    # Later revisions add indexes, so the models only match the database at head.
+    _run(owner_db_url, "upgrade", "head")
     _run(owner_db_url, "check", "head")
 
     _run(owner_db_url, "downgrade", BEFORE)

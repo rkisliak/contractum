@@ -6353,7 +6353,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "deleted_contracts" | "archived_subscriber_cards" | "glossary_terms_withdrawn" | "unused_rule_sets";
+            kind: "deleted_contracts" | "archived_subscriber_cards" | "glossary_terms_withdrawn" | "glossary_abbreviations" | "unused_rule_sets";
         };
         /** IdentityGrantCreateIn */
         IdentityGrantCreateIn: {

@@ -129,7 +129,8 @@ Only a Global admin can archive a folder or delete an empty one. A folder is emp
 live is left in it: no subfolders, contracts, templates, subscriber cards, glossary terms or
 mandatory rule sets. The **Delete folder** action in the folder menu names what still blocks it.
 Its confirmation lists what goes with the folder for good: deleted contracts, archived cards,
-unused rule sets and glossary terms that were rejected or withdrawn and never approved.
+unused rule sets, glossary terms that were rejected or withdrawn and never approved, and an
+Organization's glossary abbreviations. The abbreviations never block a delete.
 
 Through the API, call `POST /api/v1/identity/folders` with `parent_id`, `slug` and `display_name`.
 

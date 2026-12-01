@@ -16,7 +16,8 @@ The two services' kinds are split on purpose. ``RemoteFolderUsage`` carries the 
 (live contracts of any lifecycle state, templates, subscriber cards that are not archived,
 glossary terms that are proposed, approved or deprecated, rule sets that are in use) and the
 **purges** (contracts already soft-deleted, archived subscriber cards, glossary terms that were
-only ever rejected or withdrawn, rule sets that are not in use). Purging is a second call
+only ever rejected or withdrawn, an Organization's glossary abbreviation list, rule sets that are
+not in use). Purging is a second call
 (:meth:`FolderUsagePort.purge`) made only after every blocker is zero; it is idempotent.
 
 Every key is required: an answer from a contracts service that predates a key (a rolling upgrade
@@ -60,6 +61,7 @@ _CONTRACTS_USAGE_KEYS = (
     "deleted_contracts",
     "archived_subscriber_cards",
     "glossary_terms_withdrawn",
+    "glossary_abbreviations",
 )
 _VALIDATION_USAGE_KEYS = ("rule_sets", "unused_rule_sets")
 _CONTRACTS_PURGE_KEYS = (
@@ -69,6 +71,7 @@ _CONTRACTS_PURGE_KEYS = (
     "card_subscriptions",
     "origin_cleared",
     "glossary_terms_withdrawn",
+    "glossary_abbreviations",
 )
 _VALIDATION_PURGE_KEYS = ("rule_sets", "rule_set_versions")
 
@@ -80,7 +83,8 @@ class RemoteFolderUsage:
     Blockers: ``contracts`` (not soft-deleted, any state), ``templates``, ``subscriber_cards``
     (not archived), ``glossary_terms`` (proposed, approved or deprecated) and ``rule_sets`` (in
     use). Purges: ``deleted_contracts``, ``archived_subscriber_cards``,
-    ``glossary_terms_withdrawn`` (never approved) and ``unused_rule_sets``.
+    ``glossary_terms_withdrawn`` (never approved), ``glossary_abbreviations`` (an Organization's
+    abbreviation list) and ``unused_rule_sets``.
     """
 
     contracts: int = 0
@@ -91,6 +95,7 @@ class RemoteFolderUsage:
     deleted_contracts: int = 0
     archived_subscriber_cards: int = 0
     glossary_terms_withdrawn: int = 0
+    glossary_abbreviations: int = 0
     unused_rule_sets: int = 0
 
 
@@ -104,6 +109,7 @@ class RemotePurge:
     card_subscriptions: int = 0
     origin_cleared: int = 0
     glossary_terms_withdrawn: int = 0
+    glossary_abbreviations: int = 0
     rule_sets: int = 0
     rule_set_versions: int = 0
 
@@ -225,6 +231,7 @@ class HttpFolderUsage:
             deleted_contracts=c["deleted_contracts"],
             archived_subscriber_cards=c["archived_subscriber_cards"],
             glossary_terms_withdrawn=c["glossary_terms_withdrawn"],
+            glossary_abbreviations=c["glossary_abbreviations"],
             unused_rule_sets=v["unused_rule_sets"],
         )
 

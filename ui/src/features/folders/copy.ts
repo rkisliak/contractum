@@ -25,6 +25,10 @@ const PURGE_NOUNS: Record<FolderPurge["kind"], [string, string]> = {
     "rejected or withdrawn glossary term",
     "rejected or withdrawn glossary terms",
   ],
+  glossary_abbreviations: [
+    "Organization glossary abbreviation",
+    "Organization glossary abbreviations",
+  ],
   unused_rule_sets: ["unused rule set", "unused rule sets"],
 };
 

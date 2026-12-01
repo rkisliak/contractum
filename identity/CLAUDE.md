@@ -165,7 +165,8 @@ Identity depends on `dc-odcs` only for the depth-capped `load_json` of the setti
     here; live contracts, templates, live cards, glossary terms (`glossary_terms`: proposed,
     approved or deprecated) and mandatory rule sets in the other services. Soft-deleted contracts,
     archived cards, never-approved terms (`glossary_terms_withdrawn`: only ever rejected or
-    withdrawn) and unused rule sets are purged with the folder.
+    withdrawn), an Organization's abbreviation list (`glossary_abbreviations`, never a blocker)
+    and unused rule sets are purged with the folder.
   - `_CONTRACTS_USAGE_KEYS` and `_CONTRACTS_PURGE_KEYS` are strict: an answer without a key is a
     503. A new key on the contracts side therefore needs identity and contracts upgraded together,
     in one Helm release. `BLOCKER_KINDS` and `PURGE_KINDS` match the `Literal` kinds of

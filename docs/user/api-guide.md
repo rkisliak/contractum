@@ -834,6 +834,8 @@ DELETE /api/v1/glossary/organizations/{organization_id}/abbreviations/{abbreviat
 - The answer is 204. The Organization's terms stop matching that short form at once.
 - The built-in list cannot be changed. An id from another Organization's list is 404.
 - The audit trail records each addition and removal.
+- When the Organization folder is deleted, its list goes with it. The list never blocks the
+  delete, and the deletion check counts it under `purges` as `glossary_abbreviations`.
 
 ## Read the audit trail
 

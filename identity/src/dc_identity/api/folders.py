@@ -150,6 +150,7 @@ class IdentityFolderPurgeOut(BaseModel):
         "deleted_contracts",
         "archived_subscriber_cards",
         "glossary_terms_withdrawn",
+        "glossary_abbreviations",
         "unused_rule_sets",
     ]
     count: int

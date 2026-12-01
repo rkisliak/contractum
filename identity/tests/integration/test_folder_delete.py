@@ -510,6 +510,7 @@ async def test_deletion_check_matches_the_delete_and_writes_nothing(
             deleted_contracts=4,
             archived_subscriber_cards=2,
             glossary_terms_withdrawn=5,
+            glossary_abbreviations=6,
             unused_rule_sets=3,
         )
         project = c["project"]["id"]
@@ -527,6 +528,7 @@ async def test_deletion_check_matches_the_delete_and_writes_nothing(
             {"kind": "deleted_contracts", "count": 4},
             {"kind": "archived_subscriber_cards", "count": 2},
             {"kind": "glossary_terms_withdrawn", "count": 5},
+            {"kind": "glossary_abbreviations", "count": 6},
             {"kind": "unused_rule_sets", "count": 3},
         ]
         refused = await client.delete(f"{FOLDERS}/{project}", headers=auth(token))

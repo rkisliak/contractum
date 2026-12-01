@@ -2038,7 +2038,7 @@ None of these is routed by the gateway or listed in the OpenAPI documents.
     - `glossary_terms` counts terms that are proposed, approved or deprecated, and
       `glossary_terms_withdrawn` the terms that were only ever rejected or withdrawn.
     - `glossary_abbreviations` counts the rows of an Organization folder's abbreviation list that
-      the purge removes. It is 0 for any other folder.
+      the purge removes. Any other folder answers 0.
     - Identity answers 503 when a key is missing, so identity and contracts are upgraded together.
 - `POST /internal/v1/contracts/folders/{folder_id}/purge`
   - Permanent removal of a folder's leftovers. Identity calls it after every blocker is zero.

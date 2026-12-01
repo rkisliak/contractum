@@ -1267,6 +1267,27 @@ describe("delete folder", () => {
     ).toBeVisible();
   });
 
+  it("names an Organization's abbreviation list among what goes with the folder", async () => {
+    expect(purgePhrase([{ kind: "glossary_abbreviations", count: 1 }])).toBe(
+      "1 Organization glossary abbreviation",
+    );
+    renderApp("/folders/ledger-id", {
+      folders,
+      handlers: [
+        deletionCheck([], [{ kind: "glossary_abbreviations", count: 4 }]),
+      ],
+    });
+    await openMenuItem("Ledger", "Delete folder…");
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Delete Ledger?",
+    });
+    expect(
+      within(dialog).getByText(
+        /Also permanently removes 4 Organization glossary abbreviations\./,
+      ),
+    ).toBeVisible();
+  });
+
   it("names the archived folder above and a failed check", async () => {
     renderApp("/folders/ledger-id", {
       folders,

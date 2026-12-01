@@ -36,6 +36,7 @@ CONTRACTS_USAGE = {
     "deleted_contracts": 4,
     "archived_subscriber_cards": 5,
     "glossary_terms_withdrawn": 10,
+    "glossary_abbreviations": 12,
 }
 VALIDATION_USAGE = {"folder_id": str(FOLDER), "rule_sets": 6, "unused_rule_sets": 7}
 CONTRACTS_PURGED = {
@@ -46,6 +47,7 @@ CONTRACTS_PURGED = {
     "card_subscriptions": 2,
     "origin_cleared": 1,
     "glossary_terms_withdrawn": 10,
+    "glossary_abbreviations": 12,
 }
 VALIDATION_PURGED = {"folder_id": str(FOLDER), "rule_sets": 7, "rule_set_versions": 11}
 
@@ -85,6 +87,7 @@ async def test_counts_merge_both_answers_and_forward_the_callers_bearer(
         deleted_contracts=4,
         archived_subscriber_cards=5,
         glossary_terms_withdrawn=10,
+        glossary_abbreviations=12,
         unused_rule_sets=7,
     )
     for route in (c, v):
@@ -109,6 +112,7 @@ async def test_purge_posts_to_both_services_with_the_callers_bearer(
         card_subscriptions=2,
         origin_cleared=1,
         glossary_terms_withdrawn=10,
+        glossary_abbreviations=12,
         rule_sets=7,
         rule_set_versions=11,
     )

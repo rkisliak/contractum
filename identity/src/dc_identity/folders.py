@@ -297,12 +297,14 @@ BLOCKER_KINDS: tuple[str, ...] = (
     "entra_registrations",
 )
 # What is permanently removed together with the folder. ``deleted_contracts`` are contracts that
-# were already soft-deleted, ``archived_subscriber_cards`` and ``unused_rule_sets`` likewise, and
-# ``glossary_terms_withdrawn`` are terms that were only ever rejected or withdrawn.
+# were already soft-deleted, ``archived_subscriber_cards`` and ``unused_rule_sets`` likewise,
+# ``glossary_terms_withdrawn`` are terms that were only ever rejected or withdrawn, and
+# ``glossary_abbreviations`` the rows of an Organization's abbreviation list (never a blocker).
 PURGE_KINDS: tuple[str, ...] = (
     "deleted_contracts",
     "archived_subscriber_cards",
     "glossary_terms_withdrawn",
+    "glossary_abbreviations",
     "unused_rule_sets",
 )
 
@@ -377,6 +379,7 @@ def collect_purges(remote: RemoteFolderUsage) -> list[dict[str, Any]]:
         "deleted_contracts": remote.deleted_contracts,
         "archived_subscriber_cards": remote.archived_subscriber_cards,
         "glossary_terms_withdrawn": remote.glossary_terms_withdrawn,
+        "glossary_abbreviations": remote.glossary_abbreviations,
         "unused_rule_sets": remote.unused_rule_sets,
     }
     return [{"kind": kind, "count": counts[kind]} for kind in PURGE_KINDS if counts[kind] > 0]

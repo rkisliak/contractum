@@ -340,6 +340,18 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   (danger, `glossary:deprecate`, approved only; ConfirmDialog "Deprecate {name}?", "Keep term",
   `useDeprecateTerm`). Unusable items are hidden and an empty menu is not rendered. The overdue
   notice offers "Confirm still valid" to the same callers.
+- The draft editor's Glossary panel (`picker/GlossaryPanel.tsx`, Phase 21): a "Glossary" toggle
+  (`aria-expanded`, `aria-controls`) in the draft toolbar and the full-screen toolbar, hidden on a
+  read-only draft. `GlossaryWorkspace` keeps the editor at one tree position (opening the panel
+  never remounts Monaco) and puts the panel beside it from 1024px (22rem, content scrolls inside)
+  or in an end `Drawer` below. Search and an Approved | Proposed `SegmentedControl` drive
+  `useTermList`; `PickerTermDetail` reads `useTerm` and links `linkableVersion(term)` (the approved
+  version, else the proposal). Insert and Link come from `columnEdit.ts`; a refusal disables the
+  button and names the reason (`glossaryCopy.picker.refusals`, linked by `aria-describedby`). The
+  panel reads the cursor when the pointer or focus enters it and again on click; Escape inside it
+  closes it and focus returns to the toggle. "Propose missing term" (hidden without a proposable
+  folder) opens `ProposeTermDialog`: `TermForm` in embedded mode (`onDone`, `onCancel`: no
+  navigation and no router guard), then selects the new term under Proposed.
 
 ## Subscriber cards
 

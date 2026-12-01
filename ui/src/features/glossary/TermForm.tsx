@@ -264,7 +264,7 @@ export function foldersHolding(
   });
 }
 
-function emptyValues(
+export function emptyValues(
   folderId: string,
   owner: PickedPrincipal | null,
 ): TermFormValues {
@@ -444,6 +444,8 @@ export function TermForm({
   initial,
   baseline = initial,
   folderOptions,
+  onDone,
+  onCancel,
 }: {
   mode: FormMode;
   initial: TermFormValues;
@@ -454,6 +456,13 @@ export function TermForm({
   baseline?: TermFormValues;
   /** The folders a new term may go to (a change keeps its folder). */
   folderOptions?: readonly Folder[];
+  /**
+   * Embedded mode (the draft editor's propose dialog): called with the created term instead of
+   * opening its page. The router guard is off, because the dialog, not a route, holds the form.
+   */
+  onDone?: (term: GlossaryTerm) => void;
+  /** Embedded mode: called by the cancel button instead of leaving the page. */
+  onCancel?: () => void;
 }) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -474,9 +483,10 @@ export function TermForm({
   const scopeOf = useScopeLabel();
 
   const dirty = fingerprint(values) !== fingerprint(initial);
+  const embedded = onDone !== undefined || onCancel !== undefined;
   const blocker = useBlocker({
-    shouldBlockFn: () => dirty && !leaving.current,
-    enableBeforeUnload: () => dirty && !leaving.current,
+    shouldBlockFn: () => !embedded && dirty && !leaving.current,
+    enableBeforeUnload: () => !embedded && dirty && !leaving.current,
     withResolver: true,
   });
 
@@ -547,6 +557,10 @@ export function TermForm({
     const onSuccess = (term: GlossaryTerm) => {
       leaving.current = true;
       toast({ title: copy.submitted(payload.name), intent: "success" });
+      if (onDone) {
+        onDone(term);
+        return;
+      }
       void navigate({
         to: "/glossary/terms/$termId",
         params: { termId: term.id },
@@ -572,7 +586,8 @@ export function TermForm({
   }
 
   function leave() {
-    if (mode.kind === "change")
+    if (onCancel) onCancel();
+    else if (mode.kind === "change")
       void navigate({
         to: "/glossary/terms/$termId",
         params: { termId: mode.term.id },

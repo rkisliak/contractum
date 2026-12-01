@@ -3,7 +3,7 @@
 // or link the column under the cursor. The panel only reads the visibility-trimmed term list and
 // term routes, and writes into the draft only through the edit it hands to the editor (one undo
 // step). From 1024px it sits beside the editor; below, it opens as a drawer over it.
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -28,6 +28,7 @@ import { useDebouncedValue } from "../TermForm";
 import { TermBadges } from "../TermBadges";
 import type { TextEdit } from "./columnEdit";
 import { PickerTermDetail, type PickerEdit } from "./PickerTermDetail";
+import { ProposeTermDialog, useProposableFolders } from "./ProposeTermDialog";
 import styles from "./GlossaryPanel.module.css";
 
 const copy = glossaryCopy.picker;
@@ -109,6 +110,7 @@ function usePanelListeners(
 export function GlossaryPanel({
   text,
   language,
+  folderId,
   cursorOffset,
   onEdit,
   cursor,
@@ -125,6 +127,9 @@ export function GlossaryPanel({
     ...(state === "proposed" ? { state } : {}),
   };
   const list = useTermList(params);
+  // Hidden, not disabled, for a caller who may propose in no folder (capabilities only hide).
+  const proposable = useProposableFolders() ?? [];
+  const [proposeOpen, setProposeOpen] = useState(false);
 
   function edit(change: PickerEdit) {
     onEdit(change.edit);
@@ -221,6 +226,35 @@ export function GlossaryPanel({
           setSelected(null);
         }}
       />
+      {proposable.length > 0 ? (
+        <>
+          <Button
+            variant="ghost"
+            size="small"
+            icon={Plus}
+            className={styles.propose}
+            onClick={() => {
+              setProposeOpen(true);
+            }}
+          >
+            {copy.propose}
+          </Button>
+          <ProposeTermDialog
+            open={proposeOpen}
+            onOpenChange={setProposeOpen}
+            name={query.trim()}
+            folderId={folderId}
+            options={proposable}
+            onProposed={(term) => {
+              // The new term is a proposal: show it where Insert and Link are one click away.
+              setState("proposed");
+              setSelected(term.id);
+              setStatus("");
+              refresh();
+            }}
+          />
+        </>
+      ) : null}
       <p className={styles.status} role="status">
         {status}
       </p>

@@ -73,14 +73,17 @@ function renderDraft({
   mediaType = "application/yaml",
   me = makeMe(),
   proposals = true,
+  permissions = ["contract:read", "contract:read-metadata", "contract:update"],
 }: {
   doc: string;
   mediaType?: string;
   me?: Me;
+  permissions?: string[];
   /** False: the API answers no proposals (the caller may read none). */
   proposals?: boolean;
 }) {
   const searches: URLSearchParams[] = [];
+  const proposed: { folderId: string; body: Record<string, unknown> }[] = [];
   const draft = {
     id: "d-1",
     contract_id: "c-1",
@@ -101,8 +104,21 @@ function renderDraft({
   renderApp("/contracts/c-1/drafts/d-1", {
     me,
     folders: [rootFolder, ledger],
-    permissions: ["contract:read", "contract:read-metadata", "contract:update"],
+    permissions,
     handlers: [
+      http.get("*/api/v1/glossary/similar", () =>
+        HttpResponse.json({ items: [] }),
+      ),
+      http.post(
+        "*/api/v1/glossary/folders/:folderId/terms",
+        async ({ request, params }) => {
+          proposed.push({
+            folderId: String(params.folderId),
+            body: (await request.json()) as Record<string, unknown>,
+          });
+          return HttpResponse.json(proposedTermFixture(), { status: 201 });
+        },
+      ),
       http.get(API, () =>
         HttpResponse.json({
           id: "c-1",
@@ -162,7 +178,7 @@ function renderDraft({
       ),
     ],
   });
-  return { searches };
+  return { searches, proposed };
 }
 
 async function openTerm(
@@ -410,5 +426,130 @@ describe("a JSON v3.1.0 draft", () => {
     expect(inserted?.name).toBe("customer_id");
     expect(inserted).not.toHaveProperty("enum");
     expect(JSON.stringify(inserted?.quality)).toContain("invalidValues");
+  });
+});
+
+describe("Propose missing term", () => {
+  const PROPOSER = [
+    "contract:read",
+    "contract:read-metadata",
+    "contract:update",
+    "glossary:read",
+    "glossary:propose",
+  ];
+
+  async function openPanel(doc: string) {
+    const user = userEvent.setup();
+    const box = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+      name: "Draft 1.1.0 document",
+    });
+    const at = doc.indexOf("order_id");
+    box.setSelectionRange(at, at);
+    await user.click(screen.getByRole("button", { name: "Glossary" }));
+    const panel = screen.getByRole("complementary", { name: "Glossary" });
+    return { user, box, panel };
+  }
+
+  it("proposes in a dialog and selects the new Proposed term, leaving the draft as it was", async () => {
+    const doc = yamlDoc("v3.2.0", COLUMNS);
+    const { proposed } = renderDraft({
+      doc,
+      me: editor,
+      permissions: PROPOSER,
+    });
+    const { user, box, panel } = await openPanel(doc);
+    await user.type(
+      within(panel).getByRole("searchbox", { name: "Search terms" }),
+      "Order total",
+    );
+    await user.click(within(panel).getByRole("button", { name: copy.propose }));
+    const dialog = await screen.findByRole("dialog", {
+      name: copy.proposeTitle,
+    });
+    // The search text is the name, and the contract's folder the scope.
+    expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveValue(
+      "Order total",
+    );
+    expect(
+      within(dialog).getByRole("combobox", { name: "Scope folder" }),
+    ).toHaveValue("ledger-id");
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Meaning" }),
+      "The amount the customer pays for one order.",
+    );
+    await user.selectOptions(
+      within(dialog).getByRole("combobox", { name: "Logical type" }),
+      "number",
+    );
+    await user.click(within(dialog).getByRole("radio", { name: /Internal/ }));
+    await user.click(within(dialog).getByRole("radio", { name: "No" }));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Submit for review" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: copy.proposeTitle }),
+      ).toBeNull();
+    });
+    expect(proposed).toHaveLength(1);
+    expect(proposed[0]?.folderId).toBe("ledger-id");
+    expect(proposed[0]?.body.name).toBe("Order total");
+    expect(
+      await screen.findByText("Order total submitted for review"),
+    ).toBeVisible();
+    // Still the draft, with the buffer untouched.
+    expect(box).toBeInTheDocument();
+    expect(box.value).toBe(doc);
+    expect(
+      within(panel).getByRole("button", { name: "Proposed" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      await within(panel).findByRole("heading", {
+        level: 3,
+        name: "Order total",
+      }),
+    ).toBeVisible();
+    expect(within(panel).getByText(copy.proposedTitle)).toBeVisible();
+    await user.click(
+      within(panel).getByRole("button", { name: "Insert column" }),
+    );
+    expect(box.value).toContain("/api/v1/glossary/terms/term-2/versions/1");
+  });
+
+  it("cancels without a write, returning focus to the button", async () => {
+    const doc = yamlDoc("v3.2.0", COLUMNS);
+    const { proposed } = renderDraft({ doc });
+    const { user, box, panel } = await openPanel(doc);
+    const button = within(panel).getByRole("button", { name: copy.propose });
+    await user.click(button);
+    const dialog = await screen.findByRole("dialog", {
+      name: copy.proposeTitle,
+    });
+    await user.click(
+      within(dialog).getByRole("button", { name: "Discard proposal" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: copy.proposeTitle }),
+      ).toBeNull();
+    });
+    await waitFor(() => {
+      expect(button).toHaveFocus();
+    });
+    expect(proposed).toHaveLength(0);
+    expect(box.value).toBe(doc);
+  });
+
+  it("is hidden for a user who may propose in no folder", async () => {
+    const doc = yamlDoc("v3.2.0", COLUMNS);
+    renderDraft({ doc, me: editor });
+    const { panel } = await openPanel(doc);
+    expect(
+      await within(panel).findByRole("button", { name: /Customer ID/ }),
+    ).toBeVisible();
+    expect(
+      within(panel).queryByRole("button", { name: copy.propose }),
+    ).toBeNull();
   });
 });

@@ -554,6 +554,19 @@ Switch the list from **Approved** to **Proposed** to use a term that waits for a
 then warns that the term is not approved yet. A draft may still link to it, but its meaning can
 change before an approver accepts it. The list shows only the proposals you may read.
 
+#### Propose a missing term from the editor
+
+When no term fits, choose **Propose missing term** in the panel. The term form from
+[Propose a term](#propose-a-term) opens in a dialog over the draft. The name starts as your search
+text, and the scope starts as the contract's folder when you may propose there.
+
+Choose **Submit for review**. The dialog closes, the draft stays open and unchanged, and the panel
+selects the new term in the **Proposed** list. **Insert column** and **Link to this column** are
+then one click away, under the not-approved warning. **Discard proposal** closes the dialog
+without a proposal.
+
+You see the button only where you may propose a term in at least one folder.
+
 ### Manage published versions
 
 On the **Versions** tab, open the menu of a version row. Editors can also choose

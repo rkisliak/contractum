@@ -41,6 +41,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dc_contracts.glossary.events import TERM_AGGREGATE, TERM_PROPOSED, VERSION_APPROVED
+from dc_contracts.glossary.keys import rebuild_term_keys
 from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
 from dc_contracts.glossary.visibility import unavailable
 
@@ -239,6 +240,8 @@ async def propose_term(
     await session.flush()
     term.latest_version_id = version.id
     await session.flush()
+    # A never-approved term is found by its proposal's name and synonyms.
+    await rebuild_term_keys(session, term)
     await session.refresh(term)
     await session.refresh(version)
     uow.audit(
@@ -354,6 +357,8 @@ async def approve_proposal(
     term.name_key = name_key_of(version.name)
     term.initial = name_initial(version.name)
     await session.flush()
+    # Search now finds the term by the approved version's name and synonyms.
+    await rebuild_term_keys(session, term)
     await session.refresh(term)
     await session.refresh(version)
     uow.audit(

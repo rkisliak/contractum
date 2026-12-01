@@ -1230,6 +1230,24 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     `folder-archived`.
   - The term row is locked first, so two approvers take turns. The first approval makes the
     version 1.0. Audit `glossary_term.version_approved`.
+- `GET /api/v1/glossary/terms`
+  - Checked at the principal level (`glossary:list`). The rows are trimmed in SQL by the same
+    visibility rule as the single read: approved and deprecated terms where the caller may read
+    approved terms or proposals in the folder, or where the folder lies above that scope; every
+    other state only where the caller may read proposals.
+  - A caller who can see nothing gets an empty page and no query runs. An identity outage is 503.
+  - Query: `q` (at most 200 characters), `letter` (`A` to `Z` or `#`), `state` (`approved` by
+    default, `proposed`, `deprecated`, `rejected`, `withdrawn` or `any`), `classification`, `pii`,
+    `folder_id`, `owner_type` with `owner_id` (one without the other is 422), `limit` (1 to 100,
+    default 50) and `cursor`.
+  - `q` of three or more characters matches the search keys (name, synonyms and their abbreviation
+    spellings) by trigram word similarity, or the meaning by English text search. A shorter `q`
+    matches names by prefix.
+  - Order: by name without `q`, by relevance with `q`. The cursor carries the sort values of the
+    last row, so the next page never reads that row. A changed cursor, or one from the other
+    order, is 422.
+  - The answer is `{items, next_cursor, letters}`, with no total or count. `letters` are the first
+    letters among the visible terms under the same filters, the letter filter aside.
 - `GET /api/v1/glossary/terms/{term_id}`
   - Checked at the principal level, then by visibility. An approved or deprecated term is visible
     where the caller may read approved terms in its folder, or when its folder lies above the

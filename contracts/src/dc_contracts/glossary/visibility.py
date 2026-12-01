@@ -11,19 +11,25 @@ Proposals and other never-approved states are visible only where the caller's ``
 scope covers the folder (editors, stewards and admins there), never through ancestors.
 
 Single reads by id use this rule after a principal-level gate (``glossary:list``): a folder target
-cannot serve them, because a Team user holds nothing at a ROOT term's folder.
+cannot serve them, because a Team user holds nothing at a ROOT term's folder. Lists use the same
+rule as SQL (``visible_terms_clause``), so a page is trimmed by the database, never in Python.
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from dc_auth.authorizer import AncestorAuthorizer, AuthorizerUnavailable, FolderScope
 from dc_core.problems import ProblemError
 from fastapi import Request
+from sqlalchemy import ColumnElement, and_, any_, literal, or_
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from dc_contracts.glossary.models import GlossaryTerm
+from dc_contracts.search import scope_clause
 
 READ_APPROVED = "glossary:read-approved"
 READ = "glossary:read"
@@ -85,3 +91,35 @@ def is_term_visible(term: GlossaryTerm, scopes: TermScopes) -> bool:
 def decisive_permission(term: GlossaryTerm) -> str:
     """The permission a refusal of this term is recorded under (its state decides)."""
     return READ_APPROVED if term.state in PUBLISHED_TERM_STATES else READ
+
+
+def _term_scope(scope: FolderScope) -> ColumnElement[bool] | None:
+    return scope_clause(
+        scope, folder_col=GlossaryTerm.folder_id, ancestors_col=GlossaryTerm.ancestor_ids
+    )
+
+
+def visible_terms_clause(scopes: TermScopes, states: Collection[str]) -> ColumnElement[bool] | None:
+    """The visibility rule as a WHERE clause over ``glossary_term`` for terms in ``states``.
+
+    Approved and deprecated terms: the ``read`` scope or the ``read-approved`` scope covers the
+    folder, or the folder is one of the scope's ancestors. Every other state: the ``read`` scope
+    covers the folder. ``None`` when the caller can see no term in ``states``: the caller then
+    issues no query at all and answers an empty page.
+    """
+    read = _term_scope(scopes.read)
+    published_states = sorted(set(states) & PUBLISHED_TERM_STATES)
+    other_states = sorted(set(states) - PUBLISHED_TERM_STATES)
+    parts: list[ColumnElement[bool]] = []
+    if published_states:
+        published = [
+            clause for clause in (read, _term_scope(scopes.read_approved)) if clause is not None
+        ]
+        if scopes.ancestors:
+            ancestors = literal(sorted(scopes.ancestors, key=str), ARRAY(PG_UUID(as_uuid=True)))
+            published.append(GlossaryTerm.folder_id == any_(ancestors))
+        if published:
+            parts.append(and_(GlossaryTerm.state.in_(published_states), or_(*published)))
+    if other_states and read is not None:
+        parts.append(and_(GlossaryTerm.state.in_(other_states), read))
+    return or_(*parts) if parts else None

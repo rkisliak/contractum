@@ -138,6 +138,7 @@ EXPECTED = {
     ("GET", "/api/v1/contracts/governance/drift"): "governance:drift-read",
     ("POST", "/api/v1/glossary/folders/{folder_id}/terms"): "glossary:propose",
     ("POST", "/api/v1/glossary/proposals/{version_id}/approve"): "glossary:approve",
+    ("GET", "/api/v1/glossary/terms"): "glossary:list",
     ("GET", "/api/v1/glossary/terms/{term_id}"): "glossary:list",
     ("GET", "/api/v1/glossary/terms/{term_id}/versions/{ref}"): "glossary:list",
     ("GET", "/healthz"): None,

@@ -6,6 +6,9 @@ folder gets the same 404 as for an unknown id. Single reads by id pass the princ
 ``glossary:list`` gate and then the visibility rule of ``dc_contracts.glossary.visibility``: a
 hidden term answers the 404 of an unknown one, recorded as a refusal by identity.
 
+``GET /terms`` lists and searches the terms the caller may see (``dc_contracts.glossary.search``):
+trimmed in SQL by the same visibility rule, in keyset pages, with no total or count.
+
 ``/terms/{term_id}/versions/{ref}`` is the stable address a contract keeps. ``ref`` is ``<major>``
 (the newest approved minor of that major) or ``<major>.<minor>``; anything else is the 404.
 """
@@ -22,7 +25,7 @@ from dc_core.app import read_session
 from dc_core.names import NameRule
 from dc_core.policy import PolicyRouter
 from dc_core.problems import ProblemError
-from fastapi import Depends, Path, Request, Response
+from fastapi import Depends, Path, Query, Request, Response
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -36,6 +39,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
+from dc_contracts.glossary.search import (
+    DEFAULT_LIMIT,
+    MAX_LIMIT,
+    MAX_Q_LENGTH,
+    TermFilters,
+    TermHit,
+    is_overdue,
+    search_terms,
+)
 from dc_contracts.glossary.service import (
     RELEASED_VERSION_STATES,
     TermContent,
@@ -78,6 +90,9 @@ GlossaryLogicalType = Literal[
 ]
 GlossaryClassification = Literal["public", "internal", "confidential", "restricted"]
 GlossaryOwnerType = Literal["user", "local_group", "entra_group"]
+# The term states (dc_contracts.glossary.models TERM_STATES) plus "any".
+GlossaryStateFilter = Literal["proposed", "approved", "deprecated", "rejected", "withdrawn", "any"]
+GlossaryMatchKind = Literal["synonym", "abbreviation"]
 
 TermName = Annotated[str, StringConstraints(min_length=1, max_length=TERM_NAME_MAX_CHARS), NameRule]
 Meaning = Annotated[
@@ -205,6 +220,62 @@ class GlossaryTermOut(BaseModel):
     created_at: datetime
     updated_by: str
     updated_at: datetime
+
+
+class GlossaryTermMatchOut(BaseModel):
+    """Which synonym or abbreviation spelling of the term matched the search."""
+
+    kind: GlossaryMatchKind
+    value: str
+
+
+class GlossaryTermListItemOut(BaseModel):
+    """One term in a list: the head version's summary (approved, else the newest proposal)."""
+
+    id: uuid.UUID
+    name: str
+    meaning_preview: str
+    logical_type: str
+    format: str | None
+    classification: str
+    pii: bool
+    state: str
+    review_by: date | None
+    overdue: bool
+    folder_id: uuid.UUID
+    matched: GlossaryTermMatchOut | None
+
+
+class GlossaryTermListOut(BaseModel):
+    """A page of terms. ``letters`` are the first letters ("A" to "Z", "#") among every term you
+    may see under the same filters, the letter filter aside. There is no total or count."""
+
+    items: list[GlossaryTermListItemOut]
+    next_cursor: str | None
+    letters: list[str]
+
+
+def _list_item(hit: TermHit, today: date) -> GlossaryTermListItemOut:
+    term = hit.term
+    matched = (
+        GlossaryTermMatchOut(kind=hit.matched_kind, value=hit.matched_value)
+        if hit.matched_kind in ("synonym", "abbreviation") and hit.matched_value is not None
+        else None
+    )
+    return GlossaryTermListItemOut(
+        id=term.id,
+        name=term.name,
+        meaning_preview=hit.meaning_preview,
+        logical_type=hit.logical_type,
+        format=hit.format,
+        classification=hit.classification,
+        pii=hit.pii,
+        state=term.state,
+        review_by=term.review_by,
+        overdue=is_overdue(term.review_by, today),
+        folder_id=term.folder_id,
+        matched=matched,
+    )
 
 
 def _version_out(term: GlossaryTerm, version: GlossaryTermVersion) -> GlossaryTermVersionOut:
@@ -378,6 +449,67 @@ async def _visible_term(
     if not is_term_visible(term, scopes):
         raise await recorded_refusal(request, decisive_permission(term), term.folder_id)
     return term, can_read_proposals(term, scopes)
+
+
+@router.get(
+    "/terms",
+    summary="List and search the glossary terms you can see",
+    response_model=GlossaryTermListOut,
+    dependencies=[require("glossary:list")],
+    responses={
+        422: {"description": "Invalid query, filter, limit or cursor"},
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def list_glossary_terms(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+    q: Annotated[
+        str | None,
+        Query(max_length=MAX_Q_LENGTH, description="Name, synonym, abbreviation or meaning"),
+    ] = None,
+    letter: Annotated[
+        str | None, Query(pattern="^[A-Z#]$", description="First letter, or # for any other")
+    ] = None,
+    state: GlossaryStateFilter = "approved",
+    classification: GlossaryClassification | None = None,
+    pii: bool | None = None,
+    folder_id: uuid.UUID | None = None,
+    owner_type: GlossaryOwnerType | None = None,
+    owner_id: Annotated[str | None, Query(min_length=1, max_length=OWNER_ID_MAX_CHARS)] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
+    cursor: Annotated[str | None, Query()] = None,
+) -> GlossaryTermListOut:
+    """The terms you may see, by name, or by relevance when ``q`` is set, in keyset pages."""
+    if (owner_type is None) != (owner_id is None):
+        missing = "/query/owner_id" if owner_id is None else "/query/owner_type"
+        raise ProblemError(
+            422,
+            "validation-error",
+            "Unprocessable Content",
+            "The request failed validation.",
+            errors=[{"pointer": missing, "detail": "owner_type and owner_id go together"}],
+        )
+    filters = TermFilters(
+        q=q,
+        letter=letter,
+        state=state,
+        classification=classification,
+        pii=pii,
+        folder_id=folder_id,
+        owner_type=owner_type,
+        owner_id=owner_id,
+        limit=limit,
+        cursor=cursor,
+    )
+    scopes = await load_term_scopes(request)
+    page = await search_terms(session, scopes, filters)
+    today = utc_today()
+    return GlossaryTermListOut(
+        items=[_list_item(hit, today) for hit in page.items],
+        next_cursor=page.next_cursor,
+        letters=page.letters,
+    )
 
 
 _READ_RESPONSES: dict[int | str, dict[str, object]] = {

@@ -740,6 +740,18 @@ raise a minor change to breaking but never lower it, so a breaking change cannot
 address that contracts keep. A lower classification, or PII turned off, needs
 `glossary:approve-downgrade`, again a permission only the Global admin holds, and stays flagged.
 
+A term's history comes from contracts' own outbox, not from the audit service. The term page
+shows editors and Data Stewards who changed a term and when. They do not hold `audit:query`, and
+granting it would open the whole audit trail of their folders. So
+`GET /api/v1/glossary/terms/{term_id}/history` reads the outbox rows of that term and of the
+imports that list it. It needs `glossary:read` at the term's folder. Each row passes through an
+allow-list: who, when, the action, the version, the change type, the flags and the changed field
+names. Any other key is dropped, even if a future event carries one. This works because the
+outbox keeps every row after the relay publishes it; the relay only stamps `published_at`. If the
+outbox is ever pruned, the history must move to rows of its own first. Two partial indexes keep
+the read off a full outbox scan. The SQL names the aggregate types as constants, so a prepared
+statement on a generic plan still uses them.
+
 ## Where contracts live
 
 A contract can be created in, and lives in, a folder of any kind, from ROOT down to a

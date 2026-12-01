@@ -309,12 +309,16 @@ POST /api/v1/glossary/folders/{folder_id}/terms
   "logical_type": "string",
   "classification": "internal",
   "pii": false,
-  "owner": {"type": "user", "id": "local:6f1c8d2e-4a7b-4c1e-9d3f-2b5a8e7c1f04"}
+  "owner": {"type": "user", "id": "local:6f1c8d2e-4a7b-4c1e-9d3f-2b5a8e7c1f04"},
+  "related_term_ids": ["019b2c4d-7e8f-7a1b-9c2d-3e4f5a6b7c8d"]
 }
 ```
 
 - Editors, admins and Data Stewards of the folder may propose. The name, meaning, logical type,
-  classification, PII flag and owner are required. Format, allowed values and unit are optional.
+  classification, PII flag and owner are required. Format, allowed values, unit and related terms
+  are optional.
+- `related_term_ids` links up to 20 related terms. Each must be another approved term you can see.
+  Any other id is 422 at `/body/related_term_ids`, with one message whatever the reason.
 - The owner is a user (`local:<uuid>` or `entra:<tenant>:<object>`) or a group (`local_group` or
   `entra_group` with its id). Your own `principal_id` from `GET /api/v1/identity/me` always works.
 - The answer is 201. The term is `proposed`, and its `proposal` is version 1.0.
@@ -442,7 +446,48 @@ GET /api/v1/glossary/terms/{term_id}/versions/1.0
 - `/versions/<major>` returns the newest approved minor version of that major, and
   `/versions/<major>.<minor>` returns exactly that version. This address never changes: keep the
   `stable_url` of an answer to link to a term.
-- Proposals are visible only to people who may propose or approve in the folder.
+- Proposals are visible only to people who may propose or approve in the folder. For them, the
+  term also carries `pending_proposal` while a change waits, for example
+  `{"version_id": "...", "version": "1.2", "proposed_by": "local:...", "proposed_at": "..."}`.
+  For everyone else it is `null`.
+- `related` lists the related terms you can see, as `{id, name, state}`. A related term may be
+  `deprecated` by now. A related term you cannot see is left out.
+
+List every version of a term, newest first:
+
+```text
+GET /api/v1/glossary/terms/{term_id}/versions
+```
+
+- Anyone who may read the term sees its approved and superseded versions.
+- People who may propose or approve in the term's folder also see the proposed, rejected and
+  withdrawn versions. A rejected version carries the reason in `decision_reason`.
+- Pages work like the term list: `limit` (default 50, at most 100), `cursor` and `next_cursor`,
+  and no total.
+
+See who changed a term, and when:
+
+```text
+GET /api/v1/glossary/terms/{term_id}/history
+```
+
+```json
+{"items": [{"id": "019b2c4d-...", "occurred_at": "2026-12-01T09:30:00Z",
+            "action": "glossary_term.version_approved",
+            "actor": {"type": "user", "id": "local:..."}, "version": "1.1",
+            "version_state": "approved", "term_state": "approved", "change_type": "minor",
+            "classification": "internal", "pii": false, "self_approved": false,
+            "classification_lowered": false, "changed_fields": [],
+            "replaced_by_term_id": null, "review_by": "2027-12-01"}],
+ "next_cursor": null}
+```
+
+- Only people who may propose or approve in the term's folder see the history. Anyone else gets
+  404, like a term that does not exist.
+- Each entry says who did what and when: the action, the version, the change type, the flags and
+  the names of the changed fields. A field the change did not touch is `null` or empty.
+- The history never shows the meaning, examples, synonyms, allowed values or a rejection reason.
+- Pages work like the version list, newest first.
 
 List and search the terms you may see:
 

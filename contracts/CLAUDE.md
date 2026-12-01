@@ -575,8 +575,10 @@ lint-imports` enforces it.
   `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
   `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_compat.py`,
   `test_glossary_cursor.py`, `test_glossary_history.py`, `test_glossary_queue.py` and
-  `test_glossary_import_parse.py`; through the
-  gateway, `bash scripts/e2e.sh tests/e2e/test_gateway.py -k glossary`.
+  `test_glossary_import_parse.py`; through the gateway, `bash scripts/e2e.sh
+  tests/e2e/test_gateway.py -k glossary` and the journey
+  `tests/e2e/test_phase20_glossary_journey.py` (every glossary operation as non-admin personas and
+  the Global admin, the folder guard and the audit trail).
 - Notification settings: `contracts/tests/unit/test_runtime_settings.py`,
   `contracts/tests/unit/test_email_golden.py` and the integration module
   `contracts/tests/integration/test_settings_runtime.py`.

@@ -719,6 +719,13 @@ shape them.
 
 Four eyes is data, not a role check. Approving one's own proposal needs `glossary:approve-own`,
 which only the Global admin holds. Such an approval is flagged on the version and in its event.
+Rejecting follows the same rule, so nobody else's review is skipped; the proposer withdraws
+instead. A steward may reject a lowered classification, because a rejection changes nothing that
+contracts keep.
+
+A term is never deleted. Published contracts may hold its address, so an approved term can only
+be deprecated, and a deprecated term keeps answering. Deprecation frees the name, so a new term
+can take it over; the optional successor points readers to that term.
 
 The server decides the size of a change. A change proposal is classified against the current
 approved version by the term's own rule table, apart from the contract diff. The approver may

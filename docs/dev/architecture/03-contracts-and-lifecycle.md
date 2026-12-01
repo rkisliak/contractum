@@ -436,6 +436,15 @@ its second prefix, `/api/v1/glossary` (the routes below start with it, not with
   number follows the current approved version. A lower classification is flagged and needs
   `glossary:approve-downgrade`, which only the Global admin holds.
   `POST /terms/{term_id}/change-check` answers the same verdict without writing.
+- **Decisions.** A pending proposal ends once: approved, rejected with a reason
+  (`POST /proposals/{version_id}/reject`, the same approvers and four-eyes rule, the reason kept
+  on the version and out of the event), or withdrawn by its proposer
+  (`POST /proposals/{version_id}/withdraw`). Each one locks the term row and reads the proposal
+  again, so a second decision gets 409 `term-proposal-decided`. A rejected or withdrawn term that
+  was never approved is proposed again on the same id through `POST /terms/{term_id}/proposals`.
+- **Deprecation.** `POST /terms/{term_id}/deprecate` ends an approved term for good, optionally
+  naming an approved successor the caller can see. The term keeps answering at its address and
+  no longer reserves its name. Nothing deletes a term.
 - **Folder scope.** The folder decides who sees a term and whose stewards approve it. A term at
   ROOT is company-wide; a term in an Organization, Project or Team is local. `folder_id`, `ancestor_ids` and
   `organization_id` come from identity's folder facts.
@@ -451,7 +460,9 @@ its second prefix, `/api/v1/glossary` (the routes below start with it, not with
   search. A shorter query matches the start of a name.
 
 Each write records one outbox event (`glossary_term.proposed`, `glossary_term.version_proposed`,
-`glossary_term.version_approved`) without the meaning, examples, synonyms or allowed values.
+`glossary_term.version_approved`, `glossary_term.version_rejected`,
+`glossary_term.proposal_withdrawn`, `glossary_term.deprecated`) without the meaning, examples,
+synonyms, allowed values or a rejection reason.
 
 *Where in the code:* `contracts/src/dc_contracts/glossary/` (`service.py`, `compat.py`,
 `visibility.py`, `search.py`, `keys.py`, `models.py`, `events.py`) and `api/glossary.py`.

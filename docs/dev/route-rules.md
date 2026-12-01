@@ -1271,9 +1271,9 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     changes nothing, with no event. A term that is not approved is 409 `term-not-approved`; one
     with a pending proposal is 409 `term-has-pending-proposal`. An archived folder is 409
     `folder-archived`.
-  - The term becomes `deprecated` with `deprecated_at`, `deprecated_by` and the successor. It is
-    terminal and never deleted: `GET /terms/{term_id}` and the stable address keep answering. It
-    no longer reserves its name or synonyms. Audit `glossary_term.deprecated`, whose `after`
+  - The term becomes `deprecated` with `deprecated_at`, `deprecated_by` and the successor. That
+    state is terminal, and the term is never deleted: `GET /terms/{term_id}` and the stable
+    address keep answering. The term no longer reserves its name or synonyms. Audit `glossary_term.deprecated`, whose `after`
     carries `replaced_by_term_id`.
 - No route deletes a term: `DELETE /api/v1/glossary/terms/{term_id}` is 405.
 - `POST /api/v1/glossary/terms/{term_id}/proposals`

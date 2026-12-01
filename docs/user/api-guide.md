@@ -327,7 +327,8 @@ POST /api/v1/glossary/proposals/{version_id}/approve
 ```
 
 - A Data Steward of the folder, or of a folder above it, approves. A Global admin may approve too.
-  Both need an interactive sign-in.
+  Both need an interactive sign-in: a personal access token or an API key gets 403
+  `interactive-session-required`. Editors and admins of the folder cannot approve.
 - Nobody approves their own proposal (403 `self-approval-refused`), except a Global admin. That
   approval is marked `self_approved` on the version and in the audit trail.
 - The first approved version is 1.0. Without `review_by`, the term is due for review 12 months
@@ -342,6 +343,39 @@ POST /api/v1/glossary/proposals/{version_id}/approve
   `classification-downgrade-refused` for anyone else). The mark stays on the version and in the
   audit trail.
 
+Reject a proposal, with the reason the proposer sees:
+
+```text
+POST /api/v1/glossary/proposals/{version_id}/reject
+{"reason": "Use the CRM wording for the meaning."}
+```
+
+- The same people as for approving may reject, with an interactive sign-in only. Nobody but a
+  Global admin rejects their own proposal (403 `self-approval-refused`); withdraw it instead.
+- A Data Steward may reject a change that lowers the classification, even though only a Global
+  admin may approve it.
+- The reason is required, 1 to 1000 characters. It stays on the rejected version for the proposer
+  to read. The audit trail records the decision, never the reason.
+- A new term becomes `rejected`. A rejected change leaves the term at its approved version, and
+  the term takes a new proposal.
+
+Withdraw your own proposal while it waits:
+
+```text
+POST /api/v1/glossary/proposals/{version_id}/withdraw
+```
+
+- Only the person who made the proposal may withdraw it, a new term or a change. Anyone else gets
+  403 `proposal-not-yours`.
+- A new term becomes `withdrawn`. A withdrawn change leaves the term at its approved version, and
+  the term takes a new proposal.
+- A proposal that was already approved, rejected or withdrawn is 409 `term-proposal-decided`. The
+  same answer goes to the second of two people who decide at the same moment.
+
+Propose a rejected or withdrawn term again: send the full content to
+`POST /api/v1/glossary/terms/{term_id}/proposals`. A term that was never approved keeps its id and
+becomes `proposed` again, with a new version 1.0 for review.
+
 Propose a change to an approved term:
 
 ```text
@@ -353,8 +387,7 @@ POST /api/v1/glossary/terms/{term_id}/proposals
 - Every change is a new version that needs approval. The approved version never changes, and its
   address keeps answering while the change waits.
 - A term holds one open proposal at a time. A second one is 409 `term-has-pending-proposal`. A
-  deprecated term is 409 `term-deprecated`, and a term that was never approved is 409
-  `term-not-approved`.
+  deprecated term is 409 `term-deprecated`.
 - The server decides how big the change is, against the current approved version:
   - Breaking (a new major version, such as 2.0): the logical type, format, unit, classification
     or PII flag changes, or an allowed value is added or removed.
@@ -374,7 +407,24 @@ POST /api/v1/glossary/terms/{term_id}/change-check
  "provisional_version": "1.1"}
 ```
 
-The body is the same as for a change proposal. Nothing is saved, and the owner is not checked.
+The body is the same as for a change proposal. Nothing is saved, and the owner is not checked. A
+term that is not approved, such as a rejected one, is 409 `term-not-approved`.
+
+Deprecate an approved term, optionally naming the term that replaces it:
+
+```text
+POST /api/v1/glossary/terms/{term_id}/deprecate
+{"replaced_by_term_id": "019b2c4d-7e8f-7a1b-9c2d-3e4f5a6b7c8d"}
+```
+
+- A Data Steward of the folder, or a Global admin, deprecates. The body is optional.
+- The successor must be another approved term you can see; anything else is 422.
+- Deprecation is final. A deprecated term stays readable, and its address keeps answering, so
+  contracts that link to it keep working. It takes no new change, and its name and synonyms are
+  free for a new term.
+- Only an approved term without an open proposal can be deprecated (409 `term-not-approved` or
+  `term-has-pending-proposal`). Deprecating a deprecated term again changes nothing.
+- No route deletes a term.
 
 Read a term and its versions:
 
@@ -728,7 +778,7 @@ mail test returns the same codes as its `outcome`. Each code and what to check i
 | `urn:dc:problem:term-not-approved` | 409 | This action needs an approved term. |
 | `urn:dc:problem:term-deprecated` | 409 | A deprecated term cannot change. |
 | `urn:dc:problem:change-type-too-low` | 422 | The chosen change type is lower than the change needs. A breaking change cannot be a minor one. |
-| `urn:dc:problem:self-approval-refused` | 403 | You cannot approve your own proposal. Another data steward must approve it. |
+| `urn:dc:problem:self-approval-refused` | 403 | You cannot approve or reject your own proposal. Another data steward must decide it. |
 | `urn:dc:problem:classification-downgrade-refused` | 403 | Only a Global admin may approve a lower classification or the removal of the PII flag. |
 | `urn:dc:problem:proposal-not-yours` | 403 | Only the person who made a proposal may withdraw it. |
 | `urn:dc:problem:import-invalid` | 422 | The import file has errors, so nothing was imported. See the row errors. |

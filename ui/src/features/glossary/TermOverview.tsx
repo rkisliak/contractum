@@ -1,7 +1,9 @@
 // The term page Overview, meaning first. At 1024px and up the main column holds Meaning and the
 // ODCS column, the side column Technical spec, Governance and Related terms; on a phone the cards
 // read Meaning, Technical spec, Governance, Related terms, ODCS column (the DOM order, so the
-// reading and focus order match what a phone shows). A field with no value is left out, never
+// reading and focus order match what a phone shows). The wide layout is two rows of two cells
+// (Meaning beside Technical spec, the ODCS column beside Governance and Related terms), and the
+// cells of a row share one height, so the cards side by side end level (the layout audit's R8). A field with no value is left out, never
 // shown as "None": the Synonyms and Examples blocks, the Format, Allowed values and Unit rows, the
 // Review by and Approved by rows and the whole Related terms card.
 import { Link } from "@tanstack/react-router";
@@ -13,6 +15,7 @@ import { Breakable } from "@/components/Breakable";
 import { Card } from "@/components/Card";
 import { PrincipalName } from "@/components/PrincipalName";
 import { useFolderPathLabel } from "@/features/folders/FolderSelect";
+import { cx } from "@/lib/cx";
 import {
   CLASSIFICATION_MEANINGS,
   formatDay,
@@ -54,11 +57,13 @@ export function TermOverview({ term }: { term: GlossaryTerm }) {
   const related = term.related ?? [];
   return (
     <div className={styles.overview}>
-      <div className={styles.mainTop}>
+      <div className={cx(styles.cell, styles.meaningCell)}>
         <MeaningCard version={version} />
       </div>
-      <div className={styles.side}>
+      <div className={cx(styles.cell, styles.specCell)}>
         <SpecCard version={version} />
+      </div>
+      <div className={cx(styles.cell, styles.governanceCell)}>
         <GovernanceCard term={term} version={version} />
         {related.length > 0 ? (
           <Card title={copy.relatedCard}>
@@ -81,7 +86,7 @@ export function TermOverview({ term }: { term: GlossaryTerm }) {
           </Card>
         ) : null}
       </div>
-      <div className={styles.mainBottom}>
+      <div className={cx(styles.cell, styles.odcsCell)}>
         <Card title={copy.odcsCard}>
           <OdcsColumnPreview term={version} />
         </Card>

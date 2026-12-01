@@ -285,6 +285,25 @@ describe("term overview", () => {
       within(items[1] as HTMLElement).getByText("Deprecated"),
     ).toBeVisible();
   });
+
+  it("reads the cards in the phone order, which is also the focus order", async () => {
+    renderTerm(
+      termFixture({
+        related: [{ id: "term-2", name: "Customer", state: "approved" }],
+      }),
+    );
+    await screen.findByRole("region", { name: "Related terms" });
+    const titles = screen
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent);
+    expect(titles).toEqual([
+      "Meaning",
+      "Technical spec",
+      "Governance",
+      "Related terms",
+      "ODCS column",
+    ]);
+  });
 });
 
 describe("ODCS column preview", () => {

@@ -29,46 +29,49 @@
   gap: var(--spacing-4);
 }
 
-/* Overview: one column; at 1024px and up the main column (Meaning, then ODCS column) and the side
-   column (Technical spec, Governance, Related terms). The second row takes the side column's extra
-   height, so the ODCS card always sits right under Meaning. */
+/* Overview: one column in the phone order (Meaning, Technical spec, Governance and Related terms,
+   ODCS column). At 1024px and up two rows of two cells: Meaning beside Technical spec, the ODCS
+   column beside Governance and Related terms. The cells of a row stretch to one height and the
+   last card of each cell grows to fill it, so cards side by side end level. */
 .overview {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--spacing-6);
-  align-items: start;
 }
 
-.side {
-  display: grid;
+.cell {
+  display: flex;
+  flex-direction: column;
   gap: var(--spacing-6);
   min-width: 0;
 }
 
-.mainTop,
-.mainBottom {
-  min-width: 0;
+.cell > :last-child {
+  flex-grow: 1;
 }
 
 @media (min-width: 1024px) {
   .overview {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "meaning spec"
+      "odcs governance";
   }
 
-  .mainTop {
-    grid-column: 1;
-    grid-row: 1;
+  .meaningCell {
+    grid-area: meaning;
   }
 
-  .side {
-    grid-column: 2;
-    grid-row: 1 / span 2;
+  .specCell {
+    grid-area: spec;
   }
 
-  .mainBottom {
-    grid-column: 1;
-    grid-row: 2;
+  .governanceCell {
+    grid-area: governance;
+  }
+
+  .odcsCell {
+    grid-area: odcs;
   }
 }
 

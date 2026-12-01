@@ -226,8 +226,10 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
 - `TermOverview` (index route): Meaning (Lead 70ch, synonyms, "Examples (made-up values)"),
   Technical spec, Governance (classification with its meaning, PII, owner, scope, review by,
   approved by with Self-approved), Related terms (left out when empty) and ODCS column. DOM order
-  is the phone order; at 1024px and up a `2fr 1fr` grid puts Meaning and ODCS column left. Empty
-  optional fields are left out, never "None".
+  is the phone order; at 1024px and up a `2fr 1fr` grid of two rows puts Meaning beside Technical
+  spec and the ODCS column beside Governance and Related terms. The cells of a row stretch to one
+  height and the last card in each grows, so cards side by side end level (layout audit R8).
+  Empty optional fields are left out, never "None".
 - `odcs.ts`: `termToOdcsProperty(term, apiVersion, { origin })` is the one term-to-ODCS mapping
   (the form preview and the contract field picker reuse it): `name` = `snakeCaseColumnName`,
   `logicalType`, `logicalTypeOptions.format` (only types whose options define it), `description`,

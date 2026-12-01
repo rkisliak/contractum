@@ -45,6 +45,10 @@ export type LoadMore = {
   onLoadMore: () => void;
   /** A failed later page: rows stay, a compact alert offers a retry. */
   error?: unknown;
+  /** The button text when a screen names its rows ("Load more terms"); default "Load more results". */
+  label?: string;
+  /** The busy text that goes with `label`; default "Loading more results…". */
+  busyLabel?: string;
 };
 
 export type DataTableProps<T> = {
@@ -266,13 +270,13 @@ export function DataTable<T>({
               variant="secondary"
               size="small"
               busy={loadMore.isLoadingMore}
-              busyLabel="Loading more results…"
+              busyLabel={loadMore.busyLabel ?? "Loading more results…"}
               onClick={() => {
                 awaitingMore.current = true;
                 loadMore.onLoadMore();
               }}
             >
-              Load more results
+              {loadMore.label ?? "Load more results"}
             </Button>
           ) : null}
         </div>

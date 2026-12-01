@@ -1,0 +1,54 @@
+/* Glossary screens: the merged Term cell of the list and the term page's meaning. Tokens only. */
+.termCell {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.termName {
+  overflow-wrap: anywhere;
+}
+
+/* Line 2 of the Term cell: the meaning preview, one line with an ellipsis (two below 768px). The
+   clamp wraps rather than forbidding breaks, so a long meaning never widens the table. */
+.meaning {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--color-body);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+@media (max-width: 767px) {
+  .meaning {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
+/* Line 3: why a search matched (a synonym or an abbreviation). */
+.matched {
+  margin: 0;
+  color: var(--color-body-subtle);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+/* The meaning on the term page: Lead text, a readable measure. */
+.lead {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--color-body);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

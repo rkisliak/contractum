@@ -150,6 +150,20 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   `DriftPage` (`/governance/drift?folder_id=`), `DryRunResults`, client-side `filters.ts`, shared
   `gov.module.css`.
 
+## Glossary
+
+- `src/features/glossary/`: `api.ts` keys under `["glossary"]`: `useTermList(params)` (keyset
+  pages through `useCursorList`, the filters of `GET /glossary/terms` minus `limit` and
+  `cursor`), `useTerm(id)` and `useTermVersion(id, ref)`. `copy.ts` holds every Glossary string
+  (`glossaryCopy`, `termStateLabel`).
+- `GlossaryPage` (`/glossary/terms?q=`, search box with a 300 ms debounce, at most 200
+  characters) renders `TermTable`: one merged Term cell (the name link, the meaning clamped to one
+  line, two on phones, and the synonym or abbreviation that matched) and a State column, with
+  "Load more terms" (`DataTable` `loadMore.label`) and no total.
+- `TermPage` (`/glossary/terms/$termId`): the name as the h1 under Home > Glossary, the meaning
+  as a Lead paragraph (70ch) from the approved version, else the proposal; 404 renders `NotFound`
+  with "Back to the glossary". Folder pages have no Terms tab: scope is a filter.
+
 ## Subscriber cards
 
 `src/features/cards/`:

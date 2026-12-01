@@ -103,3 +103,8 @@ export type PasswordRules = Schemas["IdentityPasswordRulesOut"];
 export type NotificationPreview = Schemas["IdentityNotificationPreviewOut"];
 export type NotificationPreviewIn = Schemas["IdentityNotificationPreviewIn"];
 export type TestEmail = Schemas["ContractsTestEmailOut"];
+// Glossary terms.
+export type GlossaryTermList = Schemas["GlossaryTermListOut"];
+export type GlossaryTermListItem = Schemas["GlossaryTermListItemOut"];
+export type GlossaryTerm = Schemas["GlossaryTermOut"];
+export type GlossaryTermVersion = Schemas["GlossaryTermVersionOut"];

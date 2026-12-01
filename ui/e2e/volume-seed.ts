@@ -273,6 +273,9 @@ export type Volume = {
   entraSp: Registration;
   ruleSet20: Named;
   longTemplate: Named;
+  /** An approved glossary term with a 120-character name (the limit) and a 2,000-character
+   * meaning (the limit), at the first Organization. */
+  longTerm: Named;
 };
 
 // ---------- folders ----------
@@ -1435,6 +1438,7 @@ export async function ensureVolumeData(
   const contracts = await ensureContracts(api, ledger, teams);
   const longIdContract = await ensureLongIdContract(api, ledger, longTeam);
   const longTemplate = await ensureTemplates(api, ledger, folders);
+  const longTerm = await ensureLongTerm(api, ledger, org1);
   const card20 = await ensureCards(
     api,
     ledger,
@@ -1506,9 +1510,65 @@ export async function ensureVolumeData(
       entraSp,
       ruleSet20: twenty,
       longTemplate,
+      longTerm,
     },
     ledger,
   };
+}
+
+// ---------- the long glossary term ----------
+
+const LONG_TERM_PREFIX = "vol-term-01-";
+/** The term name and meaning limits of the glossary API. */
+const TERM_NAME_MAX = 120;
+const TERM_MEANING_MAX = 2000;
+
+type TermRow = { id: string; name: string; state: string };
+
+async function ensureLongTerm(
+  api: Client,
+  ledger: Ledger,
+  org: Folder,
+): Promise<Named> {
+  const listed = await api.all<TermRow>(
+    `glossary/terms?folder_id=${org.id}&state=any`,
+  );
+  const found = listed.find((t) => t.name.startsWith(LONG_TERM_PREFIX));
+  if (found?.state === "approved") {
+    bump(ledger.existing, "terms");
+    return { id: found.id, name: found.name };
+  }
+  let term: Named;
+  let proposalId: string | undefined;
+  if (found) {
+    const read = await api.get<{ proposal: { id: string } | null }>(
+      `glossary/terms/${found.id}`,
+    );
+    term = { id: found.id, name: found.name };
+    proposalId = read.proposal?.id;
+  } else {
+    const me = await api.get<{ principal_id: string }>("identity/me");
+    const name = longToken(LONG_TERM_PREFIX, TERM_NAME_MAX);
+    const created = await api.post(`glossary/folders/${org.id}/terms`, {
+      json: {
+        name,
+        meaning: longText(TERM_MEANING_MAX),
+        synonyms: [longToken("vol-synonym-", TERM_NAME_MAX)],
+        logical_type: "string",
+        classification: "confidential",
+        pii: true,
+        owner: { type: "user", id: me.principal_id },
+      },
+    });
+    const body = created.body as { id: string; proposal: { id: string } };
+    term = { id: body.id, name };
+    proposalId = body.proposal.id;
+  }
+  if (proposalId === undefined)
+    throw new Error(`volume seed: the long term is ${found?.state ?? "?"}`);
+  await api.post(`glossary/proposals/${proposalId}/approve`, { json: {} });
+  bump(ledger.created, "terms");
+  return term;
 }
 
 // ---------- the long-id contract (kept from the tracer) ----------
@@ -1662,6 +1722,13 @@ export async function findVolume(api: Client): Promise<Volume> {
     templates.find((t) => t.name.startsWith("vol-tpl-01")),
     "the long template",
   );
+  const terms = await api.all<Named>(
+    `glossary/terms?folder_id=${need(orgs[0], "an organization").id}`,
+  );
+  const longTerm = need(
+    terms.find((t) => t.name.startsWith(LONG_TERM_PREFIX)),
+    "the long glossary term",
+  );
   const cards = await api.all<Named>(
     `contracts/folders/${need(teams[5], "a team").id}/cards`,
   );
@@ -1699,5 +1766,6 @@ export async function findVolume(api: Client): Promise<Volume> {
     entraSp,
     ruleSet20: { id: ruleSet20.id, name: ruleSet20.name },
     longTemplate,
+    longTerm,
   };
 }

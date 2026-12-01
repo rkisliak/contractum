@@ -25,6 +25,7 @@ import { Route as AppContractsContractIdRouteImport } from './routes/_app/contra
 import { Route as AppContractsNewRouteImport } from './routes/_app/contracts/new'
 import { Route as AppFoldersIndexRouteImport } from './routes/_app/folders/index'
 import { Route as AppFoldersFolderIdRouteImport } from './routes/_app/folders/$folderId'
+import { Route as AppGlossaryIndexRouteImport } from './routes/_app/glossary/index'
 import { Route as AppGovernanceDriftRouteImport } from './routes/_app/governance/drift'
 import { Route as AppGovernanceDryRunRouteImport } from './routes/_app/governance/dry-run'
 import { Route as AppRuleSetsIndexRouteImport } from './routes/_app/rule-sets/index'
@@ -52,6 +53,8 @@ import { Route as AppFoldersFolderIdContractsRouteImport } from './routes/_app/f
 import { Route as AppFoldersFolderIdFoldersRouteImport } from './routes/_app/folders/$folderId/folders'
 import { Route as AppFoldersFolderIdRuleSetsRouteImport } from './routes/_app/folders/$folderId/rule-sets'
 import { Route as AppFoldersFolderIdTemplatesRouteImport } from './routes/_app/folders/$folderId/templates'
+import { Route as AppGlossaryTermsIndexRouteImport } from './routes/_app/glossary/terms/index'
+import { Route as AppGlossaryTermsTermIdRouteImport } from './routes/_app/glossary/terms/$termId'
 import { Route as AppAdminEntraGroupsRegistrationIdRouteImport } from './routes/_app/admin/entra/groups/$registrationId'
 import { Route as AppAdminEntraServicePrincipalsRegistrationIdRouteImport } from './routes/_app/admin/entra/service-principals/$registrationId'
 import { Route as AppAdminEntraUsersEntraUserIdRouteImport } from './routes/_app/admin/entra/users/$entraUserId'
@@ -137,6 +140,11 @@ const AppFoldersIndexRoute = AppFoldersIndexRouteImport.update({
 const AppFoldersFolderIdRoute = AppFoldersFolderIdRouteImport.update({
   id: '/folders/$folderId',
   path: '/folders/$folderId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppGlossaryIndexRoute = AppGlossaryIndexRouteImport.update({
+  id: '/glossary/',
+  path: '/glossary/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppGovernanceDriftRoute = AppGovernanceDriftRouteImport.update({
@@ -286,6 +294,16 @@ const AppFoldersFolderIdTemplatesRoute =
     path: '/templates',
     getParentRoute: () => AppFoldersFolderIdRoute,
   } as any)
+const AppGlossaryTermsIndexRoute = AppGlossaryTermsIndexRouteImport.update({
+  id: '/glossary/terms/',
+  path: '/glossary/terms/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppGlossaryTermsTermIdRoute = AppGlossaryTermsTermIdRouteImport.update({
+  id: '/glossary/terms/$termId',
+  path: '/glossary/terms/$termId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppAdminEntraGroupsRegistrationIdRoute =
   AppAdminEntraGroupsRegistrationIdRouteImport.update({
     id: '/admin/entra/groups/$registrationId',
@@ -349,6 +367,7 @@ export interface FileRoutesByFullPath {
   '/cards/': typeof AppCardsIndexRoute
   '/contracts/': typeof AppContractsIndexRoute
   '/folders/': typeof AppFoldersIndexRoute
+  '/glossary/': typeof AppGlossaryIndexRoute
   '/rule-sets/': typeof AppRuleSetsIndexRoute
   '/templates/': typeof AppTemplatesIndexRoute
   '/admin/groups/$groupId': typeof AppAdminGroupsGroupIdRoute
@@ -364,6 +383,7 @@ export interface FileRoutesByFullPath {
   '/folders/$folderId/folders': typeof AppFoldersFolderIdFoldersRoute
   '/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
+  '/glossary/terms/$termId': typeof AppGlossaryTermsTermIdRoute
   '/admin/entra/': typeof AppAdminEntraIndexRoute
   '/admin/groups/': typeof AppAdminGroupsIndexRoute
   '/admin/pats/': typeof AppAdminPatsIndexRoute
@@ -372,6 +392,7 @@ export interface FileRoutesByFullPath {
   '/admin/users/': typeof AppAdminUsersIndexRoute
   '/contracts/$contractId/': typeof AppContractsContractIdIndexRoute
   '/folders/$folderId/': typeof AppFoldersFolderIdIndexRoute
+  '/glossary/terms/': typeof AppGlossaryTermsIndexRoute
   '/admin/entra/groups/$registrationId': typeof AppAdminEntraGroupsRegistrationIdRoute
   '/admin/entra/service-principals/$registrationId': typeof AppAdminEntraServicePrincipalsRegistrationIdRoute
   '/admin/entra/users/$entraUserId': typeof AppAdminEntraUsersEntraUserIdRoute
@@ -398,6 +419,7 @@ export interface FileRoutesByTo {
   '/cards': typeof AppCardsIndexRoute
   '/contracts': typeof AppContractsIndexRoute
   '/folders': typeof AppFoldersIndexRoute
+  '/glossary': typeof AppGlossaryIndexRoute
   '/rule-sets': typeof AppRuleSetsIndexRoute
   '/templates': typeof AppTemplatesIndexRoute
   '/admin/groups/$groupId': typeof AppAdminGroupsGroupIdRoute
@@ -413,6 +435,7 @@ export interface FileRoutesByTo {
   '/folders/$folderId/folders': typeof AppFoldersFolderIdFoldersRoute
   '/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
+  '/glossary/terms/$termId': typeof AppGlossaryTermsTermIdRoute
   '/admin/entra': typeof AppAdminEntraIndexRoute
   '/admin/groups': typeof AppAdminGroupsIndexRoute
   '/admin/pats': typeof AppAdminPatsIndexRoute
@@ -421,6 +444,7 @@ export interface FileRoutesByTo {
   '/admin/users': typeof AppAdminUsersIndexRoute
   '/contracts/$contractId': typeof AppContractsContractIdIndexRoute
   '/folders/$folderId': typeof AppFoldersFolderIdIndexRoute
+  '/glossary/terms': typeof AppGlossaryTermsIndexRoute
   '/admin/entra/groups/$registrationId': typeof AppAdminEntraGroupsRegistrationIdRoute
   '/admin/entra/service-principals/$registrationId': typeof AppAdminEntraServicePrincipalsRegistrationIdRoute
   '/admin/entra/users/$entraUserId': typeof AppAdminEntraUsersEntraUserIdRoute
@@ -451,6 +475,7 @@ export interface FileRoutesById {
   '/_app/cards/': typeof AppCardsIndexRoute
   '/_app/contracts/': typeof AppContractsIndexRoute
   '/_app/folders/': typeof AppFoldersIndexRoute
+  '/_app/glossary/': typeof AppGlossaryIndexRoute
   '/_app/rule-sets/': typeof AppRuleSetsIndexRoute
   '/_app/templates/': typeof AppTemplatesIndexRoute
   '/_app/admin/groups/$groupId': typeof AppAdminGroupsGroupIdRoute
@@ -466,6 +491,7 @@ export interface FileRoutesById {
   '/_app/folders/$folderId/folders': typeof AppFoldersFolderIdFoldersRoute
   '/_app/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/_app/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
+  '/_app/glossary/terms/$termId': typeof AppGlossaryTermsTermIdRoute
   '/_app/admin/entra/': typeof AppAdminEntraIndexRoute
   '/_app/admin/groups/': typeof AppAdminGroupsIndexRoute
   '/_app/admin/pats/': typeof AppAdminPatsIndexRoute
@@ -474,6 +500,7 @@ export interface FileRoutesById {
   '/_app/admin/users/': typeof AppAdminUsersIndexRoute
   '/_app/contracts/$contractId/': typeof AppContractsContractIdIndexRoute
   '/_app/folders/$folderId/': typeof AppFoldersFolderIdIndexRoute
+  '/_app/glossary/terms/': typeof AppGlossaryTermsIndexRoute
   '/_app/admin/entra/groups/$registrationId': typeof AppAdminEntraGroupsRegistrationIdRoute
   '/_app/admin/entra/service-principals/$registrationId': typeof AppAdminEntraServicePrincipalsRegistrationIdRoute
   '/_app/admin/entra/users/$entraUserId': typeof AppAdminEntraUsersEntraUserIdRoute
@@ -504,6 +531,7 @@ export interface FileRouteTypes {
     | '/cards/'
     | '/contracts/'
     | '/folders/'
+    | '/glossary/'
     | '/rule-sets/'
     | '/templates/'
     | '/admin/groups/$groupId'
@@ -519,6 +547,7 @@ export interface FileRouteTypes {
     | '/folders/$folderId/folders'
     | '/folders/$folderId/rule-sets'
     | '/folders/$folderId/templates'
+    | '/glossary/terms/$termId'
     | '/admin/entra/'
     | '/admin/groups/'
     | '/admin/pats/'
@@ -527,6 +556,7 @@ export interface FileRouteTypes {
     | '/admin/users/'
     | '/contracts/$contractId/'
     | '/folders/$folderId/'
+    | '/glossary/terms/'
     | '/admin/entra/groups/$registrationId'
     | '/admin/entra/service-principals/$registrationId'
     | '/admin/entra/users/$entraUserId'
@@ -553,6 +583,7 @@ export interface FileRouteTypes {
     | '/cards'
     | '/contracts'
     | '/folders'
+    | '/glossary'
     | '/rule-sets'
     | '/templates'
     | '/admin/groups/$groupId'
@@ -568,6 +599,7 @@ export interface FileRouteTypes {
     | '/folders/$folderId/folders'
     | '/folders/$folderId/rule-sets'
     | '/folders/$folderId/templates'
+    | '/glossary/terms/$termId'
     | '/admin/entra'
     | '/admin/groups'
     | '/admin/pats'
@@ -576,6 +608,7 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/contracts/$contractId'
     | '/folders/$folderId'
+    | '/glossary/terms'
     | '/admin/entra/groups/$registrationId'
     | '/admin/entra/service-principals/$registrationId'
     | '/admin/entra/users/$entraUserId'
@@ -605,6 +638,7 @@ export interface FileRouteTypes {
     | '/_app/cards/'
     | '/_app/contracts/'
     | '/_app/folders/'
+    | '/_app/glossary/'
     | '/_app/rule-sets/'
     | '/_app/templates/'
     | '/_app/admin/groups/$groupId'
@@ -620,6 +654,7 @@ export interface FileRouteTypes {
     | '/_app/folders/$folderId/folders'
     | '/_app/folders/$folderId/rule-sets'
     | '/_app/folders/$folderId/templates'
+    | '/_app/glossary/terms/$termId'
     | '/_app/admin/entra/'
     | '/_app/admin/groups/'
     | '/_app/admin/pats/'
@@ -628,6 +663,7 @@ export interface FileRouteTypes {
     | '/_app/admin/users/'
     | '/_app/contracts/$contractId/'
     | '/_app/folders/$folderId/'
+    | '/_app/glossary/terms/'
     | '/_app/admin/entra/groups/$registrationId'
     | '/_app/admin/entra/service-principals/$registrationId'
     | '/_app/admin/entra/users/$entraUserId'
@@ -756,6 +792,13 @@ declare module '@tanstack/react-router' {
       path: '/folders/$folderId'
       fullPath: '/folders/$folderId'
       preLoaderRoute: typeof AppFoldersFolderIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/glossary/': {
+      id: '/_app/glossary/'
+      path: '/glossary'
+      fullPath: '/glossary/'
+      preLoaderRoute: typeof AppGlossaryIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/governance/drift': {
@@ -947,6 +990,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFoldersFolderIdTemplatesRouteImport
       parentRoute: typeof AppFoldersFolderIdRoute
     }
+    '/_app/glossary/terms/': {
+      id: '/_app/glossary/terms/'
+      path: '/glossary/terms'
+      fullPath: '/glossary/terms/'
+      preLoaderRoute: typeof AppGlossaryTermsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/glossary/terms/$termId': {
+      id: '/_app/glossary/terms/$termId'
+      path: '/glossary/terms/$termId'
+      fullPath: '/glossary/terms/$termId'
+      preLoaderRoute: typeof AppGlossaryTermsTermIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/admin/entra/groups/$registrationId': {
       id: '/_app/admin/entra/groups/$registrationId'
       path: '/admin/entra/groups/$registrationId'
@@ -1074,17 +1131,20 @@ interface AppRouteChildren {
   AppCardsIndexRoute: typeof AppCardsIndexRoute
   AppContractsIndexRoute: typeof AppContractsIndexRoute
   AppFoldersIndexRoute: typeof AppFoldersIndexRoute
+  AppGlossaryIndexRoute: typeof AppGlossaryIndexRoute
   AppRuleSetsIndexRoute: typeof AppRuleSetsIndexRoute
   AppTemplatesIndexRoute: typeof AppTemplatesIndexRoute
   AppAdminGroupsGroupIdRoute: typeof AppAdminGroupsGroupIdRoute
   AppAdminServiceAccountsServiceAccountIdRoute: typeof AppAdminServiceAccountsServiceAccountIdRoute
   AppAdminUsersUserIdRoute: typeof AppAdminUsersUserIdRoute
+  AppGlossaryTermsTermIdRoute: typeof AppGlossaryTermsTermIdRoute
   AppAdminEntraIndexRoute: typeof AppAdminEntraIndexRoute
   AppAdminGroupsIndexRoute: typeof AppAdminGroupsIndexRoute
   AppAdminPatsIndexRoute: typeof AppAdminPatsIndexRoute
   AppAdminServiceAccountsIndexRoute: typeof AppAdminServiceAccountsIndexRoute
   AppAdminSettingsIndexRoute: typeof AppAdminSettingsIndexRoute
   AppAdminUsersIndexRoute: typeof AppAdminUsersIndexRoute
+  AppGlossaryTermsIndexRoute: typeof AppGlossaryTermsIndexRoute
   AppAdminEntraGroupsRegistrationIdRoute: typeof AppAdminEntraGroupsRegistrationIdRoute
   AppAdminEntraServicePrincipalsRegistrationIdRoute: typeof AppAdminEntraServicePrincipalsRegistrationIdRoute
   AppAdminEntraUsersEntraUserIdRoute: typeof AppAdminEntraUsersEntraUserIdRoute
@@ -1107,18 +1167,21 @@ const AppRouteChildren: AppRouteChildren = {
   AppCardsIndexRoute: AppCardsIndexRoute,
   AppContractsIndexRoute: AppContractsIndexRoute,
   AppFoldersIndexRoute: AppFoldersIndexRoute,
+  AppGlossaryIndexRoute: AppGlossaryIndexRoute,
   AppRuleSetsIndexRoute: AppRuleSetsIndexRoute,
   AppTemplatesIndexRoute: AppTemplatesIndexRoute,
   AppAdminGroupsGroupIdRoute: AppAdminGroupsGroupIdRoute,
   AppAdminServiceAccountsServiceAccountIdRoute:
     AppAdminServiceAccountsServiceAccountIdRoute,
   AppAdminUsersUserIdRoute: AppAdminUsersUserIdRoute,
+  AppGlossaryTermsTermIdRoute: AppGlossaryTermsTermIdRoute,
   AppAdminEntraIndexRoute: AppAdminEntraIndexRoute,
   AppAdminGroupsIndexRoute: AppAdminGroupsIndexRoute,
   AppAdminPatsIndexRoute: AppAdminPatsIndexRoute,
   AppAdminServiceAccountsIndexRoute: AppAdminServiceAccountsIndexRoute,
   AppAdminSettingsIndexRoute: AppAdminSettingsIndexRoute,
   AppAdminUsersIndexRoute: AppAdminUsersIndexRoute,
+  AppGlossaryTermsIndexRoute: AppGlossaryTermsIndexRoute,
   AppAdminEntraGroupsRegistrationIdRoute:
     AppAdminEntraGroupsRegistrationIdRoute,
   AppAdminEntraServicePrincipalsRegistrationIdRoute:

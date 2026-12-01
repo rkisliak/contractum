@@ -101,9 +101,13 @@
 
 ## Navigation registry
 
-- `src/features/shell/nav.ts` `NAV_SECTIONS`: sections Explorer, Governance, Subscriptions, Audit
-  and Admin. Each entry is `{ id, label, to, icon, visible?(access) }`, with `access` the
-  `HeldAccess` from `useHeldAccess`. Add or edit entries there; never hand-write sidebar markup.
+- `src/features/shell/nav.ts` `NAV_SECTIONS`: sections Explorer, Glossary, Governance,
+  Subscriptions, Audit and Admin. Each entry is `{ id, label, to, icon, visible?(access),
+activeFor? }`, with `access` the `HeldAccess` from `useHeldAccess`. `activeFor` lists other
+  routes the entry is current on (Glossary > Terms is current on every Glossary list tab). Add or
+  edit entries there; never hand-write sidebar markup.
+- Glossary > Terms is shown with `glossary:read-approved` or `glossary:read` (every folder reader
+  holds the first); `glossary:list` is a baseline permission and never shows it.
 - `visible` only hides. Gate on `holdsAny(access, ...)` with the permission the area's first
   request needs, never on a baseline principal permission (`audit:list`, `group:list`,
   `entra:list`, `service-account:list` and so on: every signed-in principal holds those).

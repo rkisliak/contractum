@@ -5,6 +5,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  BookOpenText,
   FileText,
   FlaskConical,
   FolderTree,
@@ -38,6 +39,11 @@ export type NavEntry = {
    * the caller can actually use the area.
    */
   visible?: (access: HeldAccess) => boolean;
+  /**
+   * Other routes this entry is current on, beside its own (the Glossary list tabs share one
+   * entry). Each is matched like `to`: the path itself or anything below it.
+   */
+  activeFor?: string[];
 };
 
 export type NavSection = {
@@ -85,6 +91,26 @@ export const NAV_SECTIONS: NavSection[] = [
         to: "/templates",
         icon: LayoutTemplate,
         visible: anyOf("template:read", "template:read-published"),
+      },
+    ],
+  },
+  {
+    id: "glossary",
+    label: "Glossary",
+    entries: [
+      {
+        id: "glossary-terms",
+        label: "Terms",
+        to: "/glossary/terms",
+        icon: BookOpenText,
+        // glossary:list is a baseline permission every principal holds; reading a term needs a
+        // folder grant, and every folder reader holds glossary:read-approved.
+        visible: anyOf("glossary:read-approved", "glossary:read"),
+        activeFor: [
+          "/glossary/proposals",
+          "/glossary/overdue",
+          "/glossary/abbreviations",
+        ],
       },
     ],
   },
@@ -213,11 +239,13 @@ export function visibleSections(
     .filter((section) => section.entries.length > 0);
 }
 
-/** Whether `pathname` is inside the entry's route. */
+/** Whether `pathname` is inside the entry's route or one of its `activeFor` routes. */
 export function isCurrent(
-  entry: Pick<NavEntry, "to">,
+  entry: Pick<NavEntry, "to" | "activeFor">,
   pathname: string,
 ): boolean {
   if (entry.to === "/") return pathname === "/";
-  return pathname === entry.to || pathname.startsWith(`${entry.to}/`);
+  return [entry.to, ...(entry.activeFor ?? [])].some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`),
+  );
 }

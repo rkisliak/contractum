@@ -141,7 +141,8 @@ unavailableReason? }[]`, optional `header`. `unavailableReason` keeps the item f
 - `Tabs` (Radix, in-page panels) and `TabNav` (route links, `aria-current` from the router).
 - `DataTable<T>`: `caption`, `captionHidden`, `columns: Column<T>[]` (with `cell`, `rowHeader`,
   `align`, optional `sortValue` for client sorting), `rows`, `getRowId`, `compact`, and
-  `loadMore: { hasMore, isLoadingMore, onLoadMore, error }`, plus `orNotSet(value)`.
+  `loadMore: { hasMore, isLoadingMore, onLoadMore, error, label?, busyLabel? }` (`label`
+  names the rows, "Load more terms"; default "Load more results"), plus `orNotSet(value)`.
 - Pair it with `useCursorList` (`src/lib/useCursorList.ts`): `{ queryKey, fetchPage(cursor) }`
   over `{ items, next_cursor }` pages, returning `rows`, `isPending`, `error`, `pageError`,
   `hasMore`, `isLoadingMore`, `loadMore` and `refetch`. The footer, the "N more loaded"

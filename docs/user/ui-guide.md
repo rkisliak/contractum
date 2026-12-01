@@ -97,6 +97,34 @@ build time. The mail service and the gateway are not listed, because the browser
 them. A component on another version than the web app is marked **Different version**. Name
 the versions when you report a problem.
 
+## Glossary
+
+The glossary holds the agreed business terms of the company. A term gives a business word, such as
+"Customer ID", one meaning, a data type and a classification. Data stewards approve each term
+before it counts as agreed.
+
+### Find a term
+
+1. In the navigation panel, under **Glossary**, select **Terms**.
+2. Type a word into **Search terms**. The list matches names, synonyms, common abbreviations and
+   meanings, and it tolerates small typos.
+3. Select a term name to open its page.
+
+Each row shows the term name, the start of its meaning and its state, such as **Approved**. When a
+search matched a synonym or an abbreviation, a third line says which one. The list loads 50 terms
+at a time: select **Load more terms** for the next ones. It never shows a total.
+
+The term page shows the term name as its title and the full meaning under **Meaning**.
+
+### Which terms you see
+
+You see the approved terms of every folder you can read. You also see the terms of the folders
+above them, up to the company-wide terms at Root. A term you cannot see opens the same "does not
+exist" page as a term that does not exist.
+
+Terms are not listed on folder pages. The folder of a term only decides who can see it and who
+approves it.
+
 ## Editors: write and publish contracts
 
 Team editors, project editors, the admins of a team, project or organization and Global admins can

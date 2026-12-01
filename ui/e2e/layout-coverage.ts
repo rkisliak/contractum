@@ -92,6 +92,13 @@ export const ROUTES: Record<string, (d: Demo) => (string | null)[]> = {
   "folders/$folderId/rule-sets": (d) => [`/folders/${d.acme.id}/rule-sets`],
   "folders/$folderId/cards": (d) => [`/folders/${d.fraud.id}/cards`],
   "folders/$folderId/access": (d) => [`/folders/${d.ledger.id}/access`],
+  // Redirects to the terms list, which proves the redirect lands on a clean page.
+  "glossary/index": () => ["/glossary"],
+  "glossary/terms/index": () => [
+    "/glossary/terms",
+    "/glossary/terms?q=zz-no-such-term",
+  ],
+  "glossary/terms/$termId": (d) => [`/glossary/terms/${d.term.id}`],
   "governance/dry-run": (d) => [
     "/governance/dry-run",
     `/governance/dry-run?rule_set_id=${d.ruleSet.id}&version=1&folder_id=${d.acme.id}`,
@@ -324,6 +331,12 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
     `/folders/${v.accessTeam.id}/access`,
     `/folders/${v.longTeam.id}/access`,
   ],
+  "glossary/index": () => ["/glossary"],
+  "glossary/terms/index": () => [
+    "/glossary/terms",
+    `/glossary/terms?${LONG_Q}`,
+  ],
+  "glossary/terms/$termId": (v) => [`/glossary/terms/${v.longTerm.id}`],
   "governance/dry-run": (v) => [
     "/governance/dry-run",
     `/governance/dry-run?rule_set_id=${v.ruleSet20.id}&version=20&folder_id=${v.longTeam.id}`,

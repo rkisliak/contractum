@@ -415,6 +415,8 @@ export type Demo = {
   draftId: string | null;
   ruleSet: { id: string; name: string };
   template: { id: string; name: string };
+  /** The approved glossary term "Customer ID" at Acme. */
+  term: { id: string; name: string };
   card: { id: string; name: string } | null;
   userId: string;
   groupId: string | null;
@@ -454,6 +456,11 @@ export async function findDemo(api: Api): Promise<Demo> {
   );
   const template = templates.items.find((t) => t.name === "Acme batch table");
   if (!template) throw new Error("demo template is missing");
+  const terms = await api.get<Page_<{ id: string; name: string }>>(
+    `glossary/terms?folder_id=${acme.id}&q=${encodeURIComponent("Customer ID")}`,
+  );
+  const term = terms.items.find((t) => t.name === "Customer ID");
+  if (!term) throw new Error("demo glossary term Customer ID is missing");
   const fraud = byPath("acme/payments/fraud");
   const cards = await api.get<Page_<{ id: string; name: string }>>(
     `contracts/folders/${fraud.id}/cards`,
@@ -478,6 +485,7 @@ export async function findDemo(api: Api): Promise<Demo> {
     draftId: drafts.items[0]?.id ?? null,
     ruleSet,
     template,
+    term,
     card: cards.items[0] ?? null,
     userId:
       users.items.find((u) => u.username === "admin")?.id ??

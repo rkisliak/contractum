@@ -565,6 +565,67 @@ GET /api/v1/glossary/similar?name=custmer%20id&folder_id={folder_id}
 - A name under three characters gets an empty list. `name` takes at most 120 characters. A folder
   you cannot read answers 404, like a folder that does not exist.
 
+### Review queue
+
+Data Stewards and Global admins find the proposals waiting for them in the review queue:
+
+```text
+GET /api/v1/glossary/review-queue
+```
+
+```json
+{"items": [{"version_id": "019b2c4d-...", "term_id": "019b2c4d-...", "name": "Customer ID",
+            "version": "2.0", "base_version": "1.1", "computed_change": "breaking",
+            "flags": {"own": false, "classification_lowered": true},
+            "folder_id": "019b2c4d-...", "proposed_by": "local:...",
+            "proposed_at": "2026-12-01T09:30:00Z"}],
+ "next_cursor": null}
+```
+
+- The queue lists the open proposals in the folders where you may approve, and in the folders
+  below them. The oldest proposal comes first.
+- `base_version` is the approved version the proposal changes, or `null` for a new term.
+- Your own proposals appear only if you may approve them, which only a Global admin may. They
+  carry `flags.own` set to `true`.
+- A change that lowers the classification carries `flags.classification_lowered` set to `true`.
+  A Data Steward sees it too and may reject it, but only a Global admin may approve it.
+- Without approve rights you get an empty list, not an error.
+- Pages work like the term list: `limit` (default 50, at most 100), `cursor` and `next_cursor`,
+  and no total.
+
+Count the proposals waiting for you, for a badge:
+
+```text
+GET /api/v1/glossary/review-queue/summary
+{"pending": 3}
+```
+
+`pending` counts the same proposals as the queue, up to 100. It never counts higher, so show
+"99+" above 99. This is the only count the glossary gives.
+
+Read a proposal for review:
+
+```text
+GET /api/v1/glossary/proposals/{version_id}
+```
+
+- `proposal` is the proposed version. `base` is the approved version it changes, so you can
+  compare the two. `base` is `null` for a new term.
+- `computed_change` and `reason_codes` are the server's verdict, such as `breaking` with
+  `["classification_changed"]`. `flags` is the same as in the queue.
+- `near_duplicates` lists up to 5 terms you can see with a similar name, in the same shape as
+  the similar-terms answer.
+- `decision` is `{by, at, reason}` once someone approved or rejected the proposal. `reason` is
+  the rejection reason. A waiting or withdrawn proposal has `decision` set to `null`.
+- `can_approve` and `can_reject` say what you may do now. When you may not approve,
+  `approve_blocked_reason` says why: `own` (your own proposal) or `downgrade` (a lower
+  classification, which only a Global admin approves). A proposal that was decided already offers
+  neither action.
+- These fields only help a screen show the right buttons. Approving and rejecting check
+  everything again.
+- People who may propose or approve in the term's folder can read its proposals. Anyone else gets
+  404, like a proposal that does not exist.
+
 ## Read the audit trail
 
 `GET /api/v1/audit/events` shows who changed, read or was refused what, and when. For example,

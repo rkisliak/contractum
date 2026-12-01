@@ -740,6 +740,13 @@ raise a minor change to breaking but never lower it, so a breaking change cannot
 address that contracts keep. A lower classification, or PII turned off, needs
 `glossary:approve-downgrade`, again a permission only the Global admin holds, and stays flagged.
 
+The review queue holds the glossary's only count. The navigation badge needs a number, so
+`GET /api/v1/glossary/review-queue/summary` counts the proposals in the caller's own approve
+scope and stops at 100. The caller can list those proposals anyway, so the number reveals
+nothing new, and the cap keeps the query cheap whatever the backlog. The review page tells the
+screen whether to offer Approve and Reject. It computes that from the permissions identity reports
+at the term's folder, never from a role name. The decision routes still check everything again.
+
 A term's history comes from contracts' own outbox, not from the audit service. The term page
 shows editors and Data Stewards who changed a term and when. They do not hold `audit:query`, and
 granting it would open the whole audit trail of their folders. So

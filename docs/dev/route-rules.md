@@ -1409,8 +1409,8 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     `glossary:approve` scope. When that scope is not empty, it also gives the
     `glossary:approve-own` scope. The rows are trimmed in SQL by those scopes, never in Python.
   - Lists the pending proposals whose term folder the approve scope covers. The caller's own
-    proposals appear only where the approve-own scope covers the folder too, so a Data Steward
-    never sees their own and the Global admin sees theirs with `flags.own` true.
+    proposals appear only where the approve-own scope covers the folder too. A Data Steward never
+    sees their own; the Global admin sees theirs with `flags.own` true.
   - A proposal that lowers the classification is listed with `flags.classification_lowered`
     true, also for a Data Steward who cannot approve it, because they may reject it.
   - A caller without `glossary:approve` anywhere gets an empty page without a query, never a 403.

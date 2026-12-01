@@ -172,6 +172,43 @@ def test_the_link_cap_runs_after_the_id_gate() -> None:
     assert _reject(_raw(doc)).pointer == "/id"
 
 
+def _bound_columns(count: int) -> list[dict[str, Any]]:
+    return [
+        {
+            "name": f"c{i}",
+            "authoritativeDefinitions": [
+                {
+                    "type": "glossary",
+                    "url": f"https://h.example/api/v1/glossary/terms/{uuid.UUID(int=i)}/versions/1",
+                }
+            ],
+        }
+        for i in range(count)
+    ]
+
+
+@pytest.mark.parametrize("media_type", [JSON, YAML])
+def test_1000_bindings_pass_the_gate(media_type: str) -> None:
+    doc = _doc(schema=[{"name": "t", "properties": _bound_columns(1000)}])
+    assert parse_contract(_body(doc, media_type), media_type).odcs_id == "urn:datacontract:x"
+
+
+@pytest.mark.parametrize("media_type", [JSON, YAML])
+def test_1001_bindings_are_refused_with_too_many_links(media_type: str) -> None:
+    doc = _doc(schema=[{"name": "t", "properties": _bound_columns(1001)}])
+    rejected = _reject(_body(doc, media_type), media_type)
+    assert (rejected.status, rejected.slug) == (422, "too-many-links")
+    assert "1000 glossary bindings" in rejected.detail
+
+
+def test_bindings_and_contract_links_are_counted_apart() -> None:
+    doc = _doc(
+        authoritativeDefinitions=_contract_links(1000),
+        schema=[{"name": "t", "properties": _bound_columns(1000)}],
+    )
+    assert parse_contract(_raw(doc), JSON).odcs_id == "urn:datacontract:x"
+
+
 class TestMediaTypes:
     def test_parameters_and_case_are_ignored(self) -> None:
         parsed = parse_contract(

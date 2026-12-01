@@ -8,8 +8,9 @@ media type -> empty body -> size cap -> strict UTF-8 -> parse -> mapping root ->
 walk (no exotic YAML types, no NUL, no lone surrogates, no non-finite floats) ->
 apiVersion/kind/id gate -> link caps.
 The link caps extend D-19 by one fail-closed refusal (WR-04): a document with more contract links
-than ``MAX_REFS`` (counted as written, the strictest count) is 422 ``too-many-links``, so no caller
-ever sees a shortened link list.
+than ``MAX_REFS`` (counted as written, the strictest count) or more glossary bindings than
+``MAX_TERM_BINDINGS`` (counted apart) is 422 ``too-many-links``, so no caller ever sees a shortened
+link list.
 JSON-Schema violations are *not* checked here; see ``dc_odcs.validate``.
 """
 
@@ -27,6 +28,7 @@ import yaml.reader
 from dc_odcs.errors import ContractRejected, TooManyLinks, malformed, too_many_links
 from dc_odcs.loader import load_json, load_yaml
 from dc_odcs.refs import extract_contract_refs
+from dc_odcs.terms import extract_term_bindings
 
 SUPPORTED_API_VERSIONS: frozenset[str] = frozenset({"v3.1.0", "v3.2.0"})
 ALLOWED_MEDIA_TYPES: frozenset[str] = frozenset(
@@ -176,6 +178,7 @@ def _check_link_caps(document: dict[str, Any]) -> None:
     """Refuse a document over a link cap with 422 ``too-many-links``, never cut it off (WR-04)."""
     try:
         extract_contract_refs(document, distinct="raw")
+        extract_term_bindings(document)
     except TooManyLinks as exc:
         raise too_many_links(exc) from exc
 

@@ -775,6 +775,39 @@ outbox is ever pruned, the history must move to rows of its own first. Two parti
 the read off a full outbox scan. The SQL writes the event kinds it filters on as constants, so a
 prepared statement on a generic plan still uses them.
 
+### Column bindings
+
+**Context.** The field picker in the draft editor writes a link to a glossary term into a column
+of the author's own document, and the publish gate resolves it. Both need one fixed format,
+recorded before the first link is written, because published bytes never change. Deployments
+change host names, and other tools read the same document. Data Contract CLI keeps `glossary`
+links as plain links. It fetches `semantics`, `definition` and `businessDefinition` links without
+signing in, so it fails on an address that needs a sign-in.
+
+**Decision.**
+
+- A binding is one entry of a schema property's `authoritativeDefinitions`:
+  `{type: glossary, url: https://<host>/api/v1/glossary/terms/<id>/versions/<major>, description:
+  <term name>}`. A property is any `schema[].properties[]` entry, a nested `properties` entry or an
+  array's `items`.
+- Contractum recognises a binding by the URL path on any host, never by `type`. The path ends at
+  the major, with at most one trailing slash. The major is 1 to 999999 without a leading zero.
+- Only a major is a binding. An exact `{major}.{minor}` address, a query, a fragment or a further
+  segment makes the entry a plain link. So does a glossary URL at the document root or on a schema
+  object.
+- A binding is not a contract link and never counts as one. The two detectors are disjoint, and
+  the corpus `shared/dc-odcs/tests/golden/term_bindings.json` proves it in both directions.
+- Each kind is capped at 1000 per document, counted apart. A document over either cap is refused
+  with 422 `too-many-links` at ingest, in contracts and in validation. No list is ever cut off.
+- The server never writes a binding into a document. The editor inserts the text, and the stored
+  bytes stay the author's.
+
+**Consequences.** A contract keeps its bindings when the deployment moves to another host. Data
+Contract CLI lint and test runs do not try to fetch a binding. A link past a cap can no longer slip
+past the reference index, the delete guard or the facts a rule sees. A document with more than 1000
+links of one kind must be split. `dc_odcs.terms` (`parse_term_binding_url`, `iter_properties`,
+`extract_term_bindings`) is the one implementation the services use.
+
 ## Where contracts live
 
 A contract can be created in, and lives in, a folder of any kind, from ROOT down to a

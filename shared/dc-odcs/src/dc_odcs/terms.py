@@ -22,15 +22,32 @@ expression, so no input can make it backtrack. ``name_initial`` gives the A-Z st
 The built-in abbreviation list (GLOS-10) and ``abbreviation_variants`` live here too. The variants
 use only the mapping the caller passes: contracts merges the term's own Organization list with
 :data:`BUILTIN_ABBREVIATIONS` (D-19), and this module never looks anything up.
+
+Bindings (BIND-01). A column is bound to a glossary term by an entry of its schema property's
+``authoritativeDefinitions`` whose ``url`` is an optional ``scheme://authority`` followed by the
+path ``/api/v1/glossary/terms/<uuid>/versions/<major>``. Contractum recognises a binding only by
+that path, on any host, and never by the entry's ``type`` (the editor writes
+:data:`GLOSSARY_LINK_TYPE`). Nothing may follow the major except one trailing ``/``: a query, a
+fragment, a further segment or an exact ``{major}.{minor}`` version makes the entry a plain link. A
+glossary URL at the document root or on a schema object is a plain link too. ``iter_properties``
+walks every schema property (nested ``properties`` and array ``items`` included) with an explicit
+stack, and ``extract_term_bindings`` raises :class:`~dc_odcs.errors.TooManyLinks` past
+:data:`MAX_TERM_BINDINGS` instead of returning a shortened list. The binding pattern is anchored on
+the whole URL, so it never overlaps the contract link rules of ``dc_odcs.refs``;
+``tests/golden/term_bindings.json`` pins both directions.
 """
 
 from __future__ import annotations
 
 import itertools
+import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Literal
+from typing import Any, Literal
+
+from dc_odcs.errors import TooManyLinks
 
 MAX_NAME_INPUT_CHARS = 512
 # NFKC can expand one character to 18 (U+FDFA), so the key gets its own cap. A name of up to 200
@@ -241,3 +258,123 @@ def abbreviation_variants(key: str, abbreviations: Mapping[str, str]) -> frozens
             if len(variants) >= MAX_VARIANTS:
                 break
     return frozenset(variants)
+
+
+GLOSSARY_LINK_TYPE = "glossary"
+TERM_BINDING_PATH = "/api/v1/glossary/terms/"
+MAX_TERM_BINDINGS = 1000
+MAX_TERM_MAJOR = 999999
+# The longest URL the binding pattern looks at: a longer string is a plain link, unread.
+MAX_BINDING_URL_CHARS = 2048
+
+_UUID = r"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"
+# Used with ``fullmatch``: an optional ``http(s)://authority``, then exactly the binding path and a
+# major of 1 to 999999 without a leading zero, then at most one trailing slash.
+_TERM_BINDING_URL = re.compile(
+    r"(?:https?://[^/?#\s]+)?"
+    + re.escape(TERM_BINDING_PATH)
+    + "("
+    + _UUID
+    + r")/versions/([1-9][0-9]{0,5})/?"
+)
+
+
+@dataclass(frozen=True)
+class TermBinding:
+    """One binding: the term and major it pins, the pointer to its ``url`` and to its property."""
+
+    term_id: str
+    major: int
+    pointer: str
+    property_pointer: str
+
+
+def parse_term_binding_url(url: str) -> tuple[str, int] | None:
+    """``(lowercase term id, major)`` when ``url`` is a binding URL, else ``None``."""
+    if len(url) > MAX_BINDING_URL_CHARS:
+        return None
+    found = _TERM_BINDING_URL.fullmatch(url)
+    if found is None:
+        return None
+    return found.group(1).lower(), int(found.group(2))
+
+
+def _children(node: dict[str, Any], pointer: str) -> list[tuple[str, dict[str, Any]]]:
+    """The nested properties of a property, in key order: ``properties[]`` and ``items``."""
+    out: list[tuple[str, dict[str, Any]]] = []
+    for key, value in node.items():
+        if key == "properties" and isinstance(value, list):
+            out.extend(
+                (f"{pointer}/properties/{index}", child)
+                for index, child in enumerate(value)
+                if isinstance(child, dict)
+            )
+        elif key == "items" and isinstance(value, dict):
+            out.append((f"{pointer}/items", value))
+    return out
+
+
+def iter_properties(document: Any) -> Iterator[tuple[str, dict[str, Any]]]:
+    """``(pointer, property)`` for every schema property of ``document``, in document order.
+
+    Every property of every ``schema`` element, then depth first its nested ``properties`` and its
+    array ``items`` (which may carry ``properties`` of its own). The schema elements themselves are
+    not properties. An explicit stack, never recursion, so a deeply nested document cannot exhaust
+    the interpreter stack. Any shape is accepted; what is not a mapping is skipped.
+    """
+    if not isinstance(document, dict):
+        return
+    schema = document.get("schema")
+    if not isinstance(schema, list):
+        return
+    stack: list[tuple[str, dict[str, Any]]] = []
+    for index in range(len(schema) - 1, -1, -1):
+        element = schema[index]
+        if not isinstance(element, dict):
+            continue
+        properties = element.get("properties")
+        if not isinstance(properties, list):
+            continue
+        for position in range(len(properties) - 1, -1, -1):
+            prop = properties[position]
+            if isinstance(prop, dict):
+                stack.append((f"/schema/{index}/properties/{position}", prop))
+    while stack:
+        pointer, prop = stack.pop()
+        yield pointer, prop
+        # reversed, so the first child is popped first (document order)
+        stack.extend(reversed(_children(prop, pointer)))
+
+
+def extract_term_bindings(
+    document: Any, *, max_bindings: int = MAX_TERM_BINDINGS
+) -> list[TermBinding]:
+    """Every binding of ``document`` in document order; raises past ``max_bindings``.
+
+    Reads only the ``authoritativeDefinitions[].url`` strings of schema properties and ignores the
+    entry's ``type``. Every binding entry counts, a repeated one too, so binding number
+    ``max_bindings + 1`` raises ``TooManyLinks(kind="term")``: the list is complete or there is
+    none.
+    """
+    bindings: list[TermBinding] = []
+    for pointer, prop in iter_properties(document):
+        definitions = prop.get("authoritativeDefinitions")
+        if not isinstance(definitions, list):
+            continue
+        for index, entry in enumerate(definitions):
+            if not isinstance(entry, dict):
+                continue
+            url = entry.get("url")
+            if not isinstance(url, str):
+                continue
+            parsed = parse_term_binding_url(url)
+            if parsed is None:
+                continue
+            if len(bindings) >= max_bindings:
+                raise TooManyLinks(kind="term", limit=max_bindings)
+            bindings.append(
+                TermBinding(
+                    parsed[0], parsed[1], f"{pointer}/authoritativeDefinitions/{index}/url", pointer
+                )
+            )
+    return bindings

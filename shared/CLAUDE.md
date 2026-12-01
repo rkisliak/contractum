@@ -174,20 +174,25 @@ The platform libraries every service builds on. Each is its own uv workspace mem
 - `element_refs.py` (`reference_inputs`, `resolve_internal`): the elements and servers a document
   references, resolved against the document itself, tri-state.
 - `refs.py` (`extract_contract_refs`): `distinct="target"` for the reference index and
-  `distinct="raw"` for link facts, so each link string gets a fact. `MAX_VERSION_CHARS` = 255 (the
-  `semver` library's own limit) is the one cap on version text that contracts and validation
-  exchange: a baseline's `semver` and a link's pinned version. Both services import it, never a
-  literal.
+  `distinct="raw"` for link facts, so each link string gets a fact. Past `max_refs` (default
+  `MAX_REFS` = 1000) it raises `TooManyLinks` (`errors.py`) and never returns a shortened list;
+  `parse_contract` turns that into 422 `too-many-links` (`too_many_links`). `MAX_VERSION_CHARS`
+  = 255 (the `semver` library's own limit) is the one cap on version text that contracts and
+  validation exchange: a baseline's `semver` and a link's pinned version. Both services import
+  it, never a literal.
 - `pointer.py` (`string_at(document, pointer)`): the one RFC 6901 string lookup that contracts'
   `link_facts` and validation's `facts` share; it never raises.
 - `gate.py` holds `MAX_ODCS_ID_LENGTH` (255), exported from the package root.
-- `terms.py`: the glossary name helpers, pure stdlib, imported as `dc_odcs.terms`.
-  `normalise_name` is the one key for term names, synonyms and column names (NFKC, linear split,
+- `terms.py`: the glossary name helpers and the binding extractor, pure stdlib, imported as
+  `dc_odcs.terms`. `normalise_name` is the one key for term names, synonyms and column names (NFKC, linear split,
   casefold, trivial plural; input cap `MAX_NAME_INPUT_CHARS` = 512, key cap `MAX_NAME_KEY_CHARS`,
   `ValueError("name too long")` past either). `name_initial` is the A-Z strip letter or `#`.
   `BUILTIN_ABBREVIATIONS` is the frozen built-in list, and `abbreviation_variants(key,
   abbreviations)` expands both ways, at most `MAX_VARIANTS` (32), from the mapping the caller
-  passes only. The column matcher and the binding extractor arrive with the field picker.
+  passes only. The binding extractor: `parse_term_binding_url` (the glossary URL path on any
+  host, major only), `iter_properties` (every schema property, nested `properties` and `items`,
+  iterative) and `extract_term_bindings` (raises `TooManyLinks` past `MAX_TERM_BINDINGS` = 1000).
+  `tests/golden/term_bindings.json` pins it against the contract link rules.
 
 ### dc-rules
 

@@ -24,6 +24,15 @@ from dc_odcs.loader import (
 )
 from dc_odcs.pointer import string_at
 from dc_odcs.refs import MAX_REFS, MAX_VERSION_CHARS, ContractRef, extract_contract_refs
+from dc_odcs.terms import (
+    GLOSSARY_LINK_TYPE,
+    MAX_TERM_BINDINGS,
+    TERM_BINDING_PATH,
+    TermBinding,
+    extract_term_bindings,
+    iter_properties,
+    parse_term_binding_url,
+)
 from dc_odcs.validate import (
     StructuralError,
     StructuralReport,
@@ -35,11 +44,14 @@ from dc_odcs.validate import (
 __all__ = [
     "ALLOWED_MEDIA_TYPES",
     "CLASSIFIER_VERSION",
+    "GLOSSARY_LINK_TYPE",
     "MAX_NESTING_DEPTH",
     "MAX_ODCS_ID_LENGTH",
     "MAX_REFS",
+    "MAX_TERM_BINDINGS",
     "MAX_VERSION_CHARS",
     "SUPPORTED_API_VERSIONS",
+    "TERM_BINDING_PATH",
     "BumpVerdict",
     "Change",
     "ContractRef",
@@ -52,13 +64,17 @@ __all__ = [
     "StrictCLoader",
     "StructuralError",
     "StructuralReport",
+    "TermBinding",
     "TooManyLinks",
     "compare",
     "extract_contract_refs",
     "extract_search_fields",
+    "extract_term_bindings",
+    "iter_properties",
     "load_json",
     "load_yaml",
     "parse_contract",
+    "parse_term_binding_url",
     "reference_inputs",
     "resolve_internal",
     "required_bump",

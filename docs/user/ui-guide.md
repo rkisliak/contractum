@@ -519,8 +519,8 @@ when they block.
 ### Insert a column from the glossary
 
 The glossary panel lets you add a column that follows an agreed business term, without leaving the
-draft. It is in the page editor and in the full-screen editor. On a screen narrower than 1024 px it
-opens as a drawer.
+draft. You find it in the page editor and in the full-screen editor. On a screen narrower than
+1024 px it opens as a drawer.
 
 1. Put the cursor where the column belongs: on a column, or inside a schema object.
 2. Choose **Glossary** in the toolbar.

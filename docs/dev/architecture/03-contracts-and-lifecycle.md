@@ -414,7 +414,7 @@ technical spec a contract column should follow. The `contracts` service holds th
 its second prefix, `/api/v1/glossary` (the routes below start with it, not with
 `/api/v1/contracts`).
 
-- **Aggregate.** `glossary_term` is the mutable head: folder, state, review date and two pointers,
+- **Tables.** `glossary_term` is the mutable head: folder, state, review date and two pointers,
   the approved head (`current_version_id`) and the newest version of any state
   (`latest_version_id`). `glossary_term_version` holds the content; a database trigger refuses any
   change to it after insert, and approved rows are never deleted.
@@ -428,13 +428,13 @@ its second prefix, `/api/v1/glossary` (the routes below start with it, not with
   `POST /proposals/{version_id}/approve` approves. The approver is a Data Steward of the folder or
   above, or a Global admin; only the Global admin may approve its own proposal, and that approval
   is flagged. The approval locks the term row first, so two approvers take turns.
-- **Folder scope.** The folder decides who sees a term and whose stewards approve it: ROOT is
-  company-wide, an Organization, Project or Team is local. `folder_id`, `ancestor_ids` and
+- **Folder scope.** The folder decides who sees a term and whose stewards approve it. A term at
+  ROOT is company-wide; a term in an Organization, Project or Team is local. `folder_id`, `ancestor_ids` and
   `organization_id` come from identity's folder facts.
 - **Ancestor visibility.** `GET /terms/{term_id}` and the version read show an approved term to
   callers whose scope covers its folder, and to callers in any folder below it. The folders above a
-  scope come from identity's folder tree (`accessible_folders_with_ancestors`), never from grants,
-  so a block-inheritance flag cannot hide a company-wide term. Proposals are visible only where
+  scope come from identity's folder tree (`accessible_folders_with_ancestors`), never from grants.
+  A block-inheritance flag cannot hide a company-wide term. Proposals are visible only where
   the caller may read them. Anything hidden is the uniform 404.
 
 Each write records one outbox event (`glossary_term.proposed`, `glossary_term.version_approved`)

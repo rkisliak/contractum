@@ -712,9 +712,8 @@ shape them.
   values and decision reasons stay in the version row. `tests/repo/test_audit_no_secrets.py`
   refuses an allow-list that names them.
 
-Four eyes is data, not a role check: approving one's own proposal needs `glossary:approve-own`,
-which only the Global admin holds, and such an approval is flagged on the version and in its
-event.
+Four eyes is data, not a role check. Approving one's own proposal needs `glossary:approve-own`,
+which only the Global admin holds. Such an approval is flagged on the version and in its event.
 
 ## Where contracts live
 

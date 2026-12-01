@@ -291,8 +291,8 @@ report a version was published with, call
 ## Use the business glossary
 
 The business glossary holds agreed business terms, such as "Customer ID", with their meaning and
-technical spec. A term lives in a folder: ROOT holds company-wide terms, and an Organization,
-Project or Team holds its own. The routes start with `/api/v1/glossary`.
+technical spec. A term lives in a folder. A term at ROOT is company-wide; an Organization,
+Project or Team holds its own terms. The routes start with `/api/v1/glossary`.
 
 Propose a term in a folder:
 
@@ -326,8 +326,8 @@ POST /api/v1/glossary/proposals/{version_id}/approve
 {"review_by": "2027-12-01"}
 ```
 
-- A Data Steward of the folder, or of a folder above it, approves. So does a Global admin. Both need
-  an interactive sign-in.
+- A Data Steward of the folder, or of a folder above it, approves. A Global admin may approve too.
+  Both need an interactive sign-in.
 - Nobody approves their own proposal (403 `self-approval-refused`), except a Global admin. That
   approval is marked `self_approved` on the version and in the audit trail.
 - The first approved version is 1.0. Without `review_by`, the term is due for review 12 months

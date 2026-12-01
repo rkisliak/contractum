@@ -96,7 +96,9 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `GET` | `/api/v1/glossary/terms/{term_id}` | Get a glossary term | `glossary:list` | yes |
 | `POST` | `/api/v1/glossary/terms/{term_id}/change-check` | Check how the server would classify a glossary term change | `glossary:propose` | yes |
 | `POST` | `/api/v1/glossary/terms/{term_id}/deprecate` | Deprecate a glossary term | `glossary:deprecate` | yes |
+| `GET` | `/api/v1/glossary/terms/{term_id}/history` | List the changes of a glossary term | `glossary:list` | yes |
 | `POST` | `/api/v1/glossary/terms/{term_id}/proposals` | Propose a change to a glossary term, or propose it again | `glossary:propose` | yes |
+| `GET` | `/api/v1/glossary/terms/{term_id}/versions` | List the versions of a glossary term | `glossary:list` | yes |
 | `GET` | `/api/v1/glossary/terms/{term_id}/versions/{ref}` | Get a glossary term version | `glossary:list` | yes |
 
 ## Identity

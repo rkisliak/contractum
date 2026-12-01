@@ -1302,7 +1302,8 @@ export interface paths {
         };
         /**
          * Get a glossary term
-         * @description Read a term you may see: its approved version and, where you may, its pending proposal.
+         * @description Read a term you may see: its approved version, the related terms you may see and, where
+         *     you may read proposals, its pending proposal.
          */
         get: operations["get_glossary_term_api_v1_glossary_terms__term_id__get"];
         put?: never;
@@ -1356,6 +1357,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/glossary/terms/{term_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the changes of a glossary term
+         * @description Who changed the term and when, newest first, for callers who may read proposals in the
+         *     term's folder: the action, the version, the change type, the flags and the names of the
+         *     changed fields. Never the meaning, examples, synonyms, allowed values or reasons.
+         */
+        get: operations["list_glossary_term_history_api_v1_glossary_terms__term_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/glossary/terms/{term_id}/proposals": {
         parameters: {
             query?: never;
@@ -1371,6 +1394,28 @@ export interface paths {
          *     rejected or withdrawn term that was never approved is proposed again here, as a new term.
          */
         post: operations["propose_glossary_change_api_v1_glossary_terms__term_id__proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/terms/{term_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the versions of a glossary term
+         * @description The versions of a term you may see, newest first: the approved and superseded ones, and,
+         *     where you may read proposals, the proposed, rejected and withdrawn ones with the rejection
+         *     reason.
+         */
+        get: operations["list_glossary_term_versions_api_v1_glossary_terms__term_id__versions_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4608,6 +4653,16 @@ export interface components {
             replaced_by_term_id?: string | null;
         };
         /**
+         * GlossaryHistoryActorOut
+         * @description Who made the change: a principal type and id.
+         */
+        GlossaryHistoryActorOut: {
+            /** Id */
+            id: string;
+            /** Type */
+            type: string;
+        };
+        /**
          * GlossaryOwnerIn
          * @description The person or group who answers questions about the term, as a typed principal id.
          */
@@ -4628,6 +4683,26 @@ export interface components {
             type: string;
         };
         /**
+         * GlossaryPendingProposalOut
+         * @description The change waiting for a decision: which version, who proposed it and when.
+         */
+        GlossaryPendingProposalOut: {
+            /**
+             * Proposed At
+             * Format: date-time
+             */
+            proposed_at: string;
+            /** Proposed By */
+            proposed_by: string;
+            /** Version */
+            version: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
          * GlossaryRejectIn
          * @description Why the proposal is rejected (1 to 1000 characters). The proposer sees it on the version;
          *     the audit event never carries it.
@@ -4635,6 +4710,21 @@ export interface components {
         GlossaryRejectIn: {
             /** Reason */
             reason: string;
+        };
+        /**
+         * GlossaryRelatedTermOut
+         * @description A related term you can see, with its state (it may have been deprecated since).
+         */
+        GlossaryRelatedTermOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** State */
+            state: string;
         };
         /**
          * GlossarySimilarItemOut
@@ -4702,10 +4792,65 @@ export interface components {
             owner: components["schemas"]["GlossaryOwnerIn"];
             /** Pii */
             pii: boolean;
+            /** Related Term Ids */
+            related_term_ids?: string[];
             /** Synonyms */
             synonyms?: string[];
             /** Unit */
             unit?: string | null;
+        };
+        /**
+         * GlossaryTermHistoryItemOut
+         * @description One change of a term, from contracts' own audit outbox. Only these fields are shown;
+         *     meaning, examples, synonyms, allowed values and reasons never are. A field the event does
+         *     not carry is null (or empty).
+         */
+        GlossaryTermHistoryItemOut: {
+            /** Action */
+            action: string;
+            actor: components["schemas"]["GlossaryHistoryActorOut"];
+            /** Change Type */
+            change_type: string | null;
+            /** Changed Fields */
+            changed_fields: string[];
+            /** Classification */
+            classification: string | null;
+            /** Classification Lowered */
+            classification_lowered: boolean | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Pii */
+            pii: boolean | null;
+            /** Replaced By Term Id */
+            replaced_by_term_id: string | null;
+            /** Review By */
+            review_by: string | null;
+            /** Self Approved */
+            self_approved: boolean | null;
+            /** Term State */
+            term_state: string | null;
+            /** Version */
+            version: string | null;
+            /** Version State */
+            version_state: string | null;
+        };
+        /**
+         * GlossaryTermHistoryOut
+         * @description A page of a term's changes, newest first. There is no total or count.
+         */
+        GlossaryTermHistoryOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryTermHistoryItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /**
          * GlossaryTermListItemOut
@@ -4771,7 +4916,10 @@ export interface components {
         /**
          * GlossaryTermOut
          * @description A term: its approved head (``current_version``, null until the first approval) and, for
-         *     callers who may read proposals in its folder, its pending ``proposal``.
+         *     callers who may read proposals in its folder, its pending ``proposal`` and the
+         *     ``pending_proposal`` summary (null for everyone else). ``related`` lists the related terms of
+         *     the approved version (of the newest version while the term was never approved) that you can
+         *     see; a related term you cannot see is left out.
          */
         GlossaryTermOut: {
             /**
@@ -4796,7 +4944,10 @@ export interface components {
             name: string;
             /** Organization Id */
             organization_id: string | null;
+            pending_proposal?: components["schemas"]["GlossaryPendingProposalOut"] | null;
             proposal: components["schemas"]["GlossaryTermVersionOut"] | null;
+            /** Related */
+            related?: components["schemas"]["GlossaryRelatedTermOut"][];
             /** Review By */
             review_by: string | null;
             /** Stable Url */
@@ -4814,7 +4965,8 @@ export interface components {
         /**
          * GlossaryTermProposalIn
          * @description A new term. Every core field is required: name, meaning, logical type, classification,
-         *     PII and owner. Text is stored as plain text, exactly as checked here.
+         *     PII and owner. Text is stored as plain text, exactly as checked here. ``related_term_ids``
+         *     (at most 20) must each be another approved term you can see.
          */
         GlossaryTermProposalIn: {
             /** Allowed Values */
@@ -4840,10 +4992,99 @@ export interface components {
             owner: components["schemas"]["GlossaryOwnerIn"];
             /** Pii */
             pii: boolean;
+            /** Related Term Ids */
+            related_term_ids?: string[];
             /** Synonyms */
             synonyms?: string[];
             /** Unit */
             unit?: string | null;
+        };
+        /**
+         * GlossaryTermVersionListItemOut
+         * @description One version in a term's version list. ``decision_reason`` is the rejection reason of a
+         *     rejected version (listed only for callers who may read proposals in the term's folder).
+         */
+        GlossaryTermVersionListItemOut: {
+            /** Allowed Values */
+            allowed_values: string[];
+            /** Change Type */
+            change_type: string;
+            /** Classification */
+            classification: string;
+            /** Classification Lowered */
+            classification_lowered: boolean;
+            /** Computed Change */
+            computed_change: string;
+            /** Content Sha256 */
+            content_sha256: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decision Reason */
+            decision_reason: string | null;
+            /** Examples */
+            examples: string[];
+            /** Format */
+            format: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Logical Type */
+            logical_type: string;
+            /** Major */
+            major: number;
+            /** Meaning */
+            meaning: string;
+            /** Minor */
+            minor: number;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["GlossaryOwnerOut"];
+            /** Pii */
+            pii: boolean;
+            /**
+             * Proposed At
+             * Format: date-time
+             */
+            proposed_at: string;
+            /** Proposed By */
+            proposed_by: string;
+            /** Reason Codes */
+            reason_codes: string[];
+            /** Related Term Ids */
+            related_term_ids: string[];
+            /** Self Approved */
+            self_approved: boolean;
+            /** Stable Url */
+            stable_url: string | null;
+            /** State */
+            state: string;
+            /** Synonyms */
+            synonyms: string[];
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+            /** Term State */
+            term_state: string;
+            /** Unit */
+            unit: string | null;
+            /** Version */
+            version: string;
+        };
+        /**
+         * GlossaryTermVersionListOut
+         * @description A page of a term's versions, newest first. There is no total or count.
+         */
+        GlossaryTermVersionListOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryTermVersionListItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /**
          * GlossaryTermVersionOut
@@ -14202,6 +14443,94 @@ export interface operations {
             };
         };
     };
+    list_glossary_term_history_api_v1_glossary_terms__term_id__history_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermHistoryOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Term not found, or the caller may not read its proposals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid limit or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     propose_glossary_change_api_v1_glossary_terms__term_id__proposals_post: {
         parameters: {
             query?: never;
@@ -14281,6 +14610,94 @@ export interface operations {
                 };
             };
             /** @description A field is missing or invalid, the content changes nothing, or the owner is not a known user or group */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_term_versions_api_v1_glossary_terms__term_id__versions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermVersionListOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Term not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid limit or cursor */
             422: {
                 headers: {
                     [name: string]: unknown;

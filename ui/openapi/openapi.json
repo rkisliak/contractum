@@ -3562,6 +3562,25 @@
         "title": "GlossaryDeprecateIn",
         "type": "object"
       },
+      "GlossaryHistoryActorOut": {
+        "description": "Who made the change: a principal type and id.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "title": "GlossaryHistoryActorOut",
+        "type": "object"
+      },
       "GlossaryOwnerIn": {
         "additionalProperties": false,
         "description": "The person or group who answers questions about the term, as a typed principal id.",
@@ -3607,6 +3626,37 @@
         "title": "GlossaryOwnerOut",
         "type": "object"
       },
+      "GlossaryPendingProposalOut": {
+        "description": "The change waiting for a decision: which version, who proposed it and when.",
+        "properties": {
+          "proposed_at": {
+            "format": "date-time",
+            "title": "Proposed At",
+            "type": "string"
+          },
+          "proposed_by": {
+            "title": "Proposed By",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version_id",
+          "version",
+          "proposed_by",
+          "proposed_at"
+        ],
+        "title": "GlossaryPendingProposalOut",
+        "type": "object"
+      },
       "GlossaryRejectIn": {
         "additionalProperties": false,
         "description": "Why the proposal is rejected (1 to 1000 characters). The proposer sees it on the version;\nthe audit event never carries it.",
@@ -3622,6 +3672,31 @@
           "reason"
         ],
         "title": "GlossaryRejectIn",
+        "type": "object"
+      },
+      "GlossaryRelatedTermOut": {
+        "description": "A related term you can see, with its state (it may have been deprecated since).",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "state"
+        ],
+        "title": "GlossaryRelatedTermOut",
         "type": "object"
       },
       "GlossarySimilarItemOut": {
@@ -3768,6 +3843,15 @@
             "title": "Pii",
             "type": "boolean"
           },
+          "related_term_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Related Term Ids",
+            "type": "array"
+          },
           "synonyms": {
             "items": {
               "maxLength": 120,
@@ -3801,6 +3885,195 @@
           "owner"
         ],
         "title": "GlossaryTermChangeIn",
+        "type": "object"
+      },
+      "GlossaryTermHistoryItemOut": {
+        "description": "One change of a term, from contracts' own audit outbox. Only these fields are shown;\nmeaning, examples, synonyms, allowed values and reasons never are. A field the event does\nnot carry is null (or empty).",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/GlossaryHistoryActorOut"
+          },
+          "change_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Type"
+          },
+          "changed_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Fields",
+            "type": "array"
+          },
+          "classification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification"
+          },
+          "classification_lowered": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification Lowered"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "pii": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pii"
+          },
+          "replaced_by_term_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By Term Id"
+          },
+          "review_by": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review By"
+          },
+          "self_approved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Self Approved"
+          },
+          "term_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term State"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "version_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version State"
+          }
+        },
+        "required": [
+          "id",
+          "occurred_at",
+          "action",
+          "actor",
+          "version",
+          "version_state",
+          "term_state",
+          "change_type",
+          "classification",
+          "pii",
+          "self_approved",
+          "classification_lowered",
+          "changed_fields",
+          "replaced_by_term_id",
+          "review_by"
+        ],
+        "title": "GlossaryTermHistoryItemOut",
+        "type": "object"
+      },
+      "GlossaryTermHistoryOut": {
+        "description": "A page of a term's changes, newest first. There is no total or count.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GlossaryTermHistoryItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "GlossaryTermHistoryOut",
         "type": "object"
       },
       "GlossaryTermListItemOut": {
@@ -3956,7 +4229,7 @@
         "type": "object"
       },
       "GlossaryTermOut": {
-        "description": "A term: its approved head (``current_version``, null until the first approval) and, for\ncallers who may read proposals in its folder, its pending ``proposal``.",
+        "description": "A term: its approved head (``current_version``, null until the first approval) and, for\ncallers who may read proposals in its folder, its pending ``proposal`` and the\n``pending_proposal`` summary (null for everyone else). ``related`` lists the related terms of\nthe approved version (of the newest version while the term was never approved) that you can\nsee; a related term you cannot see is left out.",
         "properties": {
           "created_at": {
             "format": "date-time",
@@ -4003,6 +4276,16 @@
             ],
             "title": "Organization Id"
           },
+          "pending_proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GlossaryPendingProposalOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "proposal": {
             "anyOf": [
               {
@@ -4012,6 +4295,13 @@
                 "type": "null"
               }
             ]
+          },
+          "related": {
+            "items": {
+              "$ref": "#/components/schemas/GlossaryRelatedTermOut"
+            },
+            "title": "Related",
+            "type": "array"
           },
           "review_by": {
             "anyOf": [
@@ -4070,7 +4360,7 @@
       },
       "GlossaryTermProposalIn": {
         "additionalProperties": false,
-        "description": "A new term. Every core field is required: name, meaning, logical type, classification,\nPII and owner. Text is stored as plain text, exactly as checked here.",
+        "description": "A new term. Every core field is required: name, meaning, logical type, classification,\nPII and owner. Text is stored as plain text, exactly as checked here. ``related_term_ids``\n(at most 20) must each be another approved term you can see.",
         "properties": {
           "allowed_values": {
             "items": {
@@ -4149,6 +4439,15 @@
             "title": "Pii",
             "type": "boolean"
           },
+          "related_term_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Related Term Ids",
+            "type": "array"
+          },
           "synonyms": {
             "items": {
               "maxLength": 120,
@@ -4182,6 +4481,260 @@
           "owner"
         ],
         "title": "GlossaryTermProposalIn",
+        "type": "object"
+      },
+      "GlossaryTermVersionListItemOut": {
+        "description": "One version in a term's version list. ``decision_reason`` is the rejection reason of a\nrejected version (listed only for callers who may read proposals in the term's folder).",
+        "properties": {
+          "allowed_values": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Values",
+            "type": "array"
+          },
+          "change_type": {
+            "title": "Change Type",
+            "type": "string"
+          },
+          "classification": {
+            "title": "Classification",
+            "type": "string"
+          },
+          "classification_lowered": {
+            "title": "Classification Lowered",
+            "type": "boolean"
+          },
+          "computed_change": {
+            "title": "Computed Change",
+            "type": "string"
+          },
+          "content_sha256": {
+            "title": "Content Sha256",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decision_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Reason"
+          },
+          "examples": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Examples",
+            "type": "array"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "logical_type": {
+            "title": "Logical Type",
+            "type": "string"
+          },
+          "major": {
+            "title": "Major",
+            "type": "integer"
+          },
+          "meaning": {
+            "title": "Meaning",
+            "type": "string"
+          },
+          "minor": {
+            "title": "Minor",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/GlossaryOwnerOut"
+          },
+          "pii": {
+            "title": "Pii",
+            "type": "boolean"
+          },
+          "proposed_at": {
+            "format": "date-time",
+            "title": "Proposed At",
+            "type": "string"
+          },
+          "proposed_by": {
+            "title": "Proposed By",
+            "type": "string"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "related_term_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Related Term Ids",
+            "type": "array"
+          },
+          "self_approved": {
+            "title": "Self Approved",
+            "type": "boolean"
+          },
+          "stable_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stable Url"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "synonyms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Synonyms",
+            "type": "array"
+          },
+          "term_id": {
+            "format": "uuid",
+            "title": "Term Id",
+            "type": "string"
+          },
+          "term_state": {
+            "title": "Term State",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "term_id",
+          "term_state",
+          "version",
+          "major",
+          "minor",
+          "state",
+          "name",
+          "meaning",
+          "synonyms",
+          "examples",
+          "logical_type",
+          "format",
+          "allowed_values",
+          "unit",
+          "classification",
+          "pii",
+          "owner",
+          "related_term_ids",
+          "change_type",
+          "computed_change",
+          "reason_codes",
+          "content_sha256",
+          "proposed_by",
+          "proposed_at",
+          "decided_by",
+          "decided_at",
+          "self_approved",
+          "classification_lowered",
+          "stable_url",
+          "decision_reason"
+        ],
+        "title": "GlossaryTermVersionListItemOut",
+        "type": "object"
+      },
+      "GlossaryTermVersionListOut": {
+        "description": "A page of a term's versions, newest first. There is no total or count.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GlossaryTermVersionListItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "GlossaryTermVersionListOut",
         "type": "object"
       },
       "GlossaryTermVersionOut": {
@@ -20373,7 +20926,7 @@
     },
     "/api/v1/glossary/terms/{term_id}": {
       "get": {
-        "description": "Read a term you may see: its approved version and, where you may, its pending proposal.",
+        "description": "Read a term you may see: its approved version, the related terms you may see and, where\nyou may read proposals, its pending proposal.",
         "operationId": "get_glossary_term_api_v1_glossary_terms__term_id__get",
         "parameters": [
           {
@@ -20765,6 +21318,144 @@
         ]
       }
     },
+    "/api/v1/glossary/terms/{term_id}/history": {
+      "get": {
+        "description": "Who changed the term and when, newest first, for callers who may read proposals in the\nterm's folder: the action, the version, the change type, the flags and the names of the\nchanged fields. Never the meaning, examples, synonyms, allowed values or reasons.",
+        "operationId": "list_glossary_term_history_api_v1_glossary_terms__term_id__history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "term_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Term Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryTermHistoryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The caller may see the resource but not perform the operation"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Term not found, or the caller may not read its proposals"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid limit or cursor"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Authorization is temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the changes of a glossary term",
+        "tags": [
+          "glossary"
+        ]
+      }
+    },
     "/api/v1/glossary/terms/{term_id}/proposals": {
       "post": {
         "description": "Propose a new version of an approved term; the server classifies it minor or breaking. A\nrejected or withdrawn term that was never approved is proposed again here, as a new term.",
@@ -20899,6 +21590,144 @@
           }
         ],
         "summary": "Propose a change to a glossary term, or propose it again",
+        "tags": [
+          "glossary"
+        ]
+      }
+    },
+    "/api/v1/glossary/terms/{term_id}/versions": {
+      "get": {
+        "description": "The versions of a term you may see, newest first: the approved and superseded ones, and,\nwhere you may read proposals, the proposed, rejected and withdrawn ones with the rejection\nreason.",
+        "operationId": "list_glossary_term_versions_api_v1_glossary_terms__term_id__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "term_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Term Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryTermVersionListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The caller may see the resource but not perform the operation"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Term not found, or not visible to the caller"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid limit or cursor"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Authorization is temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the versions of a glossary term",
         "tags": [
           "glossary"
         ]

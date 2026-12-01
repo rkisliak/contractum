@@ -1251,7 +1251,7 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     is 422 `import-invalid` with the errors in `row_errors`, and writes nothing.
   - Otherwise one transaction inserts every row as a `proposed` term (version 1.0, `proposed_by`
     the caller, `import_id` on the version) and answers 201 with `imported`, `import_id` and
-    `term_ids`. One audit event `glossary_import.completed` (aggregate type `glossary_import`, id
+    `term_ids`. One audit event `glossary_import.completed` (type `glossary_import`, keyed by
     the import id) carries `folder_id`, `count`, at most 200 `term_ids` and `content_sha256` of
     the checked rows, never a name or a meaning. No term gets an event of its own; each term's
     history shows the import.

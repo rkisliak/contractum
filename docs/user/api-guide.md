@@ -713,9 +713,9 @@ POST /api/v1/glossary/notices/{version_id}/dismiss
 
 ### Import terms from a file
 
-Data Stewards and Global admins can load many terms at once from a CSV or JSON file. Every row
-becomes a proposal in one folder, and another steward approves each one as usual. Nothing is
-approved by an import.
+Data Stewards and Global admins can load a list of terms at once from a CSV or JSON file. Every
+row becomes a proposal in one folder and goes through the normal approval. Nothing is approved by
+an import.
 
 Check the file first. A check writes nothing:
 
@@ -769,13 +769,13 @@ POST /api/v1/glossary/folders/{folder_id}/imports?dry_run=false
 - The import is all or nothing. A file with any error imports nothing and answers 422
   `import-invalid`, with the same errors in `row_errors`.
 - Otherwise the answer is 201 with `imported`, `import_id` and `term_ids`. Every term is
-  `proposed` with version 1.0, and you are its proposer, so another steward must approve it.
+  `proposed` with version 1.0. You are its proposer, so someone else must approve it.
 - The audit trail records one event for the whole import. Each term's history shows the import.
 - A file is at most 1 MiB and 500 terms by default (`DC_GLOSSARY_IMPORT_MAX_BYTES` and
   `DC_GLOSSARY_IMPORT_MAX_ROWS`). Above either limit the answer is 413 `payload-too-large`.
-- Other refusals: 415 for another content type, 422 `import-unreadable` for a file that is not
-  UTF-8, not valid CSV or JSON, or has a missing, unknown or repeated column, and 409
-  `folder-archived` for an archived folder.
+- Another content type is 415. An archived folder is 409 `folder-archived`.
+- A file that is not UTF-8 or not valid CSV or JSON is 422 `import-unreadable`. So is a CSV
+  header with a missing, unknown or repeated column.
 
 ## Read the audit trail
 

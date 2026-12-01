@@ -554,9 +554,9 @@ the set.
 
 ### How does the glossary binding switch work?
 
-A folder's glossary binding switch makes binding columns to glossary terms mandatory. It is
-separate from the rules: validation stores it, resolves it and reports it with its own `native`
-findings.
+A folder's glossary binding switch makes binding columns to glossary terms mandatory. The switch
+stands apart from the rules: validation stores it, resolves it and reports it with its own
+`native` findings.
 
 - **Table.** `glossary_policy` (migration 0012) holds one row per folder that set it: the mode
   (`matching` or `every`), `matching_enforce_at`, `every_enforce_at`, `grace_days`, a revision and
@@ -569,15 +569,16 @@ findings.
   `matching` is active when any row is set, `every` when any row is `every`. Per level, the
   earliest `enforce_at` decides, and its row gives the grace for new matches. A lower folder can
   only add a level; a weaker `PUT` is 409 `glossary-policy-weaker`.
-- **Matching facts.** Validation never reads the glossary. `contracts` sends `term_keys`: the
-  document's own column keys (`dc_odcs.column_match_keys`) that equal the name or synonym key of
-  an approved term in the chain, each with `since`, the time an approved version first had the
-  key (`glossary_term_key.approved_since`). Abbreviations and close spellings never match. A
+- **Matching facts.** Validation never reads the glossary. Instead, `contracts` sends `term_keys`.
+  These are the document's own column keys (`dc_odcs.column_match_keys`) that equal the name or
+  synonym key of an approved term in the chain. Each carries `since`, the time an approved version
+  first had the key (`glossary_term_key.approved_since`). Abbreviations and close spellings never match. A
   reserved name (`id`, `name`, `status`, `code`) only counts as `"<object> <name>"`.
 - **Findings.** `glossary.glossary_findings` adds `glossary-binding-suggested` (no switch),
   `glossary-binding-required`, `glossary-binding-proposed` and `glossary-binding-optout`. A
   required finding blocks once a level that asks for it is enforced and, for a match, once
-  `since + grace_days` has passed. Before that it is `mode: warn` with the time it blocks. A
+  `since + grace_days` has passed. Before that, the finding has `mode: warn` and the time it
+  blocks. A
   binding to a proposed term blocks under an enforced switch. Non-blocking ones are listed after
   the rule findings, so they never push a rule finding past the cap.
 - **Opt-out.** A column whose `customProperties` hold

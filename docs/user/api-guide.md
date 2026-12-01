@@ -1281,7 +1281,7 @@ mail test returns the same codes as its `outcome`. Each code and what to check i
 | `urn:dc:problem:import-invalid` | 422 | The import file has errors, so nothing was imported. See the row errors. |
 | `urn:dc:problem:import-unreadable` | 422 | The import file cannot be read: not valid CSV or JSON, or a missing, unknown or repeated column. |
 | `urn:dc:problem:abbreviation-exists` | 409 | The abbreviation is already in the built-in list or in the Organization's list. |
-| `urn:dc:problem:glossary-policy-weaker` | 409 | A folder above already requires a stronger glossary binding level. A folder may only make the requirement stricter. |
+| `urn:dc:problem:glossary-policy-weaker` | 409 | A folder above already asks for a stronger glossary binding level. A folder may only make the switch stricter. |
 
 ## Validation reports
 

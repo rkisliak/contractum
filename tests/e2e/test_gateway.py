@@ -873,15 +873,12 @@ async def test_openapi_merged_document_is_served_through_the_gateway(
         "bearerAuth": {"type": "http", "scheme": "bearer"}
     }
     paths: list[str] = list(doc["paths"])
-    # Audit has no public route until its query API lands; the other three always do.
-    for module in ("identity", "contracts", "validation"):
+    # Audit has no public route until its query API lands; the other three always do, and so does
+    # the second contracts prefix, /api/v1/glossary/.
+    for module in ("identity", "contracts", "validation", "glossary"):
         assert any(p.startswith(f"/api/v1/{module}/") for p in paths), module
-    assert all(
-        p.startswith(
-            tuple(f"/api/v1/{m}/" for m in ("identity", "contracts", "validation", "audit"))
-        )
-        for p in paths
-    )
+    prefixes = ("identity", "contracts", "validation", "audit", "glossary")
+    assert all(p.startswith(tuple(f"/api/v1/{m}/" for m in prefixes)) for p in paths)
     assert not [p for p in paths if "/internal" in p]
 
 

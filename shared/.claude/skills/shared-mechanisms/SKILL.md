@@ -141,7 +141,12 @@ Use before changing anything under `shared/`.
 3. **dc-odcs public contracts** (`dc_odcs.__all__`): `parse_contract`, `ParsedContract`,
    `ContractRejected`, `validate_structure`, `StructuralReport`, `extract_search_fields`,
    `load_yaml`, `load_json`, `SUPPORTED_API_VERSIONS`, `ALLOWED_MEDIA_TYPES`, `MAX_ODCS_ID_LENGTH`
-   (255, the one bound on an ODCS id: the gate and every contracts API model use it). Schemas are
+   (255, the one bound on an ODCS id: the gate and every contracts API model use it). The gate
+   order ends with the `apiVersion`/`kind`/`id` check and then the link caps: more than
+   `MAX_REFS` (1000) contract links, counted as written, or more than `MAX_TERM_BINDINGS` (1000)
+   glossary bindings is 422 `too-many-links`. `extract_contract_refs` and
+   `extract_term_bindings` raise `TooManyLinks` past their cap and never return a shortened list;
+   `too_many_links(exc)` turns it into the `ContractRejected`. Schemas are
    vendored per version under `schemas/` with `MANIFEST.json`; never fetch a "latest" schema.
    **`dc_odcs.diff`** is the one breaking-change classifier; contracts and validation
    both import it, never a second implementation. Public names: `compare(before, after, *,

@@ -11,11 +11,13 @@ from dc_auth.authorizer import FolderFacts
 from dc_auth.principal import Principal
 from dc_auth.testing import FakePrincipalDirectory
 from dc_core.problems import ProblemError
+from dc_odcs import MAX_REFS
 from dc_validation.facts import (
     PrincipalCache,
     ValidationLinkFactIn,
     ValidationRefFactsIn,
     build_refs,
+    contract_facts,
     summarise_refs,
 )
 from dc_validation.settings import ValidationSettings
@@ -325,3 +327,39 @@ def test_a_full_cache_drops_stale_entries_first_then_the_oldest() -> None:
     assert cache.get(("p", "user", "mid")) is None
     assert cache.get(("p", "user", "new")) == "found"
     assert cache.get(("p", "user", "newest")) == "found"
+
+
+def _links(count: int) -> list[str]:
+    return [
+        f"https://dc.example/api/v1/contracts/contracts/{uuid.UUID(int=i)}" for i in range(count)
+    ]
+
+
+def test_every_link_is_a_key_and_links_past_the_facts_are_unverifiable() -> None:
+    """WR-04: 250 links, 200 facts sent: 250 keys, the 50 without a fact fail closed."""
+    links = _links(250)
+    sent = ValidationRefFactsIn(
+        contracts={raw: ValidationLinkFactIn(state="published") for raw in links[:200]}
+    )
+    out = contract_facts(doc(authoritativeDefinitions=[{"url": raw} for raw in links]), sent)
+    assert list(out) == links
+    states = [fact["state"] for fact in out.values()]
+    assert states.count("published") == 200
+    assert states[200:] == ["unverifiable"] * 50
+
+
+async def test_build_refs_keys_more_links_than_the_per_kind_cap() -> None:
+    links = _links(15)
+    document = doc(authoritativeDefinitions=[{"url": raw} for raw in links])
+    refs = await build_refs(state(max_refs_per_kind=10), principal(), folder(), document, None)
+    assert list(refs["contracts"]) == links
+
+
+def test_an_ungated_document_over_the_link_cap_is_a_422() -> None:
+    document = doc(authoritativeDefinitions=[{"url": raw} for raw in _links(MAX_REFS + 1)])
+    with pytest.raises(ProblemError) as excinfo:
+        contract_facts(document, None)
+    assert (excinfo.value.status, excinfo.value.slug) == (422, "too-many-links")
+    assert excinfo.value.detail == (
+        "The document has more contract links or glossary bindings than the limit."
+    )

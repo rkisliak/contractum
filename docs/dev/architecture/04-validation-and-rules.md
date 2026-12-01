@@ -503,8 +503,11 @@ appear.
     `DC_PRINCIPAL_CACHE_TTL_S` (45 s).
 
    Each value is `found`, `not_found` or `unverifiable`.
-  **Only `not_found` can fail a rule.** At most `DC_MAX_REFS_PER_KIND` (200) are resolved per kind;
-  the rest are `unverifiable`.
+  **Only `not_found` can fail a rule.** At most `DC_MAX_REFS_PER_KIND` (200) elements, servers
+  and principals are resolved per kind; the rest are `unverifiable`. Every link of the document is
+  a key of `refs.contracts`. Contracts sends facts for the first 200 links only, and each link
+  without a fact is `unverifiable`. No link is left out, so a rule over the links never passes
+  on a shortened list.
 
 `cel-2` rules also read `ctx.operation`. The value is `"publish"` in the publish gate and in the
 batch dry-run and drift evaluations, which judge stored versions as the gate would. The value is
@@ -600,6 +603,7 @@ All errors use RFC 9457 problem details. The `type` ends with the slug.
 | 415 | `unsupported-media-type` | Not `application/yaml` or `application/json`. | Fix the `Content-Type`. |
 | 422 | `malformed-document` | Not valid YAML or JSON. | Fix the syntax. |
 | 422 | `unsupported-odcs-version` | `apiVersion` is not a supported ODCS version. | Use a supported version. |
+| 422 | `too-many-links` | More than 1000 contract links or 1000 glossary bindings. | Remove links or split the contract. |
 | 422 | `validation-error` | The body does not have the expected shape. | Read the JSON Pointers in the problem. |
 | 422 | `rule-invalid` | Rule-set publish refused: compile, size or scale problems. | Read the `check` report and fix the rules. |
 | 422 | `ruleset-fixtures-failed` | Rule-set publish refused: only fixture problems. | Fix the fixtures or the condition. |

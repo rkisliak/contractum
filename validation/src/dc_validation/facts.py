@@ -18,14 +18,18 @@ from dc_auth.authorizer import FolderFacts
 from dc_auth.principal import Principal
 from dc_core.problems import ProblemError
 from dc_odcs import (
+    MAX_REFS,
     MAX_VERSION_CHARS,
+    TooManyLinks,
     extract_contract_refs,
     reference_inputs,
     resolve_internal,
     string_at,
+    too_many_links,
 )
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from dc_validation.ingest import rejection_to_problem
 from dc_validation.report import (
     ValidationLinkCountsOut,
     ValidationRefCountsOut,
@@ -198,13 +202,23 @@ def summarise_refs(refs: dict[str, Any]) -> ValidationRefFactsSummaryOut:
 
 
 def contract_facts(
-    document: Any, ref_facts: ValidationRefFactsIn | None, max_refs: int
+    document: Any, ref_facts: ValidationRefFactsIn | None
 ) -> dict[str, dict[str, Any]]:
-    """Every link string of the document is a key; no fact for it means ``unverifiable``."""
+    """Every link string of the document is a key; no fact for it means ``unverifiable``.
+
+    No link is dropped: the facts stop at ``MAX_LINK_FACTS`` (the request model), the keys never
+    do, so a rule over ``refs.contracts`` sees every link and one without a fact fails closed. A
+    document over the gate's ``MAX_REFS`` is 422 ``too-many-links``, never a shortened key set.
+    """
     sent = {} if ref_facts is None else ref_facts.contracts
+    try:
+        # Every link string, not every target (IN-04): two links to one contract may pin two
+        # versions.
+        links = extract_contract_refs(document, max_refs=MAX_REFS, distinct="raw")
+    except TooManyLinks as exc:
+        raise rejection_to_problem(too_many_links(exc)) from exc
     out: dict[str, dict[str, Any]] = {}
-    # Every link string, not every target (IN-04): two links to one contract may pin two versions.
-    for link in extract_contract_refs(document, max_refs=max_refs, distinct="raw"):
+    for link in links:
         raw = string_at(document, link.pointer)
         if raw is None or raw in out:
             continue
@@ -235,7 +249,7 @@ async def build_refs(
     return {
         "elements": internal["elements"],
         "servers": internal["servers"],
-        "contracts": contract_facts(document, ref_facts, cap),
+        "contracts": contract_facts(document, ref_facts),
         "principals": principals,
         "teams": teams,
     }

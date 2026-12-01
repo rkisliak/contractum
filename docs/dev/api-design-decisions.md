@@ -1745,6 +1745,7 @@ slug. The library's own detail can echo the submitted value, such as the declare
 | `unsupported-media-type` | Use application/yaml or application/json. |
 | `payload-too-large` | The document exceeds the size limit. |
 | `validation-error` | The document fails the ODCS acceptance check. |
+| `too-many-links` | The document has more contract links or glossary bindings than the limit. |
 
 Reports and stored runs hold locations, the authors' static messages and the texts in these tables,
 never a document value.

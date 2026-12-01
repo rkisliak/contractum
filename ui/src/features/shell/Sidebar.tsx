@@ -3,12 +3,14 @@
 // the global contract search, then the registry sections (nav.ts, filtered by `/me`) with
 // uppercase labels. The folder tree lives on the /folders page (the primary folder navigator),
 // not here. It sits beside the icon rail at 1024px and up and inside the start drawer below.
+// An entry with a count (the Review queue) shows it as a pill at the end of the item, never at 0,
+// and the link's name says it ("Review queue, 3 waiting").
 import { LogoMark, Wordmark } from "@/components/Logo";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useHeldAccess } from "@/features/access/useHeldAccess";
 import { cx } from "@/lib/cx";
 import { GlobalSearch } from "./GlobalSearch";
-import { isCurrent, visibleSections, type NavEntry } from "./nav";
+import { countLabel, isCurrent, visibleSections, type NavEntry } from "./nav";
 import styles from "./Sidebar.module.css";
 
 export function Sidebar({
@@ -71,12 +73,53 @@ function NavLink({
   current: boolean;
   onNavigate?: () => void;
 }) {
+  return entry.useCount ? (
+    <CountedNavLink
+      entry={entry}
+      useCount={entry.useCount}
+      current={current}
+      onNavigate={onNavigate}
+    />
+  ) : (
+    <EntryLink entry={entry} current={current} onNavigate={onNavigate} />
+  );
+}
+
+/** An entry whose count comes from its hook (each entry keeps one instance, so one hook order). */
+function CountedNavLink({
+  useCount,
+  ...props
+}: {
+  entry: NavEntry;
+  useCount: () => number | undefined;
+  current: boolean;
+  onNavigate?: () => void;
+}) {
+  return <EntryLink {...props} count={countLabel(useCount())} />;
+}
+
+function EntryLink({
+  entry,
+  current,
+  onNavigate,
+  count = null,
+}: {
+  entry: NavEntry;
+  current: boolean;
+  onNavigate?: () => void;
+  count?: string | null;
+}) {
   const Icon = entry.icon;
   return (
     <Link
       to={entry.to}
       className={cx(styles.item, current && styles.current)}
       aria-current={current ? "page" : undefined}
+      aria-label={
+        count === null
+          ? undefined
+          : (entry.countName?.(count) ?? `${entry.label}, ${count}`)
+      }
       onClick={onNavigate}
     >
       <Icon
@@ -86,6 +129,11 @@ function NavLink({
         className={styles.icon}
       />
       <span>{entry.label}</span>
+      {count === null ? null : (
+        <span className={styles.count} aria-hidden="true">
+          {count}
+        </span>
+      )}
     </Link>
   );
 }

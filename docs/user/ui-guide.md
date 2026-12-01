@@ -269,6 +269,31 @@ exist" page as a term that does not exist.
 Terms are not listed on folder pages. The folder of a term only decides who can see it and who
 approves it.
 
+## Glossary approvers: the review queue
+
+The admin of an organization, project or team, or a Global admin, gives the **Data steward** role
+at a folder, on the folder's **Access** tab. The role approves and rejects the glossary terms proposed in that folder
+and below. It also reads every contract there. A Global admin approves everywhere.
+
+### See what waits for you
+
+If you may approve terms anywhere, the navigation panel shows **Review queue** under **Glossary**.
+A count beside it says how many proposals wait for you, up to **99+**. With nothing to review, it
+shows no count. When the navigation panel is closed, a dot on the **Glossary** icon in the rail
+says that proposals are waiting. The count refreshes every minute and when you come back to the
+window.
+
+**Review queue** lists the waiting proposals, oldest first. Each row shows:
+
+- **Proposal**: the term name, then **New term** or the version the change applies to.
+- **Change**: **Breaking change** or **Minor change**.
+- **Flags**: **Your proposal** on a Global admin's own proposal, and **Classification lowered** when
+  the change lowers the classification or turns off the personal data flag.
+- **Scope**, **Proposed by** and **Waiting since**. Point at the waiting time to see the full date.
+
+On a phone the list keeps the proposal and the waiting time, with the badges under the name.
+You never see your own proposals in the queue unless you are a Global admin.
+
 ## Editors: write and publish contracts
 
 Team editors, project editors, the admins of a team, project or organization and Global admins can

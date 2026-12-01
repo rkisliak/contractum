@@ -62,3 +62,10 @@
 .subtle {
   color: var(--color-body-subtle);
 }
+
+/* Badges side by side that wrap as whole badges (the queue's change and flags). */
+.badgeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}

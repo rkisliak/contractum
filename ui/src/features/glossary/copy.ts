@@ -231,6 +231,104 @@ export const glossaryCopy = {
       `Expected: ${change === "breaking" ? "breaking" : "minor"} change, new version ${version}${reasons === null ? "" : `, because ${reasons}`}.`,
     loweredHint: "Only a Global admin can approve a lower classification.",
   },
+  review: {
+    navLabel: "Review queue",
+    /** The nav link's name with a count: "Review queue, 3 waiting". */
+    navWaiting: (count: string) => `Review queue, ${count} waiting`,
+    title: "Review queue",
+    description:
+      "Proposals you can approve. Your own proposals appear only if you are a Global admin.",
+    caption: "Proposals waiting for review",
+    loading: "review queue",
+    proposal: "Proposal",
+    change: "Change",
+    flags: "Flags",
+    scope: "Scope",
+    proposedBy: "Proposed by",
+    waitingSince: "Waiting since",
+    newTerm: "New term",
+    changeTo: (version: string) => `Change to version ${version}`,
+    loadMore: "Load more proposals",
+    loadingMore: "Loading more proposals…",
+    emptyHeading: "Nothing to review",
+    emptyBody:
+      "Proposals in your folders appear here when someone submits one.",
+    pageTitle: (name: string) => `Review ${name}`,
+    loadingProposal: "proposal",
+    approve: "Approve version",
+    approveFlagged: "Approve and flag",
+    approving: "Approving…",
+    reject: "Reject proposal",
+    rejecting: "Rejecting…",
+    decided: (outcome: string, name: string, date: string) =>
+      `This proposal was ${outcome} by ${name} on ${date}.`,
+    ownTitle: "You proposed this change",
+    ownBody:
+      "As a Global admin you can approve it. The approval is flagged in the audit log.",
+    ownBlocked:
+      "You proposed this change, so another data steward must approve it.",
+    downgradeTitle: "This lowers the classification",
+    /** "From Confidential to Internal, and PII from yes to no." */
+    downgradeChange: (from: string | null, to: string | null, pii: boolean) =>
+      `${from !== null && to !== null ? `From ${from} to ${to}` : ""}${
+        pii
+          ? `${from !== null && to !== null ? ", and PII" : "PII"} from yes to no`
+          : ""
+      }.`,
+    downgradeRule:
+      "Only a Global admin can approve this, and the approval is always flagged in the audit log.",
+    downgradeBlocked: "Only a Global admin can approve a lower classification.",
+    changesCard: "Changes",
+    proposedTermCard: "Proposed term",
+    proposalCard: "Proposal",
+    proposedOn: "Proposed on",
+    computedChange: "Computed change",
+    computedBreaking: (reasons: string | null) =>
+      reasons === null ? "Breaking change" : `Breaking: ${reasons}`,
+    computedMinor: "Minor change",
+    computedNew: "New term",
+    similarCard: "Similar terms",
+    approveTitle: (name: string, version: string) =>
+      `Approve ${name} ${version}`,
+    changeType: "Change type",
+    minorOption: (version: string) => `Minor change (version ${version})`,
+    breakingOption: (version: string) => `Breaking change (version ${version})`,
+    breakingNote: (reasons: string | null) =>
+      `The server classed this as breaking${reasons === null ? "" : ` because ${reasons}`}. You can raise a change to breaking, never lower it.`,
+    reviewBy: "Review by",
+    reviewByHelper: "Default: 12 months from today.",
+    reviewByRequired: "Choose the next review date.",
+    reviewByPast: "Choose today or a later date.",
+    flagged: "This approval is flagged in the audit log.",
+    keepReviewing: "Keep reviewing",
+    approved: (name: string, version: string) => `${name} ${version} approved`,
+    rejectTitle: (name: string, version: string) => `Reject ${name} ${version}`,
+    reason: "Reason",
+    reasonHelper:
+      "The proposer sees this. Say what to change so they can propose again.",
+    reasonRequired: "Say why you reject this proposal.",
+    keepOpen: "Keep proposal open",
+    rejected: "Proposal rejected",
+    tokenApprove:
+      "Approving needs an interactive sign-in. Access tokens and API keys cannot approve. Sign in to the web app and try again.",
+    tokenReject:
+      "Rejecting needs an interactive sign-in. Access tokens and API keys cannot reject. Sign in to the web app and try again.",
+    alreadyDecided:
+      "Someone already decided this proposal. Reload to see the result.",
+    reload: "Reload proposal",
+    /** "3 days": how long a proposal has waited; the full date is the hover text. */
+    waited: (minutes: number) => {
+      if (minutes < 60) {
+        const n = Math.max(1, minutes);
+        return `${String(n)} ${n === 1 ? "minute" : "minutes"}`;
+      }
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24)
+        return `${String(hours)} ${hours === 1 ? "hour" : "hours"}`;
+      const days = Math.floor(hours / 24);
+      return `${String(days)} ${days === 1 ? "day" : "days"}`;
+    },
+  },
   history: {
     caption: "History",
     loading: "history",

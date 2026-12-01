@@ -80,6 +80,12 @@ export const statusBadges = {
     icon: UserCheck,
     label: "Self-approved",
   },
+  // A Global admin's own proposal in the review queue (only a Global admin approves their own).
+  "your-proposal": {
+    intent: "warning",
+    icon: UserCheck,
+    label: "Your proposal",
+  },
   "classification-lowered": {
     intent: "warning",
     icon: ShieldMinus,

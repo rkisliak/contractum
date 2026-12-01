@@ -5,7 +5,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import type { paths } from "@/api/schema.gen";
 import type {
+  GlossaryApproveBody,
   GlossaryChangeCheck,
+  GlossaryProposalDetail,
+  GlossaryReviewQueue,
+  GlossaryReviewQueueItem,
   GlossarySimilarItem,
   GlossaryTerm,
   GlossaryTermHistory,
@@ -40,12 +44,18 @@ export const glossaryKeys = {
   changeCheck: (id: string, body: GlossaryTermProposal | null) =>
     ["glossary", "terms", "change-check", id, body] as const,
   relatedOptions: (q: string) => ["glossary", "related-options", q] as const,
+  reviewQueue: ["glossary", "review-queue", "list"] as const,
+  reviewSummary: ["glossary", "review-queue", "summary"] as const,
+  proposal: (versionId: string) => ["glossary", "proposal", versionId] as const,
 };
 
 export const TERM_PAGE_SIZE = 50;
 /** A term has few versions: one page of the API's maximum holds them all in practice. */
 export const VERSION_PAGE_SIZE = 100;
 export const HISTORY_PAGE_SIZE = 50;
+export const REVIEW_PAGE_SIZE = 50;
+/** The nav count pill asks again this often (and when the window regains focus). */
+export const REVIEW_SUMMARY_REFRESH_MS = 60_000;
 
 function useApi() {
   return useRouteContext({ from: "__root__" }).api;
@@ -290,6 +300,110 @@ export function useProposeChange(termId: string) {
       );
       if (data === undefined)
         throw new Error("POST /glossary/terms/{id}/proposals had no body");
+      return data;
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: glossaryKeys.all }),
+  });
+}
+
+/**
+ * The proposals the caller may approve or reject, oldest first, in keyset pages ("Load more
+ * proposals"). A caller without approve rights gets an empty page.
+ */
+export function useReviewQueue() {
+  const api = useApi();
+  return useCursorList<GlossaryReviewQueueItem, GlossaryReviewQueue>({
+    queryKey: glossaryKeys.reviewQueue,
+    fetchPage: async (cursor) => {
+      const { data } = await api.GET("/api/v1/glossary/review-queue", {
+        params: {
+          query: {
+            limit: REVIEW_PAGE_SIZE,
+            ...(cursor === null ? {} : { cursor }),
+          },
+        },
+      });
+      if (data === undefined)
+        throw new Error("GET /glossary/review-queue had no body");
+      return data;
+    },
+  });
+}
+
+/**
+ * How many proposals wait for the caller, counted by the server up to 100 (the pill reads "99+"
+ * above 99). Asked every 60 seconds and when the window regains focus; every glossary write
+ * invalidates it with the other glossary queries.
+ */
+export function useReviewQueueSummary() {
+  const api = useApi();
+  return useQuery({
+    queryKey: glossaryKeys.reviewSummary,
+    queryFn: async (): Promise<number> => {
+      const { data } = await api.GET("/api/v1/glossary/review-queue/summary");
+      if (data === undefined)
+        throw new Error("GET /glossary/review-queue/summary had no body");
+      return data.pending;
+    },
+    refetchInterval: REVIEW_SUMMARY_REFRESH_MS,
+    refetchOnWindowFocus: true,
+  });
+}
+
+/** Everything the review page shows for one proposal; a hidden or unknown one is a 404. */
+export function useProposal(versionId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: glossaryKeys.proposal(versionId),
+    queryFn: async (): Promise<GlossaryProposalDetail> => {
+      const { data } = await api.GET(
+        "/api/v1/glossary/proposals/{version_id}",
+        {
+          params: { path: { version_id: versionId } },
+        },
+      );
+      if (data === undefined)
+        throw new Error("GET /glossary/proposals/{id} had no body");
+      return data;
+    },
+  });
+}
+
+/**
+ * Approve a proposal with the chosen change type (omitted for a new term) and review date. The
+ * queue, the count, the proposal and the term refresh with every other glossary query.
+ */
+export function useApproveProposal(versionId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: GlossaryApproveBody): Promise<GlossaryTerm> => {
+      const { data } = await api.POST(
+        "/api/v1/glossary/proposals/{version_id}/approve",
+        { params: { path: { version_id: versionId } }, body },
+      );
+      if (data === undefined)
+        throw new Error("POST /glossary/proposals/{id}/approve had no body");
+      return data;
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: glossaryKeys.all }),
+  });
+}
+
+/** Reject a proposal with the reason its proposer reads. */
+export function useRejectProposal(versionId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (reason: string): Promise<GlossaryTerm> => {
+      const { data } = await api.POST(
+        "/api/v1/glossary/proposals/{version_id}/reject",
+        { params: { path: { version_id: versionId } }, body: { reason } },
+      );
+      if (data === undefined)
+        throw new Error("POST /glossary/proposals/{id}/reject had no body");
       return data;
     },
     onSuccess: () =>

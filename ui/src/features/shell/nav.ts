@@ -10,6 +10,7 @@ import {
   FlaskConical,
   FolderTree,
   Home,
+  Inbox,
   KeyRound,
   LayoutTemplate,
   ListChecks,
@@ -25,6 +26,8 @@ import {
   holdsAny,
   type HeldAccess,
 } from "@/features/access/useHeldAccess";
+import { useReviewQueueSummary } from "@/features/glossary/api";
+import { glossaryCopy } from "@/features/glossary/copy";
 
 export type NavEntry = {
   id: string;
@@ -44,6 +47,14 @@ export type NavEntry = {
    * entry). Each is matched like `to`: the path itself or anything below it.
    */
   activeFor?: string[];
+  /**
+   * A React hook that returns how many items wait behind the entry (undefined while unknown). The
+   * sidebar shows it as a count pill (not at 0, "99+" above 99) and in the link's name; the rail
+   * marks the entry's section with a dot. Called only while the entry is visible.
+   */
+  useCount?: () => number | undefined;
+  /** The link's accessible name with the count shown ("Review queue, 3 waiting"). */
+  countName?: (count: string) => string;
 };
 
 export type NavSection = {
@@ -111,6 +122,16 @@ export const NAV_SECTIONS: NavSection[] = [
           "/glossary/overdue",
           "/glossary/abbreviations",
         ],
+      },
+      {
+        id: "glossary-review",
+        label: "Review queue",
+        to: "/glossary/review",
+        icon: Inbox,
+        // Shown wherever the caller may approve terms; the count is the server's, capped at 100.
+        visible: anyOf("glossary:approve"),
+        useCount: () => useReviewQueueSummary().data,
+        countName: glossaryCopy.review.navWaiting,
       },
     ],
   },
@@ -248,4 +269,10 @@ export function isCurrent(
   return [entry.to, ...(entry.activeFor ?? [])].some(
     (route) => pathname === route || pathname.startsWith(`${route}/`),
   );
+}
+
+/** The count as the pill shows it: nothing at 0 or while unknown, "99+" above 99. */
+export function countLabel(count: number | undefined): string | null {
+  if (count === undefined || count <= 0) return null;
+  return count > 99 ? "99+" : String(count);
 }

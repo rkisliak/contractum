@@ -6,7 +6,7 @@ import {
 } from "@/features/access/permissionRegistry";
 import { heldAccess } from "@/features/access/useHeldAccess";
 import { makeMe } from "@/test/renderApp";
-import { isCurrent, NAV_SECTIONS, visibleSections } from "./nav";
+import { countLabel, isCurrent, NAV_SECTIONS, visibleSections } from "./nav";
 
 function entryIds(sections: ReturnType<typeof visibleSections>): string[] {
   return sections.flatMap((section) =>
@@ -27,6 +27,7 @@ describe("navigation registry", () => {
       "contracts",
       "templates",
       "glossary-terms",
+      "glossary-review",
       "rule-sets",
       "dry-run",
       "drift",
@@ -179,6 +180,55 @@ describe("navigation registry", () => {
     expect(entryIds(visibleSections(heldAccess(editor)))).not.toContain(
       "glossary-terms",
     );
+  });
+
+  it("shows the Review queue only where the caller may approve terms", () => {
+    // A Data steward at an Organization: reads every term there and approves proposals.
+    const steward = visibleSections(
+      heldAccess(editor, [
+        [
+          "folder:read",
+          "glossary:read-approved",
+          "glossary:read",
+          "glossary:approve",
+        ],
+      ]),
+    ).find((section) => section.id === "glossary");
+    expect(steward?.entries.map((entry) => [entry.label, entry.to])).toEqual([
+      ["Terms", "/glossary/terms"],
+      ["Review queue", "/glossary/review"],
+    ]);
+    // An editor who proposes, and a reader, never see it.
+    expect(
+      entryIds(
+        visibleSections(
+          heldAccess(editor, [[...editorCaps, "glossary:propose"]]),
+        ),
+      ),
+    ).not.toContain("glossary-review");
+    expect(
+      entryIds(visibleSections(heldAccess(editor, [editorCaps]))),
+    ).not.toContain("glossary-review");
+  });
+
+  it("names the Review queue with its count and marks it current on review pages", () => {
+    const review = NAV_SECTIONS.flatMap((section) => section.entries).find(
+      (entry) => entry.id === "glossary-review",
+    );
+    if (review === undefined) throw new Error("no Review queue entry");
+    expect(review.countName?.("3")).toBe("Review queue, 3 waiting");
+    expect(review.useCount).toBeTypeOf("function");
+    expect(isCurrent(review, "/glossary/review")).toBe(true);
+    expect(isCurrent(review, "/glossary/review/v-1")).toBe(true);
+    expect(isCurrent(review, "/glossary/terms")).toBe(false);
+  });
+
+  it("shows no count at 0 or while unknown, the number up to 99 and 99+ above", () => {
+    expect(countLabel(undefined)).toBeNull();
+    expect(countLabel(0)).toBeNull();
+    expect(countLabel(1)).toBe("1");
+    expect(countLabel(99)).toBe("99");
+    expect(countLabel(100)).toBe("99+");
   });
 
   it("marks Terms current on every Glossary list route, and nowhere else", () => {

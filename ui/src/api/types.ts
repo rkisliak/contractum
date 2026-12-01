@@ -117,3 +117,7 @@ export type GlossaryTermProposal = Schemas["GlossaryTermProposalIn"];
 export type GlossaryChangeCheck = Schemas["GlossaryChangeCheckOut"];
 export type GlossarySimilar = Schemas["GlossarySimilarOut"];
 export type GlossarySimilarItem = Schemas["GlossarySimilarItemOut"];
+export type GlossaryReviewQueue = Schemas["GlossaryReviewQueueOut"];
+export type GlossaryReviewQueueItem = Schemas["GlossaryReviewQueueItemOut"];
+export type GlossaryProposalDetail = Schemas["GlossaryProposalDetailOut"];
+export type GlossaryApproveBody = Schemas["GlossaryApproveIn"];

@@ -1,5 +1,7 @@
 // The icon rail (Enterprise preview): a narrow slate column with one icon per navigation section;
 // the section holding the current page is a brand tile. Each item has an aria-label and a tooltip.
+// A section holding an entry with a count above 0 (the Review queue) carries a 12px dot, and its
+// tooltip and name add the count ("Glossary. Review queue, 3 waiting").
 // At the bottom: "Versions" (the build of each component), the account menu (avatar; the menu opens to the right), the API docs link and the
 // toggle that hides or shows the navigation panel.
 import { Link, useRouterState } from "@tanstack/react-router";
@@ -8,7 +10,7 @@ import { Tooltip } from "@/components/Tooltip";
 import { useHeldAccess } from "@/features/access/useHeldAccess";
 import { cx } from "@/lib/cx";
 import { AccountMenu } from "./AccountMenu";
-import { isCurrent, visibleSections } from "./nav";
+import { countLabel, isCurrent, visibleSections, type NavEntry } from "./nav";
 import styles from "./Rail.module.css";
 
 export function Rail({
@@ -42,19 +44,21 @@ export function Rail({
           const current = section.entries.some((entry) =>
             isCurrent(entry, pathname),
           );
-          const Icon = first.icon;
+          const counted = section.entries.find(
+            (entry) => entry.useCount !== undefined,
+          );
+          const props = { first, label, current };
           return (
             <li key={section.id}>
-              <Tooltip content={label}>
-                <Link
-                  to={first.to}
-                  aria-label={label}
-                  aria-current={current ? "true" : undefined}
-                  className={cx(styles.item, current && styles.current)}
-                >
-                  <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
-                </Link>
-              </Tooltip>
+              {counted?.useCount ? (
+                <CountedRailItem
+                  {...props}
+                  entry={counted}
+                  useCount={counted.useCount}
+                />
+              ) : (
+                <RailItem {...props} />
+              )}
             </li>
           );
         })}
@@ -109,5 +113,50 @@ export function Rail({
         </Tooltip>
       </div>
     </nav>
+  );
+}
+
+type RailItemProps = {
+  first: NavEntry;
+  label: string;
+  current: boolean;
+  /** The count sentence ("Review queue, 3 waiting"), or null for no dot. */
+  waiting?: string | null;
+};
+
+/** A section whose entry has a count hook (one instance per section, so one hook order). */
+function CountedRailItem({
+  entry,
+  useCount,
+  ...props
+}: Omit<RailItemProps, "waiting"> & {
+  entry: NavEntry;
+  useCount: () => number | undefined;
+}) {
+  const count = countLabel(useCount());
+  const waiting =
+    count === null
+      ? null
+      : (entry.countName?.(count) ?? `${entry.label}, ${count}`);
+  return <RailItem {...props} waiting={waiting} />;
+}
+
+function RailItem({ first, label, current, waiting = null }: RailItemProps) {
+  const Icon = first.icon;
+  const name = waiting === null ? label : `${label}. ${waiting}`;
+  return (
+    <Tooltip content={name}>
+      <Link
+        to={first.to}
+        aria-label={name}
+        aria-current={current ? "true" : undefined}
+        className={cx(styles.item, current && styles.current)}
+      >
+        <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+        {waiting === null ? null : (
+          <span className={styles.dot} aria-hidden="true" />
+        )}
+      </Link>
+    </Tooltip>
   );
 }

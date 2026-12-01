@@ -430,7 +430,7 @@ its second prefix, `/api/v1/glossary` (the routes below start with it, not with
 An approval runs the four-eyes checks before it writes anything, and writes the version and its
 audit event in one transaction:
 
-![Flowchart: an editor, admin or Data Steward proposes a term or a change, which waits in the review queue. A Data Steward of the folder or above, or a Global admin, approves. A token or key, an own proposal or a lower classification gets 403 unless the rules allow it; a name already taken in the folder chain gets 409. Otherwise one transaction approves the version, supersedes the older one and writes the outbox row that the relay sends through NATS to audit, and the stable address returns the new version](../../images/diagrams/03-contracts-and-lifecycle-8.png)
+![Flowchart: an editor or admin proposes a term or a change, which waits in the review queue. An approver of the folder or above, or a Global admin, approves. A token or key, an own proposal or a lower classification gets 403 unless the rules allow it; a name already taken in the folder chain gets 409. Otherwise one transaction approves the version, supersedes the older one and writes the outbox row that the relay sends through NATS to audit, and the stable address returns the new version](../../images/diagrams/03-contracts-and-lifecycle-8.png)
 
 - **Four eyes.** `POST /folders/{folder_id}/terms` proposes and
   `POST /proposals/{version_id}/approve` approves. The approver is a Data Steward of the folder or
@@ -491,7 +491,7 @@ audit event in one transaction:
   approvers of their folders. `POST /terms/{term_id}/confirm` moves the date without a new version.
   `GET /my-proposals` and `GET /notices` show proposers their own proposals and the decisions on them.
 - **Import.** `POST /folders/{folder_id}/imports` reads a CSV or JSON file of terms
-  (`glossary/importer.py`). It is a dry run unless `dry_run=false`. Every row problem comes back
+  (`glossary/importer.py`). A call only checks the file unless it sends `dry_run=false`. Every row problem comes back
   as `{row, field, problem}` with a fixed text that never repeats the submitted value. A clean file
   becomes proposals in one transaction with one `glossary_import.completed` event. Any error means
   nothing is written. Owner names resolve through identity's found-only principal lookup.

@@ -483,7 +483,7 @@ describe("similar terms and related terms", () => {
       similar,
     });
     await formHeading();
-    await user.type(nameBox(), "custmer");
+    await user.type(nameBox(), "custimer");
     const alert = await screen.findByText("Similar terms already exist");
     const box = alert.closest("[role=status]") as HTMLElement;
     const rows = within(box).getAllByRole("listitem");
@@ -501,7 +501,7 @@ describe("similar terms and related terms", () => {
     expect(link).toHaveAttribute("target", "_blank");
     // One debounced request for the whole word, in the chosen folder.
     expect(calls.similar).toHaveLength(1);
-    expect(calls.similar[0]?.get("name")).toBe("custmer");
+    expect(calls.similar[0]?.get("name")).toBe("custimer");
     expect(calls.similar[0]?.get("folder_id")).toBe("acme-id");
   });
 

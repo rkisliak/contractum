@@ -141,7 +141,7 @@ test("glossary routes and overlays have no serious axe violations", async ({
   const urls = [
     "/glossary",
     "/glossary/terms",
-    "/glossary/terms?q=custmer",
+    "/glossary/terms?q=custimer",
     "/glossary/terms?q=client",
     "/glossary/terms?letter=C",
     "/glossary/terms?state=any&classification=internal&pii=yes",

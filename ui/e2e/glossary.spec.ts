@@ -249,9 +249,9 @@ test.describe.serial("glossary personas", () => {
 
     // A typo still finds the Organization's term.
     issues.reset();
-    await search(page, "custmer");
+    await search(page, "custimer");
     await expect(termLink(page, "Customer ID")).toBeVisible();
-    await expectCleanPage(page, issues, "search custmer", { h1: "Glossary" });
+    await expectCleanPage(page, issues, "search custimer", { h1: "Glossary" });
 
     // Propose a term: the only folder the editor may propose in is preselected.
     issues.reset();

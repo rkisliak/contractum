@@ -103,7 +103,7 @@ async function glossaryAreas(page: Page, issues: IssueCollector) {
   await expect(
     page.getByRole("navigation", { name: "Filter by first letter" }),
   ).toBeVisible();
-  await visit(page, issues, "/glossary/terms?q=custmer", { h1: "Glossary" });
+  await visit(page, issues, "/glossary/terms?q=custimer", { h1: "Glossary" });
   await expect(main.getByRole("link", { name: "Customer ID" })).toBeVisible();
   await visit(page, issues, "/glossary/terms?letter=C&state=any", {
     h1: "Glossary",

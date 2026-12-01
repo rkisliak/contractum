@@ -625,7 +625,7 @@ async def test_terms_are_visible_down_the_chain_and_hidden_from_a_sibling_team(
     assert j.ids["main"] not in {i["id"] for i in await _search(j, j.reader_b, q=tok)}
     assert j.ids["main"] not in {i["id"] for i in await _search(j, j.reader_b, q=tok, state="any")}
 
-    typo = await _search(j, j.reader_a, q=f"custmer balanse {tok}")
+    typo = await _search(j, j.reader_a, q=f"custimer balancr {tok}")
     assert j.ids["main"] in {i["id"] for i in typo}, typo
     synonym = await _search(j, j.reader_a, q=f"client funds {tok}")
     hit = next(i for i in synonym if i["id"] == j.ids["main"])

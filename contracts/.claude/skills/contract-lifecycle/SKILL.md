@@ -27,7 +27,9 @@ apply; this skill does not repeat them.
 4. **Lock order for every lifecycle write** (`versions.lock_contract`, `lock_version`):
    the contract row first (`FOR NO KEY UPDATE`; `FOR UPDATE` for delete), then the version or
    draft rows, then referenced contracts (`FOR KEY SHARE`, sorted by id,
-   `references.index_references`).
+   `references.index_references`), then at publish the bound glossary terms (`FOR SHARE`, sorted
+   by id, `glossary.facts.recheck_term_facts`). Glossary writers lock only term rows, never a
+   contract row, so there is no cycle.
    Every locked read uses `populate_existing` so a stale identity-map copy cannot hide a
    concurrent change. The Latest swap is **clear the old `is_latest`, flush, then set the new
    one**; reversing it trips the unique index. One `uow.audit(...)` per operation, metadata only.
@@ -95,6 +97,14 @@ apply; this skill does not repeat them.
      scopes the resolver read before the gate (never an identity call under the lock). A fact that
      got worse (target version unpublished, target deleted) is the same 409 `baseline-changed`; a
      better one is accepted, so mutually linking publishes still both succeed.
+   - Glossary bindings (BIND-03): the term facts are resolved strictly before the gate
+     (`versions._resolve_terms`: 503 `glossary-unavailable` on a failure, 422
+     `glossary-facts-too-large` over the wire budget). After the link-facts re-check, (g4)
+     `recheck_term_facts` locks the bound `glossary_term` rows `FOR SHARE` in id order (approve
+     and deprecate hold them `FOR UPDATE`) and recomputes the facts; any `(state, version)`
+     difference is 409 `glossary-changed`, equality and not "worse", because the stored report
+     and the index must name the same versions. (g5) `index_term_bindings` writes the
+     `contract_term_binding` rows. Never resolve term facts with the caller's scopes.
    - Save-mode runs (draft saves and `POST .../drafts/{draft_id}/validate`) send the same
      baseline, floor and link facts, so a saved draft's report already says which version publish
      needs.

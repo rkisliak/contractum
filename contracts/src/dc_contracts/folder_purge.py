@@ -24,7 +24,8 @@ has ended, so a live contract's immutable rows are never reachable):
 
 1. the Latest pointer of each purged contract is cleared (it is a composite foreign key into the
    versions about to go);
-2. ``contract_reference``, ``contract_ruleset_attachment`` rows of the purged contracts;
+2. ``contract_reference``, ``contract_term_binding`` and ``contract_ruleset_attachment`` rows of
+   the purged contracts;
 3. ended ``card_subscription`` rows (history) of the purged contracts and of the purged cards,
    from any card or contract: a pin of another card on a deleted contract has ended already, since
    a delete is refused while a pin is active;
@@ -80,6 +81,7 @@ from dc_contracts.models import (
     Contract,
     ContractReference,
     ContractRuleSetAttachment,
+    ContractTermBinding,
     ContractVersion,
     SubscriberCard,
     Template,
@@ -253,6 +255,9 @@ async def purge_folder(
         )
         await session.execute(
             delete(ContractReference).where(ContractReference.source_contract_id.in_(contract_ids))
+        )
+        await session.execute(
+            delete(ContractTermBinding).where(ContractTermBinding.contract_id.in_(contract_ids))
         )
         await session.execute(
             delete(ContractRuleSetAttachment).where(

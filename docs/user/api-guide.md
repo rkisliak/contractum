@@ -1174,6 +1174,9 @@ mail test returns the same codes as its `outcome`. Each code and what to check i
 | `urn:dc:problem:validation-unavailable` | 503 | Validation cannot answer now. Nothing was published. Retry after the `Retry-After` time. |
 | `urn:dc:problem:rules-changed` | 409 | The attached rule sets changed during the publish. Nothing was published. Retry. |
 | `urn:dc:problem:baseline-changed` | 409 | The previous version or a linked contract changed during the publish. Nothing was published. Retry. |
+| `urn:dc:problem:glossary-changed` | 409 | A glossary term the document binds was approved or deprecated during the publish. Nothing was published. Retry. |
+| `urn:dc:problem:glossary-unavailable` | 503 | The glossary terms the document binds could not be checked. Nothing was published. Retry later. |
+| `urn:dc:problem:glossary-facts-too-large` | 422 | The glossary terms the document binds carry too much data for one check, for example many terms with long allowed-value lists. Bind fewer terms or split the contract. |
 | `urn:dc:problem:validation-report-not-recorded` | 404 | This version was published before validation reports were stored. |
 | `urn:dc:problem:rule-set-not-attachable` | 422 | The rule set is not a published rule set visible at this folder. |
 
@@ -1293,7 +1296,7 @@ Reports also carry a `glossary` section with one row for each column binding, in
 ```
 
 - `version` is the exact term version the binding resolved to when the check ran, for example
-  `"2.3"` for a binding to major 2. It is `null` when nothing resolved.
+  `"2.3"` for a binding to major 2. A binding that resolved to nothing has `null`.
 - `state` is `approved`, `superseded` (an older major of the term), `deprecated`, `proposed` (a
   term that was never approved), `not_found` or `unverifiable` (the term could not be looked up).
 - A term counts only when it lives in the contract's folder or a folder above it. A term anywhere
@@ -1312,7 +1315,9 @@ When a **contract publish** is refused, the type tells you what to do:
 | --- | --- | --- |
 | `contract-validation-failed` (422) | The document fails its ODCS schema, an enforced mandatory rule, an attached error-severity rule or the breaking-change check. | Read `report`, fix the draft, publish again. |
 | `validation-unavailable` (503) | Validation could not give a verdict. | Retry later. Publishing never passes without a verdict. |
-| `rules-changed` or `baseline-changed` (409) | Something the check relied on changed before the publish finished. | Retry the publish. |
+| `rules-changed`, `baseline-changed` or `glossary-changed` (409) | Something the check relied on changed before the publish finished. | Retry the publish. |
+| `glossary-unavailable` (503) | The bound glossary terms could not be checked. | Retry later. A publish never passes on unchecked terms. |
+| `glossary-facts-too-large` (422) | The bound terms carry too much data for one check. | Bind fewer terms or split the contract. |
 | `precondition-failed` (412) | The draft changed since you read it. | Fetch the draft and its new `ETag`, then retry. |
 
 When a **rule-set publish** is refused with 422, the slug depends on the problems found:

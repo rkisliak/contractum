@@ -263,10 +263,31 @@ serves them back, byte for byte.
   9. The link-facts re-check (`link_facts.recheck_link_facts`): target version rows are locked
      `FOR KEY SHARE` and the facts recomputed with the pre-gate scopes. A fact that got worse is
      also 409 `baseline-changed`; a better one is accepted.
-  10. The write.
+  10. (g4) The term-facts re-check (`glossary.facts.recheck_term_facts`): the bound
+      `glossary_term` rows are locked `FOR SHARE` in id order (approve and deprecate hold them
+      `FOR UPDATE`; two publishes share the lock) and the facts recomputed. Any `(state, version)`
+      difference is 409 `glossary-changed`.
+  11. (g5) `glossary.usage.index_term_bindings`: one `contract_term_binding` row per binding.
+  12. The write.
 - The gate is fail-closed: an outage, timeout, 5xx or a different hash is 503
   `validation-unavailable`, and a verdict that is not publishable is 422
   `contract-validation-failed`. Nothing publishes without a verdict.
+- Glossary term facts (BIND-02, `glossary/facts.py`): `resolve_term_facts(session, document,
+  chain_ids)` answers every distinct `(term, major)` of the document in one statement, in the
+  contract folder's chain only (`chain_of(facts.ancestor_ids, facts.id)`), with no caller and no
+  identity call: `approved`, `superseded`, `deprecated`, `proposed` or `not_found` (a term outside
+  the chain is `not_found` like an unknown id). Facts carry ids, the version and the spec fields,
+  never meaning, examples or synonyms. Every run sends them as `term_facts` keyed by
+  `dc_odcs.term_fact_key`, measured by `within_budget` against `dc_odcs.TERM_WIRE_MAX_BYTES` on
+  the payload's own encoding. Save and draft validate are advisory (a failure or an over-budget
+  set sends none); publish (`draft_term_resolver` on the `GateContext`, resolved in
+  `versions._resolve_terms`) is strict: a failure is 503 `glossary-unavailable`, over budget 422
+  `glossary-facts-too-large`, both before any lock.
+- Where used (`glossary/usage.py`, table `contract_term_binding`, migration 0023): one row per
+  binding of each published version (contract, version, folder, `ancestor_ids` GIN,
+  Organization, term id and major, `resolved_version`, pointers, column name, `backfilled`),
+  written at (g5), never updated, deleted only by the folder purge. Migration 0023 backfilled the
+  versions published before it (`system:contracts-migration-0023`).
 - Rule-set attachments (`attachments.py`, `api/attachments.py`):
   `GET|PUT|DELETE /contracts/{contract_id}/rule-sets[/{rule_set_id}]`.
   - Visibility is decided by validation with the caller's own bearer
@@ -446,6 +467,8 @@ serves them back, byte for byte.
   contracts, archived cards, terms that were only ever rejected or withdrawn
   (`glossary_terms_withdrawn`) and an Organization folder's abbreviation list
   (`glossary_abbreviations`, kept while a term of the Organization is left below) are leftovers.
+- The purge deletes `contract_term_binding` rows with the contract's references, before the
+  versions.
 - The purge removes the leftovers and their history in one transaction under the
   transaction-local `dc.folder_purge` setting that migrations 0017 and 0020 teach the version, pin
   and glossary delete triggers (honoured only for soft-deleted contracts, for ended pins of
@@ -588,6 +611,9 @@ lint-imports` enforces it.
   name, all or nothing, one event, refusals), `test_glossary_abbreviations.py` (lists read inside
   their Organization, curation, search keys, list changes racing term writes),
   `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
+  `test_term_facts.py` (term fact states, one statement, the chain, two publishers alike),
+  `test_publish_term_recheck.py` (the publish re-check race, 503, 422, the where-used rows),
+  `test_migration_0023.py` (the where-used table and its backfill),
   `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_term_matches.py`,
   `test_glossary_compat.py`, `test_glossary_cursor.py`, `test_glossary_history.py`,
   `test_glossary_queue.py` and

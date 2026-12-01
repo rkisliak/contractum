@@ -252,7 +252,11 @@ break the invariants:
 
 1. the `contract` row (`FOR NO KEY UPDATE`; `FOR UPDATE` for delete and restore);
 2. the version or draft rows;
-3. any linked contracts (`FOR KEY SHARE`, sorted by id).
+3. any linked contracts (`FOR KEY SHARE`, sorted by id);
+4. at publish, the bound glossary terms (`FOR SHARE`, sorted by id).
+
+Glossary writers (approve, deprecate) lock only term rows and never a contract row, so a publish
+and a glossary write cannot deadlock.
 
 Subscribing a card takes the same contract lock, so a pin and an unpublish never both succeed.
 
@@ -296,6 +300,9 @@ the page.
    - Down, slow, 5xx, an unexpected 4xx, or an answer for different bytes (hash mismatch) →
      **503 `validation-unavailable`**. No verdict means no publish. When no gate is installed at
      all, the fallback `FailClosedGate` refuses as well.
+   - Before the call, the service resolves the bound glossary terms in the contract's folder chain
+     (see [04](04-validation-and-rules.md)). A failing lookup is **503 `glossary-unavailable`**,
+     and facts over the wire budget are **422 `glossary-facts-too-large`**. Nothing is locked yet.
 4. **Locks.** Now the service locks the contract row, and then the draft row.
 5. **Re-checks under the lock.** Each check answers with its own status:
    - The `If-Match` and the content hash must still match what was gated. An edit during the gate
@@ -310,6 +317,14 @@ the page.
      `contract_reference`. The link facts are then recomputed from the database. A fact that got
      *worse* since the gate is also **409 `baseline-changed`**, for example a linked version that
      was unpublished or a linked contract that was deleted. A fact that got better is accepted.
+   - **Glossary re-check.** The bound `glossary_term` rows are locked `FOR SHARE`, sorted by id.
+     Approve and deprecate hold the term row `FOR UPDATE` while they change it, so the publish
+     waits for them, while two publishes binding the same term share the lock. The term facts are
+     then recomputed. Any change in a binding's state or version since the gate is
+     **409 `glossary-changed`**, because the stored report and the where-used index must name the
+     same versions.
+   - **Where-used index.** One `contract_term_binding` row per binding records the version it
+     resolved to (migration 0023 backfilled the versions published before it).
    Every 409 here means "retry". The retry validates against the new state.
 6. **Write.**
    - The draft row becomes `published`, with its SemVer columns, `published_at` and

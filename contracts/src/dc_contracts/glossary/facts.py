@@ -59,12 +59,14 @@ class TermFacts:
     """The facts sent with a run, plus what a publish needs to re-check and index them.
 
     ``facts`` is keyed by ``term_fact_key``; ``bindings`` are the document's bindings in document
-    order; ``term_ids`` are the distinct bound term ids in id order (the rows the publish locks).
+    order; ``term_ids`` are the distinct bound term ids in id order (the rows the publish locks);
+    ``chain_ids`` is the folder chain the facts were resolved in (the re-check uses the same one).
     """
 
     facts: dict[str, dict[str, Any]]
     bindings: tuple[TermBinding, ...] = ()
     term_ids: tuple[uuid.UUID, ...] = ()
+    chain_ids: tuple[uuid.UUID, ...] = ()
 
 
 def chain_of(ancestor_ids: Sequence[uuid.UUID], folder_id: uuid.UUID) -> tuple[uuid.UUID, ...]:
@@ -174,7 +176,7 @@ async def facts_for_bindings(
     """``TermFacts`` for already extracted bindings (the backfill and the re-check use it)."""
     pairs = sorted({(uuid.UUID(b.term_id), b.major) for b in bindings})
     if not pairs:
-        return TermFacts(facts={}, bindings=tuple(bindings))
+        return TermFacts(facts={}, bindings=tuple(bindings), chain_ids=tuple(chain_ids))
     found = await _resolve_pairs(session, pairs, chain_ids)
     facts = {
         term_fact_key(str(term_id), major): found.get((term_id, major))
@@ -185,6 +187,7 @@ async def facts_for_bindings(
         facts=facts,
         bindings=tuple(bindings),
         term_ids=tuple(sorted({term_id for term_id, _ in pairs})),
+        chain_ids=tuple(chain_ids),
     )
 
 
@@ -205,9 +208,11 @@ def _comparable(facts: TermFacts) -> dict[str, tuple[Any, Any]]:
 
 
 async def recheck_term_facts(
-    session: AsyncSession, facts: TermFacts, chain_ids: Sequence[uuid.UUID]
+    session: AsyncSession, facts: TermFacts, chain_ids: Sequence[uuid.UUID] | None = None
 ) -> bool:
     """Lock the bound terms ``FOR SHARE`` in id order and recompute; True when nothing changed.
+
+    ``chain_ids`` defaults to the chain the facts were resolved in.
 
     Glossary writers (approve, deprecate) hold the term row ``FOR UPDATE`` while they change it
     and its versions, so the lock waits for them; the fresh statement afterwards sees what they
@@ -223,7 +228,8 @@ async def recheck_term_facts(
         .order_by(GlossaryTerm.id)
         .with_for_update(read=True)
     )
-    now = await facts_for_bindings(session, facts.bindings, chain_ids)
+    chain = facts.chain_ids if chain_ids is None else tuple(chain_ids)
+    now = await facts_for_bindings(session, facts.bindings, chain)
     return _comparable(now) == _comparable(facts)
 
 

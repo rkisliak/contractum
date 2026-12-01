@@ -1,9 +1,16 @@
 // Design screenshots (data-contracts-enterprise): home, /folders, a folder page and its contracts,
-// /contracts, a contract and its versions, the rule set editor, the audit log and the Mail settings tab, written to test-results/design/<page>-<project>.png in both the
-// light (chromium) and dark (chromium-dark) projects for a visual review. Read-only. A second test
-// shoots contract authoring (the New contract form in YAML and JSON, the draft editor).
+// /contracts, a contract and its versions, the rule set editor, the audit log and the Mail settings
+// tab, written to test-results/design/<page>-<project>.png in both the light (chromium) and dark
+// (chromium-dark) projects for a visual review. Read-only. A second test shoots contract authoring
+// (the New contract form in YAML and JSON, the draft editor), a third the Glossary.
 import { expect, pasteIntoEditor, test } from "./fixtures";
-import { adminApi, signIn } from "./journey-helpers";
+import { adminApi, findDemo, signIn, type Demo } from "./journey-helpers";
+import {
+  ACME_STEWARD,
+  ensurePersonas,
+  LEDGER_EDITOR,
+  signInAs,
+} from "./personas";
 
 type Page_<T> = { items: T[] };
 type Folder = { id: string; path: string; kind: string };
@@ -226,5 +233,95 @@ test("design screenshots of contract authoring", async ({ page }, info) => {
         .catch(() => undefined);
     }
     await shot("draft-editor");
+  }
+});
+
+// The Glossary for the docs (Phase 20), as the people who use it: the Ledger Team editor's Terms
+// list with the A-Z strip and its propose form with the live ODCS preview, and the Acme Data
+// steward's Home with the glossary tasks, the "Customer ID" term page and the review page of the
+// demo change to "Order total" (a diff). Each at 1440 (the docs pictures) and 390 (the phone
+// review), one window each, after the rows have loaded.
+test("design screenshots of the glossary", async ({ page }, info) => {
+  test.setTimeout(300_000);
+  const api = await adminApi();
+  let demo: Demo;
+  try {
+    demo = await findDemo(api);
+    await ensurePersonas(api, [LEDGER_EDITOR, ACME_STEWARD]);
+  } finally {
+    await api.dispose();
+  }
+  const settled = async () => {
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.waitForLoadState("networkidle").catch(() => undefined);
+    await expect(page.locator("[aria-busy='true']")).toHaveCount(0, {
+      timeout: 15_000,
+    });
+  };
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 960 });
+    const suffix = width === 390 ? "-390" : "";
+    const shot = (name: string) =>
+      page.screenshot({
+        path: `test-results/design/${name}${suffix}-${info.project.name}.png`,
+        fullPage: false,
+      });
+
+    await page.context().clearCookies();
+    await signInAs(page, ACME_STEWARD);
+    await settled();
+    await expect(
+      page.getByRole("heading", { name: "Your glossary tasks" }),
+    ).toBeVisible();
+    await shot("home-glossary");
+
+    await page.goto(`/glossary/terms/${demo.term.id}`);
+    await settled();
+    await expect(page.getByRole("heading", { name: "Meaning" })).toBeVisible();
+    await shot("glossary-term");
+
+    await page.goto(`/glossary/review/${demo.proposal}`);
+    await settled();
+    await expect(page.getByRole("heading", { name: "Changes" })).toBeVisible();
+    await shot("glossary-review");
+
+    await page.context().clearCookies();
+    await signInAs(page, LEDGER_EDITOR);
+    await page.goto("/glossary/terms");
+    await settled();
+    await expect(
+      page.getByRole("navigation", { name: "Filter by first letter" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("table", { name: "Terms" }).locator("tbody tr").first(),
+    ).toBeVisible();
+    await shot("glossary-terms");
+
+    await page.goto("/glossary/terms/new");
+    await settled();
+    await page.getByRole("textbox", { name: "Name" }).fill("Refund reason");
+    await page
+      .getByRole("textbox", { name: "Meaning" })
+      .fill(
+        "Why the merchant gave a customer their money back, as one of the agreed reason codes.",
+      );
+    const synonyms = page.getByRole("textbox", { name: "Synonyms" });
+    await synonyms.fill("Refund code");
+    await synonyms.press("Enter");
+    await page
+      .getByRole("combobox", { name: "Logical type" })
+      .selectOption("string");
+    const allowed = page.getByRole("textbox", { name: "Allowed values" });
+    for (const value of ["damaged", "late", "not_received"]) {
+      await allowed.fill(value);
+      await allowed.press("Enter");
+    }
+    // Leave the fields by clicking the heading, so no focus ring or open list is in the picture.
+    await page.getByRole("heading", { level: 1 }).first().click();
+    await page.waitForLoadState("networkidle").catch(() => undefined);
+    await expect(page.locator("[aria-busy='true']")).toHaveCount(0);
+    await shot("glossary-propose");
   }
 });

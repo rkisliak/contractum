@@ -436,10 +436,10 @@ its second prefix, `/api/v1/glossary` (the routes below start with it, not with
   number follows the current approved version. A lower classification is flagged and needs
   `glossary:approve-downgrade`, which only the Global admin holds.
   `POST /terms/{term_id}/change-check` answers the same verdict without writing.
-- **Decisions.** A pending proposal ends once: approved, rejected with a reason
-  (`POST /proposals/{version_id}/reject`, the same approvers and four-eyes rule, the reason kept
-  on the version and out of the event), or withdrawn by its proposer
-  (`POST /proposals/{version_id}/withdraw`). Each one locks the term row and reads the proposal
+- **Decisions.** A pending proposal ends once: approved, rejected or withdrawn.
+  `POST /proposals/{version_id}/reject` takes a reason and has the same approvers and four-eyes
+  rule as approve; the reason stays on the version and out of the event. Only the proposer
+  withdraws (`POST /proposals/{version_id}/withdraw`). Each decision locks the term row and reads the proposal
   again, so a second decision gets 409 `term-proposal-decided`. A rejected or withdrawn term that
   was never approved is proposed again on the same id through `POST /terms/{term_id}/proposals`.
 - **Deprecation.** `POST /terms/{term_id}/deprecate` ends an approved term for good, optionally

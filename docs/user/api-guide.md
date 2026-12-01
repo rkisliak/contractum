@@ -840,6 +840,39 @@ DELETE /api/v1/glossary/organizations/{organization_id}/abbreviations/{abbreviat
 - When the Organization folder is deleted, its list goes with it. The list never blocks the
   delete, and the deletion check counts it under `purges` as `glossary_abbreviations`.
 
+### Find terms that match column names
+
+The contract editor asks which glossary terms a contract's columns look like. Send the contract's
+folder and the column names:
+
+```text
+POST /api/v1/glossary/term-matches
+{"folder_id": "019b2c4d-0000-7a1b-9c2d-3e4f5a6b7c8d",
+ "columns": ["cust_id", "order_total", "notes"]}
+```
+
+```json
+{"columns": [{"column": "cust_id", "more": false,
+              "terms": [{"id": "019b2c4d-7e8f-7a1b-9c2d-3e4f5a6b7c8d", "name": "Customer ID",
+                         "state": "approved", "major": 1, "matched_on": "abbreviation",
+                         "meaning_preview": "The id of a customer.",
+                         "logical_type": "string", "classification": "internal"}]}]}
+```
+
+- A column matches a term when its name compares equal to the term's name, a synonym or an
+  abbreviation spelling, the way names compare for one name per folder chain. A close spelling
+  never matches.
+- Only terms you may read match: approved terms, and proposed terms where you may read
+  proposals. They must be in the contract's folder or a folder above it. Terms in sibling folders,
+  in folders below or in another Organization never match.
+- `matched_on` is `name`, `synonym` or `abbreviation`. Each column lists up to 5 terms, approved
+  first. `more` is true when the column matched more terms than that.
+- Only columns with a match are in the answer, in the order you sent them. There is no count.
+- `columns` takes at most 1000 names of 1 to 512 characters, without control characters. More is
+  422 `validation-error`, never a shortened answer.
+- A folder you cannot read answers 404, like a folder that does not exist. The call changes
+  nothing and is not audited.
+
 ## Read the audit trail
 
 `GET /api/v1/audit/events` shows who changed, read or was refused what, and when. For example,

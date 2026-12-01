@@ -1510,6 +1510,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/glossary/term-matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find glossary terms that match column names
+         * @description The terms each column name looks like: an approved or proposed term you may see, in the
+         *     folder or a folder above it, whose name, synonym or abbreviation spelling has the same
+         *     normalised key as the column name. Exact keys only, never a near spelling. Writes nothing.
+         */
+        post: operations["glossary_term_matches_api_v1_glossary_term_matches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/glossary/terms": {
         parameters: {
             query?: never;
@@ -4950,6 +4972,19 @@ export interface components {
             reason_codes: string[];
         };
         /**
+         * GlossaryColumnMatchOut
+         * @description The terms one column name looks like, best first. ``more`` is true when there were more
+         *     than the ones listed.
+         */
+        GlossaryColumnMatchOut: {
+            /** Column */
+            column: string;
+            /** More */
+            more: boolean;
+            /** Terms */
+            terms: components["schemas"]["GlossaryMatchedTermOut"][];
+        };
+        /**
          * GlossaryConfirmIn
          * @description Optional new review date (``YYYY-MM-DD``, today or later). Defaults to 12 months after
          *     today (UTC).
@@ -5034,6 +5069,35 @@ export interface components {
              * Format: uuid
              */
             similar_term_id: string;
+        };
+        /**
+         * GlossaryMatchedTermOut
+         * @description A term a column looks like: its head version's summary (approved, else the proposal) and
+         *     which key matched (``name``, ``synonym`` or ``abbreviation``).
+         */
+        GlossaryMatchedTermOut: {
+            /** Classification */
+            classification: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Logical Type */
+            logical_type: string;
+            /** Major */
+            major: number;
+            /**
+             * Matched On
+             * @enum {string}
+             */
+            matched_on: "name" | "synonym" | "abbreviation";
+            /** Meaning Preview */
+            meaning_preview: string;
+            /** Name */
+            name: string;
+            /** State */
+            state: string;
         };
         /**
          * GlossaryMyProposalItemOut
@@ -5581,6 +5645,28 @@ export interface components {
             kind: "synonym" | "abbreviation";
             /** Value */
             value: string;
+        };
+        /**
+         * GlossaryTermMatchesIn
+         * @description The contract's folder and the column names the editor wants hints for.
+         */
+        GlossaryTermMatchesIn: {
+            /** Columns */
+            columns?: string[];
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+        };
+        /**
+         * GlossaryTermMatchesOut
+         * @description Only the columns with at least one match, in the order they were sent. There is no
+         *     count.
+         */
+        GlossaryTermMatchesOut: {
+            /** Columns */
+            columns: components["schemas"]["GlossaryColumnMatchOut"][];
         };
         /**
          * GlossaryTermOut
@@ -15655,6 +15741,102 @@ export interface operations {
                 };
             };
             /** @description The name is missing or longer than 120 characters */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    glossary_term_matches_api_v1_glossary_term_matches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryTermMatchesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermMatchesOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many column names, or a name that is empty, too long or not plain text */
             422: {
                 headers: {
                     [name: string]: unknown;

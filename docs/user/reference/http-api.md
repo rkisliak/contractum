@@ -103,6 +103,7 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `GET` | `/api/v1/glossary/review-queue` | List the glossary proposals you may decide | `glossary:list` | yes |
 | `GET` | `/api/v1/glossary/review-queue/summary` | Count the glossary proposals you may decide, up to 100 | `glossary:list` | yes |
 | `GET` | `/api/v1/glossary/similar` | Find glossary terms similar to a name | `glossary:list` | yes |
+| `POST` | `/api/v1/glossary/term-matches` | Find glossary terms that match column names | `glossary:list` | yes |
 | `GET` | `/api/v1/glossary/terms` | List and search the glossary terms you can see | `glossary:list` | yes |
 | `GET` | `/api/v1/glossary/terms/{term_id}` | Get a glossary term | `glossary:list` | yes |
 | `POST` | `/api/v1/glossary/terms/{term_id}/change-check` | Check how the server would classify a glossary term change | `glossary:propose` | yes |

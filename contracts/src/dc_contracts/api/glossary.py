@@ -158,6 +158,13 @@ from dc_contracts.glossary.service import (
     visible_related_terms,
     withdraw_proposal,
 )
+from dc_contracts.glossary.term_matches import (
+    MAX_MATCH_COLUMN_CHARS,
+    MAX_MATCH_COLUMNS,
+    ColumnMatch,
+    MatchKind,
+    column_matches,
+)
 from dc_contracts.glossary.visibility import (
     READ,
     READ_APPROVED,
@@ -437,6 +444,59 @@ class GlossarySimilarOut(BaseModel):
     """At most 5 terms, exact matches first, then the most similar. There is no count."""
 
     items: list[GlossarySimilarItemOut]
+
+
+def _no_control_characters_at_all(value: str) -> str:
+    """A column name is one line of plain text: every control character is refused."""
+    if any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise ValueError("must not contain control characters")
+    return value
+
+
+ColumnName = Annotated[
+    str,
+    StringConstraints(min_length=1, max_length=MAX_MATCH_COLUMN_CHARS),
+    AfterValidator(_no_control_characters_at_all),
+]
+
+
+class GlossaryTermMatchesIn(BaseModel):
+    """The contract's folder and the column names the editor wants hints for."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    folder_id: uuid.UUID
+    columns: list[ColumnName] = Field(default_factory=list, max_length=MAX_MATCH_COLUMNS)
+
+
+class GlossaryMatchedTermOut(BaseModel):
+    """A term a column looks like: its head version's summary (approved, else the proposal) and
+    which key matched (``name``, ``synonym`` or ``abbreviation``)."""
+
+    id: uuid.UUID
+    name: str
+    state: str
+    major: int
+    matched_on: MatchKind
+    meaning_preview: str
+    logical_type: str
+    classification: str
+
+
+class GlossaryColumnMatchOut(BaseModel):
+    """The terms one column name looks like, best first. ``more`` is true when there were more
+    than the ones listed."""
+
+    column: str
+    terms: list[GlossaryMatchedTermOut]
+    more: bool
+
+
+class GlossaryTermMatchesOut(BaseModel):
+    """Only the columns with at least one match, in the order they were sent. There is no
+    count."""
+
+    columns: list[GlossaryColumnMatchOut]
 
 
 class GlossaryTermListOut(BaseModel):
@@ -1366,6 +1426,64 @@ async def similar_glossary_terms(
         session, scopes, name, facts.id, facts.ancestor_ids, exclude_term_id=exclude_term_id
     )
     return GlossarySimilarOut(items=[_similar_item(hit) for hit in found])
+
+
+@router.post(
+    "/term-matches",
+    summary="Find glossary terms that match column names",
+    response_model=GlossaryTermMatchesOut,
+    dependencies=[require("glossary:list")],
+    responses={
+        404: {"description": "Folder not found, or not visible to the caller"},
+        422: {
+            "description": "Too many column names, or a name that is empty, too long or not "
+            "plain text"
+        },
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def glossary_term_matches(
+    body: GlossaryTermMatchesIn,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+) -> GlossaryTermMatchesOut:
+    """The terms each column name looks like: an approved or proposed term you may see, in the
+    folder or a folder above it, whose name, synonym or abbreviation spelling has the same
+    normalised key as the column name. Exact keys only, never a near spelling. Writes nothing."""
+    authorizer = request.app.state.authorizer_factory(request)
+    try:
+        # The folder must be one whose terms the caller reads; identity records a refusal.
+        decision = await authorizer.check(request.state.principal, READ_APPROVED, body.folder_id)
+    except AuthorizerUnavailable as exc:
+        raise unavailable() from exc
+    facts = decision.folder
+    if decision.outcome is not Outcome.ALLOW or facts is None:
+        raise not_found()
+    # The contract folder and the folders above it: never a sibling or a folder below.
+    chain = [*facts.ancestor_ids, facts.id]
+    scopes = await load_term_scopes(request)
+    found = await column_matches(session, scopes, chain, body.columns)
+    return GlossaryTermMatchesOut(columns=[_column_match_out(match) for match in found])
+
+
+def _column_match_out(match: ColumnMatch) -> GlossaryColumnMatchOut:
+    return GlossaryColumnMatchOut(
+        column=match.column,
+        terms=[
+            GlossaryMatchedTermOut(
+                id=term.term_id,
+                name=term.name,
+                state=term.state,
+                major=term.major,
+                matched_on=term.matched_on,
+                meaning_preview=term.meaning_preview,
+                logical_type=term.logical_type,
+                classification=term.classification,
+            )
+            for term in match.terms
+        ],
+        more=match.more,
+    )
 
 
 def _queue_item(item: queue.QueueItem) -> GlossaryReviewQueueItemOut:

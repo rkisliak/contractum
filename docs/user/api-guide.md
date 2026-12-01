@@ -497,7 +497,7 @@ GET /api/v1/glossary/terms?letter=C&classification=confidential&pii=true
 ```
 
 - `q` finds a term by its name, a synonym, an abbreviation or a word of its meaning. It forgives
-  typos: "custmer" finds "Customer ID".
+  typos: "custimer" finds "Customer ID".
 - Built-in abbreviations work both ways: "cust id" finds "Customer ID", and so does
   "customer identifier".
 - A `q` of one or two characters matches the start of a name. `%` and `_` are plain characters.
@@ -547,7 +547,7 @@ term you can see. A conflict you cannot see is refused at approval.
 Look for similar terms before you propose one, for example while someone types a name:
 
 ```text
-GET /api/v1/glossary/similar?name=custmer%20id&folder_id={folder_id}
+GET /api/v1/glossary/similar?name=custimer%20id&folder_id={folder_id}
 ```
 
 ```json

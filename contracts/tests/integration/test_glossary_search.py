@@ -188,7 +188,7 @@ async def test_search_finds_names_with_typos_synonyms_abbreviations_and_meanings
         await create(stack, chain.team, term_body("A_B Code", owner))
 
         # A typo in the name still finds it; a name match carries no "matched".
-        typo = (await page(stack, reader, q="custmer"))["items"]
+        typo = (await page(stack, reader, q="custimer"))["items"]
         assert typo[0]["id"] == customer["id"]
         assert typo[0]["matched"] is None
         # The built-in abbreviations: "cust id" is a spelling of "customer id".

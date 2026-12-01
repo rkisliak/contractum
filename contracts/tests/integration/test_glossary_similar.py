@@ -112,7 +112,7 @@ async def test_similar_terms_carry_a_reason_and_a_blocking_flag(make_stack: Make
             await propose(stack, chain.team, editor, term_body("Customer Number", editor_id))
         )["id"]
 
-        typo = await items(stack, editor, "custmer id", chain.team)
+        typo = await items(stack, editor, "custimer id", chain.team)
         assert by_id(typo)[customer] == {
             "id": customer,
             "name": "Customer ID",
@@ -128,7 +128,7 @@ async def test_similar_terms_carry_a_reason_and_a_blocking_flag(make_stack: Make
         assert (same[0]["reason"], same[0]["blocking"]) == ("same_name", True)
 
         # Another open proposal warns too, but never blocks: only approval decides.
-        pending = by_id(await items(stack, editor, "Customer Numbr", chain.team))[number]
+        pending = by_id(await items(stack, editor, "Customer Nuumber", chain.team))[number]
         assert pending["state"] == "proposed"
         assert (pending["reason"], pending["blocking"]) == ("similar_to", False)
         exact_pending = by_id(await items(stack, editor, "customer number", chain.team))[number]

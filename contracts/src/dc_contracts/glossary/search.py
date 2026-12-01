@@ -13,7 +13,7 @@ Matching, for a non-empty query ``q`` (stripped):
 * 1 or 2 characters: names that start with ``q``, case-insensitive, ``%`` and ``_`` literal.
 * 3 or more: ``normalise_name(q)`` against the term's key rows (``glossary_term_key``: name,
   synonyms and their abbreviation spellings) by trigram word similarity at 0.4, set for the read
-  transaction only (the default 0.6 misses short typos such as "custmer"), or ``q`` against the
+  transaction only (the default 0.6 misses short typos such as "custimer"), or ``q`` against the
   head version's meaning (``websearch_to_tsquery('english', q)``). The best key row says which
   synonym or abbreviation matched.
 

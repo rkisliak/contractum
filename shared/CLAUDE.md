@@ -199,7 +199,10 @@ The platform libraries every service builds on. Each is its own uv workspace mem
   passes only. The binding extractor: `parse_term_binding_url` (the glossary URL path on any
   host, major only), `iter_properties` (every schema property, nested `properties` and `items`,
   iterative) and `extract_term_bindings` (raises `TooManyLinks` past `MAX_TERM_BINDINGS` = 1000).
-  `tests/golden/term_bindings.json` pins it against the contract link rules.
+  `tests/golden/term_bindings.json` pins it against the contract link rules. The term-fact wire
+  constants shared by contracts and validation: `term_fact_key(term_id, major)` (the canonical
+  `"<lowercase uuid>/<major>"`), `TERM_FACT_KEY_PATTERN`, `TERM_FACT_STATES` and
+  `TERM_WIRE_MAX_BYTES` (2 MiB, the most `term_facts` contracts sends in one run request).
 
 ### dc-rules
 
@@ -216,9 +219,11 @@ The platform libraries every service builds on. Each is its own uv workspace mem
   the start, done and end markers): the JSON-line wire between the sandbox and the worker.
 - `worker.py` (`serve`, `main`, the compile cache and the `RLIMIT_AS` limit): the subprocess main
   loop, run as `python -m dc_rules.worker`.
-- `cel-2` binds `previous`, `changes` and `refs` on top of cel-1's `this`, `contract` and `ctx`,
-  and adds the `dc.*` functions and the cel-2-only `ctx.operation` (`save` or `publish`; the worker
-  strips it for cel-1). A stored cel-1 version always compiles in the cel-1 environment, so its
+- `cel-2` binds `previous`, `changes` and `refs` on top of cel-1's `this`, `contract` and `ctx`.
+  `refs` holds `elements`, `servers`, `contracts`, `principals`, `teams` and `terms`
+  (`checks.EMPTY_REFS` when the caller has none; `probe_bindings` carries 100 entries of each,
+  so the scale probe exercises a rule over `refs.terms`). It also adds the `dc.*` functions and
+  the cel-2-only `ctx.operation` (`save` or `publish`; the worker strips it for cel-1). A stored cel-1 version always compiles in the cel-1 environment, so its
   semantics never change.
 - Only the validation worker imports the engine modules (`cel_engine`, `targets`, `evaluator`).
   The validation web process uses `model`, `ports`, `protocol` and `checks` and loads no engine.

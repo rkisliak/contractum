@@ -1524,8 +1524,9 @@ network only: OpenAPI never lists it, and the gateway does not route it.
   body. A caller cannot weaken governance by sending its own list of ancestors.
 - Validation is a pure function of the request. It parses the document bytes again itself and never
   calls the contracts service.
-- The service reads the body only after the policy has passed. The body cap is about 2.8 MB: two
-  documents, base64 encoded, plus the envelope.
+- The service reads the body only after the policy has passed. The body cap (`run_body_cap`) is
+  about 10 MB with the default document limit: two documents, base64 encoded, the envelope, the
+  link facts and the term-fact budget (`dc_odcs.TERM_WIRE_MAX_BYTES`, 2 MiB, plus 64 KiB).
 
 ```json
 {"mode": "publish", "contract_id": "...", "draft_id": "...", "media_type": "application/yaml",
@@ -1549,6 +1550,11 @@ network only: OpenAPI never lists it, and the gateway does not route it.
     refuses a run.
   - `stable_major_floor` is an integer: the highest stable major published so far, or `null`
     while only prereleases exist.
+- `term_facts` (optional) maps `"<term uuid>/<major>"` to what contracts resolved that bound term
+  major to: `state` (`approved`, `superseded`, `deprecated`, `proposed` or `not_found`) and, for a
+  resolved version, `term_id`, `major`, `version` and the spec fields. At most 1000 entries; a key
+  of another shape or an unknown field is 422. The report's `glossary` section lists each binding
+  with the version and state it resolved to.
 
 **The answer** carries these members:
 

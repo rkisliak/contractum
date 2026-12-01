@@ -8083,6 +8083,36 @@ export interface components {
             source: ("mandatory" | "explicit" | "adhoc") | "native";
         };
         /**
+         * ValidationGlossaryBindingOut
+         * @description One column binding and the exact term version it resolved to (BIND-05).
+         *
+         *     ``pointer`` is the JSON Pointer of the binding's ``url``. Identifiers, a version and a state
+         *     only: never the term's meaning and never a column value.
+         */
+        ValidationGlossaryBindingOut: {
+            /** Major */
+            major: number;
+            /** Pointer */
+            pointer: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "approved" | "superseded" | "deprecated" | "proposed" | "not_found" | "unverifiable";
+            /** Term Id */
+            term_id: string;
+            /** Version */
+            version: string | null;
+        };
+        /**
+         * ValidationGlossaryOut
+         * @description Every glossary binding of the document, in document order.
+         */
+        ValidationGlossaryOut: {
+            /** Bindings */
+            bindings: components["schemas"]["ValidationGlossaryBindingOut"][];
+        };
+        /**
          * ValidationLinkCountsOut
          * @description How many contract links are published, not published yet, missing or unchecked.
          */
@@ -8179,6 +8209,7 @@ export interface components {
             principals: components["schemas"]["ValidationRefCountsOut"];
             servers: components["schemas"]["ValidationRefCountsOut"];
             teams: components["schemas"]["ValidationRefCountsOut"];
+            terms?: components["schemas"]["ValidationTermCountsOut"] | null;
         };
         /** ValidationReportOut */
         ValidationReportOut: {
@@ -8189,6 +8220,7 @@ export interface components {
             findings_total: number;
             /** Findings Truncated */
             findings_truncated: boolean;
+            glossary?: components["schemas"]["ValidationGlossaryOut"] | null;
             ref_facts?: components["schemas"]["ValidationRefFactsSummaryOut"] | null;
             /** Rule Sets */
             rule_sets: components["schemas"]["ValidationRuleSetCountsOut"][];
@@ -8271,6 +8303,24 @@ export interface components {
             blocking_count: number;
             /** Publishable */
             publishable: boolean;
+        };
+        /**
+         * ValidationTermCountsOut
+         * @description How many glossary bindings resolved to each term fact state (BIND-05).
+         */
+        ValidationTermCountsOut: {
+            /** Approved */
+            approved: number;
+            /** Deprecated */
+            deprecated: number;
+            /** Not Found */
+            not_found: number;
+            /** Proposed */
+            proposed: number;
+            /** Superseded */
+            superseded: number;
+            /** Unverifiable */
+            unverifiable: number;
         };
     };
     responses: never;

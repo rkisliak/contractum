@@ -43,7 +43,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from dc_validation.compat import BaselineRef, build_compatibility, floor_from_version, version_text
-from dc_validation.facts import TermFactsIn, ValidationRefFactsIn, build_refs, summarise_refs
+from dc_validation.facts import (
+    TermFactsIn,
+    ValidationRefFactsIn,
+    build_refs,
+    glossary_section,
+    summarise_refs,
+)
 from dc_validation.ingest import parse_document
 from dc_validation.models import RuleSetVersion, ValidationRun
 from dc_validation.report import (
@@ -523,6 +529,7 @@ async def execute_run(
         native_findings=compat.findings,
         compatibility=compat.section,
         ref_facts=summarise_refs(refs),
+        glossary=glossary_section(parsed.document, refs),
     )
     pins = pins_of(resolved, deprecated)
     engine_version = sandbox.engine_version or NO_ENGINE

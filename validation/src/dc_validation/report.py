@@ -209,6 +209,17 @@ class ValidationLinkCountsOut(_Out):
     unverifiable: int
 
 
+class ValidationTermCountsOut(_Out):
+    """How many glossary bindings resolved to each term fact state (BIND-05)."""
+
+    approved: int
+    superseded: int
+    deprecated: int
+    proposed: int
+    not_found: int
+    unverifiable: int
+
+
 class ValidationRefFactsSummaryOut(_Out):
     """Counts per kind and state of the reference facts a run resolved.
 
@@ -220,6 +231,33 @@ class ValidationRefFactsSummaryOut(_Out):
     principals: ValidationRefCountsOut
     teams: ValidationRefCountsOut
     contracts: ValidationLinkCountsOut
+    # None only for a report stored before glossary bindings were resolved (Phase 22).
+    terms: ValidationTermCountsOut | None = None
+
+
+TermBindingState = Literal[
+    "approved", "superseded", "deprecated", "proposed", "not_found", "unverifiable"
+]
+
+
+class ValidationGlossaryBindingOut(_Out):
+    """One column binding and the exact term version it resolved to (BIND-05).
+
+    ``pointer`` is the JSON Pointer of the binding's ``url``. Identifiers, a version and a state
+    only: never the term's meaning and never a column value.
+    """
+
+    pointer: str
+    term_id: str
+    major: int
+    version: str | None
+    state: TermBindingState
+
+
+class ValidationGlossaryOut(_Out):
+    """Every glossary binding of the document, in document order."""
+
+    bindings: list[ValidationGlossaryBindingOut]
 
 
 class ValidationReportOut(_Out):
@@ -234,6 +272,8 @@ class ValidationReportOut(_Out):
     compatibility: ValidationCompatibilityOut | None = None
     # None only for a report stored before reference facts existed (D-157).
     ref_facts: ValidationRefFactsSummaryOut | None = None
+    # None only for a report stored before glossary bindings were resolved (Phase 22).
+    glossary: ValidationGlossaryOut | None = None
 
 
 class ValidationPinOut(_Out):
@@ -374,6 +414,7 @@ def build_report(
     native_findings: Sequence[ValidationFindingOut] = (),
     compatibility: ValidationCompatibilityOut | None = None,
     ref_facts: ValidationRefFactsSummaryOut | None = None,
+    glossary: ValidationGlossaryOut | None = None,
 ) -> ValidationReportOut:
     """Build the one report shape. Deterministic: the same input gives byte-identical output.
 
@@ -454,6 +495,7 @@ def build_report(
         ),
         compatibility=compatibility,
         ref_facts=ref_facts,
+        glossary=glossary,
     )
 
 

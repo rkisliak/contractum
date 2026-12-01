@@ -11952,6 +11952,74 @@
         "title": "ValidationFindingOut",
         "type": "object"
       },
+      "ValidationGlossaryBindingOut": {
+        "additionalProperties": false,
+        "description": "One column binding and the exact term version it resolved to (BIND-05).\n\n``pointer`` is the JSON Pointer of the binding's ``url``. Identifiers, a version and a state\nonly: never the term's meaning and never a column value.",
+        "properties": {
+          "major": {
+            "title": "Major",
+            "type": "integer"
+          },
+          "pointer": {
+            "title": "Pointer",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "approved",
+              "superseded",
+              "deprecated",
+              "proposed",
+              "not_found",
+              "unverifiable"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "term_id": {
+            "title": "Term Id",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "pointer",
+          "term_id",
+          "major",
+          "version",
+          "state"
+        ],
+        "title": "ValidationGlossaryBindingOut",
+        "type": "object"
+      },
+      "ValidationGlossaryOut": {
+        "additionalProperties": false,
+        "description": "Every glossary binding of the document, in document order.",
+        "properties": {
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationGlossaryBindingOut"
+            },
+            "title": "Bindings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bindings"
+        ],
+        "title": "ValidationGlossaryOut",
+        "type": "object"
+      },
       "ValidationLinkCountsOut": {
         "additionalProperties": false,
         "description": "How many contract links are published, not published yet, missing or unchecked.",
@@ -12163,6 +12231,16 @@
           },
           "teams": {
             "$ref": "#/components/schemas/ValidationRefCountsOut"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValidationTermCountsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -12202,6 +12280,16 @@
           "findings_truncated": {
             "title": "Findings Truncated",
             "type": "boolean"
+          },
+          "glossary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValidationGlossaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "ref_facts": {
             "anyOf": [
@@ -12454,6 +12542,46 @@
           "blocking_count"
         ],
         "title": "ValidationSummaryOut",
+        "type": "object"
+      },
+      "ValidationTermCountsOut": {
+        "additionalProperties": false,
+        "description": "How many glossary bindings resolved to each term fact state (BIND-05).",
+        "properties": {
+          "approved": {
+            "title": "Approved",
+            "type": "integer"
+          },
+          "deprecated": {
+            "title": "Deprecated",
+            "type": "integer"
+          },
+          "not_found": {
+            "title": "Not Found",
+            "type": "integer"
+          },
+          "proposed": {
+            "title": "Proposed",
+            "type": "integer"
+          },
+          "superseded": {
+            "title": "Superseded",
+            "type": "integer"
+          },
+          "unverifiable": {
+            "title": "Unverifiable",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "approved",
+          "superseded",
+          "deprecated",
+          "proposed",
+          "not_found",
+          "unverifiable"
+        ],
+        "title": "ValidationTermCountsOut",
         "type": "object"
       }
     },

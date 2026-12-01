@@ -496,11 +496,12 @@ appear.
 - `previous`: the baseline document (or `null`);
 - `changes`: the full classified change list;
 - `refs`: **reference facts** that validation builds once per run, before any rule runs. `refs`
-  holds five maps:
+  holds six maps:
   - `elements` and `servers`, resolved inside the document;
   - `contracts`, the link facts that `contracts` sends;
   - `principals` and `teams`, asked of `identity` with the caller's token and cached for
-    `DC_PRINCIPAL_CACHE_TTL_S` (45 s).
+    `DC_PRINCIPAL_CACHE_TTL_S` (45 s);
+  - `terms`, the glossary term facts that `contracts` sends (see below).
 
    Each value is `found`, `not_found` or `unverifiable`.
   **Only `not_found` can fail a rule.** At most `DC_MAX_REFS_PER_KIND` (200) elements, servers
@@ -508,6 +509,26 @@ appear.
   a key of `refs.contracts`. Contracts sends facts for the first 200 links only, and each link
   without a fact is `unverifiable`. No link is left out, so a rule over the links never passes
   on a shortened list.
+
+**Glossary term facts.** `contracts` resolves every column binding of the document before the
+run and sends `term_facts` in the run request. Validation never calls `contracts`.
+
+- The resolution is structural. A term counts only when its folder is the contract's folder or a
+  folder above it. It never depends on the caller, so two publishers get the same facts. A term
+  anywhere else is `not_found`, the same as an unknown id.
+- The states are `approved`, `superseded`, `deprecated`, `proposed` and `not_found`. A resolved
+  fact names the exact version (`"M.m"`) and the spec fields a rule compares: logical type,
+  format, unit, classification, PII and allowed values. Never the meaning, examples or synonyms.
+- The wire key is canonical, `"<term uuid>/<major>"`. Validation maps every binding URL of the
+  document, on any host, to its key. `refs.terms` is keyed by the URL as written. A binding
+  without a fact is `unverifiable`, which never fails a rule.
+- `contracts` sends the facts only when their JSON is at most `dc_odcs.TERM_WIRE_MAX_BYTES`
+  (2 MiB). Over it, a save sends none (every binding is `unverifiable`), and a publish is refused.
+  `run_body_cap` adds the same budget plus 64 KiB, which `tests/repo/test_term_wire_caps_coupling.py`
+  proves.
+- At save, a failing lookup sends no facts. The report's `glossary` section lists each binding
+  with the version and state it resolved to, and `ref_facts.terms` counts them.
+- The batch dry run and drift pages send no term facts, so their bindings are `unverifiable`.
 
 `cel-2` rules also read `ctx.operation`. The value is `"publish"` in the publish gate and in the
 batch dry-run and drift evaluations, which judge stored versions as the gate would. The value is

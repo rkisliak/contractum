@@ -270,8 +270,9 @@ MAX_BINDING_URL_CHARS = 2048
 # Term facts on the contracts -> validation wire (Phase 22). Contracts resolves each distinct
 # ``(term id, major)`` of a document and sends it under the canonical key ``"<uuid>/<major>"``
 # (lowercase, ASCII, at most 43 characters), never under the author's raw URL. The ASCII-escaped
-# JSON of the whole ``term_facts`` member is at most ``TERM_WIRE_MAX_BYTES``: over it, a save sends
-# no facts and a publish is refused. Validation's ``run_body_cap`` adds the same budget as slack.
+# JSON of the whole ``term_facts`` member (as the run request encodes it) is at most
+# ``TERM_WIRE_MAX_BYTES``: over it, a save sends no facts and a publish is refused. Validation's
+# ``run_body_cap`` adds the same budget as slack.
 TERM_WIRE_MAX_BYTES = 2 * 1024 * 1024
 TERM_FACT_KEY_PATTERN = (
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[1-9][0-9]{0,5}$"

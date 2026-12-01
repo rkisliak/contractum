@@ -40,9 +40,12 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from dc_validation.ingest import rejection_to_problem
 from dc_validation.report import (
+    ValidationGlossaryBindingOut,
+    ValidationGlossaryOut,
     ValidationLinkCountsOut,
     ValidationRefCountsOut,
     ValidationRefFactsSummaryOut,
+    ValidationTermCountsOut,
 )
 
 _log = logging.getLogger(__name__)
@@ -237,6 +240,7 @@ def summarise_refs(refs: dict[str, Any]) -> ValidationRefFactsSummaryOut:
         )
 
     states = [fact.get("state") for fact in refs.get("contracts", {}).values()]
+    term_states = [fact.get("state") for fact in refs.get("terms", {}).values()]
     return ValidationRefFactsSummaryOut(
         elements=counts("elements"),
         servers=counts("servers"),
@@ -248,7 +252,39 @@ def summarise_refs(refs: dict[str, Any]) -> ValidationRefFactsSummaryOut:
             not_found=states.count("not_found"),
             unverifiable=states.count("unverifiable"),
         ),
+        terms=ValidationTermCountsOut(
+            approved=term_states.count("approved"),
+            superseded=term_states.count("superseded"),
+            deprecated=term_states.count("deprecated"),
+            proposed=term_states.count("proposed"),
+            not_found=term_states.count("not_found"),
+            unverifiable=term_states.count("unverifiable"),
+        ),
     )
+
+
+def glossary_section(document: Any, refs: dict[str, Any]) -> ValidationGlossaryOut:
+    """The report's ``glossary`` section: each binding, in document order, with what it resolved to.
+
+    ``refs["terms"]`` (from ``term_facts``) holds the fact for every binding URL, so a binding with
+    no fact cannot occur; it would read ``unverifiable``. Ids, majors, versions and states only.
+    """
+    terms: dict[str, Any] = refs.get("terms", {})
+    rows: list[ValidationGlossaryBindingOut] = []
+    for binding in extract_term_bindings(document):
+        raw = string_at(document, binding.pointer)
+        fact = terms.get(raw, {}) if raw is not None else {}
+        version = fact.get("version")
+        rows.append(
+            ValidationGlossaryBindingOut(
+                pointer=binding.pointer,
+                term_id=binding.term_id,
+                major=binding.major,
+                version=version if isinstance(version, str) else None,
+                state=fact.get("state", "unverifiable"),
+            )
+        )
+    return ValidationGlossaryOut(bindings=rows)
 
 
 def contract_facts(
@@ -344,6 +380,7 @@ __all__ = [
     "ValidationTermFactIn",
     "build_refs",
     "contract_facts",
+    "glossary_section",
     "resolve_people",
     "summarise_refs",
     "term_facts",

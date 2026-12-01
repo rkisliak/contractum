@@ -92,6 +92,7 @@ the engine.
     skipped.
 - `src/dc_validation/report.py`: the report model and builder. Every text in it is a rule author's
   static message or a fixed text per error code or structural keyword, never a document value.
+  The optional `glossary` section and `ref_facts.terms` are None in reports stored before Phase 22.
   Changing the report shape means changing `docs/user/api-guide.md` ("Validation reports") and
   `docs/dev/api-design-decisions.md` ("Validation runs and reports"); contracts passes the report
   through as JSON.
@@ -185,6 +186,14 @@ the engine.
   teams. The routes pass `request.app.state.authorizer_factory(request)`, so identity sees the
   caller's token. Values are tri-state with a `max_refs_per_kind` cap, `unverifiable` never fails
   a rule, and the stored report gets counts only (`report.ref_facts`).
+- Glossary term facts (BIND-02): `ValidationRunIn.term_facts` (`ValidationTermFactIn`, keys
+  `dc_odcs.TERM_FACT_KEY_PATTERN`, at most `MAX_TERM_BINDINGS`; field caps restate contracts'
+  `glossary/fields.py`) is carried by `RunRequest` to `facts.term_facts`, which keys `refs.terms`
+  by every binding URL as written (any host) and marks a binding without a fact `unverifiable`.
+  `run_body_cap` adds `_TERM_SLACK` (`TERM_WIRE_MAX_BYTES` + 64 KiB), pinned by
+  `tests/repo/test_term_wire_caps_coupling.py`. The report's `glossary` section
+  (`facts.glossary_section`: pointer, term id, major, version, state per binding) and
+  `ref_facts.terms` counts carry ids, versions and states only. Batch dry runs send no term facts.
 
 ### Rule impact (batch)
 

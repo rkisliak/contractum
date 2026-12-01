@@ -1281,6 +1281,26 @@ published version. It lists each change as `breaking`, `warning` or `info` and g
 `required_bump`. A breaking change needs a new major version. Otherwise, the report carries the
 blocking finding `semver-breaking-change`.
 
+Reports also carry a `glossary` section with one row for each column binding, in document order:
+
+```json
+"glossary": {
+  "bindings": [
+    {"pointer": "/schema/0/properties/2/authoritativeDefinitions/0/url",
+     "term_id": "0198...", "major": 2, "version": "2.3", "state": "approved"}
+  ]
+}
+```
+
+- `version` is the exact term version the binding resolved to when the check ran, for example
+  `"2.3"` for a binding to major 2. It is `null` when nothing resolved.
+- `state` is `approved`, `superseded` (an older major of the term), `deprecated`, `proposed` (a
+  term that was never approved), `not_found` or `unverifiable` (the term could not be looked up).
+- A term counts only when it lives in the contract's folder or a folder above it. A term anywhere
+  else is `not_found`, the same as an unknown id. Who runs the check does not change the answer.
+- The section holds ids, versions and states only, never a term's meaning.
+- `ref_facts.terms` counts the bindings per state.
+
 To read the report a version was published with, call
 `GET /api/v1/contracts/contracts/{contract_id}/versions/{ref}/validation-report`.
 

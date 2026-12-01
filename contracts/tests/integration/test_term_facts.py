@@ -211,3 +211,65 @@ async def test_a_sibling_folder_chain_sees_its_own_term_only(make_stack: MakeSta
             "term_id": team_term,
             "major": 1,
         }
+
+
+def bound_yaml(odcs_id: str, approved_term: str, proposed_term: str) -> bytes:
+    base = "https://anything.example/api/v1/glossary/terms"
+    return (
+        f'apiVersion: v3.2.0\nkind: DataContract\nid: {odcs_id}\nversion: "1.0.0"\n'
+        "status: draft\nname: Orders\nschema:\n  - name: orders\n    properties:\n"
+        "      - name: total\n        logicalType: string\n"
+        "        authoritativeDefinitions:\n"
+        f"          - type: glossary\n            url: {base}/{approved_term}/versions/1\n"
+        "      - name: pending\n        logicalType: string\n"
+        "        authoritativeDefinitions:\n"
+        f"          - type: glossary\n            url: {base}/{proposed_term}/versions/1\n"
+    ).encode()
+
+
+async def test_two_publishers_with_different_grants_get_the_same_report(
+    make_stack: MakeStack,
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        owner = await admin_id(stack)
+        total = await approved(stack, chain.org, term_body("Order Total", owner))
+        pending = str((await propose(stack, chain.org, term_body("Pending Code", owner)))["id"])
+        contract, draft, _etag = await stack.create_contract(
+            chain.team, bound_yaml(f"urn:dc:terms:{uuid.uuid4().hex}", total, pending)
+        )
+        reader, reader_id = stack.token("team-reader")
+        stack.grant_sql(reader_id, "team_reader", chain.team)
+        org_admin, org_admin_id = stack.token("org-admin")
+        stack.grant_sql(org_admin_id, "org_admin", chain.org)
+
+        reports = []
+        for token in (reader, org_admin):
+            response = await stack.client.post(
+                f"/api/v1/contracts/contracts/{contract}/drafts/{draft}/validate",
+                headers=bearer(token),
+            )
+            assert response.status_code == 200, response.text
+            reports.append(response.json()["report"])
+
+        assert reports[0]["glossary"] == reports[1]["glossary"]
+        assert reports[0]["ref_facts"]["terms"] == reports[1]["ref_facts"]["terms"]
+        pointer = "/schema/0/properties/{}/authoritativeDefinitions/0/url"
+        assert reports[0]["glossary"]["bindings"] == [
+            {
+                "pointer": pointer.format(0),
+                "term_id": total,
+                "major": 1,
+                "version": "1.0",
+                "state": "approved",
+            },
+            {
+                "pointer": pointer.format(1),
+                "term_id": pending,
+                "major": 1,
+                "version": None,
+                "state": "proposed",
+            },
+        ]
+        assert reports[0]["ref_facts"]["terms"]["approved"] == 1
+        assert reports[0]["ref_facts"]["terms"]["proposed"] == 1

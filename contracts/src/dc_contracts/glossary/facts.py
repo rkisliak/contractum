@@ -76,8 +76,13 @@ def chain_of(ancestor_ids: Sequence[uuid.UUID], folder_id: uuid.UUID) -> tuple[u
 
 
 def wire_size(facts: dict[str, dict[str, Any]]) -> int:
-    """Bytes of ``{"term_facts": facts}`` as ASCII-escaped compact JSON (the wire budget unit)."""
-    return len(json.dumps({"term_facts": facts}, ensure_ascii=True, separators=(",", ":")))
+    """Bytes of ``{"term_facts": facts}`` encoded exactly as the run request encodes its payload.
+
+    ``ValidationClient.run`` sends ``json.dumps(payload)``: ASCII escapes and the default
+    ``", "`` and ``": "`` separators. Measuring with compact separators would undercount a fact
+    with many short allowed values by up to a quarter, past validation's slack.
+    """
+    return len(json.dumps({"term_facts": facts}, ensure_ascii=True))
 
 
 def within_budget(facts: dict[str, dict[str, Any]]) -> bool:

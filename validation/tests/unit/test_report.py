@@ -12,6 +12,7 @@ from dc_odcs import StructuralError, StructuralReport, validate_structure
 from dc_rules.model import RuleDef
 from dc_rules.ports import ERROR_MESSAGES
 from dc_rules.protocol import FindingWire, UnitResult
+from dc_validation.facts import ValidationTermFactIn, glossary_section, summarise_refs, term_facts
 from dc_validation.report import (
     STRUCTURAL_MESSAGES,
     RuleBinding,
@@ -513,3 +514,85 @@ def test_unknown_property_errors_name_the_keys_and_nothing_else() -> None:
     ]
     assert [e.pointer for e in out.errors] == ["", "/schema/0"]
     assert "TOPSECRET" not in out.model_dump_json()
+
+
+# --- glossary bindings (BIND-05) ------------------------------------------------------------------
+
+TERM_A = "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee"
+TERM_B = "0198aaaa-bbbb-7ccc-8ddd-ffffffffffff"
+
+
+def bound_document() -> dict[str, Any]:
+    def column(name: str, url: str) -> dict[str, Any]:
+        return {"name": name, "authoritativeDefinitions": [{"type": "glossary", "url": url}]}
+
+    base = "https://dc.example/api/v1/glossary/terms"
+    return {
+        "schema": [
+            {
+                "name": "orders",
+                "properties": [
+                    column("total", f"{base}/{TERM_A}/versions/2"),
+                    column("legacy", f"{base}/{TERM_A}/versions/1"),
+                    column("code", f"/api/v1/glossary/terms/{TERM_B}/versions/1"),
+                    {"name": "plain"},
+                ],
+            }
+        ]
+    }
+
+
+def test_the_glossary_section_lists_bindings_in_document_order_without_meanings() -> None:
+    document = bound_document()
+    sent = {
+        f"{TERM_A}/2": ValidationTermFactIn.model_validate(
+            {"state": "approved", "term_id": TERM_A, "major": 2, "version": "2.3"}
+        ),
+        f"{TERM_A}/1": ValidationTermFactIn.model_validate(
+            {"state": "superseded", "term_id": TERM_A, "major": 1, "version": "1.7"}
+        ),
+    }
+    refs = {"terms": term_facts(document, sent)}
+    section = glossary_section(document, refs)
+    report = build_report(VALID, [], {}, [], glossary=section, ref_facts=summarise_refs(refs))
+    rows = report.model_dump(mode="json")["glossary"]["bindings"]
+    pointer = "/schema/0/properties/{}/authoritativeDefinitions/0/url"
+    assert rows == [
+        {
+            "pointer": pointer.format(0),
+            "term_id": TERM_A,
+            "major": 2,
+            "version": "2.3",
+            "state": "approved",
+        },
+        {
+            "pointer": pointer.format(1),
+            "term_id": TERM_A,
+            "major": 1,
+            "version": "1.7",
+            "state": "superseded",
+        },
+        {
+            "pointer": pointer.format(2),
+            "term_id": TERM_B,
+            "major": 1,
+            "version": None,
+            "state": "unverifiable",
+        },
+    ]
+    assert report.ref_facts is not None and report.ref_facts.terms is not None
+    assert report.ref_facts.terms.model_dump() == {
+        "approved": 1,
+        "superseded": 1,
+        "deprecated": 0,
+        "proposed": 0,
+        "not_found": 0,
+        "unverifiable": 1,
+    }
+    assert "meaning" not in json.dumps(report.model_dump(mode="json"))
+
+
+def test_a_report_stored_before_glossary_facts_still_reads() -> None:
+    stored = build_report(VALID, [], {}, []).model_dump(mode="json")
+    stored.pop("glossary")
+    assert type(build_report(VALID, [], {}, [])).model_validate(stored).glossary is None

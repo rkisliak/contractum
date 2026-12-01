@@ -118,9 +118,9 @@ async def test_publish_over_the_budget_is_refused_before_the_call() -> None:
     assert capture.payloads == []
 
 
-def test_wire_size_counts_ascii_escaped_compact_json() -> None:
+def test_wire_size_counts_the_bytes_the_payload_encoding_sends() -> None:
     facts = {term_fact_key(TERM_ID, 1): approved_fact() | {"unit": "é"}}
-    encoded = json.dumps({"term_facts": facts}, ensure_ascii=True, separators=(",", ":"))
+    encoded = json.dumps({"term_facts": facts})
     assert wire_size(facts) == len(encoded)
     assert wire_size(facts) <= TERM_WIRE_MAX_BYTES
 

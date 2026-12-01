@@ -156,7 +156,10 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
 - `src/features/glossary/`: `api.ts` keys under `["glossary"]`: `useTermList(params)` (keyset
   pages through `useCursorList`, the filters of `GET /glossary/terms` minus `limit` and
   `cursor`), `useTerm(id)`, `useTermVersion(id, ref)`, `useTermVersions(id)` (100 per page) and
-  `useTermHistory(id, enabled)`. `copy.ts` holds every Glossary string (`glossaryCopy`,
+  `useTermHistory(id, enabled)`; the form adds `useSimilarTerms(name, folderId, excludeTermId)`
+  (from 3 characters), `useRelatedTermOptions(q)` (from 2), `useChangeCheck(termId, body)` (a
+  no-write `POST`, asked only with a complete changed body) and the mutations `useProposeTerm`
+  and `useProposeChange`. `copy.ts` holds every Glossary string (`glossaryCopy`,
   `termStateLabel`, `CLASSIFICATION_MEANINGS`, `termFieldLabel`, `historyActionLabel`,
   `formatDay` for "30 Nov 2026" in UTC).
 - `search.ts` owns the list's typed search params (`q`, `letter`, `state`, `classification`,
@@ -197,6 +200,29 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   `/me/capabilities` for that folder only when it is in the caller's folder list: a term read from
   a folder above the caller's own would answer 404, and no role there gives `glossary:read`. 404 renders `NotFound` with "Back to the
   glossary". Folder pages have no Terms tab: scope is a filter.
+- "Propose term" (primary, `Plus`) sits on the `GlossaryPage` header and in the no-terms empty
+  state for callers who hold `glossary:propose` anywhere; it passes the Scope filter's folder as
+  `?folder=`. "Propose change" sits on the `TermPage` header for an approved term, with
+  `glossary:propose` in its folder.
+- `TermForm` (`/glossary/terms/new` with `?folder=`, `NewTermPage`; `/glossary/terms/$termId/edit`,
+  `ChangeTermPage`, which the `$termId` layout renders without the term header and tabs): three
+  `Card` sections (Meaning, Technical spec, Governance) and the `OdcsColumnPreview` card fed by
+  the form state, sticky in its own column from 1280px and after Governance below. Required:
+  name, meaning, logical type, scope (new only), `ClassificationField` and `PiiField` (fieldsets,
+  no default) and the owner (`PrincipalPicker` `compact` with a `helper`, defaulting to the caller
+  or the current owner). `proposableFolders` narrows the Scope options to the folders below a
+  `glossary:propose` grant, up to a folder that blocks inheritance (a Global admin gets all); the
+  only option, or `?folder=` when it is one, is preselected. The four classification cards sit in
+  one row only in a group at least 44rem wide (a container query), else two by two. Errors show on
+  submit: a danger Alert "Fix {n} fields to submit" whose links focus each field (focus moves to
+  it once per failed submit), and server 422 pointers
+  (`/body/<field>/...`) map onto their fields with the rest in the `ProblemAlert`. The Name field
+  runs the similar check 400 ms after typing: a blocking approved match is the field error, the
+  rest `NearDuplicates` (warning Alert, links open in a new tab). A change shows the change check
+  as a neutral hint ("Expected: breaking change, new version 3.0, because the logical type
+  changed.") and links the preview to the provisional major. `useBlocker` asks "Leave without
+  submitting?" while the form differs from its start; success toasts "{name} submitted for
+  review" and opens the term page. Without `glossary:propose` the page renders `NotAvailable`.
 - `TermOverview` (index route): Meaning (Lead 70ch, synonyms, "Examples (made-up values)"),
   Technical spec, Governance (classification with its meaning, PII, owner, scope, review by,
   approved by with Self-approved), Related terms (left out when empty) and ODCS column. DOM order
@@ -383,9 +409,10 @@ and card members) is search-only:
   user by exact username.
 - There is no free-text username or group object ID field: an unregistered Entra group is
   registered first on Groups > New > Register Entra group.
-- `compact={{ label, placeholder? }}` is the filter-row form (the Glossary Owner filter): one
-  `Combobox` named `label` that searches every type in `types` at once (`useQueries`, one list per
-  type, option keys `type|id`), with no fieldset, type select or helper line. The hint and the
+- `compact={{ label, placeholder?, helper? }}` is the one-combobox form (the Glossary Owner filter
+  and the term form's Owner): one `Combobox` named `label` that searches every type in `types` at
+  once (`useQueries`, one list per type, option keys `type|id`), with no fieldset or type select;
+  only the term form passes a `helper` line. The hint and the
   notices (unavailable, could not be loaded, some directories not listed, truncated) are the
   popup's status line. Its text follows `value.label`, so a filter restored from the URL shows its
   principal, and clearing the value from outside empties it.

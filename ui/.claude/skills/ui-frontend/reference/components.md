@@ -58,6 +58,17 @@ Covered by `src/components/controls.test.tsx`.
   `Checkbox`, `SelectField` (`options`, optional `placeholder`) and `TextareaField`
   (`monospace`). `labelHidden` keeps a label for assistive technology only, for a compact header
   control.
+- `TokenListField` (`src/components/form`, covered by `tokenListField.test.tsx`): a text input that
+  turns Enter, a comma, a pasted list or leaving the input into removable chips below it (the
+  term form's synonyms, examples and allowed values). Backspace in the empty input removes the
+  last chip; each chip has an `IconButton` "Remove {value}". The chips are a `ul` named by the
+  label, and every change is announced in a polite live region ("Added synonym client"). Props:
+  `values`, `onChange`, `itemLabel` (the noun of the announcement), `monospace` (real values
+  only), `max`, `maxLength`, `validate` and `messages` (duplicate, too many); a refused value
+  stays typed with its message. Leaving the input with a pointer adds the typed value only
+  after the press ends (the new chip row must not move the control under the pointer before the
+  click); Tab adds it at once. `TokenChips` is the chip list alone, for a picker that adds chips
+  its own way (the related-terms `Combobox`).
 - `Card`, `VisuallyHidden`, `Stat` and `StatGrid` (KPI tiles).
 - `TextLink` takes `to` (router `Link`) or `href`. `external` adds `target=_blank`,
   `rel="noopener noreferrer"` and a visually hidden "(opens in a new tab)".
@@ -69,7 +80,7 @@ Covered by `src/components/controls.test.tsx`.
   `aria-autocomplete="list"`) over a `role="listbox"` attached under the input while typing.
   - Props: `id`, `label`, `helper`, `error`, `value` and `onValueChange` (typing and the clear
     button only), `options: { key, label, detail?, meta?, note?, disabled? }[]`, `selectedKey`,
-    `onSelect`, `status`, `listLabel`, `controlSize`.
+    `onSelect`, `status`, `listLabel`, `controlSize`, `optional` (the "Optional" label marker).
   - An option shows the name on line 1 and the secondary text and object ID in the normal font on
     line 2. A disabled option carries a `note` such as "Already registered".
   - `onSelect`: the caller puts the display name in the box and keeps the record; the list

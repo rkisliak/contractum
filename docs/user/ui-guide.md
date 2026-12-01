@@ -232,10 +232,10 @@ fix. Select a name to jump to that field.
 
 While you type a name, the form looks for terms you can see with the same or a similar name or
 synonym. **Similar terms already exist** lists up to five of them, with their scope, their state and
-why they match, such as "Same name in acme". Select a name to open that term in a new tab, so your
-form stays as it is. One folder chain, which is a folder with the folders above and below it, holds
-only one approved term per name or synonym. When an approved term in the chain already uses the
-name, the name field says so: choose another name, or propose a change to that term instead.
+why they match, such as "Same name in acme". Select a name to open that term in a new tab and keep
+your form. One folder chain, which is a folder with the folders above and below it, holds only one
+approved term per name or synonym. When an approved term in the chain already uses the name, the
+name field says so: choose another name, or propose a change to that term instead.
 
 The **ODCS column preview** shows the column your term becomes in a contract, and it changes as you
 type. The review date is set when someone approves the term: 12 months later, unless the approver

@@ -1,0 +1,90 @@
+- name: column linked to a different glossary term
+  before:
+    apiVersion: v3.2.0
+    kind: DataContract
+    id: orders-contract
+    version: 1.0.0
+    status: active
+    schema:
+    - name: orders
+      logicalType: object
+      properties:
+      - name: id
+        logicalType: integer
+      - name: amount
+        logicalType: number
+        authoritativeDefinitions:
+        - url: https://contractum/api/v1/glossary/terms/0b5f0f8e-5d0e-4b7a-9c1e-1a2b3c4d5e6f/versions/1
+          type: businessDefinition
+  after:
+    apiVersion: v3.2.0
+    kind: DataContract
+    id: orders-contract
+    version: 1.0.0
+    status: active
+    schema:
+    - name: orders
+      logicalType: object
+      properties:
+      - name: id
+        logicalType: integer
+      - name: amount
+        logicalType: number
+        authoritativeDefinitions:
+        - url: https://contractum/api/v1/glossary/terms/7d1c2a3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d/versions/1
+          type: businessDefinition
+  expected:
+  - path: schema.orders.properties.amount
+    code: term-binding-changed
+    class: breaking
+  - path: schema.orders.properties.amount.authoritativeDefinitions.https://contractum/api/v1/glossary/terms/0b5f0f8e-5d0e-4b7a-9c1e-1a2b3c4d5e6f/versions/1
+    code: metadata-changed
+    class: info
+  - path: schema.orders.properties.amount.authoritativeDefinitions.https://contractum/api/v1/glossary/terms/7d1c2a3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d/versions/1
+    code: metadata-changed
+    class: info
+- name: column linked to a different glossary term in v3.1.0
+  before:
+    apiVersion: v3.1.0
+    kind: DataContract
+    id: orders-contract
+    version: 1.0.0
+    status: active
+    schema:
+    - name: orders
+      logicalType: object
+      properties:
+      - name: id
+        logicalType: integer
+      - name: amount
+        logicalType: number
+        authoritativeDefinitions:
+        - url: https://contractum/api/v1/glossary/terms/0b5f0f8e-5d0e-4b7a-9c1e-1a2b3c4d5e6f/versions/1
+          type: businessDefinition
+  after:
+    apiVersion: v3.1.0
+    kind: DataContract
+    id: orders-contract
+    version: 1.0.0
+    status: active
+    schema:
+    - name: orders
+      logicalType: object
+      properties:
+      - name: id
+        logicalType: integer
+      - name: amount
+        logicalType: number
+        authoritativeDefinitions:
+        - url: https://contractum/api/v1/glossary/terms/7d1c2a3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d/versions/1
+          type: businessDefinition
+  expected:
+  - path: schema.orders.properties.amount
+    code: term-binding-changed
+    class: breaking
+  - path: schema.orders.properties.amount.authoritativeDefinitions.https://contractum/api/v1/glossary/terms/0b5f0f8e-5d0e-4b7a-9c1e-1a2b3c4d5e6f/versions/1
+    code: metadata-changed
+    class: info
+  - path: schema.orders.properties.amount.authoritativeDefinitions.https://contractum/api/v1/glossary/terms/7d1c2a3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d/versions/1
+    code: metadata-changed
+    class: info

@@ -56,6 +56,17 @@ serves them back, byte for byte.
   `glossary:read-approved` and `accessible_folders` for `glossary:read`. Approved and deprecated
   terms are visible in the read-approved scope and in its ancestors; other states only in the read
   scope.
+- List and search `GET /terms` (`glossary:list`, then `glossary/search.py` `search_terms`): rows
+  trimmed in SQL by `visibility.visible_terms_clause` (an empty scope runs no query), filters
+  `q`, `letter`, `state`, `classification`, `pii`, `folder_id`, `owner_type` + `owner_id`, and
+  `letters` from the same clause. No total or count.
+  - `q` of 3+ characters: `normalise_name(q)` against `glossary_term_key` with `<%` under a
+    transaction-local word-similarity threshold of 0.4, or the head version's `meaning_tsv`
+    (`websearch_to_tsquery('english', q)`); 1-2 characters: escaped name prefix.
+  - Strict cursors: `n:` (name key, id) without `q`, `r:` (rank bucket, name key, id) with it.
+  - `glossary/keys.py` `rebuild_term_keys` writes the key rows (name, synonyms, built-in plus
+    Organization abbreviation spellings) of the head version inside `propose_term` and
+    `approve_proposal`.
 - `/terms/{term_id}/versions/{major}` is written into published contracts: never change what it
   resolves to (the newest approved or superseded minor of that major).
 - Tables (migration 0020): `glossary_term`, `glossary_term_version` (content immutable by trigger),
@@ -391,7 +402,9 @@ lint-imports` enforces it.
 - Integration (needs Docker): `uv run pytest -m integration contracts`
 - Route policy walker: `contracts/tests/unit/test_route_policies.py`.
 - Glossary: `contracts/tests/integration/test_glossary_tracer.py` (propose, approve, ancestor
-  visibility, four eyes, events) and `contracts/tests/unit/test_glossary_dto.py`; through the
+  visibility, four eyes, events), `test_glossary_search.py` (matching, filters, letters, cursors),
+  `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
+  `contracts/tests/unit/test_glossary_dto.py` and `test_glossary_cursor.py`; through the
   gateway, `bash scripts/e2e.sh tests/e2e/test_gateway.py -k glossary`.
 - Notification settings: `contracts/tests/unit/test_runtime_settings.py`,
   `contracts/tests/unit/test_email_golden.py` and the integration module

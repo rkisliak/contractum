@@ -172,6 +172,33 @@ the synonyms are left out. The column name is a suggestion made from the term na
 author picks the real one. The link under `authoritativeDefinitions` points to the term version, so
 a contract keeps it. Select **Copy YAML** to copy the column.
 
+### Compare term versions
+
+The **Versions** tab lists the versions of a term, newest first. Each row shows the version, the
+kind of change, the state, who proposed it, who decided and when. **Breaking change** means the
+type, format, unit, allowed values, classification or personal data flag changed. **Minor change**
+covers the name, meaning, synonyms, examples, related terms and owner, unless the approver raised
+it to breaking. A rejected proposal shows
+the reason on a second line.
+
+A rejected or withdrawn proposal never became a released version, so it reads "Based on 1.1", the
+version it would have changed. If you can read proposals, you also see the waiting, rejected and
+withdrawn ones. Everyone else sees the approved versions.
+
+**Self-approved** and **Classification lowered** mark a decision that needs a second look: a
+Global admin approved their own proposal, or the change lowers the classification or turns off
+the personal data flag.
+
+To compare two versions:
+
+1. On the **Versions** tab, choose a version in **From** and another in **To**.
+2. Select **Compare versions**.
+
+The comparison lists only the fields that changed. In a list, such as the synonyms, each value only
+one version has is marked **Added** or **Removed**. The page address keeps both versions, so you
+can send the comparison to a colleague. **Open proposal** on a waiting change opens the same
+comparison. With only one version there is nothing to compare, so the compare bar is not shown.
+
 ### Which terms you see
 
 You see the approved terms of every folder you can read. You also see the terms of the folders

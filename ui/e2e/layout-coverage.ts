@@ -99,6 +99,11 @@ export const ROUTES: Record<string, (d: Demo) => (string | null)[]> = {
     "/glossary/terms?q=zz-no-such-term",
   ],
   "glossary/terms/$termId/index": (d) => [`/glossary/terms/${d.term.id}`],
+  "glossary/terms/$termId/versions": (d) => [
+    `/glossary/terms/${d.term.id}/versions`,
+    d.termVersions &&
+      `/glossary/terms/${d.term.id}/versions?from=${d.termVersions.from}&to=${d.termVersions.to}`,
+  ],
   "governance/dry-run": (d) => [
     "/governance/dry-run",
     `/governance/dry-run?rule_set_id=${d.ruleSet.id}&version=1&folder_id=${d.acme.id}`,
@@ -339,6 +344,9 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
     `/glossary/terms?${LONG_Q}`,
   ],
   "glossary/terms/$termId/index": (v) => [`/glossary/terms/${v.longTerm.id}`],
+  "glossary/terms/$termId/versions": (v) => [
+    `/glossary/terms/${v.longTerm.id}/versions`,
+  ],
   "governance/dry-run": (v) => [
     "/governance/dry-run",
     `/governance/dry-run?rule_set_id=${v.ruleSet20.id}&version=20&folder_id=${v.longTeam.id}`,

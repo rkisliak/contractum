@@ -417,6 +417,8 @@ export type Demo = {
   template: { id: string; name: string };
   /** The approved glossary term "Customer ID" at Acme. */
   term: { id: string; name: string };
+  /** Its versions 1.0 (from) and 1.1 (to), for the Versions compare. */
+  termVersions: { from: string; to: string } | null;
   card: { id: string; name: string } | null;
   userId: string;
   groupId: string | null;
@@ -461,6 +463,10 @@ export async function findDemo(api: Api): Promise<Demo> {
   );
   const term = terms.items.find((t) => t.name === "Customer ID");
   if (!term) throw new Error("demo glossary term Customer ID is missing");
+  const termVersions = await api.get<Page_<{ id: string }>>(
+    `glossary/terms/${term.id}/versions`,
+  );
+  const [newest, previous] = termVersions.items;
   const fraud = byPath("acme/payments/fraud");
   const cards = await api.get<Page_<{ id: string; name: string }>>(
     `contracts/folders/${fraud.id}/cards`,
@@ -486,6 +492,8 @@ export async function findDemo(api: Api): Promise<Demo> {
     ruleSet,
     template,
     term,
+    termVersions:
+      newest && previous ? { from: previous.id, to: newest.id } : null,
     card: cards.items[0] ?? null,
     userId:
       users.items.find((u) => u.username === "admin")?.id ??

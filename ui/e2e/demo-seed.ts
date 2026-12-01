@@ -6,7 +6,8 @@
 //   Ledger: contract "Orders" (urn:acme:ledger:orders) 1.0.0 and 1.1.0 published, a 1.2.0 draft
 //   Acme: rule set acme-baseline (three rules as in the hand-made demo, version 1 published,
 //         mandatory, so it warns first), the published template "Acme batch table" and the
-//         approved glossary term "Customer ID" (synonym "Client")
+//         approved glossary term "Customer ID" (synonym "Client"; version 1.1 adds
+//         "Customer number")
 //   Fraud: card demo-analytics-team pinned to Orders 1.0.0
 //   Identities: local user demo-alice in the Acme group acme-data-engineers, the Acme service
 //   account acme-pipeline, and the fake directory's Entra user Alice and service principal
@@ -208,40 +209,79 @@ export const DEMO_TERM = "Customer ID";
 type TermRow = { id: string; name: string; state: string };
 
 /** The approved glossary term "Customer ID" at Acme, owned by the admin who seeds it. A Global
- * admin may approve their own proposal (the approval is flagged), so one account is enough. */
+ * admin may approve their own proposal (the approval is flagged), so one account is enough. The
+ * term gets a second, minor version (1.1 adds a synonym), so its Versions tab can compare two. */
 async function ensureTerm(api: Client, acmeId: string): Promise<void> {
   const terms = await api.all<TermRow>(
     `glossary/terms?folder_id=${acmeId}&state=any`,
   );
   const found = terms.find((t) => t.name === DEMO_TERM);
-  if (found?.state === "approved") return;
-  let proposalId: string | undefined;
-  if (found) {
-    // A run stopped between propose and approve: approve the waiting proposal.
-    const term = await api.get<{ proposal: { id: string } | null }>(
-      `glossary/terms/${found.id}`,
-    );
-    proposalId = term.proposal?.id;
-  } else {
-    const me = await api.get<{ principal_id: string }>("identity/me");
-    const created = await api.post(`glossary/folders/${acmeId}/terms`, {
+  let termId = found?.id;
+  if (found?.state !== "approved") {
+    let proposalId: string | undefined;
+    if (found) {
+      // A run stopped between propose and approve: approve the waiting proposal.
+      const term = await api.get<{ proposal: { id: string } | null }>(
+        `glossary/terms/${found.id}`,
+      );
+      proposalId = term.proposal?.id;
+    } else {
+      const me = await api.get<{ principal_id: string }>("identity/me");
+      const created = await api.post(`glossary/folders/${acmeId}/terms`, {
+        json: {
+          ...DEMO_TERM_CONTENT,
+          owner: { type: "user", id: me.principal_id },
+        },
+      });
+      const body = created.body as { id: string; proposal: { id: string } };
+      termId = body.id;
+      proposalId = body.proposal.id;
+    }
+    if (proposalId === undefined)
+      throw new Error(`demo seed: term ${DEMO_TERM} is ${found?.state ?? "?"}`);
+    await api.post(`glossary/proposals/${proposalId}/approve`, { json: {} });
+  }
+  if (termId === undefined) throw new Error("demo seed: no term id");
+  await ensureTermChange(api, termId);
+}
+
+const DEMO_TERM_CONTENT = {
+  name: DEMO_TERM,
+  meaning:
+    "The number that identifies one customer across every system of the company.",
+  synonyms: ["Client"],
+  examples: ["C-000123"],
+  logical_type: "string",
+  format: "C-NNNNNN",
+  classification: "internal",
+  pii: true,
+} as const;
+
+type TermDetail = {
+  current_version: {
+    version: string;
+    owner: { type: string; id: string };
+  } | null;
+  proposal: { id: string; state: string } | null;
+};
+
+/** Version 1.1 of the demo term: the synonym "Customer number" added (a minor change). */
+async function ensureTermChange(api: Client, termId: string): Promise<void> {
+  const term = await api.get<TermDetail>(`glossary/terms/${termId}`);
+  const current = term.current_version;
+  if (current === null || current.version !== "1.0") return;
+  let proposalId =
+    term.proposal?.state === "proposed" ? term.proposal.id : undefined;
+  if (proposalId === undefined) {
+    const changed = await api.post(`glossary/terms/${termId}/proposals`, {
       json: {
-        name: DEMO_TERM,
-        meaning:
-          "The number that identifies one customer across every system of the company.",
-        synonyms: ["Client"],
-        examples: ["C-000123"],
-        logical_type: "string",
-        format: "C-NNNNNN",
-        classification: "internal",
-        pii: true,
-        owner: { type: "user", id: me.principal_id },
+        ...DEMO_TERM_CONTENT,
+        synonyms: ["Client", "Customer number"],
+        owner: current.owner,
       },
     });
-    proposalId = (created.body as { proposal: { id: string } }).proposal.id;
+    proposalId = (changed.body as { proposal: { id: string } }).proposal.id;
   }
-  if (proposalId === undefined)
-    throw new Error(`demo seed: term ${DEMO_TERM} is ${found?.state ?? "?"}`);
   await api.post(`glossary/proposals/${proposalId}/approve`, { json: {} });
 }
 

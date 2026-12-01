@@ -8,6 +8,7 @@
 import type { ReactNode } from "react";
 import type { GlossaryTerm } from "@/api/types";
 import { Alert } from "@/components/Alert";
+import { ButtonLink } from "@/components/Button";
 import { NotFound } from "@/components/NotFound";
 import { PageHeader } from "@/components/PageHeader";
 import { usePrincipalLabel } from "@/components/PrincipalName";
@@ -152,7 +153,22 @@ function PendingNotice({ term }: { term: GlossaryTerm }) {
   const proposer = usePrincipalLabel(pending?.proposed_by);
   if (!pending) return null;
   return (
-    <Alert intent="info" title={copy.pendingTitle}>
+    <Alert
+      intent="info"
+      title={copy.pendingTitle}
+      action={
+        // The proposal against the approved version, field by field, in Versions.
+        <ButtonLink
+          variant="outline-neutral"
+          size="small"
+          to="/glossary/terms/$termId/versions"
+          params={{ termId: term.id }}
+          search={{ from: term.current_version?.id, to: pending.version_id }}
+        >
+          {copy.openProposal}
+        </ButtonLink>
+      }
+    >
       {copy.pendingBody(
         pending.version,
         proposer,

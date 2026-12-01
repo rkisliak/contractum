@@ -171,3 +171,45 @@
   color: var(--color-fg-brand-strong);
   text-decoration-thickness: 2px;
 }
+
+/* Versions and History tabs: the compare bar, the diff and the table, 24px apart. */
+.tab {
+  display: grid;
+  gap: var(--spacing-6);
+  min-width: 0;
+}
+
+/* From, To and Compare versions side by side; the button sits level with the controls. */
+.compareBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-4);
+}
+
+.compareField {
+  flex: 1 1 12rem;
+  max-width: 20rem;
+}
+
+/* The Version cell: the number, then the rejection reason on line 2. */
+.versionCell {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.reason,
+.muted {
+  margin: 0;
+  color: var(--color-body-subtle);
+  overflow-wrap: anywhere;
+}
+
+.decided,
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}

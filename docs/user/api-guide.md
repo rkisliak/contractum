@@ -949,7 +949,8 @@ The switch warns before it blocks:
 
 The names `id`, `name`, `status` and `code` never match on their own. They match only with the
 object around them: a column `id` in the object `customer` matches a term named, or with the
-synonym, "customer id".
+synonym, "customer id". A plural object name counts as singular, so a column `id` in the object
+`orders` matches "Order ID".
 
 To leave a column unbound on purpose, mark it in the contract:
 

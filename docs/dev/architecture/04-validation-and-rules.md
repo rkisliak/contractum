@@ -573,7 +573,8 @@ stands apart from the rules: validation stores it, resolves it and reports it wi
   These are the document's own column keys (`dc_odcs.column_match_keys`) that equal the name or
   synonym key of an approved term in the chain. Each carries `since`, the time an approved version
   first had the key (`glossary_term_key.approved_since`). Abbreviations and close spellings never match. A
-  reserved name (`id`, `name`, `status`, `code`) only counts as `"<object> <name>"`.
+  reserved name (`id`, `name`, `status`, `code`) only counts as `"<object> <name>"`, with the
+  object's name singularised like the last word of any key (`orders` gives `order id`).
 - **Findings.** `glossary.glossary_findings` adds `glossary-binding-suggested` (no switch),
   `glossary-binding-required`, `glossary-binding-proposed` and `glossary-binding-optout`. A
   required finding blocks once a level that asks for it is enforced and, for a match, once

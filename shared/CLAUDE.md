@@ -210,7 +210,8 @@ The platform libraries every service builds on. Each is its own uv workspace mem
   cut to `MAX_MATCH_KEY_CHARS` = 256, the cut of contracts' stored term keys), `column_match_keys`
   (one `ColumnMatchKey(pointer, key, qualified)` per named property; a name in
   `RESERVED_COLUMN_KEYS` (`id`, `name`, `status`, `code`) yields only the key of
-  `"<owner> <name>"`, the owner being the nearest named parent property or schema object) and
+  `"<owner> <name>"`, the owner being the nearest named parent property or schema object, keyed
+  on its own first so its last word is singular: `orders` gives `order id`) and
   `is_opted_out` (the `customProperties` entry `OPT_OUT_PROPERTY` = `glossaryBinding` with
   `OPT_OUT_VALUE` = `intentionallyUnbound`).
 

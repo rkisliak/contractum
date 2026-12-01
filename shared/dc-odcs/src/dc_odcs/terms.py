@@ -38,7 +38,8 @@ the whole URL, so it never overlaps the contract link rules of ``dc_odcs.refs``;
 
 Matching (the mandatory-binding switch). ``column_match_keys`` gives each named column one key,
 compared by equality with the name and synonym keys of approved terms: a generic column name
-(:data:`RESERVED_COLUMN_KEYS`) only in its object-qualified form, such as ``customer id``.
+(:data:`RESERVED_COLUMN_KEYS`) only in its object-qualified form, such as ``customer id``, with
+the object's name singularised (``orders`` gives ``order id``).
 ``is_opted_out`` recognises the "intentionally not bound" ``customProperties`` marker.
 """
 
@@ -427,7 +428,8 @@ def extract_term_bindings(
 # key stored by contracts (``glossary_term_key``) and a column key computed here compare equal.
 MAX_MATCH_KEY_CHARS = 256
 # Generic column names that match only in their object-qualified form: a column ``id`` of the
-# object ``customer`` is ``customer id`` and matches only a term named or synonymised "Customer ID".
+# object ``customer`` (or ``customers``: the object's name is singularised like any key's last
+# word) is ``customer id`` and matches only a term named or synonymised "Customer ID".
 RESERVED_COLUMN_KEYS = frozenset({"id", "name", "status", "code"})
 # The audited "intentionally not bound" marker, kept in the author's bytes as one entry of the
 # property's ``customProperties`` (valid ODCS 3.1 and 3.2 ``CustomProperty``); a ``description``
@@ -457,8 +459,10 @@ def column_match_keys(document: Any) -> list[ColumnMatchKey]:
 
     A column's key is :func:`match_key` of its name. A reserved key (:data:`RESERVED_COLUMN_KEYS`)
     is replaced by the key of ``"<owner> <name>"``, where the owner is the nearest named ancestor
-    (the parent property, else the schema object), and marked ``qualified``; a reserved column
-    with no owner yields nothing. A property without a usable name yields nothing.
+    (the parent property, else the schema object), and marked ``qualified``. The owner goes in as
+    its own key, so the plural rule singularises its last word too: a column ``id`` of the object
+    ``orders`` is ``order id``. A reserved column with no usable owner yields nothing. A property
+    without a usable name yields nothing.
     """
     out: list[ColumnMatchKey] = []
     for pointer, prop, owner in _walk(document):
@@ -471,9 +475,10 @@ def column_match_keys(document: Any) -> list[ColumnMatchKey]:
         if key not in RESERVED_COLUMN_KEYS:
             out.append(ColumnMatchKey(pointer, key, False))
             continue
-        if owner is None:
+        owner_key = match_key(owner) if owner is not None else ""
+        if not owner_key:
             continue
-        qualified = match_key(f"{owner} {name}")
+        qualified = match_key(f"{owner_key} {name}")
         if qualified and qualified not in RESERVED_COLUMN_KEYS:
             out.append(ColumnMatchKey(pointer, qualified, True))
     return out

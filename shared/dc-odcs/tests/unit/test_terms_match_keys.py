@@ -69,9 +69,47 @@ def test_a_nested_reserved_column_is_qualified_by_its_parent_property() -> None:
     )
     keys = column_match_keys(document)
     assert ColumnMatchKey("/schema/0/properties/0/properties/0", "shipment status", True) in keys
-    assert ColumnMatchKey("/schema/0/properties/1/items/properties/0", "lines code", True) in keys
+    assert ColumnMatchKey("/schema/0/properties/1/items/properties/0", "line code", True) in keys
     # the parents themselves are plain columns
     assert ColumnMatchKey("/schema/0/properties/0", "shipment", False) in keys
+
+
+@pytest.mark.parametrize(
+    ("owner", "key"),
+    [
+        ("orders", "order id"),
+        ("Orders", "order id"),
+        ("order", "order id"),
+        ("categories", "category id"),
+        ("addresses", "address id"),
+        ("customer_orders", "customer order id"),
+        ("CustomerOrders", "customer order id"),
+        ("status", "status id"),
+        ("bus", "bus id"),
+    ],
+)
+def test_the_owner_of_a_reserved_column_is_singularised(owner: str, key: str) -> None:
+    # The object name is keyed on its own first, so "orders" matches a term named "Order ID".
+    document = doc({"name": owner, "properties": [{"name": "id"}]})
+    assert column_match_keys(document) == [ColumnMatchKey("/schema/0/properties/0", key, True)]
+
+
+def test_an_id_in_a_plural_object_matches_the_singular_term_name() -> None:
+    document = doc({"name": "orders", "properties": [{"name": "id"}]})
+    [found] = column_match_keys(document)
+    assert found.key == match_key("Order ID")
+
+
+def test_the_qualified_key_is_stable_under_renormalising() -> None:
+    document = doc({"name": "Orders", "properties": [{"name": "ID"}, {"name": "Status"}]})
+    first = column_match_keys(document)
+    assert first == column_match_keys(copy.deepcopy(document))
+    assert all(match_key(found.key) == found.key for found in first)
+
+
+def test_a_reserved_column_whose_owner_has_no_key_yields_nothing() -> None:
+    document = doc({"name": "o" * 600, "properties": [{"name": "id"}]})
+    assert column_match_keys(document) == []
 
 
 def test_a_reserved_column_without_an_owner_yields_nothing() -> None:

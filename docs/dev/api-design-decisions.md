@@ -775,6 +775,29 @@ outbox is ever pruned, the history must move to rows of its own first. Two parti
 the read off a full outbox scan. The SQL writes the event kinds it filters on as constants, so a
 prepared statement on a generic plan still uses them.
 
+### Candidate authority
+
+Candidates are shared per Organization, so decisions on them are too. Fixing a meaning, merging,
+dismissing and promoting need `glossary:curate` at the candidate's partition folder: the
+Organization folder, or the ROOT folder for ROOT columns. That is the authority of the
+Organization's abbreviation list, held by its Data Stewards and the Global admin. A steward of
+one Team holds no authority over a candidate that columns of other Teams also feed.
+
+- **Evidence visibility stays per folder.** Whoever decides still sees only the columns of
+  folders they may read. A candidate hidden from the caller answers 404 before the authority
+  check runs, so a 403 never confirms that a hidden candidate exists.
+- **The UI reads `can_act`.** The candidate detail says whether the caller curates the partition
+  folder. The screen only hides or disables with it; every decision route checks again.
+- **Promotion stays in the Organization.** The term's folder must be the partition folder or one
+  below it, and the caller must curate it too. Column names of one Organization never become a
+  term of another or a company-wide term.
+- **Promotion is a proposal.** It writes the term through the propose path and never approves or
+  binds it, so four eyes still apply. Its one event belongs to the candidate and names the term
+  and version, so the term's own history starts with its first decision.
+- **Uploads hold names and types only.** A column list is untrusted input. It keeps the table,
+  column and type, refuses any other field and any cell that could act as a spreadsheet formula,
+  and is visible only to the folder's curators.
+
 ### Column bindings
 
 **Context.** The field picker in the draft editor writes a link to a glossary term into a column

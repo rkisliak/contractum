@@ -350,8 +350,49 @@ class EvidenceRow:
 
 @dataclass(frozen=True)
 class CandidateDetail:
+    """A visible candidate: the steward's fixed meaning, links, evidence and ``can_act``.
+
+    ``can_act`` says whether the caller's ``glossary:curate`` scope covers the partition folder
+    (the authority of every candidate action); it is a hint, the action routes check again.
+    """
+
     summary: CandidateSummary
     evidence: list[EvidenceRow]
+    meaning_name: str | None
+    meaning_definition: str | None
+    meaning_logical_type: str | None
+    merged_into_id: uuid.UUID | None
+    term_id: uuid.UUID | None
+    can_act: bool
+
+
+def partition_ancestors(
+    partition_id: uuid.UUID, folder_ancestor_ids: Sequence[uuid.UUID]
+) -> tuple[uuid.UUID, ...] | None:
+    """The partition's own root-first chain, cut from an evidence folder's chain below it."""
+    chain = list(folder_ancestor_ids)
+    if partition_id not in chain:
+        return None
+    return tuple(chain[: chain.index(partition_id) + 1])
+
+
+async def is_candidate_visible(
+    session: AsyncSession, scopes: CandidateScopes, candidate_id: uuid.UUID
+) -> bool:
+    """Whether the caller sees at least one evidence row of the candidate (unknown: False)."""
+    visible = visible_evidence_clause(scopes)
+    if visible is None:
+        return False
+    found = await session.scalar(
+        select(
+            exists(
+                select(1)
+                .select_from(GlossaryCandidateEvidence)
+                .where(visible, _evidence_of(candidate_id))
+            )
+        )
+    )
+    return bool(found)
 
 
 async def _summaries(
@@ -455,16 +496,12 @@ async def get_candidate(
     visible = visible_evidence_clause(scopes)
     if visible is None:
         return None
-    head = (
-        await session.execute(
-            select(
-                GlossaryCandidate.id, GlossaryCandidate.partition_folder_id, GlossaryCandidate.state
-            ).where(GlossaryCandidate.id == candidate_id)
-        )
-    ).first()
+    head = await session.get(GlossaryCandidate, candidate_id)
     if head is None:
         return None
-    summaries = await _summaries(session, visible, [(head[0], head[1], head[2])])
+    summaries = await _summaries(
+        session, visible, [(head.id, head.partition_folder_id, head.state)]
+    )
     if not summaries:
         return None
     evidence = (
@@ -475,7 +512,14 @@ async def get_candidate(
             .limit(MAX_DETAIL_EVIDENCE)
         )
     ).all()
+    chain = partition_ancestors(head.partition_folder_id, evidence[0].folder_ancestor_ids)
     return CandidateDetail(
+        meaning_name=head.meaning_name,
+        meaning_definition=head.meaning_definition,
+        meaning_logical_type=head.meaning_logical_type,
+        merged_into_id=head.merged_into_id,
+        term_id=head.term_id,
+        can_act=chain is not None and scopes.curate.covers(head.partition_folder_id, chain),
         summary=summaries[0],
         evidence=[
             EvidenceRow(

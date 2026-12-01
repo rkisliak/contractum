@@ -1202,6 +1202,32 @@
   "target": "folder",
   "targets": "org_a/team_a/team_b"
  },
+ "dismiss_glossary_candidate_api_v1_glossary_candidates__candidate_id__dismiss_post": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "POST",
+  "no_grant": "404/404/404",
+  "path": "/api/v1/glossary/candidates/{candidate_id}/dismiss",
+  "permission": "glossary:curate",
+  "restricted_global_admin": "403/403/403",
+  "roles": {
+   "consumer": "404/404/404",
+   "data_steward": "200/200/200",
+   "global_admin": "200/200/200",
+   "global_reader": "404/404/404",
+   "notifier": "404/404/404",
+   "org_admin": "403/403/404",
+   "org_reader": "404/404/404",
+   "policy_manager": "404/404/404",
+   "project_admin": "404/403/404",
+   "project_editor": "404/403/404",
+   "team_admin": "404/403/404",
+   "team_editor": "404/403/404",
+   "team_reader": "404/404/404"
+  },
+  "target": "folder",
+  "targets": "org_a/team_a/team_b"
+ },
  "dismiss_glossary_notice_api_v1_glossary_notices__version_id__dismiss_post": {
   "allow_restricted": false,
   "anonymous": "401",
@@ -3584,6 +3610,32 @@
   "permission": null,
   "target": "public"
  },
+ "merge_glossary_candidate_api_v1_glossary_candidates__candidate_id__merge_post": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "POST",
+  "no_grant": "404/404/404",
+  "path": "/api/v1/glossary/candidates/{candidate_id}/merge",
+  "permission": "glossary:curate",
+  "restricted_global_admin": "403/403/403",
+  "roles": {
+   "consumer": "404/404/404",
+   "data_steward": "200/200/200",
+   "global_admin": "200/200/200",
+   "global_reader": "404/404/404",
+   "notifier": "404/404/404",
+   "org_admin": "403/403/404",
+   "org_reader": "404/404/404",
+   "policy_manager": "404/404/404",
+   "project_admin": "404/403/404",
+   "project_editor": "404/403/404",
+   "team_admin": "404/403/404",
+   "team_editor": "404/403/404",
+   "team_reader": "404/404/404"
+  },
+  "target": "folder",
+  "targets": "org_a/team_a/team_b"
+ },
  "move_subscription_route_api_v1_contracts_cards__card_id__subscriptions__subscription_id__move_post": {
   "allow_restricted": false,
   "anonymous": "401",
@@ -3788,6 +3840,32 @@
    "team_admin": "404/200/404",
    "team_editor": "404/200/404",
    "team_reader": "404/403/404"
+  },
+  "target": "folder",
+  "targets": "org_a/team_a/team_b"
+ },
+ "promote_glossary_candidate_api_v1_glossary_candidates__candidate_id__promote_post": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "POST",
+  "no_grant": "404/404/404",
+  "path": "/api/v1/glossary/candidates/{candidate_id}/promote",
+  "permission": "glossary:curate",
+  "restricted_global_admin": "403/403/403",
+  "roles": {
+   "consumer": "404/404/404",
+   "data_steward": "200/200/200",
+   "global_admin": "200/200/200",
+   "global_reader": "404/404/404",
+   "notifier": "404/404/404",
+   "org_admin": "403/403/404",
+   "org_reader": "404/404/404",
+   "policy_manager": "404/404/404",
+   "project_admin": "404/403/404",
+   "project_editor": "404/403/404",
+   "team_admin": "404/403/404",
+   "team_editor": "404/403/404",
+   "team_reader": "404/404/404"
   },
   "target": "folder",
   "targets": "org_a/team_a/team_b"
@@ -5133,6 +5211,32 @@
   "target": "folder",
   "targets": "org_a/team_a/team_b"
  },
+ "update_glossary_candidate_api_v1_glossary_candidates__candidate_id__patch": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "PATCH",
+  "no_grant": "404/404/404",
+  "path": "/api/v1/glossary/candidates/{candidate_id}",
+  "permission": "glossary:curate",
+  "restricted_global_admin": "403/403/403",
+  "roles": {
+   "consumer": "404/404/404",
+   "data_steward": "200/200/200",
+   "global_admin": "200/200/200",
+   "global_reader": "404/404/404",
+   "notifier": "404/404/404",
+   "org_admin": "403/403/404",
+   "org_reader": "404/404/404",
+   "policy_manager": "404/404/404",
+   "project_admin": "404/403/404",
+   "project_editor": "404/403/404",
+   "team_admin": "404/403/404",
+   "team_editor": "404/403/404",
+   "team_reader": "404/404/404"
+  },
+  "target": "folder",
+  "targets": "org_a/team_a/team_b"
+ },
  "update_me_api_v1_identity_me_patch": {
   "allow_restricted": false,
   "anonymous": "401",
@@ -5262,6 +5366,32 @@
   },
   "target": "root",
   "targets": "none"
+ },
+ "upload_glossary_candidate_source_api_v1_glossary_folders__folder_id__candidate_sources_post": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "POST",
+  "no_grant": "404/404/404",
+  "path": "/api/v1/glossary/folders/{folder_id}/candidate-sources",
+  "permission": "glossary:curate",
+  "restricted_global_admin": "403/403/403",
+  "roles": {
+   "consumer": "404/404/404",
+   "data_steward": "200/200/200",
+   "global_admin": "200/200/200",
+   "global_reader": "404/404/404",
+   "notifier": "404/404/404",
+   "org_admin": "403/403/404",
+   "org_reader": "404/404/404",
+   "policy_manager": "404/404/404",
+   "project_admin": "404/403/404",
+   "project_editor": "404/403/404",
+   "team_admin": "404/403/404",
+   "team_editor": "404/403/404",
+   "team_reader": "404/404/404"
+  },
+  "target": "folder",
+  "targets": "org_a/team_a/team_b"
  },
  "validate_contract_draft_api_v1_contracts_contracts__contract_id__drafts__draft_id__validate_post": {
   "allow_restricted": false,

@@ -93,6 +93,11 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `GET` | `/api/v1/glossary/abbreviations` | List the abbreviations search and matching expand | `glossary:list` | yes |
 | `GET` | `/api/v1/glossary/candidates` | List glossary candidates | `glossary:list` | yes |
 | `GET` | `/api/v1/glossary/candidates/{candidate_id}` | Get a glossary candidate | `glossary:list` | yes |
+| `PATCH` | `/api/v1/glossary/candidates/{candidate_id}` | Fix the meaning of a glossary candidate | `glossary:curate` | yes |
+| `POST` | `/api/v1/glossary/candidates/{candidate_id}/dismiss` | Dismiss a glossary candidate | `glossary:curate` | yes |
+| `POST` | `/api/v1/glossary/candidates/{candidate_id}/merge` | Merge a glossary candidate into another | `glossary:curate` | yes |
+| `POST` | `/api/v1/glossary/candidates/{candidate_id}/promote` | Promote a glossary candidate to a proposed term | `glossary:curate` | yes |
+| `POST` | `/api/v1/glossary/folders/{folder_id}/candidate-sources` | Upload a column inventory as a glossary candidate source | `glossary:curate` | yes |
 | `POST` | `/api/v1/glossary/folders/{folder_id}/imports` | Import glossary terms from a CSV or JSON file | `glossary:curate` | yes |
 | `POST` | `/api/v1/glossary/folders/{folder_id}/terms` | Propose a glossary term | `glossary:propose` | yes |
 | `GET` | `/api/v1/glossary/my-proposals` | List your glossary proposals | `glossary:list` | yes |

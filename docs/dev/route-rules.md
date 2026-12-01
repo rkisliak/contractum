@@ -1590,7 +1590,42 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     filters `state`, `partition_folder_id`, `q` (NUL is 422) and `limit` (1 to 100). It carries
     no count or total.
   - The detail returns at most 50 visible evidence rows. A hidden and an unknown candidate are
-    the same 404.
+    the same 404. `can_act` is true when the curate scope covers the partition folder.
+
+- `POST /api/v1/glossary/folders/{folder_id}/candidate-sources?dry_run=true|false`
+  - Checked at the path folder (`glossary:curate`). A reader or editor of the folder gets 403 when
+    the folder is visible to them, anyone else the uniform 404. An archived folder is 409
+    `folder-archived`.
+  - Raw body, `text/csv` or `application/json`, else 415. The body is read after the policy check
+    with a cap of `DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_BYTES` (1048576); more than
+    `DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_ROWS` columns (5000) or 1000 tables is 413
+    `payload-too-large`. Parsing runs off the event loop.
+  - Strict UTF-8 without a NUL, else 422 `import-unreadable`. Models refuse unknown fields. A
+    table, column or type cell that starts with `= + - @`, a tab or a carriage return after NFKC,
+    or holds a control character, is a row error. Row errors are fixed texts.
+  - The dry run answers 200 and stores nothing. The real upload answers 422 `import-invalid` with
+    `row_errors` on any row error. Otherwise it answers 201: one upload row and evidence rows
+    (table, column, key, type family, physical type), older upload evidence of the same folder
+    and table removed, the partition marked dirty, audit `glossary_candidate_source.uploaded`
+    (ids, counts, content hash), then the detector woken after the commit.
+
+- `PATCH /api/v1/glossary/candidates/{candidate_id}`, `POST .../merge`, `POST .../dismiss` and
+  `POST .../promote`
+  - The target resolver `candidate_partition` answers the uniform 404 for an unknown candidate and
+    for one without a visible evidence row, before the policy runs. The policy is
+    `glossary:curate` at the partition folder (403 when the caller sees that folder).
+  - Each decision locks the candidate row first; one that is not open is 409
+    `candidate-closed`. Merge locks both candidates in id order, then the moving key rows.
+  - Merge into itself, an invisible, closed or foreign candidate is 422
+    `candidate-merge-refused`. Dismiss takes a 1 to 500 character reason, stored only in the row.
+  - Promote checks `glossary:curate` at `folder_id` (outside the partition or not visible: 422
+    `candidate-target-refused`; visible without curate: 403; archived: 409), the owner, the
+    related terms and the visible name conflicts (409 `term-name-taken`) before the lock, then
+    inserts a proposed term through `service.insert_proposed_term`. It answers 201 with the
+    term and version ids and never approves or binds.
+  - One event each: `glossary_candidate.updated` (changed field names), `.merged`
+    (`keys_moved`), `.dismissed`, `.promoted` (term and version ids). No meaning text and no
+    reason in any event.
 
 - `GET /api/v1/glossary/terms/{term_id}/usage?cursor=&limit=`
   - Principal-level `glossary:list`, then the term's visibility rule: a hidden term is the same

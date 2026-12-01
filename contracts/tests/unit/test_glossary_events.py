@@ -38,6 +38,11 @@ EXPECTED = {
     "glossary_import.completed",
     "glossary_abbreviation.added",
     "glossary_abbreviation.removed",
+    "glossary_candidate.updated",
+    "glossary_candidate.merged",
+    "glossary_candidate.dismissed",
+    "glossary_candidate.promoted",
+    "glossary_candidate_source.uploaded",
 }
 
 

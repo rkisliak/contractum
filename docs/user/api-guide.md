@@ -1101,10 +1101,12 @@ never binds a column, until a steward acts on it.
 - A background job reads the Latest published version of each contract. It reads only each
   column's name, `logicalType`, `physicalType` and description, never examples or other values.
 - Columns are grouped per Organization. Columns at ROOT form their own group.
-- A group becomes a candidate when at least two contracts have it.
+- A group becomes a candidate when at least two sources have it. A source is a contract, or one
+  table of an uploaded column list (see [Upload a column list](#upload-a-column-list)).
 
 You see a candidate only when at least one of its columns is in a folder where you may read
-published contracts. Its label, type and columns come only from the columns you may see.
+published contracts, or, for an uploaded column, where you may curate the glossary. Its label,
+type and columns come only from the columns you may see.
 
 - `GET /api/v1/glossary/candidates` lists the candidates you may see, oldest first. Filters:
   `state` (`open` by default, or `dismissed`, `promoted`, `merged`), `partition_folder_id` (the
@@ -1113,6 +1115,83 @@ published contracts. Its label, type and columns come only from the columns you 
 - `GET /api/v1/glossary/candidates/{candidate_id}` returns one candidate with up to 50 of the
   columns you may see: the folder, the contract and version, the table, the column name, the
   types and the description. A candidate you may not see answers 404, like an unknown id.
+  - `meaning` holds the name, definition and logical type a steward fixed (or `null`).
+  - `merged_into_id` and `term_id` point at the candidate it was merged into and the term it
+    became.
+  - `can_act` is `true` when you may decide on the candidate (see below).
+
+#### Upload a column list
+
+Data Stewards and Global admins can add columns that no contract describes yet: a database's
+column list from `contractum catalog export`, a JSON array or a CSV file. The columns join the
+detection of the folder's Organization. Check the file first; a check stores nothing:
+
+```text
+POST /api/v1/glossary/folders/{folder_id}/candidate-sources?dry_run=true
+Content-Type: text/csv
+```
+
+```csv
+table,column,type
+crm.accounts,customer_email,varchar(320)
+erp.orders,CustomerEmail,text
+```
+
+- A `contractum-catalog` version 1 file is sent as `application/json` exactly as the CLI wrote
+  it. Its table is kept as `schema.name`.
+- A JSON array holds objects with `table`, `column`, `type`, `nullable` and `comment`. A CSV file
+  has a header row with the same columns in any order. `column` and `type` are required.
+- Only the table, the column name and the type are stored. `nullable` and `comment` are checked,
+  then dropped. Any other field, such as sample values, is an error.
+- A table, column or type cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return, or
+  holds a control character, is an error. Such a cell is never stored, so the list cannot carry a
+  spreadsheet formula.
+- A table is at most 256 characters (schema included), a column name and a type 128, a comment
+  1000. The same table and column twice is an error on both rows.
+
+The check answers 200 with `rows`, `ready` and `errors` (`{row, field, problem}`, a fixed text
+that never repeats a value from your file). Store the file when the check finds no errors:
+
+```text
+POST /api/v1/glossary/folders/{folder_id}/candidate-sources?dry_run=false
+```
+
+- It is all or nothing: a file with any error stores nothing and answers 422 `import-invalid`
+  with `row_errors`. Otherwise the answer is 201 with `added` and `upload_id`.
+- A newer upload replaces the columns an older upload stored for the same table in the same
+  folder. Detection runs again soon after.
+- The audit trail records one event per upload, with ids, counts and a hash of the file's columns.
+- A file is at most 1 MiB, 5000 columns and 1000 tables by default
+  (`DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_BYTES` and `DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_ROWS`). Above a
+  limit the answer is 413 `payload-too-large`.
+- Another content type is 415, an archived folder 409 `folder-archived`, and a file that is not
+  UTF-8, CSV or JSON, or a catalog file with an unknown field, 422 `import-unreadable`.
+
+#### Decide on a candidate
+
+Data Stewards of the candidate's Organization (and Global admins) decide on it. Every decision
+needs `glossary:curate` at the Organization folder (the ROOT folder for a ROOT candidate). Each one
+is one audit event without the texts.
+
+- `PATCH /api/v1/glossary/candidates/{candidate_id}` with `name`, `definition` and
+  `logical_type` fixes the meaning. Send only what changes; `null` clears a part. The limits are
+  those of a term.
+- `POST .../candidates/{candidate_id}/merge` with `{"into_candidate_id": ...}` moves the
+  candidate's columns to another open candidate of the same Organization that you can see. The
+  candidate becomes `merged`. Itself, an unknown or hidden candidate, a closed one or one of
+  another Organization is 422 `candidate-merge-refused`.
+- `POST .../candidates/{candidate_id}/dismiss` with `{"reason": ...}` (1 to 500 characters)
+  dismisses it for good. New matching columns join the dismissed candidate, so it does not come
+  back.
+- `POST .../candidates/{candidate_id}/promote` with `folder_id` and the fields of a new term
+  proposes a term. The folder must be the Organization folder or a folder below it where you may
+  curate; otherwise the answer is 422 `candidate-target-refused`. The name checks of a proposal
+  apply (409 `term-name-taken`). The answer is 201 with `term_id` and `version_id`.
+- A promoted term is `proposed`. It is never approved or bound by the promotion: it waits in the
+  review queue, and someone other than you approves it.
+- A decision on a candidate that is not open is 409 `candidate-closed`. If you can see the
+  candidate but may not curate its Organization, the answer is 403. A candidate you cannot see is
+  404, like an unknown id.
 
 ## Read the audit trail
 
@@ -1214,6 +1293,7 @@ A refused name is 422 `validation-error`, and the message names the first bad ch
 - The gateway refuses a request body above 2 MiB with 413 `payload-too-large`.
 - A single contract document is limited to 1 MiB by default.
 - A glossary import file is limited to 1 MiB and 500 terms by default.
+- A candidate column list is limited to 1 MiB, 5000 columns and 1000 tables by default.
 - The gateway limits the request rate per client. Above it, you get 429 `too-many-requests`. The
   sign-in routes have a stricter limit.
 
@@ -1428,8 +1508,11 @@ mail test returns the same codes as its `outcome`. Each code and what to check i
 | `urn:dc:problem:self-approval-refused` | 403 | You cannot approve or reject your own proposal. Another data steward must decide it. |
 | `urn:dc:problem:classification-downgrade-refused` | 403 | Only a Global admin may approve a lower classification or the removal of the PII flag. |
 | `urn:dc:problem:proposal-not-yours` | 403 | Only the person who made a proposal may withdraw it. |
-| `urn:dc:problem:import-invalid` | 422 | The import file has errors, so nothing was imported. See the row errors. |
-| `urn:dc:problem:import-unreadable` | 422 | The import file cannot be read: not valid CSV or JSON, or a missing, unknown or repeated column. |
+| `urn:dc:problem:import-invalid` | 422 | The import file or the column list has errors, so nothing was stored. See the row errors. |
+| `urn:dc:problem:import-unreadable` | 422 | The import file or the column list cannot be read: not valid CSV or JSON, a missing, unknown or repeated column, or a catalog file with an unknown field. |
+| `urn:dc:problem:candidate-closed` | 409 | The candidate was dismissed, merged or promoted already. |
+| `urn:dc:problem:candidate-merge-refused` | 422 | A candidate merges only into another open candidate of the same Organization that you can see. |
+| `urn:dc:problem:candidate-target-refused` | 422 | A candidate is promoted only into its Organization folder or a folder below it that you can see. |
 | `urn:dc:problem:abbreviation-exists` | 409 | The abbreviation is already in the built-in list or in the Organization's list. |
 | `urn:dc:problem:glossary-policy-weaker` | 409 | A folder above already asks for a stronger glossary binding level. A folder may only make the switch stricter. |
 

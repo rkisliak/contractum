@@ -1292,6 +1292,96 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Fix the meaning of a glossary candidate
+         * @description Store the name, definition and logical type a steward fixed on an open candidate; they
+         *     prefill a promotion.
+         */
+        patch: operations["update_glossary_candidate_api_v1_glossary_candidates__candidate_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/glossary/candidates/{candidate_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss a glossary candidate
+         * @description Dismiss an open candidate for good, with a reason; later detection keeps it dismissed.
+         */
+        post: operations["dismiss_glossary_candidate_api_v1_glossary_candidates__candidate_id__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/candidates/{candidate_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge a glossary candidate into another
+         * @description Move this open candidate's columns to another open candidate of the same Organization;
+         *     this one becomes merged. Answers the target.
+         */
+        post: operations["merge_glossary_candidate_api_v1_glossary_candidates__candidate_id__merge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/candidates/{candidate_id}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Promote a glossary candidate to a proposed term
+         * @description Propose a new term from an open candidate in its Organization folder or a folder below.
+         *     The term is proposed, never approved: a Data Steward or Global admin decides it in the
+         *     review queue.
+         */
+        post: operations["promote_glossary_candidate_api_v1_glossary_candidates__candidate_id__promote_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/folders/{folder_id}/candidate-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a column inventory as a glossary candidate source
+         * @description Check a contractum-catalog file, a JSON array or a CSV file of columns, or store it as a
+         *     candidate source of this folder. Only table, column and type are kept; a newer upload
+         *     replaces the older columns of the same tables. All or nothing.
+         */
+        post: operations["upload_glossary_candidate_source_api_v1_glossary_folders__folder_id__candidate_sources_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -5333,6 +5423,14 @@ export interface components {
             resolved_version: string | null;
         };
         /**
+         * GlossaryCandidateDismissIn
+         * @description Why the candidate is not a term (1 to 500 characters); kept with the candidate only.
+         */
+        GlossaryCandidateDismissIn: {
+            /** Reason */
+            reason: string;
+        };
+        /**
          * GlossaryCandidateEvidenceOut
          * @description One observed column: where it was seen, its names and types, never a data value.
          */
@@ -5402,10 +5500,51 @@ export interface components {
             next_cursor: string | null;
         };
         /**
+         * GlossaryCandidateMeaningIn
+         * @description The meaning to fix on a candidate. Send only the parts to change; null clears one.
+         */
+        GlossaryCandidateMeaningIn: {
+            /** Definition */
+            definition?: string | null;
+            /** Logical Type */
+            logical_type?: ("string" | "integer" | "number" | "boolean" | "date" | "timestamp" | "time" | "object" | "array") | null;
+            /** Name */
+            name?: string | null;
+        };
+        /**
+         * GlossaryCandidateMeaningOut
+         * @description The meaning a steward fixed on the candidate (each part may still be empty).
+         */
+        GlossaryCandidateMeaningOut: {
+            /** Definition */
+            definition: string | null;
+            /** Logical Type */
+            logical_type: string | null;
+            /** Name */
+            name: string | null;
+        };
+        /**
+         * GlossaryCandidateMergeIn
+         * @description The open candidate of the same Organization that takes this one's columns.
+         */
+        GlossaryCandidateMergeIn: {
+            /**
+             * Into Candidate Id
+             * Format: uuid
+             */
+            into_candidate_id: string;
+        };
+        /**
          * GlossaryCandidateOut
          * @description A candidate with at most 50 of the evidence rows the caller may see.
+         *
+         *     ``can_act`` is true when the caller may curate the candidate's partition folder, which every
+         *     decision needs (a hint for the UI; the decision routes check again). ``merged_into_id`` and
+         *     ``term_id`` point at the merge target and the promoted term.
          */
         GlossaryCandidateOut: {
+            /** Can Act */
+            can_act: boolean;
             /** Evidence */
             evidence: components["schemas"]["GlossaryCandidateEvidenceOut"][];
             /**
@@ -5417,6 +5556,9 @@ export interface components {
             label: string;
             /** Logical Type */
             logical_type: string | null;
+            meaning: components["schemas"]["GlossaryCandidateMeaningOut"] | null;
+            /** Merged Into Id */
+            merged_into_id: string | null;
             /**
              * Partition Folder Id
              * Format: uuid
@@ -5429,6 +5571,103 @@ export interface components {
              * @enum {string}
              */
             state: "open" | "dismissed" | "promoted" | "merged";
+            /** Term Id */
+            term_id: string | null;
+        };
+        /**
+         * GlossaryCandidatePromoteIn
+         * @description A new term proposed from the candidate: the propose route's fields and limits, plus the
+         *     folder, which must be the candidate's partition folder or a folder below it.
+         */
+        GlossaryCandidatePromoteIn: {
+            /** Allowed Values */
+            allowed_values?: string[];
+            /**
+             * Classification
+             * @enum {string}
+             */
+            classification: "public" | "internal" | "confidential" | "restricted";
+            /** Examples */
+            examples?: string[];
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Format */
+            format?: string | null;
+            /**
+             * Logical Type
+             * @enum {string}
+             */
+            logical_type: "string" | "integer" | "number" | "boolean" | "date" | "timestamp" | "time" | "object" | "array";
+            /** Meaning */
+            meaning: string;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["GlossaryOwnerIn"];
+            /** Pii */
+            pii: boolean;
+            /** Related Term Ids */
+            related_term_ids?: string[];
+            /** Synonyms */
+            synonyms?: string[];
+            /** Unit */
+            unit?: string | null;
+        };
+        /**
+         * GlossaryCandidatePromoteOut
+         * @description The promoted candidate and the Proposed term it became (it awaits approval).
+         */
+        GlossaryCandidatePromoteOut: {
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * GlossaryCandidateSourceOut
+         * @description The check (dry run) or the result of a candidate source upload.
+         *
+         *     ``rows`` counts the file's columns, ``ready`` those without a problem; ``added`` and
+         *     ``upload_id`` are set only when the upload was stored.
+         */
+        GlossaryCandidateSourceOut: {
+            /** Added */
+            added: number;
+            /** Dry Run */
+            dry_run: boolean;
+            /** Errors */
+            errors: components["schemas"]["GlossaryCandidateSourceRowErrorOut"][];
+            /** Ready */
+            ready: number;
+            /** Rows */
+            rows: number;
+            /** Upload Id */
+            upload_id: string | null;
+        };
+        /**
+         * GlossaryCandidateSourceRowErrorOut
+         * @description One problem of one row of an uploaded file: a fixed text, never the submitted value.
+         */
+        GlossaryCandidateSourceRowErrorOut: {
+            /** Field */
+            field: string | null;
+            /** Problem */
+            problem: string;
+            /** Row */
+            row: number;
         };
         /**
          * GlossaryChangeCheckOut
@@ -15509,6 +15748,563 @@ export interface operations {
                 };
             };
             /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_glossary_candidate_api_v1_glossary_candidates__candidate_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryCandidateMeaningIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidateOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller sees the candidate but may not curate its Organization */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Candidate not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The candidate was dismissed, merged or promoted already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    dismiss_glossary_candidate_api_v1_glossary_candidates__candidate_id__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryCandidateDismissIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidateOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller sees the candidate but may not curate its Organization */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Candidate not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The candidate was dismissed, merged or promoted already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The reason is missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    merge_glossary_candidate_api_v1_glossary_candidates__candidate_id__merge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryCandidateMergeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidateOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller sees the candidate but may not curate its Organization */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Candidate not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The candidate was dismissed, merged or promoted already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The target is this candidate, not open, of another Organization or not visible (candidate-merge-refused) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    promote_glossary_candidate_api_v1_glossary_candidates__candidate_id__promote_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryCandidatePromoteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidatePromoteOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller sees the candidate but may not curate its Organization or the target folder */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Candidate not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The candidate is not open, the folder is archived, or an approved term you can see in the folder chain already uses the name or a synonym */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, the owner is not a known user or group, or the folder is outside the candidate's Organization (candidate-target-refused) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_glossary_candidate_source_api_v1_glossary_folders__folder_id__candidate_sources_post: {
+        parameters: {
+            query?: {
+                /** @description true (the default) checks the file and stores nothing; false stores the columns, only when the check finds no errors */
+                dry_run?: boolean;
+            };
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": string;
+                "text/csv": string;
+            };
+        };
+        responses: {
+            /** @description Dry run: every row checked, nothing stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidateSourceOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidateSourceOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller can read the folder but may not curate its glossary */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file is above the byte cap, or holds more columns or tables than the caps */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content-Type is not text/csv or application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file cannot be read (import-unreadable), or the real upload found row errors and stored nothing (import-invalid) */
             422: {
                 headers: {
                     [name: string]: unknown;

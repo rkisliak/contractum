@@ -268,7 +268,32 @@ serves them back, byte for byte.
     cursor, no count) and `get_candidate` (unknown and hidden are both `None`).
   - `api/glossary_candidates.py`: `GET /candidates` and `GET /candidates/{candidate_id}`
     (`glossary:list`, trimmed to visible evidence; label, type and evidence from visible rows
-    only; the one 404).
+    only; the one 404; the detail's `can_act` from the curate scope at the partition folder).
+  - `glossary/upload_io.py`: the strict UTF-8 decode (NUL refused), `csv_rows` with the one
+    process-wide `CSV_FIELD_SIZE_LIMIT`, `load_json_document`, `media_type_of`, `RowError` and
+    `sort_errors`, shared by the term import and the candidate upload.
+  - `glossary/uploads.py` backs `POST /folders/{folder_id}/candidate-sources?dry_run=`
+    (`glossary:curate` at the path folder, dry run by default): `parse_candidate_source` (pure,
+    off the event loop) reads a `contractum-catalog` v1 file, a JSON array or CSV through
+    `extra="forbid"` models; after NFKC a table, column or type cell starting with `= + - @`, a
+    tab or a carriage return, or holding a control character, is a row error; caps
+    `DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_BYTES` (1048576), `DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_ROWS`
+    (5000) and `MAX_TABLES` (1000), 413 above them. `apply_candidate_source` stores table,
+    column, key, type family and physical type only (nullability and comments dropped), replaces
+    older upload evidence of the same (folder, table), marks the partition dirty and records one
+    `glossary_candidate_source.uploaded` event (ids, counts, content hash); the route wakes the
+    detector after the commit.
+  - `glossary/candidate_actions.py` backs `PATCH /candidates/{candidate_id}` and
+    `POST .../merge`, `.../dismiss`, `.../promote` (`glossary:curate` at the partition through
+    the `candidate_partition` resolver, which answers the one 404 for an unknown or hidden
+    candidate before the policy). Each locks the candidate row and refuses one that is not open
+    (409 `candidate-closed`); merge locks both in id order, then the keys (422
+    `candidate-merge-refused`); dismiss keeps its reason in the row only; promote runs
+    `check_promote_target` (partition or below, curate there, else 422
+    `candidate-target-refused`) and the propose checks before the lock, then
+    `service.insert_proposed_term` only, never the approval path. One event each
+    (`glossary_candidate.updated`, `.merged`, `.dismissed`, `.promoted`), never a meaning text or
+    a reason.
 - Tables (migration 0020): `glossary_term`, `glossary_term_version` (content immutable by trigger),
   `glossary_term_key`, `glossary_abbreviation`, `glossary_notice_dismissal`. Actions are the
   constants in `glossary/events.py`; events never carry the meaning, examples, synonyms, allowed
@@ -592,7 +617,8 @@ lint-imports` enforces it.
   `DC_GLOSSARY_IMPORT_MAX_BYTES`, default 1048576; `DC_GLOSSARY_IMPORT_MAX_ROWS`, default 500;
   `DC_GLOSSARY_DETECT_ENABLED`, default true; `DC_GLOSSARY_DETECT_INTERVAL_S`, default 900;
   `DC_GLOSSARY_DETECT_BATCH_VERSIONS`, default 100; `DC_GLOSSARY_DETECT_MAX_KEYS`, default
-  20000).
+  20000; `DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_BYTES`, default 1048576;
+  `DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_ROWS`, default 5000).
 - `src/dc_contracts/drafts.py` (draft save under `If-Match`), `versions.py` (publish, create draft,
   promote, unpublish, republish, deprecate, delete and restore, lock order, `PublishGate`),
   `lifecycle.py` (SemVer rules, derived status), `notation.py` (`get_adapter`, in-place
@@ -695,7 +721,9 @@ lint-imports` enforces it.
   `test_glossary_queue.py` (who sees which proposals, the capped count, the review page hints),
   `test_glossary_review_by.py` (the overdue list, who may confirm), `test_glossary_my_proposals.py`
   (my proposals, notices, dismissal), `test_glossary_import.py` (dry run, row errors, owners by
-  name, all or nothing, one event, refusals), `test_glossary_abbreviations.py` (lists read inside
+  name, all or nothing, one event, refusals), `test_candidate_uploads.py` (candidate sources:
+  store, replace, dirty mark, event, refusals), `test_candidate_actions.py` (fix, merge, dismiss,
+  promote, authority and 404 parity), `test_glossary_abbreviations.py` (lists read inside
   their Organization, curation, search keys, list changes racing term writes),
   `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
   `test_term_facts.py` (term fact states, one statement, the chain, two publishers alike),
@@ -706,8 +734,8 @@ lint-imports` enforces it.
   (approval dates and matching keys), `test_migration_0025.py` (the key approval date backfill),
   `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_term_matches.py`,
   `test_glossary_compat.py`, `test_glossary_cursor.py`, `test_glossary_history.py`,
-  `test_glossary_queue.py` and
-  `test_glossary_import_parse.py`; through the gateway, `bash scripts/e2e.sh
+  `test_glossary_queue.py`, `test_glossary_import_parse.py` and
+  `test_candidate_upload_parse.py`; through the gateway, `bash scripts/e2e.sh
   tests/e2e/test_gateway.py -k glossary` and the journey
   `tests/e2e/test_phase20_glossary_journey.py` (every glossary operation as non-admin personas and
   the Global admin, the folder guard and the audit trail).

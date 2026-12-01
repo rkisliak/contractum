@@ -244,7 +244,7 @@ terms there. Editors and admins also read proposed terms, and propose new terms 
 | `team_editor` | Team | Full contract access. Read published rule sets and subscriber cards. | nothing |
 | `team_reader` | Team | Read contracts and drafts, and check them against the rule sets. Read folders, published rule sets and subscriber cards. | nothing |
 | `policy_manager` | any level | Create, edit, publish, deprecate and make mandatory rule sets. Create, edit, publish and deprecate templates. Run dry runs and read the drift report. Read contract metadata and check contracts against the rule sets, but never read contract content. Read folders and subscriber cards. | nothing |
-| `data_steward` | any level | Read every contract and draft, and check them against the rule sets. Propose, approve, reject and deprecate glossary terms. Import terms and manage the abbreviation list. Read folders, published rule sets and subscriber cards. Cannot approve its own proposals. | nothing |
+| `data_steward` | any level | Read every contract and draft, and check them against the rule sets. Propose, approve, reject and deprecate glossary terms. Import terms and manage the abbreviation list. Review candidate terms (fix, merge, dismiss or promote them to proposals) and upload column lists as candidate sources. Read folders, published rule sets and subscriber cards. Cannot approve its own proposals. | nothing |
 | `consumer` | any level | Read folders, published contract versions and published rule sets. Read subscriber cards, create them and manage the ones it created. | nothing |
 
 **What a consumer cannot do.** A consumer sees only contracts that have a Latest version. It cannot

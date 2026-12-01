@@ -67,9 +67,33 @@ ACCESS_DETAIL_KEYS = frozenset(
 )
 
 # Term content and decision reasons: readable on the term page, never copied into an audit event.
+# The same holds for a candidate's fixed meaning and its dismissal reason, and for the columns an
+# uploaded candidate source holds.
 GLOSSARY_CONTENT_COLUMNS = frozenset(
-    {"meaning", "examples", "synonyms", "allowed_values", "decision_reason"}
+    {
+        "meaning",
+        "examples",
+        "synonyms",
+        "allowed_values",
+        "decision_reason",
+        "meaning_name",
+        "meaning_definition",
+        "dismiss_reason",
+        "column_name",
+        "table_name",
+        "physical_type",
+        "description",
+    }
 )
+# Every aggregate type a glossary event uses, with the table whose allow-list builds its snapshot
+# (None: the event carries ids and counts only, built at the call site).
+GLOSSARY_EVENT_AGGREGATES = {
+    "glossary_term": "glossary_term",
+    "glossary_import": None,
+    "glossary_abbreviation": "glossary_abbreviation",
+    "glossary_candidate": "glossary_candidate",
+    "glossary_candidate_source": "glossary_candidate_upload",
+}
 GLOSSARY_TABLES = frozenset(
     {
         "glossary_term",
@@ -176,6 +200,15 @@ def test_no_glossary_allow_list_names_term_content_or_a_decision_reason() -> Non
         if name in GLOSSARY_CONTENT_COLUMNS
     ]
     assert not offending, f"a glossary audit allow-list names term content: {offending}"
+
+
+def test_every_glossary_event_aggregate_snapshots_an_audited_glossary_table() -> None:
+    from dc_contracts.glossary.events import ACTION_AGGREGATES
+
+    assert set(ACTION_AGGREGATES.values()) == set(GLOSSARY_EVENT_AGGREGATES)
+    tables = {model.__tablename__: model for model in _glossary_models()}
+    for table in filter(None, GLOSSARY_EVENT_AGGREGATES.values()):
+        assert tables[table].__audit_fields__, f"{table} has no audit allow-list"
 
 
 def _module(name: str) -> ModuleType:

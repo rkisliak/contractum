@@ -147,6 +147,12 @@ class ContractsSettings(CoreSettings):
     glossary_detect_batch_versions: int = 100
     glossary_detect_max_keys: int = 20000
 
+    # Candidate sources (DETC-02): DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_BYTES caps an uploaded column
+    # inventory (413 above it, below the gateway's 2 MiB) and DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_ROWS
+    # its columns (413 above it). One upload is one transaction.
+    glossary_candidate_upload_max_bytes: int = 1048576
+    glossary_candidate_upload_max_rows: int = 5000
+
     @field_validator(
         "max_document_bytes",
         "max_drafts_per_contract",
@@ -166,6 +172,8 @@ class ContractsSettings(CoreSettings):
         "glossary_detect_interval_s",
         "glossary_detect_batch_versions",
         "glossary_detect_max_keys",
+        "glossary_candidate_upload_max_bytes",
+        "glossary_candidate_upload_max_rows",
     )
     @classmethod
     def _positive(cls, value: int, info: ValidationInfo) -> int:

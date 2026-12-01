@@ -180,6 +180,26 @@ serves them back, byte for byte.
     nothing here sends mail.
   - Migration 0022 adds `ix_glossary_term_overdue` and `ix_glossary_term_version_proposed_by`
     for these lists (`tests/integration/test_migration_0022.py`).
+- `glossary/importer.py` backs `POST /folders/{folder_id}/imports?dry_run=` (`glossary:curate` at
+  the path folder; dry run by default):
+  - `media_type_of` (415 unless `text/csv` or `application/json`), then `read_body_capped` with
+    `DC_GLOSSARY_IMPORT_MAX_BYTES` (1048576), then `parse_import` off the event loop: strict
+    UTF-8 (BOM allowed, NUL refused), stdlib `csv` with `FIELD_SIZE_LIMIT` or
+    `dc_odcs.loader.load_json` (never `json.loads`), a strict header, at most
+    `DC_GLOSSARY_IMPORT_MAX_ROWS` (500, else 413) and a strict `ImportRow` per row with the
+    proposal limits (`glossary/fields.py`, shared with `api/glossary.py`).
+  - Row problems are `RowError(row, field, problem)` with the fixed texts of the module; never put
+    a submitted value (or an unknown header's text) in a problem. 422 `import-unreadable` is for
+    a file that cannot be read at all.
+  - `plan_import` writes nothing: owners in one `RemoteAuthorizer.lookup_principals` call
+    (unknown and ambiguous alike; 503 on an outage), related terms by id or by name among the
+    approved terms of the chain (one visible match), visible chain conflicts as row errors (hidden
+    ones are left to the approval) and `similar_terms` hits as warnings.
+  - `apply_import` (only for a plan without errors, else 422 `import-invalid` with `row_errors`)
+    calls `service.insert_proposed_term` per row with the import id and records one
+    `glossary_import.completed` event (aggregate `glossary_import`): `folder_id`, `count`, at most
+    200 ids under `history.IMPORT_TERM_IDS_KEY`, `content_sha256`. `uow.audit` is once per unit, so
+    never add a per-term event here.
 - Tables (migration 0020): `glossary_term`, `glossary_term_version` (content immutable by trigger),
   `glossary_term_key`, `glossary_abbreviation`, `glossary_notice_dismissal`. Actions are the
   constants in `glossary/events.py`; events never carry the meaning, examples, synonyms, allowed
@@ -420,7 +440,8 @@ lint-imports` enforces it.
   models and audit action names (see Business glossary).
 - `src/dc_contracts/ingest.py` (capped body read, parse and structural report off the event loop),
   `repo.py`, `search.py` (`scope_clause`), `convert.py` (YAML/JSON conversion on `Accept`),
-  `models.py`, `settings.py` (`DC_MAX_DOCUMENT_BYTES`, default 1048576).
+  `models.py`, `settings.py` (`DC_MAX_DOCUMENT_BYTES`, default 1048576;
+  `DC_GLOSSARY_IMPORT_MAX_BYTES`, default 1048576; `DC_GLOSSARY_IMPORT_MAX_ROWS`, default 500).
 - `src/dc_contracts/drafts.py` (draft save under `If-Match`), `versions.py` (publish, create draft,
   promote, unpublish, republish, deprecate, delete and restore, lock order, `PublishGate`),
   `lifecycle.py` (SemVer rules, derived status), `notation.py` (`get_adapter`, in-place
@@ -521,10 +542,12 @@ lint-imports` enforces it.
   `test_glossary_versions_history.py` (who sees which versions, the allow-listed history),
   `test_glossary_queue.py` (who sees which proposals, the capped count, the review page hints),
   `test_glossary_review_by.py` (the overdue list, who may confirm), `test_glossary_my_proposals.py`
-  (my proposals, notices, dismissal),
+  (my proposals, notices, dismissal), `test_glossary_import.py` (dry run, row errors, owners by
+  name, all or nothing, one event, refusals),
   `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
   `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_compat.py`,
-  `test_glossary_cursor.py`, `test_glossary_history.py` and `test_glossary_queue.py`; through the
+  `test_glossary_cursor.py`, `test_glossary_history.py`, `test_glossary_queue.py` and
+  `test_glossary_import_parse.py`; through the
   gateway, `bash scripts/e2e.sh tests/e2e/test_gateway.py -k glossary`.
 - Notification settings: `contracts/tests/unit/test_runtime_settings.py`,
   `contracts/tests/unit/test_email_golden.py` and the integration module

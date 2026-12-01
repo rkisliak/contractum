@@ -711,6 +711,72 @@ POST /api/v1/glossary/notices/{version_id}/dismiss
 - A version you did not propose, or one nobody decided, is 404.
 - A read-only personal access token cannot dismiss.
 
+### Import terms from a file
+
+Data Stewards and Global admins can load many terms at once from a CSV or JSON file. Every row
+becomes a proposal in one folder, and another steward approves each one as usual. Nothing is
+approved by an import.
+
+Check the file first. A check writes nothing:
+
+```text
+POST /api/v1/glossary/folders/{folder_id}/imports?dry_run=true
+Content-Type: text/csv
+```
+
+```csv
+name,meaning,synonyms,examples,logical_type,format,allowed_values,unit,classification,pii,owner,related_terms
+Order Total,What the customer pays for one order.,Basket Total,12.50|99.00,number,,,EUR,internal,no,payments-stewards,Customer ID
+```
+
+- The CSV file is UTF-8 with a header row. The columns are `name`, `meaning`, `synonyms`,
+  `examples`, `logical_type`, `format`, `allowed_values`, `unit`, `classification`, `pii`,
+  `owner` and `related_terms`, in any order. `name`, `meaning`, `logical_type`, `classification`,
+  `pii` and `owner` are required; you may leave out the other columns.
+- List columns (`synonyms`, `examples`, `allowed_values`, `related_terms`) separate values with
+  `|`. `pii` is `yes` or `no`.
+- A JSON file (`Content-Type: application/json`) is an array of objects with the same keys. Lists
+  are arrays and `pii` is `true` or `false`.
+- `owner` is a username, an email address or a group name. It must match exactly one active user
+  or group.
+- `related_terms` holds the names or ids of approved terms you can see. A name means the approved
+  term with that name in the folder, a folder above it or a folder below it.
+- Each field has the same limits as when you propose a term.
+
+The answer lists every problem:
+
+```json
+{"dry_run": true, "rows": 3, "ready": 2, "imported": 0, "import_id": null, "term_ids": [],
+ "errors": [{"row": 2, "field": "owner",
+             "problem": "No single active user or group has this name."}],
+ "warnings": [{"row": 3, "similar_term_id": "019b2c4d-...", "similar_name": "Customer ID",
+               "folder_id": "019b2c4d-..."}]}
+```
+
+- `row` counts the terms from 1 in file order. The header and blank lines do not count.
+- `field` names the column, or is `null` for a problem with the whole row. `problem` is a fixed
+  text: it never repeats a value from your file.
+- A name, or a synonym, that an approved term you can see already uses in the same folder chain is
+  an error. Two rows with the same name are both errors.
+- A warning names a term you can see with a similar name. Warnings never block the import.
+
+Import the file when the check finds no errors:
+
+```text
+POST /api/v1/glossary/folders/{folder_id}/imports?dry_run=false
+```
+
+- The import is all or nothing. A file with any error imports nothing and answers 422
+  `import-invalid`, with the same errors in `row_errors`.
+- Otherwise the answer is 201 with `imported`, `import_id` and `term_ids`. Every term is
+  `proposed` with version 1.0, and you are its proposer, so another steward must approve it.
+- The audit trail records one event for the whole import. Each term's history shows the import.
+- A file is at most 1 MiB and 500 terms by default (`DC_GLOSSARY_IMPORT_MAX_BYTES` and
+  `DC_GLOSSARY_IMPORT_MAX_ROWS`). Above either limit the answer is 413 `payload-too-large`.
+- Other refusals: 415 for another content type, 422 `import-unreadable` for a file that is not
+  UTF-8, not valid CSV or JSON, or has a missing, unknown or repeated column, and 409
+  `folder-archived` for an archived folder.
+
 ## Read the audit trail
 
 `GET /api/v1/audit/events` shows who changed, read or was refused what, and when. For example,
@@ -810,6 +876,7 @@ A refused name is 422 `validation-error`, and the message names the first bad ch
 
 - The gateway refuses a request body above 2 MiB with 413 `payload-too-large`.
 - A single contract document is limited to 1 MiB by default.
+- A glossary import file is limited to 1 MiB and 500 terms by default.
 - The gateway limits the request rate per client. Above it, you get 429 `too-many-requests`. The
   sign-in routes have a stricter limit.
 

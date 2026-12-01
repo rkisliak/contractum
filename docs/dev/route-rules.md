@@ -1226,8 +1226,8 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
   - 201 with `Location: /api/v1/glossary/terms/{term_id}`. The term is `proposed` with a
     provisional version 1.0. Audit `glossary_term.proposed`.
 - `POST /api/v1/glossary/folders/{folder_id}/imports?dry_run=true|false`
-  - Checked at the path folder (`glossary:curate`): Data Stewards and the Global admin. A reader
-    or editor of the folder gets 403, anyone else the uniform 404. An archived folder is 409
+  - Checked at the path folder (`glossary:curate`), held by Data Stewards and the Global admin. A
+    reader or editor of the folder gets 403, anyone else the uniform 404. An archived folder is 409
     `folder-archived`.
   - Raw body, `text/csv` or `application/json` (parameters such as `charset` are ignored); any
     other type is 415. The body is read after the policy check with a cap of
@@ -1251,10 +1251,10 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     is 422 `import-invalid` with the errors in `row_errors`, and writes nothing.
   - Otherwise one transaction inserts every row as a `proposed` term (version 1.0, `proposed_by`
     the caller, `import_id` on the version) and answers 201 with `imported`, `import_id` and
-    `term_ids`. One audit event `glossary_import.completed` (aggregate `glossary_import`, the
-    import id) carries `folder_id`, `count`, at most 200 `term_ids` and `content_sha256` of the
-    checked rows, never a name or a meaning. There is no per-term event; each term's history shows
-    the import.
+    `term_ids`. One audit event `glossary_import.completed` (aggregate type `glossary_import`, id
+    the import id) carries `folder_id`, `count`, at most 200 `term_ids` and `content_sha256` of
+    the checked rows, never a name or a meaning. No term gets an event of its own; each term's
+    history shows the import.
 - `POST /api/v1/glossary/proposals/{version_id}/approve`
   - Checked at the term's folder. Data Stewards and the Global admin may approve, with an
     interactive sign-in only. A token or key gets 403 `interactive-session-required`, an editor

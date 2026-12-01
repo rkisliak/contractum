@@ -2478,6 +2478,32 @@
   "target": "principal",
   "targets": "none"
  },
+ "list_glossary_terms_api_v1_glossary_terms_get": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "GET",
+  "no_grant": "200",
+  "path": "/api/v1/glossary/terms",
+  "permission": "glossary:list",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "200",
+   "data_steward": "200",
+   "global_admin": "200",
+   "global_reader": "200",
+   "notifier": "200",
+   "org_admin": "200",
+   "org_reader": "200",
+   "policy_manager": "200",
+   "project_admin": "200",
+   "project_editor": "200",
+   "team_admin": "200",
+   "team_editor": "200",
+   "team_reader": "200"
+  },
+  "target": "principal",
+  "targets": "none"
+ },
  "list_grants_api_v1_identity_folders__folder_id__grants_get": {
   "allow_restricted": false,
   "anonymous": "401",

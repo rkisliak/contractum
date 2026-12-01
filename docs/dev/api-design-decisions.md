@@ -693,7 +693,7 @@ and errors are in the [route rules](route-rules.md#audit). This section explains
 
 ## Business glossary
 
-The glossary routes live under the second contracts prefix, `/api/v1/glossary/`. Three decisions
+The glossary routes live under the second contracts prefix, `/api/v1/glossary/`. Four decisions
 shape them.
 
 - **The version address is permanent.** `/api/v1/glossary/terms/{term_id}/versions/{major}` is
@@ -711,6 +711,11 @@ shape them.
   the owner, the content digest, the flags and the name. The meaning, examples, synonyms, allowed
   values and decision reasons stay in the version row. `tests/repo/test_audit_no_secrets.py`
   refuses an allow-list that names them.
+- **The list counts nothing.** `GET /api/v1/glossary/terms` applies the visibility rule in SQL,
+  pages by keyset and answers no total. Its one summary, `letters`, comes from the same query as
+  the page, so it shows only first letters of terms the caller could list anyway. Search keys
+  (names, synonyms and their abbreviation spellings) are stored per term when it is proposed or
+  approved, so a query never looks up an Organization's abbreviation list.
 
 Four eyes is data, not a role check. Approving one's own proposal needs `glossary:approve-own`,
 which only the Global admin holds. Such an approval is flagged on the version and in its event.

@@ -349,6 +349,36 @@ GET /api/v1/glossary/terms/{term_id}/versions/1.0
   `stable_url` of an answer to link to a term.
 - Proposals are visible only to people who may propose or approve in the folder.
 
+List and search the terms you may see:
+
+```text
+GET /api/v1/glossary/terms?q=cust_id
+GET /api/v1/glossary/terms?letter=C&classification=confidential&pii=true
+```
+
+- `q` finds a term by its name, a synonym, an abbreviation or a word of its meaning. It forgives
+  typos: "custmer" finds "Customer ID".
+- Built-in abbreviations work both ways: "cust id" finds "Customer ID", and so does
+  "customer identifier".
+- A `q` of one or two characters matches the start of a name. `%` and `_` are plain characters.
+  `q` takes at most 200 characters.
+- Without `q` the terms come in name order. With `q` the best matches come first.
+- When a synonym or an abbreviation matched, the item's `matched` says which one, for example
+  `{"kind": "synonym", "value": "Client"}`. A name or meaning match leaves it `null`.
+- Filters: `state` (`approved` by default, `proposed`, `deprecated`, `rejected`, `withdrawn` or
+  `any`), `classification`, `pii`, `folder_id`, and `owner_type` together with `owner_id`.
+  Filters combine: each one narrows the list.
+- `letter` keeps names that start with that letter, `A` to `Z`. `#` keeps names that start with
+  anything else, such as a digit.
+- `letters` in the answer lists the first letters of the terms you could list with the same
+  filters, the letter aside. An A-Z bar can then show only the letters that lead somewhere.
+- Each item carries the name, the start of the meaning, the type, the classification, the PII
+  flag, the state, the review date and `overdue`. `overdue` is true when the review date has
+  passed.
+- Pages hold up to `limit` terms (default 50, at most 100). Pass `next_cursor` as `cursor` for the
+  next page; a changed cursor is 422. The answer has no total, and nothing counts terms you
+  cannot see.
+
 ## Read the audit trail
 
 `GET /api/v1/audit/events` shows who changed, read or was refused what, and when. For example,

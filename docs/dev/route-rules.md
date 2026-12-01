@@ -1232,14 +1232,18 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     version 1.0. Audit `glossary_term.version_approved`.
 - `GET /api/v1/glossary/terms`
   - Checked at the principal level (`glossary:list`). The rows are trimmed in SQL by the same
-    visibility rule as the single read: approved and deprecated terms where the caller may read
-    approved terms or proposals in the folder, or where the folder lies above that scope; every
-    other state only where the caller may read proposals.
+    visibility rule as the single read.
+    - Approved and deprecated terms: the caller may read approved terms or proposals in the
+      folder, or the folder lies above that scope.
+    - Every other state: the caller may read proposals in the folder.
   - A caller who can see nothing gets an empty page and no query runs. An identity outage is 503.
-  - Query: `q` (at most 200 characters), `letter` (`A` to `Z` or `#`), `state` (`approved` by
-    default, `proposed`, `deprecated`, `rejected`, `withdrawn` or `any`), `classification`, `pii`,
-    `folder_id`, `owner_type` with `owner_id` (one without the other is 422), `limit` (1 to 100,
-    default 50) and `cursor`.
+  - Query parameters:
+    - `q` (at most 200 characters) and `letter` (`A` to `Z` or `#`).
+    - `state`: `approved` (the default), `proposed`, `deprecated`, `rejected`, `withdrawn` or
+      `any`.
+    - `classification`, `pii`, `folder_id`, and `owner_type` with `owner_id`. One owner field
+      without the other is 422.
+    - `limit` (1 to 100, default 50) and `cursor`.
   - `q` of three or more characters matches the search keys (name, synonyms and their abbreviation
     spellings) by trigram word similarity, or the meaning by English text search. A shorter `q`
     matches names by prefix.

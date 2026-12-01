@@ -1207,6 +1207,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/glossary/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List and search the glossary terms you can see
+         * @description The terms you may see, by name, or by relevance when ``q`` is set, in keyset pages.
+         */
+        get: operations["list_glossary_terms_api_v1_glossary_terms_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/glossary/terms/{term_id}": {
         parameters: {
             query?: never;
@@ -4446,6 +4466,67 @@ export interface components {
             id: string;
             /** Type */
             type: string;
+        };
+        /**
+         * GlossaryTermListItemOut
+         * @description One term in a list: the head version's summary (approved, else the newest proposal).
+         */
+        GlossaryTermListItemOut: {
+            /** Classification */
+            classification: string;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Format */
+            format: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Logical Type */
+            logical_type: string;
+            matched: components["schemas"]["GlossaryTermMatchOut"] | null;
+            /** Meaning Preview */
+            meaning_preview: string;
+            /** Name */
+            name: string;
+            /** Overdue */
+            overdue: boolean;
+            /** Pii */
+            pii: boolean;
+            /** Review By */
+            review_by: string | null;
+            /** State */
+            state: string;
+        };
+        /**
+         * GlossaryTermListOut
+         * @description A page of terms. ``letters`` are the first letters ("A" to "Z", "#") among every term you
+         *     may see under the same filters, the letter filter aside. There is no total or count.
+         */
+        GlossaryTermListOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryTermListItemOut"][];
+            /** Letters */
+            letters: string[];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryTermMatchOut
+         * @description Which synonym or abbreviation spelling of the term matched the search.
+         */
+        GlossaryTermMatchOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "synonym" | "abbreviation";
+            /** Value */
+            value: string;
         };
         /**
          * GlossaryTermOut
@@ -13193,6 +13274,93 @@ export interface operations {
                 };
             };
             /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_terms_api_v1_glossary_terms_get: {
+        parameters: {
+            query?: {
+                /** @description Name, synonym, abbreviation or meaning */
+                q?: string | null;
+                /** @description First letter, or # for any other */
+                letter?: string | null;
+                state?: "proposed" | "approved" | "deprecated" | "rejected" | "withdrawn" | "any";
+                classification?: ("public" | "internal" | "confidential" | "restricted") | null;
+                pii?: boolean | null;
+                folder_id?: string | null;
+                owner_type?: ("user" | "local_group" | "entra_group") | null;
+                owner_id?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermListOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid query, filter, limit or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

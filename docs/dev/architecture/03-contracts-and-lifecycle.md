@@ -436,12 +436,17 @@ its second prefix, `/api/v1/glossary` (the routes below start with it, not with
   scope come from identity's folder tree (`accessible_folders_with_ancestors`), never from grants.
   A block-inheritance flag cannot hide a company-wide term. Proposals are visible only where
   the caller may read them. Anything hidden is the uniform 404.
+- **Search.** `GET /terms` applies the same rule in SQL and answers keyset pages with no total.
+  Each term has key rows in `glossary_term_key`: its name, its synonyms and their abbreviation
+  spellings, rebuilt whenever the term is proposed or approved. A query of three or more characters
+  is compared with those keys by `pg_trgm` word similarity, and with the meaning by English text
+  search. A shorter query matches the start of a name.
 
 Each write records one outbox event (`glossary_term.proposed`, `glossary_term.version_approved`)
 without the meaning, examples, synonyms or allowed values.
 
 *Where in the code:* `contracts/src/dc_contracts/glossary/` (`service.py`, `visibility.py`,
-`models.py`, `events.py`) and `api/glossary.py`.
+`search.py`, `keys.py`, `models.py`, `events.py`) and `api/glossary.py`.
 
 ## How do consuming teams learn about changes?
 

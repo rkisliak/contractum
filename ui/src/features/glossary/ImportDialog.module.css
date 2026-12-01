@@ -96,3 +96,10 @@
   margin: 0;
   color: var(--color-body);
 }
+
+/* Under 480px the dialog footer is a column: the note takes its own height, not a 16rem basis. */
+@media (max-width: 29.9375rem) {
+  .footerNote {
+    flex: none;
+  }
+}

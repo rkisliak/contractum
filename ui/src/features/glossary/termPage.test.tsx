@@ -1,12 +1,16 @@
 // The term page through the real router: the header facts and badges, the notices that apply,
 // the Overview cards (with every empty optional field left out), the ODCS column preview and the
-// tab navigation.
+// tab navigation, and the History tab for holders of glossary:read.
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GlossaryTerm } from "@/api/types";
 import { tokenStore } from "@/auth/tokenStore";
-import { termFixture, termVersionFixture } from "@/test/glossary-fixtures";
+import {
+  termFixture,
+  termHistoryFixture,
+  termVersionFixture,
+} from "@/test/glossary-fixtures";
 import { http, HttpResponse } from "@/test/msw";
 import { makeFolder, renderApp, rootFolder } from "@/test/renderApp";
 
@@ -314,5 +318,162 @@ describe("ODCS column preview", () => {
     expect(
       within(card).getByRole("button", { name: "YAML copied" }),
     ).toBeVisible();
+  });
+});
+
+describe("term history", () => {
+  const events = [
+    termHistoryFixture({
+      id: "h-3",
+      occurred_at: "2026-12-01T12:00:00Z",
+      action: "glossary_term.version_approved",
+      actor: { type: "user", id: "local:ada" },
+      version: "1.1",
+      change_type: "minor",
+      changed_fields: ["synonyms", "owner_id"],
+      self_approved: true,
+      review_by: "2027-12-01",
+    }),
+    termHistoryFixture({
+      id: "h-2",
+      occurred_at: "2026-12-01T10:00:00Z",
+      action: "glossary_term.version_proposed",
+      actor: { type: "user", id: "local:eve" },
+      version: "1.1",
+      version_state: "proposed",
+      change_type: "breaking",
+      classification_lowered: true,
+      review_by: null,
+    }),
+    termHistoryFixture({
+      id: "h-1",
+      action: "glossary_term.deprecated",
+      version: null,
+      change_type: null,
+      review_by: null,
+      replaced_by_term_id: "term-7",
+    }),
+  ];
+
+  function renderHistory(permissions: string[], path: string) {
+    const requests: string[] = [];
+    const view = renderApp(path, {
+      folders,
+      permissions,
+      handlers: [
+        http.get("*/api/v1/glossary/terms/:id", () =>
+          HttpResponse.json(termFixture()),
+        ),
+        http.get("*/api/v1/glossary/terms/:id/history", ({ request }) => {
+          requests.push(request.url);
+          // A key outside the allow-list (and a planted example value) never reaches the screen.
+          return HttpResponse.json({
+            items: events.map((event) => ({
+              ...event,
+              examples: ["REAL-CUSTOMER-42"],
+            })),
+            next_cursor: null,
+          });
+        }),
+        http.post("*/api/v1/identity/principals/names", () =>
+          HttpResponse.json({
+            items: [
+              { id: "local:ada", display_name: "Ada Lovelace" },
+              { id: "local:eve", display_name: "Eve Park" },
+              { id: "local:bob", display_name: "Bob Stone" },
+            ],
+          }),
+        ),
+      ],
+    });
+    return { ...view, requests };
+  }
+
+  it("hides the History tab from a reader and never asks for the history", async () => {
+    const { requests } = renderHistory(READER, "/glossary/terms/term-1");
+    await heading();
+    const tabs = screen.getByRole("navigation", { name: "Term sections" });
+    await screen.findByRole("region", { name: "Meaning" });
+    expect(within(tabs).queryByRole("link", { name: "History" })).toBeNull();
+    expect(requests).toEqual([]);
+  });
+
+  it("shows NotAvailable on a direct link for a reader", async () => {
+    const { requests } = renderHistory(
+      READER,
+      "/glossary/terms/term-1/history",
+    );
+    expect(
+      await screen.findByText("Not available at your access level"),
+    ).toBeVisible();
+    expect(requests).toEqual([]);
+  });
+
+  it("lists who did what, newest first, with flags and allow-listed details only", async () => {
+    const user = userEvent.setup();
+    const { router } = renderHistory(STEWARD, "/glossary/terms/term-1");
+    await heading();
+    const tabs = screen.getByRole("navigation", { name: "Term sections" });
+    await user.click(
+      await within(tabs).findByRole("link", { name: "History" }),
+    );
+    expect(router.state.location.pathname).toBe(
+      "/glossary/terms/term-1/history",
+    );
+    const table = await screen.findByRole("table", { name: "History" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(
+      rows.map((row) => within(row).getByRole("rowheader").textContent),
+    ).toEqual(["Version approved", "Change proposed", "Term deprecated"]);
+    const [approved, proposed, deprecated] = rows;
+    if (!approved || !proposed || !deprecated) throw new Error("rows missing");
+    expect(await within(approved).findByText("Ada Lovelace")).toBeVisible();
+    expect(within(approved).getByText("Version 1.1")).toBeVisible();
+    expect(within(approved).getByText("Minor change")).toBeVisible();
+    expect(
+      within(approved).getByText("Changed: Synonyms, Owner"),
+    ).toBeVisible();
+    expect(within(approved).getByText("Self-approved")).toBeVisible();
+    expect(within(approved).getByText("Review by 1 Dec 2027")).toBeVisible();
+    expect(within(proposed).getByText("Breaking change")).toBeVisible();
+    expect(within(proposed).getByText("Classification lowered")).toBeVisible();
+    expect(within(proposed).queryByText("Self-approved")).toBeNull();
+    expect(
+      within(deprecated).getByRole("link", { name: "Open the replacing term" }),
+    ).toHaveAttribute("href", "/glossary/terms/term-7");
+    expect(screen.queryByText(/REAL-CUSTOMER-42/)).toBeNull();
+  });
+
+  it("shows a failed history as a problem with Retry loading", async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    renderApp("/glossary/terms/term-1/history", {
+      folders,
+      permissions: STEWARD,
+      handlers: [
+        http.get("*/api/v1/glossary/terms/:id", () =>
+          HttpResponse.json(termFixture()),
+        ),
+        http.get("*/api/v1/glossary/terms/:id/history", () => {
+          calls += 1;
+          return calls === 1
+            ? HttpResponse.json(
+                {
+                  type: "urn:dc:problem:test",
+                  title: "History failed",
+                  status: 500,
+                },
+                {
+                  status: 500,
+                  headers: { "Content-Type": "application/problem+json" },
+                },
+              )
+            : HttpResponse.json({ items: [], next_cursor: null });
+        }),
+      ],
+    });
+    expect(await screen.findByText("History failed")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Retry loading" }));
+    expect(await screen.findByText("No history yet")).toBeVisible();
   });
 });

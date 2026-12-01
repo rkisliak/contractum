@@ -53,7 +53,8 @@ const CHANGE_BADGES = {
   new: "change-new",
 } as const;
 
-function ChangeBadge({ change }: { change: string }) {
+/** How a version changed the term: Breaking change, Minor change or New term. */
+export function ChangeBadge({ change }: { change: string }) {
   return change in CHANGE_BADGES ? (
     <StatusBadge status={CHANGE_BADGES[change as keyof typeof CHANGE_BADGES]} />
   ) : (

@@ -63,6 +63,7 @@ import { Route as AppContractsContractIdDraftsDraftIdRouteImport } from './route
 import { Route as AppContractsContractIdVersionsIndexRouteImport } from './routes/_app/contracts/$contractId/versions/index'
 import { Route as AppContractsContractIdVersionsRefRouteImport } from './routes/_app/contracts/$contractId/versions/$ref'
 import { Route as AppGlossaryTermsTermIdIndexRouteImport } from './routes/_app/glossary/terms/$termId/index'
+import { Route as AppGlossaryTermsTermIdHistoryRouteImport } from './routes/_app/glossary/terms/$termId/history'
 import { Route as AppGlossaryTermsTermIdVersionsRouteImport } from './routes/_app/glossary/terms/$termId/versions'
 
 const AppRoute = AppRouteImport.update({
@@ -354,6 +355,12 @@ const AppGlossaryTermsTermIdIndexRoute =
     path: '/',
     getParentRoute: () => AppGlossaryTermsTermIdRoute,
   } as any)
+const AppGlossaryTermsTermIdHistoryRoute =
+  AppGlossaryTermsTermIdHistoryRouteImport.update({
+    id: '/history',
+    path: '/history',
+    getParentRoute: () => AppGlossaryTermsTermIdRoute,
+  } as any)
 const AppGlossaryTermsTermIdVersionsRoute =
   AppGlossaryTermsTermIdVersionsRouteImport.update({
     id: '/versions',
@@ -412,6 +419,7 @@ export interface FileRoutesByFullPath {
   '/admin/entra/users/$entraUserId': typeof AppAdminEntraUsersEntraUserIdRoute
   '/contracts/$contractId/drafts/$draftId': typeof AppContractsContractIdDraftsDraftIdRoute
   '/contracts/$contractId/versions/$ref': typeof AppContractsContractIdVersionsRefRoute
+  '/glossary/terms/$termId/history': typeof AppGlossaryTermsTermIdHistoryRoute
   '/glossary/terms/$termId/versions': typeof AppGlossaryTermsTermIdVersionsRoute
   '/contracts/$contractId/drafts/': typeof AppContractsContractIdDraftsIndexRoute
   '/contracts/$contractId/versions/': typeof AppContractsContractIdVersionsIndexRoute
@@ -465,6 +473,7 @@ export interface FileRoutesByTo {
   '/admin/entra/users/$entraUserId': typeof AppAdminEntraUsersEntraUserIdRoute
   '/contracts/$contractId/drafts/$draftId': typeof AppContractsContractIdDraftsDraftIdRoute
   '/contracts/$contractId/versions/$ref': typeof AppContractsContractIdVersionsRefRoute
+  '/glossary/terms/$termId/history': typeof AppGlossaryTermsTermIdHistoryRoute
   '/glossary/terms/$termId/versions': typeof AppGlossaryTermsTermIdVersionsRoute
   '/contracts/$contractId/drafts': typeof AppContractsContractIdDraftsIndexRoute
   '/contracts/$contractId/versions': typeof AppContractsContractIdVersionsIndexRoute
@@ -523,6 +532,7 @@ export interface FileRoutesById {
   '/_app/admin/entra/users/$entraUserId': typeof AppAdminEntraUsersEntraUserIdRoute
   '/_app/contracts/$contractId/drafts/$draftId': typeof AppContractsContractIdDraftsDraftIdRoute
   '/_app/contracts/$contractId/versions/$ref': typeof AppContractsContractIdVersionsRefRoute
+  '/_app/glossary/terms/$termId/history': typeof AppGlossaryTermsTermIdHistoryRoute
   '/_app/glossary/terms/$termId/versions': typeof AppGlossaryTermsTermIdVersionsRoute
   '/_app/contracts/$contractId/drafts/': typeof AppContractsContractIdDraftsIndexRoute
   '/_app/contracts/$contractId/versions/': typeof AppContractsContractIdVersionsIndexRoute
@@ -581,6 +591,7 @@ export interface FileRouteTypes {
     | '/admin/entra/users/$entraUserId'
     | '/contracts/$contractId/drafts/$draftId'
     | '/contracts/$contractId/versions/$ref'
+    | '/glossary/terms/$termId/history'
     | '/glossary/terms/$termId/versions'
     | '/contracts/$contractId/drafts/'
     | '/contracts/$contractId/versions/'
@@ -634,6 +645,7 @@ export interface FileRouteTypes {
     | '/admin/entra/users/$entraUserId'
     | '/contracts/$contractId/drafts/$draftId'
     | '/contracts/$contractId/versions/$ref'
+    | '/glossary/terms/$termId/history'
     | '/glossary/terms/$termId/versions'
     | '/contracts/$contractId/drafts'
     | '/contracts/$contractId/versions'
@@ -691,6 +703,7 @@ export interface FileRouteTypes {
     | '/_app/admin/entra/users/$entraUserId'
     | '/_app/contracts/$contractId/drafts/$draftId'
     | '/_app/contracts/$contractId/versions/$ref'
+    | '/_app/glossary/terms/$termId/history'
     | '/_app/glossary/terms/$termId/versions'
     | '/_app/contracts/$contractId/drafts/'
     | '/_app/contracts/$contractId/versions/'
@@ -1084,6 +1097,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGlossaryTermsTermIdIndexRouteImport
       parentRoute: typeof AppGlossaryTermsTermIdRoute
     }
+    '/_app/glossary/terms/$termId/history': {
+      id: '/_app/glossary/terms/$termId/history'
+      path: '/history'
+      fullPath: '/glossary/terms/$termId/history'
+      preLoaderRoute: typeof AppGlossaryTermsTermIdHistoryRouteImport
+      parentRoute: typeof AppGlossaryTermsTermIdRoute
+    }
     '/_app/glossary/terms/$termId/versions': {
       id: '/_app/glossary/terms/$termId/versions'
       path: '/versions'
@@ -1153,12 +1173,14 @@ const AppFoldersFolderIdRouteWithChildren =
   AppFoldersFolderIdRoute._addFileChildren(AppFoldersFolderIdRouteChildren)
 
 interface AppGlossaryTermsTermIdRouteChildren {
+  AppGlossaryTermsTermIdHistoryRoute: typeof AppGlossaryTermsTermIdHistoryRoute
   AppGlossaryTermsTermIdVersionsRoute: typeof AppGlossaryTermsTermIdVersionsRoute
   AppGlossaryTermsTermIdIndexRoute: typeof AppGlossaryTermsTermIdIndexRoute
 }
 
 const AppGlossaryTermsTermIdRouteChildren: AppGlossaryTermsTermIdRouteChildren =
   {
+    AppGlossaryTermsTermIdHistoryRoute: AppGlossaryTermsTermIdHistoryRoute,
     AppGlossaryTermsTermIdVersionsRoute: AppGlossaryTermsTermIdVersionsRoute,
     AppGlossaryTermsTermIdIndexRoute: AppGlossaryTermsTermIdIndexRoute,
   }

@@ -155,8 +155,10 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
 
 - `src/features/glossary/`: `api.ts` keys under `["glossary"]`: `useTermList(params)` (keyset
   pages through `useCursorList`, the filters of `GET /glossary/terms` minus `limit` and
-  `cursor`), `useTerm(id)` and `useTermVersion(id, ref)`. `copy.ts` holds every Glossary string
-  (`glossaryCopy`, `termStateLabel`).
+  `cursor`), `useTerm(id)`, `useTermVersion(id, ref)`, `useTermVersions(id)` (100 per page) and
+  `useTermHistory(id, enabled)`. `copy.ts` holds every Glossary string (`glossaryCopy`,
+  `termStateLabel`, `CLASSIFICATION_MEANINGS`, `termFieldLabel`, `historyActionLabel`,
+  `formatDay` for "30 Nov 2026" in UTC).
 - `search.ts` owns the list's typed search params (`q`, `letter`, `state`, `classification`,
   `pii` as `yes` or `no`, `folder`, `owner` as `<type>:<id>`): `validateGlossarySearch` drops
   anything invalid, `termListParams` sends only the set filters (Approved, the default state, is
@@ -187,9 +189,33 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
 - `TermBadges` renders state, "Version x.y", classification, PII (only when yes) and Review
   overdue (only when overdue) in that order from the `statusBadges` rows; pass only the facts a
   place shows. There is no "No PII" badge.
-- `TermPage` (`/glossary/terms/$termId`): the name as the h1 under Home > Glossary, the meaning
-  as a Lead paragraph (70ch) from the approved version, else the proposal; 404 renders `NotFound`
-  with "Back to the glossary". Folder pages have no Terms tab: scope is a filter.
+- `TermPage` (`/glossary/terms/$termId`) is the layout route of the term tabs: the name as the
+  h1 under Home > Glossary with `TermBadges`, the fact row "Owner · Scope · Review by", notices
+  only when they apply (a waiting change with "Open proposal" to the Versions comparison, Review
+  overdue for an approved term, Deprecated), and a `TabNav` Overview, Versions, History (History
+  only with `glossary:read` in the term's folder). 404 renders `NotFound` with "Back to the
+  glossary". Folder pages have no Terms tab: scope is a filter.
+- `TermOverview` (index route): Meaning (Lead 70ch, synonyms, "Examples (made-up values)"),
+  Technical spec, Governance (classification with its meaning, PII, owner, scope, review by,
+  approved by with Self-approved), Related terms (left out when empty) and ODCS column. DOM order
+  is the phone order; at 1024px and up a `2fr 1fr` grid puts Meaning and ODCS column left. Empty
+  optional fields are left out, never "None".
+- `odcs.ts`: `termToOdcsProperty(term, apiVersion, { origin })` is the one term-to-ODCS mapping
+  (the form preview and the contract field picker reuse it): `name` = `snakeCaseColumnName`,
+  `logicalType`, `logicalTypeOptions.format` (only types whose options define it), `description`,
+  `classification`, `examples`, `enum` on 3.2.0 or an `invalidValues` quality check with
+  `mustBe: 0` on 3.1.0, `synonyms` objects on 3.2.0 only, the unit as a custom property (`vendor`
+  on 3.2.0), and the glossary `authoritativeDefinitions` link (`UNSAVED_TERM_ID` and major 1
+  before the term exists). Never the physical type or name, never PII. `odcsPropertyYaml` writes
+  one `properties` item with the column-name comment; `OdcsColumnPreview` shows it in a `pre`.
+- `TermVersions` (`versions`, `?from=&to=` version ids): Version (rejected and withdrawn read
+  "Based on x.y", the reason on line 2), Change, State, Proposed by (from 1280px), Decided by
+  with `DecisionFlags` (from 768px), Date. The compare bar renders with two or more versions and
+  writes the URL on "Compare versions"; `TermDiff` compares two version rows (changed fields in
+  form order, list values marked Added or Removed, a table from 768px, Before and After blocks
+  below).
+- `TermHistory` (`history`): When, Who, Action, Details from the allow-listed history; a caller
+  without `glossary:read` gets `NotAvailable` and no request.
 
 ## Subscriber cards
 

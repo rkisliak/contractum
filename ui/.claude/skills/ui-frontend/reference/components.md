@@ -91,8 +91,9 @@ Covered by `src/components/feedback.test.tsx`.
 - `Alert`: five intents, `role="alert"` only for danger, a hidden intent prefix, optional
   `Dismiss alert`.
 - `Badge` (Large only) with `Badge/status.ts`: the shared `statusBadges` map and `StatusBadge`.
-  Add rows there, never styling. The glossary rows are `term-<state>`, `classification-<level>`,
-  `pii` and `review-overdue`.
+  Add rows there, never styling. The glossary rows are `term-<state>` (with `term-superseded`),
+  `classification-<level>`, `pii`, `review-overdue`, `change-breaking`, `change-minor`,
+  `change-new`, `self-approved`, `classification-lowered`, `diff-added` and `diff-removed`.
 - `Avatar` (`initialsOf`).
 - `CopyButton`: a 3 s confirmation in a polite live region that never holds the copied value,
   `onError` when the clipboard rejects, `variant` and `announcement`.

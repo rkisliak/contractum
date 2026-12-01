@@ -213,3 +213,11 @@
   align-items: center;
   gap: var(--spacing-2);
 }
+
+/* A history row's details: one fact per line. */
+.details {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

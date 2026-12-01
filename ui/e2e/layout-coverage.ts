@@ -104,6 +104,9 @@ export const ROUTES: Record<string, (d: Demo) => (string | null)[]> = {
     d.termVersions &&
       `/glossary/terms/${d.term.id}/versions?from=${d.termVersions.from}&to=${d.termVersions.to}`,
   ],
+  "glossary/terms/$termId/history": (d) => [
+    `/glossary/terms/${d.term.id}/history`,
+  ],
   "governance/dry-run": (d) => [
     "/governance/dry-run",
     `/governance/dry-run?rule_set_id=${d.ruleSet.id}&version=1&folder_id=${d.acme.id}`,
@@ -346,6 +349,9 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
   "glossary/terms/$termId/index": (v) => [`/glossary/terms/${v.longTerm.id}`],
   "glossary/terms/$termId/versions": (v) => [
     `/glossary/terms/${v.longTerm.id}/versions`,
+  ],
+  "glossary/terms/$termId/history": (v) => [
+    `/glossary/terms/${v.longTerm.id}/history`,
   ],
   "governance/dry-run": (v) => [
     "/governance/dry-run",

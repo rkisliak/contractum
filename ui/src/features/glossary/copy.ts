@@ -145,6 +145,9 @@ export const glossaryCopy = {
     details: "Details",
     loadMore: "Load more history",
     loadingMore: "Loading more history…",
+    /** The field names a change touched: "Changed: Synonyms, Format". */
+    changedFields: (fields: string) => `Changed: ${fields}`,
+    replacedBy: "Open the replacing term",
     emptyHeading: "No history yet",
     emptyBody: "Changes to this term appear here.",
     notAvailable: "The history of this term",

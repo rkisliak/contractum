@@ -185,9 +185,9 @@ A rejected or withdrawn proposal never became a released version, so it reads "B
 version it would have changed. If you can read proposals, you also see the waiting, rejected and
 withdrawn ones. Everyone else sees the approved versions.
 
-**Self-approved** and **Classification lowered** mark a decision that needs a second look: a
-Global admin approved their own proposal, or the change lowers the classification or turns off
-the personal data flag.
+Two badges mark a decision that needs a second look. **Self-approved** means a Global admin
+approved their own proposal. **Classification lowered** means the change lowers the classification
+or turns off the personal data flag.
 
 To compare two versions:
 
@@ -198,6 +198,16 @@ The comparison lists only the fields that changed. In a list, such as the synony
 one version has is marked **Added** or **Removed**. The page address keeps both versions, so you
 can send the comparison to a colleague. **Open proposal** on a waiting change opens the same
 comparison. With only one version there is nothing to compare, so the compare bar is not shown.
+
+### See who changed a term
+
+The **History** tab lists every change to a term, newest first: when, who, what they did and the
+details. The details name the version, the kind of change, the fields that changed and the new
+review date. They carry the same **Self-approved** and **Classification lowered** badges as the
+versions. The history never shows example values.
+
+You see the **History** tab when you may read proposals in the term's folder, for example as an
+editor, a data steward or an admin there. Readers do not see it.
 
 ### Which terms you see
 

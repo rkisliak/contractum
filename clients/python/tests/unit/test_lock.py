@@ -77,7 +77,8 @@ def test_a_missing_lock_is_a_usage_error_with_a_hint(tmp_path: Path) -> None:
     [
         ("{not json", "not valid JSON"),
         ("[1, 2]", "not a lock file"),
-        ('{"lock_version": 2, "server": "x", "contracts": []}', "unsupported lock_version"),
+        ('{"lock_version": 3, "server": "x", "contracts": []}', "unsupported lock_version"),
+        ('{"lock_version": true, "server": "x", "contracts": []}', "unsupported lock_version"),
         ('{"server": "x", "contracts": []}', "unsupported lock_version"),
         ('{"lock_version": 1, "contracts": []}', "malformed"),
         ('{"lock_version": 1, "server": "x", "contracts": [{"ref": "a"}]}', "malformed"),
@@ -183,3 +184,75 @@ def test_the_lock_guard_lives_in_the_given_cache_directory(
     # filelock keeps the guard after release on POSIX and deletes it on Windows.
     assert {p.name for p in (cache / "locks").iterdir()} <= {guard}
     assert sorted(p.name for p in tmp_path.iterdir()) == ["contractum.lock", "somewhere"]
+
+
+def _bound_entry(**overrides: Any) -> lock_module.LockEntry:
+    values: dict[str, Any] = {
+        "ref": "payments.orders",
+        "requested": "latest",
+        "contract_id": "0198cccc-dddd-7eee-8fff-000000000000",
+        "semver": "1.0.0",
+        "content_sha256": "a" * 64,
+        "media_type": "application/yaml",
+        "file": "contracts/orders.yaml",
+    }
+    values.update(overrides)
+    return lock_module.LockEntry(**values)
+
+
+def test_an_unbound_lock_renders_the_version_1_bytes(tmp_path: Path) -> None:
+    lock = lock_module.LockFile(server="https://c.example", contracts=[_bound_entry()])
+    raw = lock_module.render_lock(lock)
+    expected = {
+        "contracts": [
+            {
+                "content_sha256": "a" * 64,
+                "contract_id": "0198cccc-dddd-7eee-8fff-000000000000",
+                "file": "contracts/orders.yaml",
+                "folder_path": None,
+                "media_type": "application/yaml",
+                "odcs_id": None,
+                "ref": "payments.orders",
+                "requested": "latest",
+                "semver": "1.0.0",
+            }
+        ],
+        "lock_version": 1,
+        "server": "https://c.example",
+    }
+    assert raw == (json.dumps(expected, sort_keys=True, indent=2) + "\n").encode("utf-8")
+    path = tmp_path / "contractum.lock"
+    path.write_bytes(raw)
+    assert lock_module.load_lock(path).lock_version == 1
+
+
+def test_a_bound_lock_is_version_2_and_loads_back(tmp_path: Path) -> None:
+    term = {"term_id": "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee", "major": 1, "version": "1.2"}
+    lock = lock_module.LockFile(
+        server="https://c.example", contracts=[_bound_entry(terms=[term]), _bound_entry(ref="b")]
+    )
+    raw = lock_module.render_lock(lock)
+    body = json.loads(raw)
+    assert body["lock_version"] == 2
+    assert body["contracts"][1]["terms"] == [term]
+    assert "terms" not in body["contracts"][0]
+    path = tmp_path / "contractum.lock"
+    path.write_bytes(raw)
+    loaded = lock_module.load_lock(path)
+    assert loaded.lock_version == 2
+    assert loaded.contracts[1].terms == (lock_module.LockTerm(**term),)
+    assert lock_module.render_lock(loaded) == raw
+
+
+@pytest.mark.parametrize(
+    "term",
+    [
+        {"term_id": "x", "major": 1, "version": "1.0"},
+        {"term_id": "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee", "major": 0, "version": "1.0"},
+        {"term_id": "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee", "major": 1, "version": ""},
+        {"term_id": "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee", "major": 1, "version": "1", "x": 1},
+    ],
+)
+def test_a_malformed_lock_term_is_refused(term: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        _bound_entry(terms=[term])

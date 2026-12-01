@@ -31,6 +31,7 @@ LOCK_TIMEOUT_SECONDS = 30.0
 _SAFE_PART = re.compile(r"[0-9A-Za-z][0-9A-Za-z._+-]*")
 _DOCUMENT = "document"
 _META = "meta.json"
+_MEANINGS = "meanings.json"
 _LOCK = ".lock"
 
 
@@ -170,3 +171,20 @@ class Cache:
                 _Meta.of(contract).model_dump_json(indent=2).encode("utf-8") + b"\n",
                 mode=0o600,
             )
+
+    def put_meanings(self, server: str, contract_id: str, semver: str, data: bytes) -> None:
+        """Store the meanings answer of a version next to its cached bytes."""
+        directory = self.entry_dir(server, contract_id, semver)
+        with self._locked(directory):
+            write_atomic(directory / _MEANINGS, data, mode=0o600)
+
+    def get_meanings(self, server: str, contract_id: str, semver: str) -> bytes | None:
+        """The stored meanings answer of a version, or None when there is none."""
+        directory = self.entry_dir(server, contract_id, semver)
+        if not directory.is_dir():
+            return None
+        with self._locked(directory):
+            try:
+                return (directory / _MEANINGS).read_bytes()
+            except OSError:
+                return None

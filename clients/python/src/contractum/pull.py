@@ -9,13 +9,14 @@ and, online, check that the server still reports the same hash for that exact ve
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from contractum._atomic import write_atomic
@@ -27,15 +28,24 @@ from contractum.contracts import (
     LifecyclePolicy,
     evaluate_lifecycle,
 )
-from contractum.errors import FrozenLockError, OfflineError, ServerError, UsageError
+from contractum.errors import (
+    ContractumError,
+    FrozenLockError,
+    OfflineError,
+    ServerError,
+    UsageError,
+)
 from contractum.lock import (
     DEFAULT_LOCK,
     LockEntry,
     LockFile,
+    LockTerm,
     load_lock,
     save_lock,
 )
+from contractum.models import ColumnMeaning
 from contractum.refs import LATEST, parse_ref
+from contractum.terms import extract_bindings, meanings_from_wire, offline_meanings
 
 if TYPE_CHECKING:
     from contractum.client import Client
@@ -127,8 +137,76 @@ def _split(text: str) -> tuple[str, str]:
     return str(replace(parsed, version=None)), parsed.version or LATEST
 
 
+def _document_of(contract: ContractVersion) -> Any:
+    """The parsed document, or None when it cannot be parsed (it then has no bindings)."""
+    try:
+        return contract.document
+    except (ContractumError, ValueError):
+        return None
+
+
+def _lock_terms(meanings: Sequence[ColumnMeaning] | None) -> tuple[LockTerm, ...]:
+    """The distinct resolved term versions, sorted by term id then major."""
+    found = {
+        (str(m.term_id), m.major): LockTerm(term_id=m.term_id, major=m.major, version=m.version)
+        for m in meanings or ()
+        if m.version is not None
+    }
+    return tuple(found[key] for key in sorted(found))
+
+
+def _pull_meanings(
+    client: Client, store: Cache, contract: ContractVersion
+) -> list[ColumnMeaning] | None:
+    """Resolve a pulled version's meanings and cache them next to its bytes; None on failure."""
+    if contract.contract_id is None or contract.semver is None:
+        return None
+    if not extract_bindings(_document_of(contract)):
+        return None
+    meanings = client._recorded_meanings(UUID(contract.contract_id), contract.semver)
+    if meanings is None:
+        return None
+    body = {"bindings": [m.model_dump(mode="json") for m in meanings]}
+    data = (json.dumps(body, sort_keys=True, indent=2) + "\n").encode("utf-8")
+    store.put_meanings(client.url, contract.contract_id, contract.semver, data)
+    return meanings
+
+
+def locked_meanings(
+    entry: LockEntry,
+    contract: ContractVersion,
+    *,
+    cache: Cache,
+    client: Client | None,
+    server: str | None = None,
+) -> tuple[ColumnMeaning, ...]:
+    """The meanings of a locked version: the cached answer of the pull, else one GET with a
+    client, else the bindings with the term versions the lock records (no meaning text)."""
+    document = _document_of(contract)
+    if not extract_bindings(document):
+        return ()
+    url = client.url if client is not None else server
+    raw = cache.get_meanings(url, str(entry.contract_id), entry.semver) if url else None
+    if raw is not None:
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            data = None
+        if isinstance(data, dict):
+            return tuple(meanings_from_wire(data))
+    if client is not None:
+        return tuple(client.meanings(entry.contract_id, entry.semver, document=document))
+    recorded = [(term.term_id, term.major, term.version) for term in entry.terms]
+    return tuple(offline_meanings(document, recorded))
+
+
 def _entry(
-    ref: str, requested: str, contract: ContractVersion, path: Path, lock_dir: Path
+    ref: str,
+    requested: str,
+    contract: ContractVersion,
+    path: Path,
+    lock_dir: Path,
+    terms: tuple[LockTerm, ...] = (),
 ) -> LockEntry:
     if contract.contract_id is None or contract.semver is None:
         raise ServerError(200, title="the server sent no contract id or version")
@@ -142,6 +220,7 @@ def _entry(
         content_sha256=contract.content_sha256,
         media_type=contract.media_type,
         file=_relative(path, lock_dir),
+        terms=terms,
     )
 
 
@@ -193,7 +272,8 @@ def _resolve_all(
             contract = client.get(ref, version=requested)
         path = _target(directory, contract)
         write_atomic(path, contract.content)
-        entry = _entry(ref, requested, contract, path, lock_path.parent.absolute())
+        terms = _lock_terms(_pull_meanings(client, store, contract))
+        entry = _entry(ref, requested, contract, path, lock_path.parent.absolute(), terms)
         entries[entry.key()] = entry
         found.append((entry, contract, path))
     return LockFile(server=server, contracts=list(entries.values())), found

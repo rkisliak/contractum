@@ -2,9 +2,9 @@
 
 This guide is for data engineers and pipeline owners who fetch published Contractum contracts and
 test their own data against them. It covers the command line, Python, pytest and CI. The client is
-read-only: it never writes to Contractum. The SDK and CLI do not read glossary terms: look a term
-up in the [web UI](ui-guide.md#glossary) or through the
-[glossary API](api-guide.md#use-the-business-glossary).
+read-only: it never writes to Contractum. The SDK and CLI read glossary terms only to show what
+each bound column means (see [Pull and lock](#pull-and-lock)). To browse the glossary, use the
+[web UI](ui-guide.md#glossary) or the [glossary API](api-guide.md#use-the-business-glossary).
 
 The package is `contractum`, licensed under the Apache License 2.0 (see `clients/python/LICENSE`).
 The Contractum server keeps its own license. For every command and option, see the generated
@@ -313,10 +313,15 @@ contractum pull --fail-on-deprecated --sunset-within 30 payments.orders
 - A deprecated version warns. `--fail-on-deprecated` and `--sunset-within DAYS` turn that into
   exit code 1, after the files and the lock are written.
 - `--json` prints a JSON summary.
+- When a pulled version binds columns to glossary terms, its lock entry gets a `terms` list: the
+  term id, the major and the exact term version each binding resolved to when the version was
+  published. Such a lock has `lock_version` 2. A lock with no bound contract keeps
+  `lock_version` 1 and the same bytes as before. contractum reads both.
 
 Every fetched document is cached, so repeated runs and `--offline` runs need no network. The
 cache lives in the user cache directory (`contractum`), or in `CONTRACTUM_CACHE_DIR`. You can
-delete it safely.
+delete it safely. `pull` also caches the meanings of each bound version there, so a later
+`--frozen` or `--offline` test shows them without a network call.
 
 ### Line endings on Windows
 
@@ -801,6 +806,9 @@ The Airflow, dbt and Dagster recipes run on a worker that has `contractum` insta
 - **Live tables.** A live test only reads, through fixed and checked statements. Database
   passwords, keys and tokens come from the environment or the OS keyring, never from the URL.
   They never appear in output or reports. See [Read-only by design](live-sources.md#read-only-by-design).
+- **Glossary links.** A binding URL in a contract is read only for its term id and major. The
+  client asks its configured Contractum server for the meaning and never requests the host
+  written in the URL, so a contract author cannot send your token anywhere.
 - **Catalog export.** `catalog export` reads catalog metadata only and writes a local file. It
   sends nothing to Contractum (see [Export a catalog for the glossary](#export-a-catalog-for-the-glossary)).
 

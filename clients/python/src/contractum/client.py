@@ -56,7 +56,7 @@ from contractum.refs import (
     resolve_ref,
     resolve_version_info,
 )
-from contractum.terms import MeaningResolver
+from contractum.terms import MeaningResolver, meanings_from_wire
 
 if TYPE_CHECKING:
     from contractum.pull import PullResult
@@ -373,6 +373,11 @@ class Client:
         binding URL is ignored.
         """
         return self._meanings().document(document)
+
+    def _recorded_meanings(self, contract_id: UUID, semver: str) -> list[ColumnMeaning] | None:
+        """The meanings of an exact version, or None when the call failed (pull records them)."""
+        answer = self._meanings().version_answer(contract_id, semver)
+        return None if answer is None else meanings_from_wire(answer)
 
     def _meanings(self) -> MeaningResolver:
         if self._resolver is None:

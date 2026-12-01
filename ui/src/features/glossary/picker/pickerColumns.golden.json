@@ -1,0 +1,280 @@
+[
+  {
+    "name": "allowed values and a unit",
+    "term": {
+      "term_id": "0198c001-0000-7000-8000-000000000001",
+      "major": 1,
+      "name": "Parcel Size",
+      "meaning": "The size band of a shipped parcel, measured on its longest side.",
+      "logical_type": "string",
+      "format": null,
+      "classification": "internal",
+      "examples": ["M"],
+      "allowed_values": ["S", "M", "L"],
+      "synonyms": [],
+      "unit": "cm"
+    },
+    "origin": "https://contractum.example.invalid",
+    "expected": {
+      "v3.1.0": {
+        "name": "parcel_size",
+        "logicalType": "string",
+        "description": "The size band of a shipped parcel, measured on its longest side.",
+        "classification": "internal",
+        "examples": ["M"],
+        "quality": [
+          {
+            "metric": "invalidValues",
+            "arguments": {
+              "validValues": ["S", "M", "L"]
+            },
+            "mustBe": 0
+          }
+        ],
+        "customProperties": [
+          {
+            "property": "unit",
+            "value": "cm"
+          }
+        ],
+        "authoritativeDefinitions": [
+          {
+            "type": "glossary",
+            "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000001/versions/1",
+            "description": "Parcel Size"
+          }
+        ]
+      },
+      "v3.2.0": {
+        "name": "parcel_size",
+        "logicalType": "string",
+        "description": "The size band of a shipped parcel, measured on its longest side.",
+        "classification": "internal",
+        "examples": ["M"],
+        "enum": [
+          {
+            "value": "S"
+          },
+          {
+            "value": "M"
+          },
+          {
+            "value": "L"
+          }
+        ],
+        "customProperties": [
+          {
+            "property": "unit",
+            "value": "cm",
+            "vendor": "contractum"
+          }
+        ],
+        "authoritativeDefinitions": [
+          {
+            "type": "glossary",
+            "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000001/versions/1",
+            "description": "Parcel Size"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a format on a string",
+    "term": {
+      "term_id": "0198c001-0000-7000-8000-000000000002",
+      "major": 3,
+      "name": "Customer Email",
+      "meaning": "The email address a customer receives order mail at.",
+      "logical_type": "string",
+      "format": "email",
+      "classification": "confidential",
+      "examples": ["jane.doe@example.com"],
+      "allowed_values": [],
+      "synonyms": [],
+      "unit": null
+    },
+    "origin": "https://contractum.example.invalid",
+    "expected": {
+      "v3.1.0": {
+        "name": "customer_email",
+        "logicalType": "string",
+        "logicalTypeOptions": {
+          "format": "email"
+        },
+        "description": "The email address a customer receives order mail at.",
+        "classification": "confidential",
+        "examples": ["jane.doe@example.com"],
+        "authoritativeDefinitions": [
+          {
+            "type": "glossary",
+            "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000002/versions/3",
+            "description": "Customer Email"
+          }
+        ]
+      },
+      "v3.2.0": {
+        "name": "customer_email",
+        "logicalType": "string",
+        "logicalTypeOptions": {
+          "format": "email"
+        },
+        "description": "The email address a customer receives order mail at.",
+        "classification": "confidential",
+        "examples": ["jane.doe@example.com"],
+        "authoritativeDefinitions": [
+          {
+            "type": "glossary",
+            "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000002/versions/3",
+            "description": "Customer Email"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a term with synonyms",
+    "term": {
+      "term_id": "0198c001-0000-7000-8000-000000000003",
+      "major": 2,
+      "name": "Customer ID",
+      "meaning": "The stable identifier of a customer across every channel.",
+      "logical_type": "string",
+      "format": null,
+      "classification": "internal",
+      "examples": ["C-1001"],
+      "allowed_values": [],
+      "synonyms": ["client id", "cust id"],
+      "unit": null
+    },
+    "origin": "https://contractum.example.invalid",
+    "expected": {
+      "v3.1.0": {
+        "name": "customer_id",
+        "logicalType": "string",
+        "description": "The stable identifier of a customer across every channel.",
+        "classification": "internal",
+        "examples": ["C-1001"],
+        "authoritativeDefinitions": [
+          {
+            "type": "glossary",
+            "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000003/versions/2",
+            "description": "Customer ID"
+          }
+        ]
+      },
+      "v3.2.0": {
+        "name": "customer_id",
+        "logicalType": "string",
+        "description": "The stable identifier of a customer across every channel.",
+        "classification": "internal",
+        "examples": ["C-1001"],
+        "synonyms": [
+          {
+            "synonym": "client id"
+          },
+          {
+            "synonym": "cust id"
+          }
+        ],
+        "authoritativeDefinitions": [
+          {
+            "type": "glossary",
+            "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000003/versions/2",
+            "description": "Customer ID"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a minimal term with no optional fields",
+    "term": {
+      "term_id": "0198c001-0000-7000-8000-000000000004",
+      "major": 1,
+      "name": "Order Date",
+      "meaning": "The calendar day an order was placed.",
+      "logical_type": "date",
+      "format": null,
+      "classification": "public",
+      "examples": [],
+      "allowed_values": [],
+      "synonyms": [],
+      "unit": null
+    },
+    "origin": "https://contractum.example.invalid",
+    "expected": {
+      "v3.1.0": {
+        "name": "order_date",
+        "logicalType": "date",
+        "description": "The calendar day an order was placed.",
+        "classification": "public",
+        "authoritativeDefinitions": [
+          {
+            "type": "glossary",
+            "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000004/versions/1",
+            "description": "Order Date"
+          }
+        ]
+      },
+      "v3.2.0": {
+        "name": "order_date",
+        "logicalType": "date",
+        "description": "The calendar day an order was placed.",
+        "classification": "public",
+        "authoritativeDefinitions": [
+          {
+            "type": "glossary",
+            "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000004/versions/1",
+            "description": "Order Date"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a format on a type without format is left out",
+    "term": {
+      "term_id": "0198c001-0000-7000-8000-000000000005",
+      "major": 1,
+      "name": "Gift Wrapped",
+      "meaning": "Whether the order ships gift wrapped.",
+      "logical_type": "boolean",
+      "format": "yes-no",
+      "classification": "public",
+      "examples": [],
+      "allowed_values": [],
+      "synonyms": [],
+      "unit": null
+    },
+    "origin": "https://contractum.example.invalid",
+    "expected": {
+      "v3.1.0": {
+        "name": "gift_wrapped",
+        "logicalType": "boolean",
+        "description": "Whether the order ships gift wrapped.",
+        "classification": "public",
+        "authoritativeDefinitions": [
+          {
+            "type": "glossary",
+            "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000005/versions/1",
+            "description": "Gift Wrapped"
+          }
+        ]
+      },
+      "v3.2.0": {
+        "name": "gift_wrapped",
+        "logicalType": "boolean",
+        "description": "Whether the order ships gift wrapped.",
+        "classification": "public",
+        "authoritativeDefinitions": [
+          {
+            "type": "glossary",
+            "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000005/versions/1",
+            "description": "Gift Wrapped"
+          }
+        ]
+      }
+    }
+  }
+]

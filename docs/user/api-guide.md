@@ -744,7 +744,7 @@ Order Total,What the customer pays for one order.,Basket Total,12.50|99.00,numbe
   term with that name in the folder, a folder above it or a folder below it.
 - Each field has the same limits as when you propose a term.
 
-The answer lists every problem:
+The check answers 200, with the same fields as the import's answer, and lists every problem:
 
 ```json
 {"dry_run": true, "rows": 3, "ready": 2, "imported": 0, "import_id": null, "term_ids": [],

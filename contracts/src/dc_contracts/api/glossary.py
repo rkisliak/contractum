@@ -1917,7 +1917,10 @@ _IMPORT_BODY = {
     dependencies=[require("glossary:curate", target=_path_folder_id)],
     openapi_extra=_IMPORT_BODY,
     responses={
-        200: {"description": "Dry run: every row checked, nothing written"},
+        200: {
+            "description": "Dry run: every row checked, nothing written",
+            "model": GlossaryImportOut,
+        },
         403: {"description": "The caller can read the folder but may not curate its glossary"},
         404: {"description": "Folder not found, or not visible to the caller"},
         409: {"description": "Folder is archived"},

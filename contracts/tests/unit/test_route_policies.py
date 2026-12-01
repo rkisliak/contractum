@@ -229,6 +229,16 @@ def test_openapi_is_served_under_the_module_prefix_and_lists_no_internal_path() 
     }
 
 
+def test_the_glossary_import_declares_the_dry_run_body_like_the_import_body() -> None:
+    # The dry run answers 200 with the same JSON as the 201 import: a generated client must be
+    # able to read it, so both statuses declare GlossaryImportOut.
+    paths = _app().openapi()["paths"]
+    responses = paths["/api/v1/glossary/folders/{folder_id}/imports"]["post"]["responses"]
+    schema = {"$ref": "#/components/schemas/GlossaryImportOut"}
+    assert responses["200"]["content"]["application/json"]["schema"] == schema
+    assert responses["201"]["content"]["application/json"]["schema"] == schema
+
+
 def test_supported_versions_setting_rejects_values_without_a_vendored_schema() -> None:
     with pytest.raises(ValueError, match="supported_odcs_versions"):
         ContractsSettings(supported_odcs_versions=frozenset({"v3.0.2"}))  # type: ignore[arg-type]

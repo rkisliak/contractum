@@ -14328,7 +14328,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["GlossaryImportOut"];
+                };
             };
             /** @description Successful Response */
             201: {

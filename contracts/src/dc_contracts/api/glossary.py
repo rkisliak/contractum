@@ -1,10 +1,11 @@
 """Business glossary routes: ``/api/v1/glossary`` (the second public prefix contracts owns).
 
-Writes check their permission at a folder: ``glossary:propose`` at the path folder and
-``glossary:approve`` (interactive only) at the proposal's folder, so a caller who may not read the
-folder gets the same 404 as for an unknown id. Single reads by id pass the principal-level
-``glossary:list`` gate and then the visibility rule of ``dc_contracts.glossary.visibility``: a
-hidden term answers the 404 of an unknown one, recorded as a refusal by identity.
+Writes check their permission at a folder: ``glossary:propose`` at the path folder or at the
+term's folder (change proposals and the no-write change check) and ``glossary:approve``
+(interactive only) at the proposal's folder, so a caller who may not read the folder gets the same
+404 as for an unknown id. Single reads by id pass the principal-level ``glossary:list`` gate and
+then the visibility rule of ``dc_contracts.glossary.visibility``: a hidden term answers the 404 of
+an unknown one, recorded as a refusal by identity.
 
 ``GET /terms`` lists and searches the terms the caller may see (``dc_contracts.glossary.search``):
 trimmed in SQL by the same visibility rule, in keyset pages, with no total or count.
@@ -38,6 +39,7 @@ from pydantic import (
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dc_contracts.glossary.compat import ChangeType
 from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
 from dc_contracts.glossary.search import (
     DEFAULT_LIMIT,
@@ -55,10 +57,13 @@ from dc_contracts.glossary.service import (
     check_owner,
     load_version,
     not_found,
+    plan_change,
     proposal_folder,
+    propose_change,
     propose_term,
     resolve_version_ref,
     stable_url,
+    term_folder,
     utc_today,
 )
 from dc_contracts.glossary.visibility import (
@@ -157,12 +162,29 @@ class GlossaryTermProposalIn(BaseModel):
         return self
 
 
+class GlossaryTermChangeIn(GlossaryTermProposalIn):
+    """The full content of a changed term, with the same fields and limits as a new term. The
+    term's folder never changes."""
+
+
 class GlossaryApproveIn(BaseModel):
-    """Optional approval choices. ``review_by`` defaults to 12 months after today (UTC)."""
+    """Optional approval choices. ``review_by`` defaults to 12 months after today (UTC).
+    ``change_type`` defaults to the server's verdict for a change proposal; it may raise a minor
+    change to breaking, never lower a breaking one. A new term takes none."""
 
     model_config = ConfigDict(extra="forbid")
 
     review_by: IsoDate | None = None
+    change_type: ChangeType | None = None
+
+
+class GlossaryChangeCheckOut(BaseModel):
+    """What a change proposal with this content would be. Nothing is written."""
+
+    change: ChangeType
+    reason_codes: list[str]
+    classification_lowered: bool
+    provisional_version: str
 
 
 class GlossaryOwnerOut(BaseModel):
@@ -193,6 +215,8 @@ class GlossaryTermVersionOut(BaseModel):
     owner: GlossaryOwnerOut
     related_term_ids: list[uuid.UUID]
     change_type: str
+    computed_change: str
+    reason_codes: list[str]
     content_sha256: str
     proposed_by: str
     proposed_at: datetime
@@ -301,6 +325,8 @@ def _version_out(term: GlossaryTerm, version: GlossaryTermVersion) -> GlossaryTe
         owner=GlossaryOwnerOut(type=version.owner_type, id=version.owner_id),
         related_term_ids=list(version.related_term_ids),
         change_type=version.change_type,
+        computed_change=version.computed_change,
+        reason_codes=list(version.reason_codes),
         content_sha256=version.content_sha256,
         proposed_by=version.proposed_by,
         proposed_at=version.proposed_at,
@@ -340,6 +366,23 @@ def _archived() -> ProblemError:
     )
 
 
+def _content(body: GlossaryTermProposalIn, owner: PrincipalRef) -> TermContent:
+    return TermContent(
+        name=body.name,
+        meaning=body.meaning,
+        logical_type=body.logical_type,
+        classification=body.classification,
+        pii=body.pii,
+        owner_type=owner.type,
+        owner_id=owner.id,
+        format=body.format,
+        unit=body.unit,
+        synonyms=tuple(body.synonyms),
+        examples=tuple(body.examples),
+        allowed_values=tuple(body.allowed_values),
+    )
+
+
 async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
     return folder_id
 
@@ -375,21 +418,7 @@ async def propose_glossary_term(
     principal = request.state.principal
     owner = PrincipalRef(type=body.owner.type, id=body.owner.id)
     await check_owner(request.app.state.authorizer_factory(request), principal, owner)
-    content = TermContent(
-        name=body.name,
-        meaning=body.meaning,
-        logical_type=body.logical_type,
-        classification=body.classification,
-        pii=body.pii,
-        owner_type=owner.type,
-        owner_id=owner.id,
-        format=body.format,
-        unit=body.unit,
-        synonyms=tuple(body.synonyms),
-        examples=tuple(body.examples),
-        allowed_values=tuple(body.allowed_values),
-    )
-    term, version = await propose_term(uow, facts, content, actor_id=uow.actor.id)
+    term, version = await propose_term(uow, facts, _content(body, owner), actor_id=uow.actor.id)
     # Commit before answering: the client only sees 201 once the rows and the event are durable.
     await uow.commit()
     response.headers["Location"] = f"/api/v1/glossary/terms/{term.id}"
@@ -403,12 +432,15 @@ async def propose_glossary_term(
     dependencies=[require("glossary:approve", target=proposal_folder)],
     responses={
         403: {
-            "description": "Not a data steward here, an access token instead of a sign-in, or "
-            "the caller's own proposal"
+            "description": "Not a data steward here, an access token instead of a sign-in, the "
+            "caller's own proposal, or a lower classification without Global admin rights"
         },
         404: {"description": "Proposal not found, or not visible to the caller"},
         409: {"description": "The proposal was already decided, or the folder is archived"},
-        422: {"description": "The review date is in the past"},
+        422: {
+            "description": "The review date is in the past, or the change type is lower than "
+            "the change needs"
+        },
     },
 )
 async def approve_glossary_proposal(
@@ -417,7 +449,8 @@ async def approve_glossary_proposal(
     uow: UnitOfWorkDep,
     body: GlossaryApproveIn | None = None,
 ) -> GlossaryTermOut:
-    """Approve a pending proposal: the first approval makes the term version 1.0."""
+    """Approve a pending proposal: the first approval makes the term version 1.0, a change gets
+    the next minor or major number."""
     decision = current_decision(request)
     if decision.folder is not None and decision.folder.archived:
         raise _archived()
@@ -426,11 +459,94 @@ async def approve_glossary_proposal(
         version_id,
         actor_id=uow.actor.id,
         may_approve_own="glossary:approve-own" in decision.permissions,
+        may_approve_downgrade="glossary:approve-downgrade" in decision.permissions,
+        change_type=body.change_type if body is not None else None,
         review_by=body.review_by if body is not None else None,
         today=utc_today(),
     )
     await uow.commit()
     return _term_out(term, version, None)
+
+
+_CHANGE_RESPONSES: dict[int | str, dict[str, object]] = {
+    403: {"description": "The caller may read the term's folder but not propose there"},
+    404: {"description": "Term not found, or not visible to the caller"},
+    409: {
+        "description": "The term already has an open proposal, is deprecated or is not approved, "
+        "or the folder is archived"
+    },
+    422: {"description": "A field is missing or invalid, or the content changes nothing"},
+}
+
+
+@router.post(
+    "/terms/{term_id}/proposals",
+    summary="Propose a change to a glossary term",
+    status_code=201,
+    response_model=GlossaryTermOut,
+    dependencies=[require("glossary:propose", target=term_folder)],
+    responses={
+        **_CHANGE_RESPONSES,
+        422: {
+            "description": "A field is missing or invalid, the content changes nothing, or the "
+            "owner is not a known user or group"
+        },
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def propose_glossary_change(
+    term_id: uuid.UUID,
+    body: GlossaryTermChangeIn,
+    request: Request,
+    response: Response,
+    uow: UnitOfWorkDep,
+) -> GlossaryTermOut:
+    """Propose a new version of an approved term; the server classifies it minor or breaking."""
+    facts = current_decision(request).folder
+    if facts is not None and facts.archived:
+        raise _archived()
+    principal = request.state.principal
+    owner = PrincipalRef(type=body.owner.type, id=body.owner.id)
+    await check_owner(request.app.state.authorizer_factory(request), principal, owner)
+    term, current, version = await propose_change(
+        uow, term_id, _content(body, owner), actor_id=uow.actor.id
+    )
+    await uow.commit()
+    response.headers["Location"] = f"/api/v1/glossary/terms/{term.id}"
+    return _term_out(term, current, version)
+
+
+@router.post(
+    "/terms/{term_id}/change-check",
+    summary="Check how the server would classify a glossary term change",
+    response_model=GlossaryChangeCheckOut,
+    dependencies=[require("glossary:propose", target=term_folder)],
+    responses=_CHANGE_RESPONSES,
+)
+async def check_glossary_change(
+    term_id: uuid.UUID,
+    body: GlossaryTermChangeIn,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+) -> GlossaryChangeCheckOut:
+    """The change type, reasons and provisional version a change proposal would get. Writes
+    nothing and does not check the owner."""
+    facts = current_decision(request).folder
+    if facts is not None and facts.archived:
+        raise _archived()
+    term = (
+        await session.execute(select(GlossaryTerm).where(GlossaryTerm.id == term_id))
+    ).scalar_one_or_none()
+    if term is None:
+        raise not_found()
+    owner = PrincipalRef(type=body.owner.type, id=body.owner.id)
+    plan = await plan_change(session, term, _content(body, owner))
+    return GlossaryChangeCheckOut(
+        change=plan.classification.change,
+        reason_codes=list(plan.classification.reason_codes),
+        classification_lowered=plan.classification.lowered,
+        provisional_version=plan.version,
+    )
 
 
 async def _visible_term(

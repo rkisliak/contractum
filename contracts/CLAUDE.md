@@ -46,10 +46,23 @@ serves them back, byte for byte.
   only), and the single reads `GET /terms/{term_id}` and `GET /terms/{term_id}/versions/{ref}`
   (`glossary:list`, then `visibility.is_term_visible`; a hidden term raises
   `recorded_refusal(request, visibility.decisive_permission(term), term.folder_id)`).
-- `glossary/service.py`: `propose_term`, `approve_proposal` (lock the term with `locked_term`,
-  re-read the version, 409 `term-proposal-decided`, then 403 `self-approval-refused` unless
-  `glossary:approve-own` is in `Decision.permissions`, which flags `self_approved`), the review date
-  (`review_date`, 12 months by default), `resolve_version_ref` and `stable_url`.
+- Change proposals `POST /terms/{term_id}/proposals` and the no-write
+  `POST /terms/{term_id}/change-check` (both `glossary:propose` at `term_folder`).
+- `glossary/compat.py`: the term's own change classifier, apart from `dc_odcs.diff`. `RULES` maps
+  every content column of `GlossaryTermVersion` to `minor` or `breaking` (a completeness test in
+  `tests/unit/test_glossary_compat.py` fails on a column without a rule); `classify(base,
+  proposed)` answers the change, fixed reason codes, `lowered` (lower level or PII yes to no) and
+  the changed field names, or raises `NoChange`.
+- `glossary/service.py`: `propose_term`, `propose_change` and `plan_change` (lock the term, 409
+  `term-deprecated`, `term-has-pending-proposal` or `term-not-approved`, classify against the
+  current approved version, provisional number), `approve_proposal` (lock the term with
+  `locked_term`, re-read the version, 409 `term-proposal-decided`, then 403 `self-approval-refused`
+  unless `glossary:approve-own` is in `Decision.permissions`, which flags `self_approved`, then
+  403 `classification-downgrade-refused` for a lowered proposal without
+  `glossary:approve-downgrade`, then `chosen_change`: never below `computed_change`, else 422
+  `change-type-too-low`; the final number follows the current approved version, which becomes
+  superseded), the review date (`review_date`, 12 months by default), `resolve_version_ref` and
+  `stable_url`.
   - The owner is checked by `check_owner`: the caller itself, or a typed id
     `RemoteAuthorizer.known_principals` confirms; else 422 at `/body/owner`, 503 on an outage.
 - `glossary/visibility.py`: `load_term_scopes` asks `accessible_folders_with_ancestors` for
@@ -402,10 +415,12 @@ lint-imports` enforces it.
 - Integration (needs Docker): `uv run pytest -m integration contracts`
 - Route policy walker: `contracts/tests/unit/test_route_policies.py`.
 - Glossary: `contracts/tests/integration/test_glossary_tracer.py` (propose, approve, ancestor
-  visibility, four eyes, events), `test_glossary_search.py` (matching, filters, letters, cursors),
-  `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
-  `contracts/tests/unit/test_glossary_dto.py` and `test_glossary_cursor.py`; through the
-  gateway, `bash scripts/e2e.sh tests/e2e/test_gateway.py -k glossary`.
+  visibility, four eyes, events), `test_glossary_change.py` (change proposals, numbering, the
+  change check, one pending proposal, downgrade authority), `test_glossary_search.py` (matching,
+  filters, letters, cursors), `test_glossary_visibility_property.py` (list and single reads equal
+  the access oracle), `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_compat.py` and
+  `test_glossary_cursor.py`; through the gateway, `bash scripts/e2e.sh tests/e2e/test_gateway.py
+  -k glossary`.
 - Notification settings: `contracts/tests/unit/test_runtime_settings.py`,
   `contracts/tests/unit/test_email_golden.py` and the integration module
   `contracts/tests/integration/test_settings_runtime.py`.

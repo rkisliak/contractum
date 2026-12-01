@@ -1223,13 +1223,43 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     403, a reader the uniform 404.
   - Optional body `{review_by}`: a `YYYY-MM-DD` date, not before today (UTC). The default is 12
     months after today. A past date is 422 at `/body/review_by`.
+  - Optional `change_type` (`minor` or `breaking`) for a change proposal. The default is the
+    server's verdict (`computed_change`). A lower choice than the verdict is 422
+    `change-type-too-low`. A new term takes none: sending one is 422 at `/body/change_type`.
   - Approving one's own proposal is 403 `self-approval-refused`, unless the caller holds
     `glossary:approve-own` (the Global admin). That approval sets `self_approved` on the version
     and in the event.
+  - A proposal flagged `classification_lowered` needs `glossary:approve-downgrade` (the Global
+    admin), else 403 `classification-downgrade-refused`. The flag stays on the version and in the
+    event.
   - A proposal that is no longer pending is 409 `term-proposal-decided`. An archived folder is 409
     `folder-archived`.
   - The term row is locked first, so two approvers take turns. The first approval makes the
-    version 1.0. Audit `glossary_term.version_approved`.
+    version 1.0. A change gets the number after the current approved version: `x.y+1` for minor,
+    `x+1.0` for breaking. The current version becomes `superseded`. Audit
+    `glossary_term.version_approved`.
+- `POST /api/v1/glossary/terms/{term_id}/proposals`
+  - Checked at the term's folder (`glossary:propose`). A reader of the folder gets 403, anyone
+    else and an unknown term the uniform 404.
+  - The body is the full new content, with the fields and limits of a new term. The folder is not
+    part of it: a term never moves.
+  - The term row is locked first. A deprecated term is 409 `term-deprecated`. A term with a
+    pending proposal is 409 `term-has-pending-proposal`, also when it was never approved; the
+    partial unique index on pending versions answers the same 409. Any other term that is not
+    approved is 409 `term-not-approved`.
+  - The server classifies the change against the current approved version. Breaking: logical
+    type, format, unit, classification, PII, and an allowed value added or removed. Minor: name,
+    meaning, synonyms, examples, related terms and owner. Lists compare as sets. Content equal to
+    the approved version is 422 at `/body`.
+  - A lower classification, or PII from yes to no, sets `classification_lowered`.
+  - The owner is checked as for a new term. An archived folder is 409 `folder-archived`.
+  - 201 with `Location: /api/v1/glossary/terms/{term_id}`. The term stays `approved`; its
+    `proposal` carries the provisional number, `computed_change` and `reason_codes`. Audit
+    `glossary_term.version_proposed`, whose `after` lists `changed_fields` by name only.
+- `POST /api/v1/glossary/terms/{term_id}/change-check`
+  - The same policy, body and state checks as a change proposal, without the owner check.
+  - Answers `{change, reason_codes, classification_lowered, provisional_version}`. No row, no
+    lock and no event.
 - `GET /api/v1/glossary/terms`
   - Checked at the principal level (`glossary:list`). The rows are trimmed in SQL by the same
     visibility rule as the single read.

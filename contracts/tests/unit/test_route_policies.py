@@ -141,6 +141,8 @@ EXPECTED = {
     ("GET", "/api/v1/glossary/terms"): "glossary:list",
     ("GET", "/api/v1/glossary/terms/{term_id}"): "glossary:list",
     ("GET", "/api/v1/glossary/terms/{term_id}/versions/{ref}"): "glossary:list",
+    ("POST", "/api/v1/glossary/terms/{term_id}/proposals"): "glossary:propose",
+    ("POST", "/api/v1/glossary/terms/{term_id}/change-check"): "glossary:propose",
     ("GET", "/healthz"): None,
     ("GET", "/readyz"): None,
     ("GET", "/api/v1/contracts/version"): None,

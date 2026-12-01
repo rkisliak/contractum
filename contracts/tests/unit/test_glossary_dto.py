@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import get_args
+from typing import Any, get_args
 
 import pytest
 from dc_contracts.api.glossary import (
@@ -12,15 +12,25 @@ from dc_contracts.api.glossary import (
     GlossaryLogicalType,
     GlossaryOwnerType,
 )
-from dc_contracts.glossary.models import CLASSIFICATIONS, LOGICAL_TYPES, OWNER_TYPES
+from dc_contracts.glossary.models import (
+    CLASSIFICATIONS,
+    LOGICAL_TYPES,
+    OWNER_TYPES,
+    UNIQUE_PENDING_PROPOSAL_INDEX,
+    UNIQUE_VERSION_NUMBER_INDEX,
+    GlossaryTermVersion,
+)
 from dc_contracts.glossary.service import (
     TermContent,
     add_months,
+    chosen_change,
+    map_glossary_integrity_error,
     parse_version_ref,
     review_date,
     stable_url,
 )
 from dc_core.problems import ProblemError
+from sqlalchemy.exc import IntegrityError
 
 pytestmark = pytest.mark.unit
 
@@ -118,3 +128,48 @@ def test_the_content_digest_is_stable_and_covers_every_field() -> None:
 def test_the_stable_url_names_the_major_only() -> None:
     term = uuid.UUID(int=7)
     assert stable_url(term, 3) == f"/api/v1/glossary/terms/{term}/versions/3"
+
+
+def _integrity_error(constraint: str | None) -> IntegrityError:
+    class Diag:
+        constraint_name = constraint
+
+    class Orig(Exception):
+        diag = Diag()
+
+    return IntegrityError("INSERT", {}, Orig())
+
+
+def test_only_the_pending_proposal_index_maps_to_a_409() -> None:
+    mapped = map_glossary_integrity_error(_integrity_error(UNIQUE_PENDING_PROPOSAL_INDEX))
+    assert mapped is not None
+    assert (mapped.status, mapped.slug) == (409, "term-has-pending-proposal")
+    for other in (UNIQUE_VERSION_NUMBER_INDEX, "something_else", None):
+        assert map_glossary_integrity_error(_integrity_error(other)) is None
+
+
+@pytest.mark.parametrize(
+    ("computed", "chosen", "expected"),
+    [
+        ("minor", None, "minor"),
+        ("minor", "minor", "minor"),
+        ("minor", "breaking", "breaking"),
+        ("breaking", None, "breaking"),
+        ("breaking", "breaking", "breaking"),
+    ],
+)
+def test_the_approver_takes_the_floor_or_raises_it(
+    computed: str, chosen: Any, expected: str
+) -> None:
+    assert chosen_change(GlossaryTermVersion(computed_change=computed), chosen) == expected
+
+
+def test_the_approver_never_lowers_a_breaking_change_and_a_new_term_takes_no_type() -> None:
+    with pytest.raises(ProblemError) as lowered:
+        chosen_change(GlossaryTermVersion(computed_change="breaking"), "minor")
+    assert (lowered.value.status, lowered.value.slug) == (422, "change-type-too-low")
+    assert chosen_change(GlossaryTermVersion(computed_change="new"), None) == "minor"
+    with pytest.raises(ProblemError) as typed:
+        chosen_change(GlossaryTermVersion(computed_change="new"), "breaking")
+    assert typed.value.status == 422
+    assert [e["pointer"] for e in typed.value.extensions["errors"]] == ["/body/change_type"]

@@ -1,10 +1,18 @@
-"""Glossary term service: propose, approve and the stable version address.
+"""Glossary term service: propose, change, approve and the stable version address.
 
 A term is proposed in a folder (state ``proposed``, one version with the provisional number 1.0)
 and approved by a second person: a Data Steward of the folder, or a Global admin, who alone may
 approve their own proposal (``glossary:approve-own``) and whose self-approval is flagged on the
 version row and in the event. The first approved version is always 1.0; the term then carries a
 review-by date, 12 months after the approval unless the approver chose another.
+
+An approved term changes only through a change proposal: a new version the server classifies
+(``glossary.compat``) as minor or breaking against the current approved version, with a
+provisional number. A term has at most one pending proposal. The approver may raise a minor change
+to breaking but never lower a breaking one; the final number is computed under the term lock from
+the current approved version. A proposal that lowers the classification (a lower level, or PII yes
+to no) is flagged, and only a holder of ``glossary:approve-downgrade`` (the Global admin) approves
+it.
 
 ``/api/v1/glossary/terms/<id>/versions/<major>`` is the stable address later written into
 contracts: ``<major>`` resolves to the newest approved or superseded minor of that major, and
@@ -37,12 +45,30 @@ from dc_core.problems import ProblemError
 from dc_core.uow import UnitOfWork
 from dc_odcs.terms import name_initial, normalise_name
 from fastapi import Depends
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dc_contracts.glossary.events import TERM_AGGREGATE, TERM_PROPOSED, VERSION_APPROVED
+from dc_contracts.glossary.compat import (
+    ChangeType,
+    Classification,
+    NoChange,
+    classify,
+    is_at_least,
+    next_number,
+)
+from dc_contracts.glossary.events import (
+    TERM_AGGREGATE,
+    TERM_PROPOSED,
+    VERSION_APPROVED,
+    VERSION_PROPOSED,
+)
 from dc_contracts.glossary.keys import rebuild_term_keys
-from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
+from dc_contracts.glossary.models import (
+    UNIQUE_PENDING_PROPOSAL_INDEX,
+    GlossaryTerm,
+    GlossaryTermVersion,
+)
 from dc_contracts.glossary.visibility import unavailable
 
 API_PREFIX = "/api/v1/glossary"
@@ -255,6 +281,155 @@ async def propose_term(
     return term, version
 
 
+def term_has_pending_proposal() -> ProblemError:
+    return ProblemError(
+        409,
+        "term-has-pending-proposal",
+        "Conflict",
+        "The term already has an open proposal. Wait for its decision or withdraw it.",
+    )
+
+
+def term_deprecated() -> ProblemError:
+    return ProblemError(409, "term-deprecated", "Conflict", "A deprecated term cannot change.")
+
+
+def term_not_approved() -> ProblemError:
+    return ProblemError(409, "term-not-approved", "Conflict", "This action needs an approved term.")
+
+
+def map_glossary_integrity_error(exc: IntegrityError) -> ProblemError | None:
+    """409 ``term-has-pending-proposal`` for the pending-proposal index, by constraint name."""
+    constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+    if constraint == UNIQUE_PENDING_PROPOSAL_INDEX:
+        return term_has_pending_proposal()
+    return None
+
+
+@dataclass(frozen=True)
+class ChangePlan:
+    """What a change proposal would be: its base, the server's verdict and provisional number."""
+
+    base: GlossaryTermVersion
+    classification: Classification
+    major: int
+    minor: int
+
+    @property
+    def version(self) -> str:
+        return f"{self.major}.{self.minor}"
+
+
+async def has_pending_proposal(session: AsyncSession, term_id: uuid.UUID) -> bool:
+    return bool(
+        (
+            await session.execute(
+                select(
+                    exists().where(
+                        GlossaryTermVersion.term_id == term_id,
+                        GlossaryTermVersion.state == "proposed",
+                    )
+                )
+            )
+        ).scalar_one()
+    )
+
+
+async def plan_change(
+    session: AsyncSession, term: GlossaryTerm, content: TermContent
+) -> ChangePlan:
+    """Check that ``term`` takes a change proposal and classify ``content`` against its head.
+
+    A deprecated term is 409 ``term-deprecated``; a term with a pending proposal (a never-approved
+    one included) is 409 ``term-has-pending-proposal``; any other term that is not approved is 409
+    ``term-not-approved``. Content equal to the current approved version is a 422: a proposal
+    must change something. Writes nothing, so the change check uses it as it is.
+    """
+    name_key_of(content.name)
+    if term.state == "deprecated":
+        raise term_deprecated()
+    if await has_pending_proposal(session, term.id):
+        raise term_has_pending_proposal()
+    base = await load_version(session, term.current_version_id)
+    if term.state != "approved" or base is None:
+        raise term_not_approved()
+    try:
+        classification = classify(base, content)
+    except NoChange as exc:
+        raise field_error("/body", "The proposal changes nothing in the approved version.") from exc
+    major, minor = next_number(base.major, base.minor, classification.change)
+    return ChangePlan(base=base, classification=classification, major=major, minor=minor)
+
+
+async def propose_change(
+    uow: UnitOfWork, term_id: uuid.UUID, content: TermContent, *, actor_id: str
+) -> tuple[GlossaryTerm, GlossaryTermVersion, GlossaryTermVersion]:
+    """Propose a change to an approved term; one ``version_proposed`` event.
+
+    Locks the term first, so the one-pending-proposal check and the insert cannot interleave with
+    another proposer (the partial unique index is the backstop, mapped to the same 409). Returns
+    the term, its current approved version and the new proposal. The event names the changed
+    fields, never their values.
+    """
+    session = uow.session
+    term = await locked_term(session, term_id)
+    plan = await plan_change(session, term, content)
+    verdict = plan.classification
+    before = term_snapshot(term)
+    version = GlossaryTermVersion(
+        term_id=term.id,
+        name=content.name,
+        meaning=content.meaning,
+        logical_type=content.logical_type,
+        format=content.format,
+        unit=content.unit,
+        classification=content.classification,
+        pii=content.pii,
+        owner_type=content.owner_type,
+        owner_id=content.owner_id,
+        synonyms=list(content.synonyms),
+        examples=list(content.examples),
+        allowed_values=list(content.allowed_values),
+        related_term_ids=list(content.related_term_ids),
+        major=plan.major,
+        minor=plan.minor,
+        state="proposed",
+        base_version_id=plan.base.id,
+        content_sha256=content.digest(),
+        change_type=verdict.change,
+        computed_change=verdict.change,
+        reason_codes=list(verdict.reason_codes),
+        classification_lowered=verdict.lowered,
+        proposed_by=actor_id,
+    )
+    session.add(version)
+    # No SAVEPOINT (see repo.create_contract): a mapped 409 aborts the unit of work.
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        mapped = map_glossary_integrity_error(exc)
+        if mapped is not None:
+            raise mapped from exc
+        raise
+    term.latest_version_id = version.id
+    await session.flush()
+    await session.refresh(term)
+    await session.refresh(version)
+    uow.audit(
+        VERSION_PROPOSED,
+        TERM_AGGREGATE,
+        term.id,
+        before=before,
+        after={
+            **term_snapshot(term),
+            "version": version_snapshot(version),
+            "changed_fields": list(verdict.changed_fields),
+        },
+        scope_path=term.ancestor_ids,
+    )
+    return term, plan.base, version
+
+
 def add_months(day: date, months: int) -> date:
     """``day`` moved by whole months, clamped to the last day of the month (29 Feb -> 28 Feb)."""
     month_index = day.month - 1 + months
@@ -293,21 +468,62 @@ def self_approval_refused() -> ProblemError:
     )
 
 
+def classification_downgrade_refused() -> ProblemError:
+    return ProblemError(
+        403,
+        "classification-downgrade-refused",
+        "Forbidden",
+        "Only a Global admin may approve a lower classification or the removal of the PII flag.",
+    )
+
+
+def change_type_too_low() -> ProblemError:
+    return ProblemError(
+        422,
+        "change-type-too-low",
+        "Unprocessable Content",
+        "The chosen change type is lower than the change needs. A breaking change cannot be a "
+        "minor one.",
+    )
+
+
+def chosen_change(version: GlossaryTermVersion, change_type: ChangeType | None) -> ChangeType:
+    """The approver's change type: the server's floor by default, raised but never lowered.
+
+    A new term has no change type to choose (422 at ``/body/change_type``).
+    """
+    if version.computed_change == "new":
+        if change_type is not None:
+            raise field_error("/body/change_type", "A new term has no change type.")
+        return "minor"  # never read: a first approval is always 1.0
+    floor: ChangeType = "breaking" if version.computed_change == "breaking" else "minor"
+    if change_type is None:
+        return floor
+    if not is_at_least(change_type, floor):
+        raise change_type_too_low()
+    return change_type
+
+
 async def approve_proposal(
     uow: UnitOfWork,
     version_id: uuid.UUID,
     *,
     actor_id: str,
     may_approve_own: bool,
+    may_approve_downgrade: bool,
+    change_type: ChangeType | None = None,
     review_by: date | None,
     today: date,
 ) -> tuple[GlossaryTerm, GlossaryTermVersion]:
     """Approve a pending proposal; one ``version_approved`` event with the flags.
 
     Order: lock the term, re-read the version under the lock (409 when it is no longer pending),
-    the four-eyes rule (403 unless ``may_approve_own``, which flags the approval), the review date,
-    then the write. The first approval makes the version 1.0 and the term approved; an earlier
-    approved head becomes superseded.
+    the four-eyes rule (403 unless ``may_approve_own``, which flags the approval), the downgrade
+    rule (a ``classification_lowered`` proposal needs ``may_approve_downgrade``, else 403), the
+    change type (never below the server's floor, else 422), the review date, then the write. The
+    first approval makes the version 1.0 and the term approved; a change proposal gets the number
+    after the current approved version (``x.y+1`` minor, ``x+1.0`` breaking), which becomes
+    superseded.
     """
     session = uow.session
     term_id = (
@@ -331,6 +547,9 @@ async def approve_proposal(
     self_approved = version.proposed_by == actor_id
     if self_approved and not may_approve_own:
         raise self_approval_refused()
+    if version.classification_lowered and not may_approve_downgrade:
+        raise classification_downgrade_refused()
+    change = chosen_change(version, change_type)
     next_review = review_date(review_by, today)
 
     before = term_snapshot(term)
@@ -345,6 +564,8 @@ async def approve_proposal(
                 .with_for_update()
             )
         ).scalar_one()
+        version.major, version.minor = next_number(previous.major, previous.minor, change)
+        version.change_type = change
         previous.state = "superseded"
     version.state = "approved"
     version.decided_by = actor_id

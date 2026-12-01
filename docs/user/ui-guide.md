@@ -107,8 +107,8 @@ before it counts as agreed.
 ### Find a term
 
 1. In the navigation panel, under **Glossary**, select **Terms**.
-2. Type a word into **Search terms**. The list matches names, synonyms, common abbreviations and
-   meanings, and it tolerates small typos.
+2. Type a word into **Search terms**. The list matches names, synonyms,
+   [abbreviations](#abbreviations) and meanings, and it tolerates small typos.
 3. Select a term name to open its page.
 
 The list is in name order. While you search, the best matches come first.
@@ -400,8 +400,9 @@ approves it.
 
 The admin of an organization, project or team, or a Global admin, gives the **Data steward** role
 at a folder, on the folder's **Access** tab. The role approves and rejects the glossary terms
-proposed in that folder and below. It also reads every contract there. A Global admin approves
-everywhere.
+proposed in that folder and below. It also reads every contract there, can
+[import terms](#import-terms) from a file and, at an organization, keeps its
+[abbreviations](#abbreviations). A Global admin approves everywhere.
 
 ### See what waits for you
 

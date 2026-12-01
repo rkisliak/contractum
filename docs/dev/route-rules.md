@@ -1527,11 +1527,12 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
   - Inserts a `glossary_notice_dismissal` row for the caller with `ON CONFLICT DO NOTHING`, so a
     second dismissal is the same 200. The row is a preference: no audit event.
 - `GET /api/v1/glossary/abbreviations`
-  - Checked at the principal level (`glossary:list`). Lists the 27 built-in rows (`source`
-    `builtin`, no `id`, `organization_id`, `added_by` or `added_at`) and the rows of every
-    Organization whose terms the caller reads: the caller may read approved terms or proposals in
-    the Organization folder, or the folder lies above that scope. Trimmed in SQL; another
-    Organization's rows never appear. An identity outage is 503.
+  - Checked at the principal level (`glossary:list`). Lists the 27 built-in rows and the rows of
+    every Organization whose terms the caller reads. A built-in row has `source` `builtin` and no
+    `id`, `organization_id`, `added_by` or `added_at`.
+  - The caller reads an Organization's terms when they may read approved terms or proposals in
+    its folder, or when the folder lies above that scope. Trimmed in SQL; another Organization's
+    rows never appear. An identity outage is 503.
   - `organization_id` keeps the built-in rows and that Organization's rows. An Organization the
     caller cannot read adds no rows, so it answers like one without a list, never 403. `q` (1 to
     64 characters) keeps rows whose abbreviation or word contains it, case-insensitively.
@@ -1549,21 +1550,21 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     Anything else is 422.
   - An `abbr` in the built-in list or already in the Organization's list is 409
     `abbreviation-exists`. Two Organizations may use one `abbr` for different words.
-  - 201 with the new row. In the same transaction the abbreviation keys of every term of the
-    Organization are rebuilt, so the next search finds them by the new short form; no other
-    Organization's keys change. Audit `glossary_abbreviation.added` (type
-    `glossary_abbreviation`, keyed by the row id, scope the Organization's chain) with the
-    abbreviation, the word and the Organization id.
+  - 201 with the new row. The same transaction rebuilds the abbreviation keys of every term of
+    the Organization, so the next search finds them by the new short form. No other
+    Organization's keys change.
+  - Audit `glossary_abbreviation.added`: type `glossary_abbreviation`, keyed by the row id, scope
+    the Organization's chain. It carries the abbreviation, the word and the Organization id.
 - `DELETE /api/v1/glossary/organizations/{organization_id}/abbreviations/{abbreviation_id}`
   - The policy, the folder-kind check and the archived check of the add route. A row of another
     Organization, or an unknown id, is the uniform 404. Built-in rows have no id, so they cannot
     be removed.
   - 204. The Organization's terms lose the short form's keys in the same transaction. Audit
     `glossary_abbreviation.removed`, whose `before` holds the removed row.
-  - A list change takes a transaction-scoped advisory lock on the Organization's list and then a
-    share lock on each of its terms; a new term reads the list under that advisory lock in shared
-    mode, and an approval reads it under the term's own lock. So a list change and a term write
-    never miss each other.
+  - A list change takes a transaction-scoped advisory lock on the Organization's list. It then
+    takes a share lock on each of its terms. A new term reads the list under that advisory lock in
+    shared mode, and an approval reads it under the term's own lock. So a list change and a term
+    write never miss each other.
 
 ## Subscriber card routes
 

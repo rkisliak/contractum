@@ -498,8 +498,9 @@ GET /api/v1/glossary/terms?letter=C&classification=confidential&pii=true
 
 - `q` finds a term by its name, a synonym, an abbreviation or a word of its meaning. It forgives
   typos: "custimer" finds "Customer ID".
-- Built-in abbreviations work both ways: "cust id" finds "Customer ID", and so does
-  "customer identifier".
+- Abbreviations work both ways: "cust id" finds "Customer ID", and so does "customer identifier".
+  A term reads the built-in abbreviations and those of its own Organization (see
+  [Abbreviations](#abbreviations)).
 - A `q` of one or two characters matches the start of a name. `%` and `_` are plain characters.
   `q` takes at most 200 characters.
 - Without `q` the terms come in name order. With `q` the best matches come first.
@@ -776,6 +777,63 @@ POST /api/v1/glossary/folders/{folder_id}/imports?dry_run=false
 - Another content type is 415. An archived folder is 409 `folder-archived`.
 - A file that is not UTF-8 or not valid CSV or JSON is 422 `import-unreadable`. So is a CSV
   header with a missing, unknown or repeated column.
+
+### Abbreviations
+
+Column names often use short forms, such as `cust_id` or `ord_amt`. Search reads them as the
+words they stand for, so `cust_id` finds "Customer ID". The glossary has a built-in list of 27
+short forms, and each Organization can add its own.
+
+List the abbreviations you may see:
+
+```text
+GET /api/v1/glossary/abbreviations
+GET /api/v1/glossary/abbreviations?organization_id={organization_id}&q=amt
+```
+
+```json
+{"items": [{"id": null, "abbr": "amt", "expansion": "amount", "source": "builtin",
+            "organization_id": null, "added_by": null, "added_at": null},
+           {"id": "019b2c4d-...", "abbr": "stl", "expansion": "settlement",
+            "source": "organization", "organization_id": "019b2c4d-...",
+            "added_by": "local:6f1c8d2e-...", "added_at": "2026-12-01T09:30:00Z"}],
+ "next_cursor": null}
+```
+
+- You see the built-in list and the list of every Organization whose terms you may read. You
+  never see another Organization's list.
+- `organization_id` keeps the built-in rows and that Organization's rows. An Organization you
+  cannot read adds nothing, as if it had no list.
+- `q` keeps the rows whose short form or word contains it. Pages work like the term list, in
+  short-form order, with no total.
+
+Data Stewards of an Organization, and the Global admin, add a short form to its list:
+
+```text
+POST /api/v1/glossary/organizations/{organization_id}/abbreviations
+{"abbr": "stl", "expansion": "settlement"}
+```
+
+- `abbr` is 1 to 12 lowercase letters or digits, as it appears in column names. `expansion` is
+  the one word it stands for. The word is stored the way search compares words: "Settlements"
+  becomes `settlement`.
+- A short form that is already in the built-in list or in the Organization's list is 409
+  `abbreviation-exists`. Two Organizations may each use one short form for a different word.
+- The folder must be an Organization. Any other folder is 404. An archived Organization is 409
+  `folder-archived`.
+- Search reads the new short form from the next request on, for the Organization's terms only.
+  It never changes search in another Organization or for ROOT terms, which use the built-in list
+  only.
+
+Remove a short form with its id:
+
+```text
+DELETE /api/v1/glossary/organizations/{organization_id}/abbreviations/{abbreviation_id}
+```
+
+- The answer is 204. The Organization's terms stop matching that short form at once.
+- The built-in list cannot be changed. An id from another Organization's list is 404.
+- The audit trail records each addition and removal.
 
 ## Read the audit trail
 
@@ -1089,7 +1147,7 @@ mail test returns the same codes as its `outcome`. Each code and what to check i
 | `urn:dc:problem:proposal-not-yours` | 403 | Only the person who made a proposal may withdraw it. |
 | `urn:dc:problem:import-invalid` | 422 | The import file has errors, so nothing was imported. See the row errors. |
 | `urn:dc:problem:import-unreadable` | 422 | The import file cannot be read: not valid CSV or JSON, or a missing, unknown or repeated column. |
-| `urn:dc:problem:abbreviation-exists` | 409 | The Organization's abbreviation list already has this abbreviation. |
+| `urn:dc:problem:abbreviation-exists` | 409 | The abbreviation is already in the built-in list or in the Organization's list. |
 
 ## Validation reports
 

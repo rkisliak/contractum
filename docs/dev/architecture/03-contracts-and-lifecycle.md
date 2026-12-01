@@ -103,10 +103,13 @@ Step by step:
    - non-string keys;
    - any non-JSON type.
    The problem carries a JSON Pointer to the bad node.
-8. **The `apiVersion` / `kind` / `id` gate.**
+8. **The `apiVersion` / `kind` / `id` gate, then the link cap.**
    - `apiVersion` must be a supported version (**422 `unsupported-odcs-version`**).
    - `kind` must be `DataContract`, and `id` must be a non-empty string of at most 255
      characters (**422 `validation-error`**).
+   - The document may hold at most 1000 contract links, counted as written
+     (**422 `too-many-links`**). The link extractor never returns a shortened list, so a link
+     past the cap cannot slip past the reference index or the delete guard.
    Only steps 2 to 8 can block a create or a save.
 9. **Structural report (advisory).** `dc_odcs.validate.validate_structure` checks the document
    against the **vendored** ODCS JSON Schema for its *own* `apiVersion`. The schemas are

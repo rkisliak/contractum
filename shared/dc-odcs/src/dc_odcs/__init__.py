@@ -6,7 +6,7 @@ from dc_odcs.element_refs import (
     reference_inputs,
     resolve_internal,
 )
-from dc_odcs.errors import ContractRejected
+from dc_odcs.errors import ContractRejected, TooManyLinks, too_many_links
 from dc_odcs.extract import SearchFields, extract_search_fields
 from dc_odcs.gate import (
     ALLOWED_MEDIA_TYPES,
@@ -52,6 +52,7 @@ __all__ = [
     "StrictCLoader",
     "StructuralError",
     "StructuralReport",
+    "TooManyLinks",
     "compare",
     "extract_contract_refs",
     "extract_search_fields",
@@ -63,6 +64,7 @@ __all__ = [
     "required_bump",
     "schema_manifest_sha256",
     "string_at",
+    "too_many_links",
     "unknown_properties_message",
     "validate_structure",
 ]

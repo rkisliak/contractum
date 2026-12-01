@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 from typing import Any
 
 import pytest
+import yaml
 from dc_odcs import (
     SUPPORTED_API_VERSIONS,
     ContractRejected,
@@ -129,6 +131,45 @@ def test_gate_order_is_api_version_then_kind_then_id() -> None:
     both_bad = _doc(apiVersion="v9", kind="Nope", id="")
     assert _reject(_raw(both_bad)).pointer == "/apiVersion"
     assert _reject(_raw(_doc(kind="Nope", id=""))).pointer == "/kind"
+
+
+def _contract_links(count: int) -> list[dict[str, str]]:
+    return [
+        {"url": f"https://dc.example/api/v1/contracts/contracts/{uuid.UUID(int=i)}"}
+        for i in range(count)
+    ]
+
+
+def _body(doc: dict[str, Any], media_type: str) -> bytes:
+    return _raw(doc) if media_type == JSON else yaml.safe_dump(doc).encode()
+
+
+@pytest.mark.parametrize("media_type", [JSON, YAML])
+def test_1000_contract_links_pass_the_gate(media_type: str) -> None:
+    doc = _doc(authoritativeDefinitions=_contract_links(1000))
+    assert parse_contract(_body(doc, media_type), media_type).odcs_id == "urn:datacontract:x"
+
+
+@pytest.mark.parametrize("media_type", [JSON, YAML])
+def test_1001_contract_links_are_refused_with_too_many_links(media_type: str) -> None:
+    doc = _doc(authoritativeDefinitions=_contract_links(1001))
+    rejected = _reject(_body(doc, media_type), media_type)
+    assert (rejected.status, rejected.slug, rejected.pointer) == (422, "too-many-links", None)
+    assert rejected.detail == (
+        "The document has more than 1000 contract links. Remove links or split the contract."
+    )
+
+
+def test_link_strings_count_as_written_at_the_gate() -> None:
+    """The gate counts raw link strings (the strictest count), so every later caller fits."""
+    one_target = "https://dc.example/api/v1/contracts/contracts/" + str(uuid.UUID(int=1))
+    doc = _doc(authoritativeDefinitions=[{"url": f"{one_target}/v{i}"} for i in range(1001)])
+    assert _reject(_raw(doc)).slug == "too-many-links"
+
+
+def test_the_link_cap_runs_after_the_id_gate() -> None:
+    doc = _doc(id="", authoritativeDefinitions=_contract_links(1001))
+    assert _reject(_raw(doc)).pointer == "/id"
 
 
 class TestMediaTypes:

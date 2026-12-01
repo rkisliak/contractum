@@ -1085,6 +1085,7 @@ mail test returns the same codes as its `outcome`. Each code and what to check i
 | `urn:dc:problem:duplicate-contract-id` | 409 | A contract with this ODCS id already exists in this Organization (or at ROOT). |
 | `urn:dc:problem:malformed-document` | 422 | The document is not valid YAML or JSON. |
 | `urn:dc:problem:unsupported-odcs-version` | 422 | The document's `apiVersion` is not a supported ODCS version. |
+| `urn:dc:problem:too-many-links` | 422 | The document has more contract links or glossary bindings than the limit (1000 each). Remove links or split the contract. |
 | `urn:dc:problem:odcs-id-mismatch` | 422 | The document `id` must stay the contract's ODCS id. The body names both ids. |
 | `urn:dc:problem:invalid-version` | 422 | The document `version` is not a quoted SemVer 2.0.0 string of at most 255 characters. |
 | `urn:dc:problem:semver-conflict` | 409 | The version is not higher than every existing version. The body names `highest_semver`. |

@@ -113,6 +113,20 @@ serves them back, byte for byte.
     to 5 visible approved or proposed terms in the chain by trigram `similarity` at 0.5
     (transaction-local), exact first, with `reason` (`same_name`, `synonym_of`, `similar_to`) and
     `blocking` (exact approved match).
+- `glossary/term_matches.py` backs `POST /term-matches` (`glossary:list`, then
+  `check(glossary:read-approved, folder_id)`: an unknown or unreadable folder is the 404), the
+  draft editor's hints. A read: no unit of work, no event, no count.
+  - `column_matches`: a column matches when `keys.term_key(column)` equals a `glossary_term_key`
+    row of any kind (exact, never trigram, because a later publish rule enforces the same match).
+    Approved or proposed terms under `visible_terms_clause`, only in the folder and its ancestors
+    (never below, never a sibling). At most `MAX_TERMS_PER_COLUMN` (5) per column with `more`;
+    approved first, then name, synonym, abbreviation. Caps: `MAX_MATCH_COLUMNS` (1000) names of
+    `MAX_MATCH_COLUMN_CHARS` (512), more is 422.
+  - `resolve_binding_specs`: per distinct `(term_id, major)` (at most `MAX_TERM_BINDINGS`), the
+    newest approved or superseded minor (the `/versions/{major}` resolution), or a never-approved
+    term's proposal when `can_read_proposals`. A visible term outside the chain is
+    `outside_chain` (name only). Unknown, hidden and never-approved majors are the same
+    `not_available`; keep them identical, or the answer becomes an existence oracle.
 - `glossary/visibility.py`: `load_term_scopes` asks `accessible_folders_with_ancestors` for
   `glossary:read-approved` and `accessible_folders` for `glossary:read`. Approved and deprecated
   terms are visible in the read-approved scope and in its ancestors; other states only in the read
@@ -565,6 +579,7 @@ lint-imports` enforces it.
   check, one pending proposal, downgrade authority), `test_glossary_lifecycle.py` (reject, withdraw,
   propose again, deprecate, no delete), `test_glossary_uniqueness.py` (one name per chain, the
   naming rule, concurrent approvals), `test_glossary_similar.py` (near-duplicates),
+  `test_glossary_term_matches.py` (column matches and binding specs against the access rules),
   `test_glossary_search.py` (matching, filters, letters, cursors),
   `test_glossary_versions_history.py` (who sees which versions, the allow-listed history),
   `test_glossary_queue.py` (who sees which proposals, the capped count, the review page hints),
@@ -573,8 +588,9 @@ lint-imports` enforces it.
   name, all or nothing, one event, refusals), `test_glossary_abbreviations.py` (lists read inside
   their Organization, curation, search keys, list changes racing term writes),
   `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
-  `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_compat.py`,
-  `test_glossary_cursor.py`, `test_glossary_history.py`, `test_glossary_queue.py` and
+  `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_term_matches.py`,
+  `test_glossary_compat.py`, `test_glossary_cursor.py`, `test_glossary_history.py`,
+  `test_glossary_queue.py` and
   `test_glossary_import_parse.py`; through the gateway, `bash scripts/e2e.sh
   tests/e2e/test_gateway.py -k glossary` and the journey
   `tests/e2e/test_phase20_glossary_journey.py` (every glossary operation as non-admin personas and

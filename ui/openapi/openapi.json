@@ -3639,6 +3639,170 @@
         "title": "GlossaryApproveIn",
         "type": "object"
       },
+      "GlossaryBindingRefIn": {
+        "additionalProperties": false,
+        "description": "One column binding of the contract: the term id and the major its URL pins.",
+        "properties": {
+          "major": {
+            "maximum": 999999.0,
+            "minimum": 1.0,
+            "title": "Major",
+            "type": "integer"
+          },
+          "term_id": {
+            "format": "uuid",
+            "title": "Term Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "term_id",
+          "major"
+        ],
+        "title": "GlossaryBindingRefIn",
+        "type": "object"
+      },
+      "GlossaryBindingSpecOut": {
+        "description": "What one binding resolves to. ``resolved``: the pinned spec (the newest approved minor of\nthe major, or the proposal of a never-approved term you may read proposals of), with the\nterm's ``state``. ``outside_chain``: a term you may see outside the contract's folder and the\nfolders above it, with its name only. ``not_available``: an unknown term, a term you may not\nsee and a major that was never approved, alike, with no other field.",
+        "properties": {
+          "allowed_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Values"
+          },
+          "classification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "logical_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logical Type"
+          },
+          "major": {
+            "title": "Major",
+            "type": "integer"
+          },
+          "meaning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meaning"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "status": {
+            "enum": [
+              "resolved",
+              "outside_chain",
+              "not_available"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "term_id": {
+            "format": "uuid",
+            "title": "Term Id",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "term_id",
+          "major",
+          "status",
+          "state",
+          "version",
+          "name",
+          "meaning",
+          "logical_type",
+          "format",
+          "classification",
+          "allowed_values",
+          "unit"
+        ],
+        "title": "GlossaryBindingSpecOut",
+        "type": "object"
+      },
       "GlossaryChangeCheckOut": {
         "description": "What a change proposal with this content would be. Nothing is written.",
         "properties": {
@@ -5239,8 +5403,16 @@
       },
       "GlossaryTermMatchesIn": {
         "additionalProperties": false,
-        "description": "The contract's folder and the column names the editor wants hints for.",
+        "description": "The contract's folder, the column names the editor wants hints for and the column\nbindings whose pinned spec it wants.",
         "properties": {
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/GlossaryBindingRefIn"
+            },
+            "maxItems": 1000,
+            "title": "Bindings",
+            "type": "array"
+          },
           "columns": {
             "items": {
               "maxLength": 512,
@@ -5264,8 +5436,15 @@
         "type": "object"
       },
       "GlossaryTermMatchesOut": {
-        "description": "Only the columns with at least one match, in the order they were sent. There is no\ncount.",
+        "description": "``columns``: only the columns with at least one match, in the order they were sent.\n``bindings``: one answer per distinct binding, in the order sent. There is no count.",
         "properties": {
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/GlossaryBindingSpecOut"
+            },
+            "title": "Bindings",
+            "type": "array"
+          },
           "columns": {
             "items": {
               "$ref": "#/components/schemas/GlossaryColumnMatchOut"
@@ -5275,7 +5454,8 @@
           }
         },
         "required": [
-          "columns"
+          "columns",
+          "bindings"
         ],
         "title": "GlossaryTermMatchesOut",
         "type": "object"
@@ -23099,7 +23279,7 @@
     },
     "/api/v1/glossary/term-matches": {
       "post": {
-        "description": "The terms each column name looks like: an approved or proposed term you may see, in the\nfolder or a folder above it, whose name, synonym or abbreviation spelling has the same\nnormalised key as the column name. Exact keys only, never a near spelling. Writes nothing.",
+        "description": "The terms each column name looks like: an approved or proposed term you may see, in the\nfolder or a folder above it, whose name, synonym or abbreviation spelling has the same\nnormalised key as the column name. Exact keys only, never a near spelling. For each binding,\nthe spec its URL pins, ``outside_chain`` or ``not_available``. Writes nothing.",
         "operationId": "glossary_term_matches_api_v1_glossary_term_matches_post",
         "requestBody": {
           "content": {
@@ -23180,7 +23360,7 @@
                 }
               }
             },
-            "description": "Too many column names, or a name that is empty, too long or not plain text"
+            "description": "Too many column names or bindings, a name that is empty, too long or not plain text, or a major outside 1 to 999999"
           },
           "429": {
             "content": {

@@ -63,6 +63,7 @@ from dc_core.app import read_session
 from dc_core.body import read_body_capped
 from dc_core.policy import PolicyRouter
 from dc_core.problems import ProblemError
+from dc_odcs.terms import MAX_TERM_BINDINGS, MAX_TERM_MAJOR
 from fastapi import Depends, Path, Query, Request, Response
 from pydantic import (
     AfterValidator,
@@ -71,6 +72,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StrictBool,
+    StrictInt,
     StringConstraints,
     model_validator,
 )
@@ -161,9 +163,13 @@ from dc_contracts.glossary.service import (
 from dc_contracts.glossary.term_matches import (
     MAX_MATCH_COLUMN_CHARS,
     MAX_MATCH_COLUMNS,
+    BindingRef,
+    BindingSpec,
+    BindingStatus,
     ColumnMatch,
     MatchKind,
     column_matches,
+    resolve_binding_specs,
 )
 from dc_contracts.glossary.visibility import (
     READ,
@@ -460,13 +466,24 @@ ColumnName = Annotated[
 ]
 
 
+class GlossaryBindingRefIn(BaseModel):
+    """One column binding of the contract: the term id and the major its URL pins."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    term_id: uuid.UUID
+    major: Annotated[StrictInt, Field(ge=1, le=MAX_TERM_MAJOR)]
+
+
 class GlossaryTermMatchesIn(BaseModel):
-    """The contract's folder and the column names the editor wants hints for."""
+    """The contract's folder, the column names the editor wants hints for and the column
+    bindings whose pinned spec it wants."""
 
     model_config = ConfigDict(extra="forbid")
 
     folder_id: uuid.UUID
     columns: list[ColumnName] = Field(default_factory=list, max_length=MAX_MATCH_COLUMNS)
+    bindings: list[GlossaryBindingRefIn] = Field(default_factory=list, max_length=MAX_TERM_BINDINGS)
 
 
 class GlossaryMatchedTermOut(BaseModel):
@@ -492,11 +509,33 @@ class GlossaryColumnMatchOut(BaseModel):
     more: bool
 
 
+class GlossaryBindingSpecOut(BaseModel):
+    """What one binding resolves to. ``resolved``: the pinned spec (the newest approved minor of
+    the major, or the proposal of a never-approved term you may read proposals of), with the
+    term's ``state``. ``outside_chain``: a term you may see outside the contract's folder and the
+    folders above it, with its name only. ``not_available``: an unknown term, a term you may not
+    see and a major that was never approved, alike, with no other field."""
+
+    term_id: uuid.UUID
+    major: int
+    status: BindingStatus
+    state: str | None
+    version: str | None
+    name: str | None
+    meaning: str | None
+    logical_type: str | None
+    format: str | None
+    classification: str | None
+    allowed_values: list[str] | None
+    unit: str | None
+
+
 class GlossaryTermMatchesOut(BaseModel):
-    """Only the columns with at least one match, in the order they were sent. There is no
-    count."""
+    """``columns``: only the columns with at least one match, in the order they were sent.
+    ``bindings``: one answer per distinct binding, in the order sent. There is no count."""
 
     columns: list[GlossaryColumnMatchOut]
+    bindings: list[GlossaryBindingSpecOut]
 
 
 class GlossaryTermListOut(BaseModel):
@@ -1436,8 +1475,8 @@ async def similar_glossary_terms(
     responses={
         404: {"description": "Folder not found, or not visible to the caller"},
         422: {
-            "description": "Too many column names, or a name that is empty, too long or not "
-            "plain text"
+            "description": "Too many column names or bindings, a name that is empty, too long "
+            "or not plain text, or a major outside 1 to 999999"
         },
         503: {"description": "Authorization is temporarily unavailable"},
     },
@@ -1449,7 +1488,8 @@ async def glossary_term_matches(
 ) -> GlossaryTermMatchesOut:
     """The terms each column name looks like: an approved or proposed term you may see, in the
     folder or a folder above it, whose name, synonym or abbreviation spelling has the same
-    normalised key as the column name. Exact keys only, never a near spelling. Writes nothing."""
+    normalised key as the column name. Exact keys only, never a near spelling. For each binding,
+    the spec its URL pins, ``outside_chain`` or ``not_available``. Writes nothing."""
     authorizer = request.app.state.authorizer_factory(request)
     try:
         # The folder must be one whose terms the caller reads; identity records a refusal.
@@ -1463,7 +1503,29 @@ async def glossary_term_matches(
     chain = [*facts.ancestor_ids, facts.id]
     scopes = await load_term_scopes(request)
     found = await column_matches(session, scopes, chain, body.columns)
-    return GlossaryTermMatchesOut(columns=[_column_match_out(match) for match in found])
+    refs = [BindingRef(term_id=ref.term_id, major=ref.major) for ref in body.bindings]
+    specs = await resolve_binding_specs(session, scopes, chain, refs)
+    return GlossaryTermMatchesOut(
+        columns=[_column_match_out(match) for match in found],
+        bindings=[_binding_spec_out(spec) for spec in specs],
+    )
+
+
+def _binding_spec_out(spec: BindingSpec) -> GlossaryBindingSpecOut:
+    return GlossaryBindingSpecOut(
+        term_id=spec.term_id,
+        major=spec.major,
+        status=spec.status,
+        state=spec.state,
+        version=spec.version,
+        name=spec.name,
+        meaning=spec.meaning,
+        logical_type=spec.logical_type,
+        format=spec.format,
+        classification=spec.classification,
+        allowed_values=None if spec.allowed_values is None else list(spec.allowed_values),
+        unit=spec.unit,
+    )
 
 
 def _column_match_out(match: ColumnMatch) -> GlossaryColumnMatchOut:

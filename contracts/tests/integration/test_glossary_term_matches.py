@@ -155,7 +155,7 @@ async def test_columns_match_visible_terms_of_the_folder_and_above_only(
 
         # The team folder and every folder above it: ROOT, the Organization and the team itself.
         body = await matches(stack, reader, chain.team, columns)
-        assert set(body) == {"columns"}  # no count, no total
+        assert set(body) == {"columns", "bindings"}  # no count, no total
         assert {row["column"]: [t["id"] for t in row["terms"]] for row in body["columns"]} == {
             "customer_id": [root_term],
             "CLIENTS": [root_term],
@@ -216,7 +216,8 @@ async def test_proposals_match_for_proposal_readers_and_abbreviations_use_the_or
         editor_view = await matches(stack, editor, chain.team, ["invoice_number"])
         assert [t["id"] for t in editor_view["columns"][0]["terms"]] == [proposed]
         assert editor_view["columns"][0]["terms"][0]["state"] == "proposed"
-        assert (await matches(stack, reader, chain.team, ["invoice_number"])) == {"columns": []}
+        hidden = await matches(stack, reader, chain.team, ["invoice_number"])
+        assert hidden == {"columns": [], "bindings": []}
 
         # The Organization's own short form spells the term's keys, so "rmt_date" matches.
         added = await stack.client.post(
@@ -273,3 +274,146 @@ async def test_folders_callers_and_bodies_are_checked(make_stack: MakeStack) -> 
         # Anonymous callers are 401.
         anonymous = await matches_call(stack, None, {"folder_id": chain.team, "columns": ["a"]})
         assert anonymous.status_code == 401
+
+
+def spec_of(body: dict[str, Any], term_id: str, major: int) -> dict[str, Any]:
+    [spec] = [s for s in body["bindings"] if (s["term_id"], s["major"]) == (term_id, major)]
+    return spec
+
+
+NOT_AVAILABLE_FIELDS = (
+    "state",
+    "version",
+    "name",
+    "meaning",
+    "logical_type",
+    "format",
+    "classification",
+    "allowed_values",
+    "unit",
+)
+
+
+async def test_bindings_resolve_the_pinned_spec_without_an_existence_oracle(
+    make_stack: MakeStack,
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        sibling_team = await stack.folder(chain.project, "sibling")
+        hidden_team = await stack.folder(chain.project, "hidden")
+        editor, editor_id = stack.token("editor")
+        steward, steward_id = stack.token("steward")
+        reader, reader_id = stack.token("reader")
+        stack.grant_sql(editor_id, "team_editor", chain.team)
+        stack.grant_sql(editor_id, "org_admin", chain.org)
+        stack.grant_sql(steward_id, "data_steward", chain.org)
+        stack.grant_sql(reader_id, "team_reader", chain.team)
+        stack.grant_sql(reader_id, "team_reader", sibling_team)
+
+        # Versions 1.0, 1.1 and 2.0 of one term: major 1 pins 1.1.
+        base = term_body(
+            "Payment Status",
+            editor_id,
+            format="code",
+            allowed_values=["open", "paid"],
+            unit="status",
+        )
+        term_id = await approved(stack, chain.org, editor, steward, base)
+        changes = ({"meaning": "The status of one payment."}, {"classification": "confidential"})
+        for change in changes:
+            proposed = await stack.client.post(
+                f"{GLOSSARY}/terms/{term_id}/proposals",
+                headers=bearer(editor),
+                json={**base, **change},
+            )
+            assert proposed.status_code == 201, proposed.text
+            await approve(stack, proposed.json()["proposal"]["id"], steward)
+        never = (await propose(stack, chain.team, editor, term_body("Draft Code", editor_id)))["id"]
+        sibling = await approved(
+            stack, sibling_team, editor, steward, term_body("Sibling Code", editor_id)
+        )
+        secret = await approved(
+            stack, hidden_team, editor, steward, term_body("Secret Code", editor_id)
+        )
+        block(stack, hidden_team)
+        deprecated = await approved(
+            stack, chain.org, editor, steward, term_body("Old Code", editor_id)
+        )
+        gone = await stack.client.post(
+            f"{GLOSSARY}/terms/{deprecated}/deprecate", headers=bearer(steward)
+        )
+        assert gone.status_code == 200, gone.text
+
+        bindings = [
+            {"term_id": term_id, "major": 1},
+            {"term_id": term_id, "major": 1},
+            {"term_id": term_id, "major": 2},
+            {"term_id": term_id, "major": 3},
+            {"term_id": deprecated, "major": 1},
+            {"term_id": never, "major": 1},
+            {"term_id": sibling, "major": 1},
+            {"term_id": secret, "major": 1},
+            {"term_id": UNKNOWN, "major": 1},
+        ]
+        body = await matches(stack, reader, chain.team, [], bindings=bindings)
+        # Duplicates are answered once, in the order sent.
+        assert [(s["term_id"], s["major"]) for s in body["bindings"]] == [
+            (term_id, 1),
+            (term_id, 2),
+            (term_id, 3),
+            (deprecated, 1),
+            (never, 1),
+            (sibling, 1),
+            (secret, 1),
+            (UNKNOWN, 1),
+        ]
+        assert spec_of(body, term_id, 1) == {
+            "term_id": term_id,
+            "major": 1,
+            "status": "resolved",
+            "state": "approved",
+            "version": "1.1",
+            "name": "Payment Status",
+            "meaning": "The status of one payment.",
+            "logical_type": "string",
+            "format": "code",
+            "classification": "internal",
+            "allowed_values": ["open", "paid"],
+            "unit": "status",
+        }
+        two = spec_of(body, term_id, 2)
+        assert (two["version"], two["classification"]) == ("2.0", "confidential")
+        old = spec_of(body, deprecated, 1)
+        assert (old["status"], old["state"], old["version"]) == ("resolved", "deprecated", "1.0")
+        outside = spec_of(body, sibling, 1)
+        assert outside["status"] == "outside_chain" and outside["name"] == "Sibling Code"
+        assert all(outside[field] is None for field in NOT_AVAILABLE_FIELDS if field != "name")
+        # A never-approved major, a proposal the reader may not read, a hidden term and an unknown
+        # id answer exactly alike.
+        blank = [
+            {k: v for k, v in spec_of(body, t, m).items() if k not in ("term_id", "major")}
+            for t, m in ((term_id, 3), (never, 1), (secret, 1), (UNKNOWN, 1))
+        ]
+        assert blank == [{"status": "not_available", **dict.fromkeys(NOT_AVAILABLE_FIELDS)}] * 4
+
+        # The proposer reads proposals in the team folder: the proposal resolves for them.
+        mine = await matches(
+            stack, editor, chain.team, [], bindings=[{"term_id": never, "major": 1}]
+        )
+        [proposal] = mine["bindings"]
+        assert (proposal["status"], proposal["state"], proposal["version"]) == (
+            "resolved",
+            "proposed",
+            "1.0",
+        )
+
+        # Caps: more than 1000 bindings, major 0 and a major over 999999 are 422.
+        for bad in (
+            [{"term_id": term_id, "major": 1}] * 1001,
+            [{"term_id": term_id, "major": 0}],
+            [{"term_id": term_id, "major": 1000000}],
+        ):
+            response = await matches_call(
+                stack, reader, {"folder_id": chain.team, "columns": [], "bindings": bad}
+            )
+            assert response.status_code == 422, response.text

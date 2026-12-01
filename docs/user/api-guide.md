@@ -867,11 +867,41 @@ POST /api/v1/glossary/term-matches
   in folders below or in another Organization never match.
 - `matched_on` is `name`, `synonym` or `abbreviation`. Each column lists up to 5 terms, approved
   first. `more` is true when the column matched more terms than that.
-- Only columns with a match are in the answer, in the order you sent them. There is no count.
+- Only columns with a match are in the answer, in the order you sent them. The answer carries
+  no count.
 - `columns` takes at most 1000 names of 1 to 512 characters, without control characters. More is
   422 `validation-error`, never a shortened answer.
 - A folder you cannot read answers 404, like a folder that does not exist. The call changes
   nothing and is not audited.
+
+The same call checks the contract's column bindings. Send the term id and the major of each
+binding URL in `bindings`:
+
+```text
+POST /api/v1/glossary/term-matches
+{"folder_id": "019b2c4d-0000-7a1b-9c2d-3e4f5a6b7c8d", "columns": [],
+ "bindings": [{"term_id": "019b2c4d-7e8f-7a1b-9c2d-3e4f5a6b7c8d", "major": 1}]}
+```
+
+```json
+{"columns": [],
+ "bindings": [{"term_id": "019b2c4d-7e8f-7a1b-9c2d-3e4f5a6b7c8d", "major": 1,
+               "status": "resolved", "state": "approved", "version": "1.1",
+               "name": "Customer ID", "meaning": "The id of a customer.",
+               "logical_type": "string", "format": "uuid", "classification": "internal",
+               "allowed_values": [], "unit": null}]}
+```
+
+- `resolved` carries the spec the binding URL pins: the newest approved version of that major.
+  A deprecated term still resolves, with `state` `deprecated`. A term that was never approved
+  resolves to its proposal, with `state` `proposed`, when you may read proposals in its folder.
+- `outside_chain` is a term you may read that is not in the contract's folder or a folder above
+  it. Only its `name` is set.
+- `not_available` is an unknown term, a term you may not read or a major that was never
+  approved. They answer alike, with every other field null.
+- Each distinct binding is answered once, in the order you sent them. `bindings` takes at most
+  1000 entries, and `major` is a whole number from 1 to 999999. More, or another value, is 422
+  `validation-error`.
 
 ## Read the audit trail
 

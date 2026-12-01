@@ -1523,7 +1523,8 @@ export interface paths {
          * Find glossary terms that match column names
          * @description The terms each column name looks like: an approved or proposed term you may see, in the
          *     folder or a folder above it, whose name, synonym or abbreviation spelling has the same
-         *     normalised key as the column name. Exact keys only, never a near spelling. Writes nothing.
+         *     normalised key as the column name. Exact keys only, never a near spelling. For each binding,
+         *     the spec its URL pins, ``outside_chain`` or ``not_available``. Writes nothing.
          */
         post: operations["glossary_term_matches_api_v1_glossary_term_matches_post"];
         delete?: never;
@@ -4955,6 +4956,59 @@ export interface components {
             review_by?: string | null;
         };
         /**
+         * GlossaryBindingRefIn
+         * @description One column binding of the contract: the term id and the major its URL pins.
+         */
+        GlossaryBindingRefIn: {
+            /** Major */
+            major: number;
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+        };
+        /**
+         * GlossaryBindingSpecOut
+         * @description What one binding resolves to. ``resolved``: the pinned spec (the newest approved minor of
+         *     the major, or the proposal of a never-approved term you may read proposals of), with the
+         *     term's ``state``. ``outside_chain``: a term you may see outside the contract's folder and the
+         *     folders above it, with its name only. ``not_available``: an unknown term, a term you may not
+         *     see and a major that was never approved, alike, with no other field.
+         */
+        GlossaryBindingSpecOut: {
+            /** Allowed Values */
+            allowed_values: string[] | null;
+            /** Classification */
+            classification: string | null;
+            /** Format */
+            format: string | null;
+            /** Logical Type */
+            logical_type: string | null;
+            /** Major */
+            major: number;
+            /** Meaning */
+            meaning: string | null;
+            /** Name */
+            name: string | null;
+            /** State */
+            state: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "resolved" | "outside_chain" | "not_available";
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+            /** Unit */
+            unit: string | null;
+            /** Version */
+            version: string | null;
+        };
+        /**
          * GlossaryChangeCheckOut
          * @description What a change proposal with this content would be. Nothing is written.
          */
@@ -5648,9 +5702,12 @@ export interface components {
         };
         /**
          * GlossaryTermMatchesIn
-         * @description The contract's folder and the column names the editor wants hints for.
+         * @description The contract's folder, the column names the editor wants hints for and the column
+         *     bindings whose pinned spec it wants.
          */
         GlossaryTermMatchesIn: {
+            /** Bindings */
+            bindings?: components["schemas"]["GlossaryBindingRefIn"][];
             /** Columns */
             columns?: string[];
             /**
@@ -5661,10 +5718,12 @@ export interface components {
         };
         /**
          * GlossaryTermMatchesOut
-         * @description Only the columns with at least one match, in the order they were sent. There is no
-         *     count.
+         * @description ``columns``: only the columns with at least one match, in the order they were sent.
+         *     ``bindings``: one answer per distinct binding, in the order sent. There is no count.
          */
         GlossaryTermMatchesOut: {
+            /** Bindings */
+            bindings: components["schemas"]["GlossaryBindingSpecOut"][];
             /** Columns */
             columns: components["schemas"]["GlossaryColumnMatchOut"][];
         };
@@ -15836,7 +15895,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Too many column names, or a name that is empty, too long or not plain text */
+            /** @description Too many column names or bindings, a name that is empty, too long or not plain text, or a major outside 1 to 999999 */
             422: {
                 headers: {
                     [name: string]: unknown;

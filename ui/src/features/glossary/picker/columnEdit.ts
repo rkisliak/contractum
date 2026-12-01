@@ -22,6 +22,7 @@ import {
   type OdcsTermSource,
 } from "../odcs";
 import {
+  columnAt,
   insertTargetAt,
   lineEndAfter,
   lineStart,
@@ -322,6 +323,120 @@ export function insertColumnEdit(
       if (!Array.isArray(list)) return false;
       list.splice(index, 0, structuredClone(property));
       node.properties = list;
+      return true;
+    });
+  } catch {
+    return refuse("not-parsed");
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Bind: add the term keys a column lacks and one glossary entry, never touching the author's keys.
+
+/** The term keys `column` lacks (its `name` and links aside), in the term's key order. */
+function missingKeys(column: SchemaColumn, property: OdcsProperty): Plain {
+  const missing: Plain = {};
+  for (const [key, value] of Object.entries(property))
+    if (
+      key !== "name" &&
+      key !== "authoritativeDefinitions" &&
+      !column.keys.includes(key)
+    )
+      missing[key] = value;
+  return missing;
+}
+
+function yamlBind(
+  text: string,
+  column: SchemaColumn,
+  missing: Plain,
+  entry: unknown,
+): TextEdit | EditRefusal {
+  if (column.source.language !== "yaml") return refuse("not-parsed");
+  const map: YAMLMap = column.source.node;
+  const keyIndent = columnOf(text, map.range?.[0] ?? 0);
+  const keyLines =
+    Object.keys(missing).length > 0 ? yamlLines(missing, keyIndent) : [];
+  const links: unknown = map.get("authoritativeDefinitions", true);
+  if (links === undefined)
+    return yamlInsertion(
+      text,
+      nodeEnd(map),
+      yamlLines({ ...missing, authoritativeDefinitions: [entry] }, keyIndent),
+    );
+  if (!isSeq(links) || links.items.length === 0) return refuse("unsafe-edit");
+  if (links.flow === true) return refuse("flow-style");
+  // One insertion point: the new link ends the list, and the missing keys follow it at the
+  // column's key indent (still keys of the column).
+  const dashIndent = columnOf(text, links.range?.[0] ?? 0);
+  return yamlInsertion(text, nodeEnd(links), [
+    ...yamlLines([entry], dashIndent),
+    ...keyLines,
+  ]);
+}
+
+function jsonBind(
+  text: string,
+  column: SchemaColumn,
+  missing: Plain,
+  entry: unknown,
+): TextEdit | EditRefusal {
+  const path = column.path;
+  const keys = column.keys;
+  const steps: ((current: string) => Edit[])[] = [];
+  if (keys.includes("authoritativeDefinitions"))
+    steps.push((current) =>
+      modify(current, [...path, "authoritativeDefinitions", -1], entry, {
+        isArrayInsertion: true,
+      }),
+    );
+  for (const [key, value] of Object.entries(missing))
+    steps.push((current) => modify(current, [...path, key], value, {}));
+  if (!keys.includes("authoritativeDefinitions"))
+    steps.push((current) =>
+      modify(current, [...path, "authoritativeDefinitions"], [entry], {}),
+    );
+  return foldEdit(text, jsonApply(text, steps));
+}
+
+/**
+ * The edit that binds the column under the cursor to `term`: it adds the term keys the column
+ * lacks and appends one glossary entry to its `authoritativeDefinitions`. Keys the author wrote
+ * (and `name`) stay as written, so a difference shows as drift instead of being overwritten.
+ */
+export function bindColumnEdit(
+  text: string,
+  language: DocumentLanguage,
+  offset: number,
+  term: OdcsTermSource,
+  options: EditOptions = {},
+): TextEdit | EditRefusal {
+  try {
+    const model = modelFor(text, language);
+    if ("reason" in model) return model;
+    const apiVersion = model.apiVersion;
+    if (!apiVersion) return refuse("unsupported-api-version");
+    const column = columnAt(model, offset);
+    if (!column) return refuse("no-column");
+    if (column.bindings.length > 0) return refuse("already-bound");
+    if (column.flow) return refuse("flow-style");
+    const property = termToOdcsProperty(term, apiVersion, options);
+    const entry = property.authoritativeDefinitions?.[0];
+    if (!entry) return refuse("unsafe-edit");
+    const missing = missingKeys(column, property);
+    const edit =
+      language === "json"
+        ? jsonBind(text, column, missing, entry)
+        : yamlBind(text, column, missing, entry);
+    if (isEditRefusal(edit)) return edit;
+    return checked(model, edit, (data) => {
+      const node = holderData(data, column.path);
+      if (!node) return false;
+      Object.assign(node, structuredClone(missing));
+      const links = node.authoritativeDefinitions ?? [];
+      if (!Array.isArray(links)) return false;
+      links.push(structuredClone(entry));
+      node.authoritativeDefinitions = links;
       return true;
     });
   } catch {

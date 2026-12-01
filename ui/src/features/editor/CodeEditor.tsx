@@ -41,6 +41,25 @@ export type CodeEditorHandle = {
   applyEdit: (edit: TextEdit) => void;
 };
 
+/** One completion offered while typing; `replace` is the buffer range the insert text replaces. */
+export type EditorSuggestion = {
+  label: string;
+  insertText: string;
+  detail?: string;
+  /** Plain text: shown escaped, never as Markdown or HTML. */
+  documentation?: string;
+  replace: { offset: number; length: number };
+  /** Runs when the suggestion is accepted. */
+  onAccept?: () => void;
+};
+
+/** Completion and hover for this editor only (Monaco; the plain test editor ignores it). */
+export type EditorAssist = {
+  suggest(text: string, offset: number): Promise<EditorSuggestion[]>;
+  /** Plain text for the hover at `offset`, or null for none. */
+  hover(text: string, offset: number): Promise<string | null>;
+};
+
 export type CodeEditorProps = {
   value: string;
   onChange?: (value: string) => void;
@@ -54,6 +73,8 @@ export type CodeEditorProps = {
   label: string;
   /** Ctrl/Cmd+S. */
   onSave?: () => void;
+  /** Completion and hover providers scoped to this editor's model. */
+  assist?: EditorAssist;
   ref?: Ref<CodeEditorHandle>;
 };
 

@@ -53,6 +53,11 @@ and the ETag stays stable for the life of a version:
   other format with `Accept` (YAML ↔ JSON) does the service convert them. A conversion is not
   byte-faithful and gets its own ETag (`"<sha>-json"` or `"<sha>-yaml"`).
 - The service never writes its own metadata into the document.
+- The glossary picker in the draft editor never asks the server to rewrite a document either.
+  Inserting a term's column or linking a column to a term is one text edit made in the browser
+  (`ui/src/features/glossary/picker/columnEdit.ts`). The edit adds text at one place, leaves every
+  other byte as it was, and is refused with a reason when it cannot be made safely, for example in
+  a flow-style YAML list.
 
 ### Why does the lifecycle state live outside the document?
 

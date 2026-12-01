@@ -222,7 +222,8 @@ A Global admin deletes a folder only when nothing live is inside it (`folder:del
 remains, it refuses with 409 `folder-not-empty` and a `blockers` list. A glossary term that is
 proposed, approved or deprecated is live too, so a folder that holds terms is never deleted.
 Contracts that are already soft-deleted, archived cards, rule sets that are not mandatory and
-glossary terms that were only ever rejected or withdrawn go with the folder. The folder's grants go
+glossary terms that were only ever rejected or withdrawn go with the folder. So does the
+abbreviation list of an Organization folder, which never blocks a delete. The folder's grants go
 in the same transaction, and one `folder.deleted` audit event keeps the record.
 
 Grants follow four rules:

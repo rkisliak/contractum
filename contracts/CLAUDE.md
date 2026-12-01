@@ -429,14 +429,17 @@ serves them back, byte for byte.
   forwarded bearer (`folder:delete`, Global admin only; internal, never in OpenAPI).
 - Usage is counts only: live contracts, templates, live cards and glossary terms that are
   proposed, approved or deprecated (`glossary_terms`) block a folder delete; soft-deleted
-  contracts, archived cards and terms that were only ever rejected or withdrawn
-  (`glossary_terms_withdrawn`) are leftovers.
+  contracts, archived cards, terms that were only ever rejected or withdrawn
+  (`glossary_terms_withdrawn`) and an Organization folder's abbreviation list
+  (`glossary_abbreviations`, kept while a term of the Organization is left below) are leftovers.
 - The purge removes the leftovers and their history in one transaction under the
   transaction-local `dc.folder_purge` setting that migrations 0017 and 0020 teach the version, pin
   and glossary delete triggers (honoured only for soft-deleted contracts, for ended pins of
   archived cards or deleted contracts, and for terms with no approved or superseded version). For
   terms it deletes dismissals, keys, versions, then the term. It refuses with 409 while a blocker
-  is left and writes one counts-only `folder.purged` event with `glossary_terms_withdrawn`.
+  is left and writes one counts-only `folder.purged` event with `glossary_terms_withdrawn` and
+  `glossary_abbreviations`. Lock order: contract rows, card rows, the Organization list's advisory
+  lock (`abbreviations.hold_organization_list`), then term rows, the order a list change uses.
 - Identity checks every usage and purge key strictly and answers 503 when one is missing, so a
   new key ships with the identity change in the same release.
 

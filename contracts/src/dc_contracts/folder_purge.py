@@ -6,9 +6,12 @@ of counts for one folder:
 * **Blockers** (live things): contracts that are not soft-deleted, in any lifecycle state drafts
   included; every template (templates have no soft delete); subscriber cards that are not archived;
   glossary terms that are proposed, approved or deprecated.
-* **Purges** (leftovers): contracts already soft-deleted, archived subscriber cards, and glossary
+* **Purges** (leftovers): contracts already soft-deleted, archived subscriber cards, glossary
   terms that were only ever rejected or withdrawn (a term in those states was never approved: an
-  approved term only moves on to deprecated).
+  approved term only moves on to deprecated), and the abbreviation list of an Organization folder
+  (``glossary_abbreviation`` rows keyed by the folder id). The list never blocks; it is kept only
+  while a term of the Organization is left in a folder below, which a delete through identity
+  never meets (subfolders block it).
 
 ``purge_folder`` permanently removes the leftovers, and only when no blocker is left (409
 ``folder-not-empty`` otherwise, so a direct call can never purge next to live contracts). It is
@@ -33,7 +36,15 @@ has ended, so a live contract's immutable rows are never reachable):
 8. for each never-approved glossary term: the notice dismissals of its versions, its search keys,
    its versions, then the term (migration 0020's delete triggers honour the same setting, and only
    for a term with no approved or superseded version, so an approved term is never reachable; the
-   term's version pointers clear themselves, ``ON DELETE SET NULL``).
+   term's version pointers clear themselves, ``ON DELETE SET NULL``);
+9. the folder's abbreviation list, when the folder is an Organization (no trigger guards it).
+
+Lock order: the folder's contract rows, its card rows, the Organization list's advisory lock,
+then the folder's term rows, each ``FOR UPDATE`` in id order. A list change takes the list lock
+before its share locks on the Organization's terms (``abbreviations.lock_organization_list``), so
+the two never wait for each other in a cycle; a new term waits for the list lock in shared mode.
+The list lock is taken for every folder, as a folder that is not an Organization has no list
+and nobody else takes its lock.
 
 ``validation_run`` rows in the validation service and audit events are history and stay; notices
 other cards received about a purged contract stay too (no foreign key).
@@ -48,10 +59,13 @@ from typing import Any, cast
 
 from dc_core.problems import ProblemError
 from dc_core.uow import UnitOfWork
-from sqlalchemy import CursorResult, delete, func, select, text, update
+from sqlalchemy import CursorResult, delete, exists, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dc_contracts.glossary.abbreviations import hold_organization_list
+from dc_contracts.glossary.keys import organization_terms
 from dc_contracts.glossary.models import (
+    GlossaryAbbreviation,
     GlossaryNoticeDismissal,
     GlossaryTerm,
     GlossaryTermKey,
@@ -89,6 +103,25 @@ async def _count(session: AsyncSession, stmt: Any) -> int:
     return int((await session.execute(stmt)).scalar_one())
 
 
+async def _abbreviations_to_purge(session: AsyncSession, folder_id: uuid.UUID) -> int:
+    """The rows of the folder's abbreviation list that go with it (0 unless an Organization).
+
+    All of them, unless a term of the Organization is left in a folder below: its search keys
+    still come from the list, so the list stays with it.
+    """
+    below = select(
+        exists().where(organization_terms(folder_id), GlossaryTerm.folder_id != folder_id)
+    )
+    if (await session.execute(below)).scalar_one():
+        return 0
+    return await _count(
+        session,
+        select(func.count())
+        .select_from(GlossaryAbbreviation)
+        .where(GlossaryAbbreviation.organization_id == folder_id),
+    )
+
+
 async def folder_usage(session: AsyncSession, folder_id: uuid.UUID) -> dict[str, int]:
     """Blocker and purge counts for ``folder_id`` (counts only; no visibility trimming)."""
     contracts = select(func.count()).select_from(Contract).where(Contract.folder_id == folder_id)
@@ -121,6 +154,7 @@ async def folder_usage(session: AsyncSession, folder_id: uuid.UUID) -> dict[str,
         "glossary_terms_withdrawn": await _count(
             session, terms.where(GlossaryTerm.state.in_(WITHDRAWN_TERM_STATES))
         ),
+        "glossary_abbreviations": await _abbreviations_to_purge(session, folder_id),
     }
 
 
@@ -138,12 +172,14 @@ def _not_empty(usage: dict[str, int]) -> ProblemError:
 async def purge_folder(
     uow: UnitOfWork, folder_id: uuid.UUID, scope_path: tuple[uuid.UUID, ...]
 ) -> dict[str, int]:
-    """Permanently remove the soft-deleted contracts, archived cards and never-approved terms.
+    """Permanently remove the soft-deleted contracts, archived cards, never-approved terms and
+    an Organization's abbreviation list.
 
     Returns the removed counts and records one ``folder.purged`` event (counts only), even when
-    nothing was there to remove (the call itself is the audited act). Locks the folder's contract,
-    card and glossary term rows ``FOR UPDATE`` first, so a restore, an archive undo or a new
-    proposal on a rejected term cannot interleave.
+    nothing was there to remove (the call itself is the audited act). Locks the folder's contract
+    and card rows, the Organization list and the folder's term rows first (the order in the module
+    notes), so a restore, an archive undo, a new proposal on a rejected term or a list change
+    cannot interleave.
     """
     session = uow.session
     contract_ids = (
@@ -170,6 +206,8 @@ async def purge_folder(
         .scalars()
         .all()
     )
+    # Before the term rows, as a list change does (see the lock order in the module notes).
+    await hold_organization_list(session, folder_id)
     term_ids = (
         (
             await session.execute(
@@ -252,6 +290,12 @@ async def purge_folder(
         await session.execute(delete(SubscriberCard).where(SubscriberCard.id.in_(card_ids)))
     if term_ids:
         await _purge_terms(session, term_ids)
+    abbreviations = 0
+    if usage["glossary_abbreviations"]:
+        abbreviations = await _affected(
+            session,
+            delete(GlossaryAbbreviation).where(GlossaryAbbreviation.organization_id == folder_id),
+        )
 
     counts = {
         "deleted_contracts": len(contract_ids),
@@ -260,6 +304,7 @@ async def purge_folder(
         "card_subscriptions": subscriptions,
         "origin_cleared": origin_cleared,
         "glossary_terms_withdrawn": len(term_ids),
+        "glossary_abbreviations": abbreviations,
     }
     uow.audit(
         "folder.purged",

@@ -23,7 +23,8 @@ then a share lock on every term of the Organization (in id order), then writes. 
 the list under the same advisory lock in shared mode (``share_organization_list``); an approval
 or a new proposal of an existing term reads it under that term's row lock. So a key rebuild and a
 list change never miss each other, and two list changes of one Organization run one after the
-other.
+other. The folder purge takes the advisory lock in exclusive mode before it locks the folder's
+terms (``hold_organization_list``), then removes the list of a deleted Organization.
 """
 
 from __future__ import annotations
@@ -143,6 +144,15 @@ async def share_organization_list(session: AsyncSession, organization_id: uuid.U
         await session.execute(select(func.pg_advisory_xact_lock_shared(_lock_id(organization_id))))
 
 
+async def hold_organization_list(session: AsyncSession, organization_id: uuid.UUID) -> None:
+    """Hold the Organization list's lock in exclusive mode until the transaction ends.
+
+    The list lock alone, without the term locks: the folder purge takes it before it locks the
+    folder's terms (the order a list change uses too), then removes the list.
+    """
+    await session.execute(select(func.pg_advisory_xact_lock(_lock_id(organization_id))))
+
+
 async def lock_organization_list(session: AsyncSession, organization_id: uuid.UUID) -> None:
     """Hold the Organization list's lock and a share lock on each of its terms (a list change).
 
@@ -150,7 +160,7 @@ async def lock_organization_list(session: AsyncSession, organization_id: uuid.UU
     order, wait for approvals and new proposals of existing terms and keep them waiting until the
     rebuild commits.
     """
-    await session.execute(select(func.pg_advisory_xact_lock(_lock_id(organization_id))))
+    await hold_organization_list(session, organization_id)
     await session.execute(
         select(GlossaryTerm.id)
         .where(organization_terms(organization_id))
@@ -440,6 +450,7 @@ __all__ = [
     "add_abbreviation",
     "decode_cursor",
     "encode_cursor",
+    "hold_organization_list",
     "list_abbreviations",
     "lock_organization_list",
     "normalise_expansion",

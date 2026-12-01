@@ -4,7 +4,8 @@ Quick 261119-0v1. ``GET /internal/v1/contracts/folders/{folder_id}/usage`` answe
 the **blockers** (``contracts`` not soft-deleted in any state, ``templates``, ``subscriber_cards``
 not archived, ``glossary_terms`` proposed, approved or deprecated) and the **purges**
 (``deleted_contracts``, ``archived_subscriber_cards``, ``glossary_terms_withdrawn``: terms only
-ever rejected or withdrawn). Identity rejects an answer that lacks any of these keys (503), so
+ever rejected or withdrawn, ``glossary_abbreviations``: an Organization's abbreviation list,
+which never blocks). Identity rejects an answer that lacks any of these keys (503), so
 identity and contracts are upgraded together.
 ``POST /internal/v1/contracts/folders/{folder_id}/purge`` permanently removes the purgeable rows
 (see ``dc_contracts.folder_purge``) and refuses with 409 ``folder-not-empty`` while a blocker
@@ -42,6 +43,7 @@ class ContractsFolderUsageOut(BaseModel):
     deleted_contracts: int
     archived_subscriber_cards: int
     glossary_terms_withdrawn: int
+    glossary_abbreviations: int
 
 
 class ContractsFolderPurgeOut(BaseModel):
@@ -52,6 +54,7 @@ class ContractsFolderPurgeOut(BaseModel):
     card_subscriptions: int
     origin_cleared: int
     glossary_terms_withdrawn: int
+    glossary_abbreviations: int
 
 
 async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:

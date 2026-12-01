@@ -169,6 +169,7 @@ async def test_a_draft_only_contract_restores_and_an_empty_folder_purges_to_zero
             "card_subscriptions": 0,
             "origin_cleared": 0,
             "glossary_terms_withdrawn": 0,
+            "glossary_abbreviations": 0,
         }
         assert purged.json() == {"folder_id": empty, **zero}
         [event] = sql(

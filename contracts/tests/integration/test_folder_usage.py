@@ -7,11 +7,13 @@ immutability-trigger bypass and the audit events.
 
 Glossary terms take part too: a proposed, approved or deprecated term blocks the delete, and a
 term that was only ever rejected or withdrawn goes with the folder, with its versions, search keys
-and notice dismissals.
+and notice dismissals. An Organization's abbreviation list never blocks and goes with the
+Organization folder; another Organization's list stays.
 """
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
@@ -21,7 +23,12 @@ from typing import Any
 import httpx
 import psycopg
 import pytest
+from dc_contracts.glossary.abbreviations import hold_organization_list
+from dc_contracts.glossary.keys import organization_terms
+from dc_contracts.glossary.models import GlossaryTerm
 from dc_identity.folder_usage import HttpFolderUsage
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="session")]
 
@@ -198,6 +205,7 @@ async def test_usage_counts_live_things_as_blockers_and_leftovers_as_purges(
             "deleted_contracts": 0,
             "archived_subscriber_cards": 0,
             "glossary_terms_withdrawn": 0,
+            "glossary_abbreviations": 0,
         }
 
         await published(stack, chain.team)
@@ -223,6 +231,7 @@ async def test_usage_counts_live_things_as_blockers_and_leftovers_as_purges(
             "deleted_contracts": 1,
             "archived_subscriber_cards": 1,
             "glossary_terms_withdrawn": 0,
+            "glossary_abbreviations": 0,
         }
 
 
@@ -581,6 +590,7 @@ async def test_the_purge_removes_never_approved_terms_and_only_those(
             "card_subscriptions": 0,
             "origin_cleared": 0,
             "glossary_terms_withdrawn": 2,
+            "glossary_abbreviations": 0,
         }
         for term in (withdrawn, rejected):
             assert count(stack, sql, "glossary_term", "id = %s", term) == 0
@@ -690,3 +700,172 @@ async def test_identity_refuses_a_folder_with_live_terms_and_purges_never_approv
         )
         assert len(identity_event) == 1
         assert identity_event[0]["before"]["purged"]["glossary_terms_withdrawn"] == 2
+
+
+async def add_abbreviation(stack: Any, org: str, abbr: str, expansion: str) -> None:
+    resp = await stack.client.post(
+        f"{GLOSSARY}/organizations/{org}/abbreviations",
+        headers=bearer(stack.admin_token),
+        json={"abbr": abbr, "expansion": expansion},
+    )
+    assert resp.status_code == 201, resp.text
+
+
+def abbreviation_keys(stack: Any, sql: Sql, term_id: str) -> list[str]:
+    rows = sql(
+        stack.contracts_db_url,
+        "SELECT key FROM glossary_term_key WHERE term_id = %s AND kind = 'abbreviation' "
+        "ORDER BY key",
+        term_id,
+    )
+    return [str(row["key"]) for row in rows]
+
+
+def list_rows(stack: Any, sql: Sql, org: str) -> int:
+    return count(stack, sql, "glossary_abbreviation", "organization_id = %s", org)
+
+
+async def test_deleting_an_organization_purges_its_abbreviation_list_and_no_other(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    """The list never blocks: the check lists it as a purge and the delete removes it."""
+    async with make_stack() as stack:
+        wire_identity(stack)
+        admin = bearer(stack.admin_token)
+        org = await stack.folder(stack.root_id, f"o{uuid.uuid4().hex[:10]}")
+        other = await stack.chain()
+        await add_abbreviation(stack, org, "rmt", "remittance")
+        await add_abbreviation(stack, org, "ldg", "ledger")
+        await add_abbreviation(stack, other.org, "rmt", "remittance")
+        # A term of the other Organization keeps the keys its own list gives it.
+        kept = (await Glossary(stack, other).approve(other.team, "Remittance Date"))["id"]
+        kept_keys = abbreviation_keys(stack, sql, kept)
+        assert "rmt date" in kept_keys
+
+        usage = await stack.client.get(usage_url(org), headers=admin)
+        assert usage.status_code == 200, usage.text
+        assert usage.json()["glossary_abbreviations"] == 2
+        check = await stack.identity.get(
+            f"/api/v1/identity/folders/{org}/deletion-check", headers=admin
+        )
+        assert check.status_code == 200, check.text
+        assert check.json()["deletable"] is True
+        assert check.json()["blockers"] == []
+        assert check.json()["purges"] == [{"kind": "glossary_abbreviations", "count": 2}]
+
+        deleted = await stack.identity.delete(f"/api/v1/identity/folders/{org}", headers=admin)
+        assert deleted.status_code == 204, deleted.text
+        assert list_rows(stack, sql, org) == 0
+        assert list_rows(stack, sql, other.org) == 1
+        assert abbreviation_keys(stack, sql, kept) == kept_keys
+        event = sql(
+            stack.contracts_db_url,
+            "SELECT after FROM outbox WHERE action = 'folder.purged' AND aggregate_id = %s",
+            org,
+        )
+        assert len(event) == 1
+        assert event[0]["after"]["glossary_abbreviations"] == 2
+        identity_event = sql(
+            stack.identity_db_url,
+            "SELECT before FROM outbox WHERE action = 'folder.deleted' AND aggregate_id = %s",
+            org,
+        )
+        assert len(identity_event) == 1
+        assert identity_event[0]["before"]["purged"]["glossary_abbreviations"] == 2
+
+
+async def test_an_organization_list_stays_while_a_term_below_needs_it(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    """A direct purge of the Organization keeps the list its Team's term still searches by; the
+    list goes with the Organization once the folders below are gone."""
+    async with make_stack() as stack:
+        wire_identity(stack)
+        admin = bearer(stack.admin_token)
+        chain = await stack.chain()
+        glossary = Glossary(stack, chain)
+        await add_abbreviation(stack, chain.org, "rmt", "remittance")
+        term = await glossary.propose(chain.team, "Remittance Date")
+        assert "rmt date" in abbreviation_keys(stack, sql, term["id"])
+
+        for folder in (chain.org, chain.project, chain.team):
+            usage = await stack.client.get(usage_url(folder), headers=admin)
+            assert usage.status_code == 200, usage.text
+            assert usage.json()["glossary_abbreviations"] == 0, folder
+        purged = await stack.client.post(purge_url(chain.org), headers=admin)
+        assert purged.status_code == 200, purged.text
+        assert purged.json()["glossary_abbreviations"] == 0
+        assert list_rows(stack, sql, chain.org) == 1
+        assert "rmt date" in abbreviation_keys(stack, sql, term["id"])
+
+        # Withdrawn, the term goes with its Team; the list goes with the Organization.
+        await glossary_post(stack, f"/proposals/{term['proposal']['id']}/withdraw", glossary.editor)
+        for folder in (chain.team, chain.project):
+            gone = await stack.identity.delete(f"/api/v1/identity/folders/{folder}", headers=admin)
+            assert gone.status_code == 204, gone.text
+            assert list_rows(stack, sql, chain.org) == 1
+        assert count(stack, sql, "glossary_term", "id = %s", term["id"]) == 0
+        check = await stack.identity.get(
+            f"/api/v1/identity/folders/{chain.org}/deletion-check", headers=admin
+        )
+        assert check.status_code == 200, check.text
+        assert check.json()["purges"] == [{"kind": "glossary_abbreviations", "count": 1}]
+        deleted = await stack.identity.delete(
+            f"/api/v1/identity/folders/{chain.org}", headers=admin
+        )
+        assert deleted.status_code == 204, deleted.text
+        assert list_rows(stack, sql, chain.org) == 0
+
+
+async def _wait_for_an_advisory_lock_wait(stack: Any, sql: Sql) -> None:
+    query = (
+        "SELECT count(*) AS n FROM pg_stat_activity "
+        "WHERE wait_event_type = 'Lock' AND wait_event = 'advisory'"
+    )
+    for _ in range(200):
+        if int(sql(stack.contracts_db_url, query)[0]["n"]) > 0:
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("the purge never waited for the Organization list lock")
+
+
+async def test_the_purge_takes_the_list_lock_before_the_term_rows_so_a_list_change_never_deadlocks(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    """A list change holds the list lock, then share-locks the Organization's terms. A purge that
+    started in between waits for the list lock holding no term row, so the change goes on."""
+    async with make_stack() as stack:
+        admin = bearer(stack.admin_token)
+        org = await stack.folder(stack.root_id, f"o{uuid.uuid4().hex[:10]}")
+        me = await stack.identity.get("/api/v1/identity/me", headers=admin)
+        assert me.status_code == 200, me.text
+        owner = str(me.json()["principal_id"])
+        # A withdrawn term at the Organization folder, so the purge has a term row to lock.
+        made = await glossary_post(
+            stack, f"/folders/{org}/terms", stack.admin_token, term_body("Remittance", owner)
+        )
+        await glossary_post(
+            stack, f"/proposals/{made['proposal']['id']}/withdraw", stack.admin_token
+        )
+        await add_abbreviation(stack, org, "rmt", "remittance")
+
+        engine = create_async_engine(stack.contracts_db_url)
+        try:
+            async with AsyncSession(engine) as change, change.begin():
+                await hold_organization_list(change, uuid.UUID(org))
+                purge = asyncio.create_task(stack.client.post(purge_url(org), headers=admin))
+                await _wait_for_an_advisory_lock_wait(stack, sql)
+                assert not purge.done()
+                locked = await change.execute(
+                    select(GlossaryTerm.id)
+                    .where(organization_terms(uuid.UUID(org)))
+                    .with_for_update(read=True)
+                )
+                assert [str(term_id) for term_id in locked.scalars()] == [made["id"]]
+            purged = await asyncio.wait_for(purge, timeout=30)
+        finally:
+            await engine.dispose()
+        assert purged.status_code == 200, purged.text
+        assert purged.json()["glossary_terms_withdrawn"] == 1
+        assert purged.json()["glossary_abbreviations"] == 1
+        assert list_rows(stack, sql, org) == 0

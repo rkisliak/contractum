@@ -346,6 +346,9 @@ folder's rule sets. Pins on soft-deleted contracts go with those contracts.
 - archived subscriber cards, with their members, notices, webhook secret and ended pins;
 - glossary terms that were only ever rejected or withdrawn, with their versions, search keys and
   notice dismissals. A term that was approved once is never deleted, not even by this purge;
+- the abbreviation list of an Organization folder. The list never blocks. The purge keeps it
+  while a term of the Organization is left in a folder below, so that term's search keys stay
+  true. A delete through identity never meets that case, because subfolders block it;
 - rule sets that are not mandatory, with every published version.
 
 A copy made from a purged contract lives on and loses only its origin link. The check
@@ -725,7 +728,8 @@ shape them.
   from a list above a ROOT term. A change to an Organization's list rewrites that Organization's
   abbreviation keys in the same transaction, so search changes at once and only there. The list
   route shows only the lists of Organizations whose terms the caller reads, and an unreadable
-  Organization answers like one without a list.
+  Organization answers like one without a list. The list goes with its Organization folder (see
+  [Folder deletion](#folder-deletion)).
 
 Four eyes is data, not a role check. Approving one's own proposal needs `glossary:approve-own`,
 which only the Global admin holds. Such an approval is flagged on the version and in its event.

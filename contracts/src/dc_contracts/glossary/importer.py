@@ -4,8 +4,8 @@
 :data:`IMPORT_COLUMNS` in any order, matched without regard to case or surrounding spaces. List
 columns (:data:`LIST_COLUMNS`) separate their values with ``|``; ``pii`` is ``yes`` or ``no``.
 JSON is an array of objects with the same keys, lists as arrays and ``pii`` as a boolean, read
-through ``dc_odcs.loader.load_json`` (duplicate keys, ``NaN`` and deep nesting refused), never
-``json.loads``. Rows are numbered from 1 in file order, header and blank lines not counted.
+through ``dc_odcs.loader.load_json`` only (duplicate keys, ``NaN`` and deep nesting refused).
+Rows are numbered from 1 in file order, header and blank lines not counted.
 
 **Untrusted bytes.** The route reads the body with a byte cap before anything here runs; this
 module refuses an unsupported media type (415), text that is not strict UTF-8 or holds a NUL,

@@ -160,6 +160,26 @@ serves them back, byte for byte.
     is the same 404). `can_approve`, `can_reject` and `approve_blocked_reason` (`own`,
     `downgrade`) come from that decision's `permissions`, mirroring `approve_proposal` and
     `reject_proposal`. They are hints; the decision routes re-check.
+- `glossary/personal.py` feeds the caller's own lists:
+  - `overdue_terms` backs `GET /overdue` (`glossary:list`): approved terms with `review_by`
+    before today (UTC) whose approved version's owner is one of the caller's grantees
+    (`GranteeAuthorizer.grantees`) or whose folder the caller's `glossary:approve` scope covers,
+    also trimmed by `visible_terms_clause`. Most overdue first, strict `o:<date>:<uuid>` cursor.
+  - `confirm_review` (in `service.py`) backs `POST /terms/{term_id}/confirm` (`glossary:write`,
+    a principal-level write, so a read-only PAT is refused). The route checks visibility (recorded
+    404), then 409 `term-not-approved`, then authority: the owner match, else a fresh
+    `check(glossary:approve, term folder)`, else 403 `forbidden`; identity is asked before the
+    term lock. It writes `review_by`, `last_confirmed_at`/`_by`, no version, and one
+    `glossary_term.review_confirmed` event. No archived-folder check (no content changes).
+  - `my_proposals` backs `GET /my-proposals` and `proposal_notices` backs `GET /notices` (both
+    `glossary:list`; `proposed_by` equals the caller in SQL). Notices are decisions by someone
+    else in the last `NOTICE_DAYS` (30) days that the caller has not dismissed; strict `m:` and
+    `d:` cursors. `dismiss_notice` backs `POST /notices/{version_id}/dismiss` (`glossary:write`):
+    404 unless the caller proposed the version and someone decided it, then an
+    `ON CONFLICT DO NOTHING` insert into `glossary_notice_dismissal` without an event. In-app only:
+    nothing here sends mail.
+  - Migration 0022 adds `ix_glossary_term_overdue` and `ix_glossary_term_version_proposed_by`
+    for these lists (`tests/integration/test_migration_0022.py`).
 - Tables (migration 0020): `glossary_term`, `glossary_term_version` (content immutable by trigger),
   `glossary_term_key`, `glossary_abbreviation`, `glossary_notice_dismissal`. Actions are the
   constants in `glossary/events.py`; events never carry the meaning, examples, synonyms, allowed
@@ -500,6 +520,8 @@ lint-imports` enforces it.
   `test_glossary_search.py` (matching, filters, letters, cursors),
   `test_glossary_versions_history.py` (who sees which versions, the allow-listed history),
   `test_glossary_queue.py` (who sees which proposals, the capped count, the review page hints),
+  `test_glossary_review_by.py` (the overdue list, who may confirm), `test_glossary_my_proposals.py`
+  (my proposals, notices, dismissal),
   `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
   `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_compat.py`,
   `test_glossary_cursor.py`, `test_glossary_history.py` and `test_glossary_queue.py`; through the

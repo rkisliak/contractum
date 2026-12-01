@@ -72,6 +72,7 @@ from dc_contracts.glossary.compat import (
 )
 from dc_contracts.glossary.events import (
     PROPOSAL_WITHDRAWN,
+    REVIEW_CONFIRMED,
     TERM_AGGREGATE,
     TERM_DEPRECATED,
     TERM_PROPOSED,
@@ -1020,6 +1021,44 @@ async def deprecate_term(
         scope_path=term.ancestor_ids,
     )
     return term, True
+
+
+async def confirm_review(
+    uow: UnitOfWork,
+    term_id: uuid.UUID,
+    *,
+    actor_id: str,
+    review_by: date | None,
+    today: date,
+) -> GlossaryTerm:
+    """Confirm an approved term is still valid: a new review date, no new version.
+
+    The caller has already been found to be the term's owner or to hold ``glossary:approve`` at
+    its folder. Locks the term, re-checks it is approved (409 ``term-not-approved`` for a
+    proposed, rejected, withdrawn or deprecated term), sets ``review_by`` to the chosen date or
+    12 months from today (a past date is a 422), stamps ``last_confirmed_at`` and
+    ``last_confirmed_by``, and records one ``review_confirmed`` event.
+    """
+    session = uow.session
+    term = await locked_term(session, term_id)
+    if term.state != "approved":
+        raise term_not_approved()
+    next_review = review_date(review_by, today)
+    before = term_snapshot(term)
+    term.review_by = next_review
+    term.last_confirmed_at = func.now()
+    term.last_confirmed_by = actor_id
+    await session.flush()
+    await session.refresh(term)
+    uow.audit(
+        REVIEW_CONFIRMED,
+        TERM_AGGREGATE,
+        term.id,
+        before=before,
+        after=term_snapshot(term),
+        scope_path=term.ancestor_ids,
+    )
+    return term
 
 
 def parse_version_ref(ref: str) -> tuple[int, int | None] | None:

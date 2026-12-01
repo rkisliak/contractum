@@ -30,6 +30,15 @@ caller may do with it (computed from ``Decision.permissions`` at the term's fold
 role name). It needs ``glossary:read`` at the term's folder; anyone else gets the 404 of an
 unknown id, recorded by identity as a refusal.
 
+``GET /overdue``, ``GET /my-proposals`` and ``GET /notices`` are the caller's own lists
+(``dc_contracts.glossary.personal``): the approved terms past their review date that the caller
+owns (as the user or through a group) or stewards (``glossary:approve`` at the folder), every
+proposal the caller made, and the decisions others made on them in the last 30 days that the
+caller has not dismissed. ``POST /terms/{term_id}/confirm`` sets a new review date without a new
+version, for the owner or a holder of ``glossary:approve`` at the term's folder.
+``POST /notices/{version_id}/dismiss`` hides one notice for the caller. Both writes pass the
+principal-level ``glossary:write`` gate, which a read-only token does not hold.
+
 ``/terms/{term_id}/versions/{ref}`` is the stable address a contract keeps. ``ref`` is ``<major>``
 (the newest approved minor of that major) or ``<major>.<minor>``; anything else is the 404.
 """
@@ -40,7 +49,7 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from dc_auth.authorizer import AuthorizerUnavailable, Outcome
+from dc_auth.authorizer import AuthorizerUnavailable, GranteeAuthorizer, Outcome
 from dc_auth.authz_wire import PrincipalRef
 from dc_auth.deps import UnitOfWorkDep, current_decision, recorded_refusal, require
 from dc_core.app import read_session
@@ -61,7 +70,7 @@ from pydantic import (
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dc_contracts.glossary import history, queue
+from dc_contracts.glossary import history, personal, queue
 from dc_contracts.glossary.compat import ChangeType
 from dc_contracts.glossary.matcher import NearDuplicate, NearDuplicateReason, similar_terms
 from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
@@ -81,6 +90,7 @@ from dc_contracts.glossary.service import (
     approve_proposal,
     check_owner,
     check_related_terms,
+    confirm_review,
     deprecate_term,
     first_visible,
     load_version,
@@ -96,6 +106,7 @@ from dc_contracts.glossary.service import (
     resolve_version_ref,
     stable_url,
     term_folder,
+    term_not_approved,
     utc_today,
     visible_related_terms,
     withdraw_proposal,
@@ -239,6 +250,15 @@ class GlossaryApproveIn(BaseModel):
     change_type: ChangeType | None = None
 
 
+class GlossaryConfirmIn(BaseModel):
+    """Optional new review date (``YYYY-MM-DD``, today or later). Defaults to 12 months after
+    today (UTC)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    review_by: IsoDate | None = None
+
+
 class GlossaryRejectIn(BaseModel):
     """Why the proposal is rejected (1 to 1000 characters). The proposer sees it on the version;
     the audit event never carries it."""
@@ -342,6 +362,9 @@ class GlossaryTermOut(BaseModel):
     # Always sent; the defaults only keep earlier generated clients compiling.
     pending_proposal: GlossaryPendingProposalOut | None = None
     related: list[GlossaryRelatedTermOut] = Field(default_factory=list)
+    # Who last confirmed the term still valid, and when (null until someone does).
+    last_confirmed_at: datetime | None = None
+    last_confirmed_by: str | None = None
     created_by: str
     created_at: datetime
     updated_by: str
@@ -523,6 +546,92 @@ class GlossaryProposalDetailOut(BaseModel):
     approve_blocked_reason: queue.ApproveBlockedReason | None
 
 
+class GlossaryOverdueItemOut(BaseModel):
+    """An approved term past its review date that you own or steward. ``days_overdue`` counts
+    the days since the review date (UTC). ``is_owner``: you answer for it as its owner, yourself
+    or through a group. The term stays fully usable while overdue."""
+
+    term_id: uuid.UUID
+    name: str
+    folder_id: uuid.UUID
+    version: str
+    owner: GlossaryOwnerOut
+    review_by: date
+    days_overdue: int = Field(ge=1)
+    is_owner: bool
+    last_confirmed_at: datetime | None
+    last_confirmed_by: str | None
+
+
+class GlossaryOverdueOut(BaseModel):
+    """A page of your overdue terms, most overdue first. There is no total or count."""
+
+    items: list[GlossaryOverdueItemOut]
+    next_cursor: str | None
+
+
+class GlossaryMyProposalItemOut(BaseModel):
+    """One of your proposals. ``base_version`` is the approved version it changes (null for a
+    new term). ``rejection_reason`` is set on a rejected proposal only. ``withdrawable`` is true
+    while the proposal waits for a decision."""
+
+    version_id: uuid.UUID
+    term_id: uuid.UUID
+    name: str
+    version: str
+    base_version: str | None
+    computed_change: str
+    change_type: str
+    folder_id: uuid.UUID
+    state: str
+    term_state: str
+    proposed_at: datetime
+    decided_by: str | None
+    decided_at: datetime | None
+    rejection_reason: str | None
+    withdrawable: bool
+
+
+class GlossaryMyProposalsOut(BaseModel):
+    """A page of your proposals, newest first. There is no total or count."""
+
+    items: list[GlossaryMyProposalItemOut]
+    next_cursor: str | None
+
+
+GlossaryNoticeOutcome = Literal["approved", "rejected"]
+
+
+class GlossaryNoticeItemOut(BaseModel):
+    """Someone approved or rejected one of your proposals. ``reason`` is the rejection reason
+    (null for an approval)."""
+
+    version_id: uuid.UUID
+    term_id: uuid.UUID
+    name: str
+    version: str
+    folder_id: uuid.UUID
+    outcome: GlossaryNoticeOutcome
+    decided_by: str
+    decided_at: datetime
+    reason: str | None
+
+
+class GlossaryNoticesOut(BaseModel):
+    """A page of the decisions on your proposals from the last 30 days that you have not
+    dismissed, newest first. There is no total or count."""
+
+    items: list[GlossaryNoticeItemOut]
+    next_cursor: str | None
+
+
+class GlossaryNoticeDismissOut(BaseModel):
+    """The notice is dismissed for you; dismissing it again changes nothing."""
+
+    version_id: uuid.UUID
+    dismissed: bool
+
+
 def _list_item(hit: TermHit, today: date) -> GlossaryTermListItemOut:
     term = hit.term
     matched = (
@@ -678,6 +787,8 @@ def _term_out(
         proposal=_version_out(term, proposal) if proposal is not None else None,
         pending_proposal=_pending_out(proposal),
         related=related,
+        last_confirmed_at=term.last_confirmed_at,
+        last_confirmed_by=term.last_confirmed_by,
         created_by=term.created_by,
         created_at=term.created_at,
         updated_by=term.updated_by,
@@ -1409,3 +1520,252 @@ async def get_glossary_term_version(
     if version is None:
         raise not_found()
     return _version_out(term, version)
+
+
+# ---- the caller's own lists -----------------------------------------------------------------
+
+
+async def _grantees(request: Request) -> frozenset[tuple[str, str]]:
+    """Every identity the caller answers to (itself and its groups); any doubt is 503."""
+    authorizer = request.app.state.authorizer_factory(request)
+    if not isinstance(authorizer, GranteeAuthorizer):
+        raise unavailable()
+    try:
+        return await authorizer.grantees(request.state.principal)
+    except AuthorizerUnavailable as exc:
+        raise unavailable() from exc
+
+
+def _confirm_refused() -> ProblemError:
+    return ProblemError(
+        403,
+        "forbidden",
+        "Forbidden",
+        "Only the term's owner, a data steward of its folder or a Global admin may confirm it.",
+    )
+
+
+@router.post(
+    "/terms/{term_id}/confirm",
+    summary="Confirm a glossary term is still valid",
+    response_model=GlossaryTermOut,
+    dependencies=[require("glossary:write")],
+    responses={
+        403: {
+            "description": "A read-only token, or the caller sees the term but is not its "
+            "owner, a data steward of its folder or a Global admin"
+        },
+        404: {"description": "Term not found, or not visible to the caller"},
+        409: {"description": "The term is not approved"},
+        422: {"description": "The review date is not a date, or it is in the past"},
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def confirm_glossary_term(
+    term_id: uuid.UUID,
+    request: Request,
+    uow: UnitOfWorkDep,
+    body: GlossaryConfirmIn | None = None,
+) -> GlossaryTermOut:
+    """Confirm an approved term is still valid: its review date moves to the date you choose,
+    or 12 months from today, without a new version. The term's owner (the user, or a member of
+    the owner group), a data steward of its folder or a Global admin may confirm it."""
+    session = uow.session
+    term = (
+        await session.execute(select(GlossaryTerm).where(GlossaryTerm.id == term_id))
+    ).scalar_one_or_none()
+    if term is None:
+        raise not_found()
+    scopes = await load_term_scopes(request)
+    if not is_term_visible(term, scopes):
+        raise await recorded_refusal(request, decisive_permission(term), term.folder_id)
+    if term.state != "approved":
+        raise term_not_approved()
+    current = await load_version(session, term.current_version_id)
+    # Authority is data: the owner match first (no denial recorded for an owner), then the
+    # approve permission at the term's folder, asked fresh. Both run before the term lock.
+    owns = current is not None and personal.is_owner(current, await _grantees(request))
+    if not owns:
+        authorizer = request.app.state.authorizer_factory(request)
+        try:
+            decision = await authorizer.check(
+                request.state.principal, queue.APPROVE, term.folder_id, fresh=True
+            )
+        except AuthorizerUnavailable as exc:
+            raise unavailable() from exc
+        if decision.outcome is not Outcome.ALLOW:
+            raise _confirm_refused()
+    confirmed = await confirm_review(
+        uow,
+        term_id,
+        actor_id=uow.actor.id,
+        review_by=body.review_by if body is not None else None,
+        today=utc_today(),
+    )
+    await uow.commit()
+    return await _term_answer(uow.session, _Scopes(request, scopes), confirmed, current, None)
+
+
+@router.get(
+    "/overdue",
+    summary="List the glossary terms you own or steward that are overdue for review",
+    response_model=GlossaryOverdueOut,
+    dependencies=[require("glossary:list")],
+    responses={
+        422: {"description": "Invalid limit or cursor"},
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def list_glossary_overdue(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+    limit: Annotated[int, Query(ge=1, le=personal.MAX_LIMIT)] = personal.DEFAULT_LIMIT,
+    cursor: Annotated[str | None, Query(max_length=personal.MAX_CURSOR_CHARS)] = None,
+) -> GlossaryOverdueOut:
+    """Approved terms whose review date has passed (UTC), most overdue first: the terms you own
+    (yourself or through a group) and the terms in folders where you approve glossary terms. An
+    overdue term stays fully usable."""
+    if cursor is not None:
+        personal.decode_overdue_cursor(cursor)  # a bad cursor is a 422 before identity is asked
+    grantees = await _grantees(request)
+    authorizer = request.app.state.authorizer_factory(request)
+    try:
+        approve = await authorizer.accessible_folders(request.state.principal, queue.APPROVE)
+    except AuthorizerUnavailable as exc:
+        raise unavailable() from exc
+    scopes = await load_term_scopes(request)
+    today = utc_today()
+    page = await personal.overdue_terms(
+        session,
+        today=today,
+        grantees=grantees,
+        approve=approve,
+        scopes=scopes,
+        limit=limit,
+        cursor=cursor,
+    )
+    return GlossaryOverdueOut(
+        items=[_overdue_item(item) for item in page.items], next_cursor=page.next_cursor
+    )
+
+
+def _overdue_item(item: personal.OverdueItem) -> GlossaryOverdueItemOut:
+    term, version = item.term, item.version
+    return GlossaryOverdueItemOut(
+        term_id=term.id,
+        name=term.name,
+        folder_id=term.folder_id,
+        version=f"{version.major}.{version.minor}",
+        owner=GlossaryOwnerOut(type=version.owner_type, id=version.owner_id),
+        review_by=item.review_by,
+        days_overdue=item.days_overdue,
+        is_owner=item.is_owner,
+        last_confirmed_at=term.last_confirmed_at,
+        last_confirmed_by=term.last_confirmed_by,
+    )
+
+
+@router.get(
+    "/my-proposals",
+    summary="List your glossary proposals",
+    response_model=GlossaryMyProposalsOut,
+    dependencies=[require("glossary:list")],
+    responses={422: {"description": "Invalid limit or cursor"}},
+)
+async def list_my_glossary_proposals(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+    limit: Annotated[int, Query(ge=1, le=personal.MAX_LIMIT)] = personal.DEFAULT_LIMIT,
+    cursor: Annotated[str | None, Query(max_length=personal.MAX_CURSOR_CHARS)] = None,
+) -> GlossaryMyProposalsOut:
+    """Every proposal you made, newest first: new terms and changes, with their state, the
+    rejection reason of a rejected one and whether you may still withdraw it."""
+    page = await personal.my_proposals(
+        session, request.state.principal.id, limit=limit, cursor=cursor
+    )
+    return GlossaryMyProposalsOut(
+        items=[_my_proposal_item(item) for item in page.items], next_cursor=page.next_cursor
+    )
+
+
+def _my_proposal_item(item: personal.ProposalItem) -> GlossaryMyProposalItemOut:
+    version = item.version
+    return GlossaryMyProposalItemOut(
+        version_id=version.id,
+        term_id=version.term_id,
+        name=version.name,
+        version=f"{version.major}.{version.minor}",
+        base_version=item.base_version,
+        computed_change=version.computed_change,
+        change_type=version.change_type,
+        folder_id=item.folder_id,
+        state=version.state,
+        term_state=item.term_state,
+        proposed_at=version.proposed_at,
+        decided_by=version.decided_by,
+        decided_at=version.decided_at,
+        rejection_reason=version.decision_reason if version.state == "rejected" else None,
+        withdrawable=version.state == "proposed",
+    )
+
+
+@router.get(
+    "/notices",
+    summary="List the recent decisions on your glossary proposals",
+    response_model=GlossaryNoticesOut,
+    dependencies=[require("glossary:list")],
+    responses={422: {"description": "Invalid limit or cursor"}},
+)
+async def list_glossary_notices(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+    limit: Annotated[int, Query(ge=1, le=personal.MAX_LIMIT)] = personal.DEFAULT_LIMIT,
+    cursor: Annotated[str | None, Query(max_length=personal.MAX_CURSOR_CHARS)] = None,
+) -> GlossaryNoticesOut:
+    """Proposals of yours that someone approved or rejected in the last 30 days, newest
+    decision first, unless you dismissed the notice. Shown in the app only; nothing is sent by
+    e-mail."""
+    page = await personal.proposal_notices(
+        session, request.state.principal.id, limit=limit, cursor=cursor
+    )
+    return GlossaryNoticesOut(
+        items=[_notice_item(item) for item in page.items], next_cursor=page.next_cursor
+    )
+
+
+def _notice_item(item: personal.NoticeItem) -> GlossaryNoticeItemOut:
+    version = item.version
+    rejected = version.state == "rejected"
+    return GlossaryNoticeItemOut(
+        version_id=version.id,
+        term_id=version.term_id,
+        name=version.name,
+        version=f"{version.major}.{version.minor}",
+        folder_id=item.folder_id,
+        outcome="rejected" if rejected else "approved",
+        decided_by=item.decided_by,
+        decided_at=item.decided_at,
+        reason=version.decision_reason if rejected else None,
+    )
+
+
+@router.post(
+    "/notices/{version_id}/dismiss",
+    summary="Dismiss a notice about your glossary proposal",
+    response_model=GlossaryNoticeDismissOut,
+    dependencies=[require("glossary:write")],
+    responses={
+        403: {"description": "A read-only token"},
+        404: {"description": "Not a decided proposal of yours"},
+    },
+)
+async def dismiss_glossary_notice(
+    version_id: uuid.UUID,
+    request: Request,
+    uow: UnitOfWorkDep,
+) -> GlossaryNoticeDismissOut:
+    """Hide the notice of a decision on one of your proposals, for you only. Dismissing it again
+    changes nothing."""
+    await personal.dismiss_notice(uow.session, version_id, actor_id=uow.actor.id)
+    await uow.commit()
+    return GlossaryNoticeDismissOut(version_id=version_id, dismissed=True)

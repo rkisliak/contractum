@@ -91,6 +91,8 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `POST` | `/api/v1/glossary/proposals/{version_id}/approve` | Approve a glossary term proposal | `glossary:approve` | yes |
 | `GET` | `/api/v1/glossary/terms` | List and search the glossary terms you can see | `glossary:list` | yes |
 | `GET` | `/api/v1/glossary/terms/{term_id}` | Get a glossary term | `glossary:list` | yes |
+| `POST` | `/api/v1/glossary/terms/{term_id}/change-check` | Check how the server would classify a glossary term change | `glossary:propose` | yes |
+| `POST` | `/api/v1/glossary/terms/{term_id}/proposals` | Propose a change to a glossary term | `glossary:propose` | yes |
 | `GET` | `/api/v1/glossary/terms/{term_id}/versions/{ref}` | Get a glossary term version | `glossary:list` | yes |
 
 ## Identity

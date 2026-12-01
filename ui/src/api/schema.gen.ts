@@ -1198,7 +1198,8 @@ export interface paths {
         put?: never;
         /**
          * Approve a glossary term proposal
-         * @description Approve a pending proposal: the first approval makes the term version 1.0.
+         * @description Approve a pending proposal: the first approval makes the term version 1.0, a change gets
+         *     the next minor or major number.
          */
         post: operations["approve_glossary_proposal_api_v1_glossary_proposals__version_id__approve_post"];
         delete?: never;
@@ -1241,6 +1242,47 @@ export interface paths {
         get: operations["get_glossary_term_api_v1_glossary_terms__term_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/terms/{term_id}/change-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check how the server would classify a glossary term change
+         * @description The change type, reasons and provisional version a change proposal would get. Writes
+         *     nothing and does not check the owner.
+         */
+        post: operations["check_glossary_change_api_v1_glossary_terms__term_id__change_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/terms/{term_id}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose a change to a glossary term
+         * @description Propose a new version of an approved term; the server classifies it minor or breaking.
+         */
+        post: operations["propose_glossary_change_api_v1_glossary_terms__term_id__proposals_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4442,10 +4484,31 @@ export interface components {
         /**
          * GlossaryApproveIn
          * @description Optional approval choices. ``review_by`` defaults to 12 months after today (UTC).
+         *     ``change_type`` defaults to the server's verdict for a change proposal; it may raise a minor
+         *     change to breaking, never lower a breaking one. A new term takes none.
          */
         GlossaryApproveIn: {
+            /** Change Type */
+            change_type?: ("minor" | "breaking") | null;
             /** Review By */
             review_by?: string | null;
+        };
+        /**
+         * GlossaryChangeCheckOut
+         * @description What a change proposal with this content would be. Nothing is written.
+         */
+        GlossaryChangeCheckOut: {
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "minor" | "breaking";
+            /** Classification Lowered */
+            classification_lowered: boolean;
+            /** Provisional Version */
+            provisional_version: string;
+            /** Reason Codes */
+            reason_codes: string[];
         };
         /**
          * GlossaryOwnerIn
@@ -4466,6 +4529,40 @@ export interface components {
             id: string;
             /** Type */
             type: string;
+        };
+        /**
+         * GlossaryTermChangeIn
+         * @description The full content of a changed term, with the same fields and limits as a new term. The
+         *     term's folder never changes.
+         */
+        GlossaryTermChangeIn: {
+            /** Allowed Values */
+            allowed_values?: string[];
+            /**
+             * Classification
+             * @enum {string}
+             */
+            classification: "public" | "internal" | "confidential" | "restricted";
+            /** Examples */
+            examples?: string[];
+            /** Format */
+            format?: string | null;
+            /**
+             * Logical Type
+             * @enum {string}
+             */
+            logical_type: "string" | "integer" | "number" | "boolean" | "date" | "timestamp" | "time" | "object" | "array";
+            /** Meaning */
+            meaning: string;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["GlossaryOwnerIn"];
+            /** Pii */
+            pii: boolean;
+            /** Synonyms */
+            synonyms?: string[];
+            /** Unit */
+            unit?: string | null;
         };
         /**
          * GlossaryTermListItemOut
@@ -4618,6 +4715,8 @@ export interface components {
             classification: string;
             /** Classification Lowered */
             classification_lowered: boolean;
+            /** Computed Change */
+            computed_change: string;
             /** Content Sha256 */
             content_sha256: string;
             /** Decided At */
@@ -4653,6 +4752,8 @@ export interface components {
             proposed_at: string;
             /** Proposed By */
             proposed_by: string;
+            /** Reason Codes */
+            reason_codes: string[];
             /** Related Term Ids */
             related_term_ids: string[];
             /** Self Approved */
@@ -13219,7 +13320,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Not a data steward here, an access token instead of a sign-in, or the caller's own proposal */
+            /** @description Not a data steward here, an access token instead of a sign-in, the caller's own proposal, or a lower classification without Global admin rights */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13255,7 +13356,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The review date is in the past */
+            /** @description The review date is in the past, or the change type is lower than the change needs */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -13428,6 +13529,220 @@ export interface operations {
                 };
             };
             /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    check_glossary_change_api_v1_glossary_terms__term_id__change_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryTermChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryChangeCheckOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may read the term's folder but not propose there */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Term not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The term already has an open proposal, is deprecated or is not approved, or the folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is missing or invalid, or the content changes nothing */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    propose_glossary_change_api_v1_glossary_terms__term_id__proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryTermChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may read the term's folder but not propose there */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Term not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The term already has an open proposal, is deprecated or is not approved, or the folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is missing or invalid, the content changes nothing, or the owner is not a known user or group */
             422: {
                 headers: {
                     [name: string]: unknown;

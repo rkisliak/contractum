@@ -10,7 +10,8 @@ Rows are numbered from 1 in file order, header and blank lines not counted.
 **Untrusted bytes.** The route reads the body with a byte cap before anything here runs; this
 module refuses an unsupported media type (415), text that is not strict UTF-8 or holds a NUL,
 broken CSV or JSON, a missing, unknown or repeated column (422 ``import-unreadable``), and more
-than the row cap (413). A CSV cell is limited by ``csv.field_size_limit``. Every row is a strict
+than the row cap (413). A CSV cell is limited by ``csv.field_size_limit``. The readers it shares
+with the candidate source upload are in ``glossary.upload_io``. Every row is a strict
 :class:`ImportRow` (unknown keys refused) with the same limits as a proposal through the API.
 
 **Value-free errors.** A row problem is ``{row, field, problem}`` whose ``problem`` is one of the
@@ -20,9 +21,7 @@ column is named by its position, never by its header text.
 
 from __future__ import annotations
 
-import csv
 import hashlib
-import io
 import json
 import uuid
 from collections import defaultdict
@@ -36,7 +35,6 @@ from dc_auth.authz_wire import MAX_LOOKUP_NAME_LENGTH, PrincipalRef
 from dc_auth.principal import Principal
 from dc_core.problems import ProblemError
 from dc_core.uow import UnitOfWork
-from dc_odcs.loader import load_json
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -51,7 +49,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dc_contracts.glossary.events import IMPORT_AGGREGATE, IMPORT_COMPLETED
 from dc_contracts.glossary.fields import (
-    ALLOWED_VALUE_MAX_CHARS,
     MAX_ALLOWED_VALUES,
     MAX_EXAMPLES,
     MAX_RELATED_TERMS,
@@ -82,6 +79,20 @@ from dc_contracts.glossary.service import (
     first_visible,
     insert_proposed_term,
 )
+from dc_contracts.glossary.upload_io import (
+    CSV_FIELD_SIZE_LIMIT,
+    CSV_MEDIA_TYPE,
+    JSON_MEDIA_TYPE,
+    MEDIA_TYPES,
+    ImportMediaTypeRefused,
+    ImportUnreadable,
+    RowError,
+    csv_rows,
+    decode_text,
+    load_json_document,
+    media_type_of,
+)
+from dc_contracts.glossary.upload_io import sort_errors as _sort_errors
 from dc_contracts.glossary.visibility import TermScopes, is_term_visible, unavailable
 
 IMPORT_COLUMNS: tuple[str, ...] = (
@@ -108,14 +119,11 @@ REQUIRED_COLUMNS: tuple[str, ...] = (
 )
 LIST_COLUMNS: tuple[str, ...] = ("synonyms", "examples", "allowed_values", "related_terms")
 LIST_SEPARATOR = "|"
-CSV_MEDIA_TYPE = "text/csv"
-JSON_MEDIA_TYPE = "application/json"
-MEDIA_TYPES: tuple[str, ...] = (CSV_MEDIA_TYPE, JSON_MEDIA_TYPE)
 # The owner is a username, an e-mail or a group name, as long as identity's lookup accepts.
 OWNER_MAX_CHARS = MAX_LOOKUP_NAME_LENGTH
 # The widest legal cell is the allowed-values list (100 values of 200 characters and the
 # separators); anything longer cannot be a valid cell, so the CSV reader stops at it.
-FIELD_SIZE_LIMIT = MAX_ALLOWED_VALUES * (ALLOWED_VALUE_MAX_CHARS + 1) + 1024
+FIELD_SIZE_LIMIT = CSV_FIELD_SIZE_LIMIT
 _PII_WORDS = {"yes": True, "no": False}
 
 # ---- fixed texts (never a submitted value) ---------------------------------------------------
@@ -156,20 +164,9 @@ FIELD_PROBLEMS: Mapping[str, str] = {
     ),
 }
 
-NOT_UTF8 = "The file is not valid UTF-8 text."
-NUL_IN_FILE = "The file contains a NUL character."
 NO_TERMS = "The file holds no terms."
 CSV_BROKEN = f"The file is not valid CSV, or a cell holds more than {FIELD_SIZE_LIMIT} characters."
-JSON_BROKEN = "The file is not valid JSON."
 JSON_NOT_ARRAY = "The JSON file must be an array of term objects."
-MEDIA_TYPE_REFUSED = f"Send the file as {CSV_MEDIA_TYPE} or {JSON_MEDIA_TYPE}."
-
-
-class ImportUnreadable(ProblemError):
-    """422 ``import-unreadable``: the file cannot be read as an import at all."""
-
-    def __init__(self, detail: str) -> None:
-        super().__init__(422, "import-unreadable", "Unprocessable Content", detail)
 
 
 class ImportTooManyRows(ProblemError):
@@ -181,15 +178,6 @@ class ImportTooManyRows(ProblemError):
             "payload-too-large",
             "Payload Too Large",
             f"The file holds more than {max_rows} terms. Split it into smaller files.",
-        )
-
-
-class ImportMediaTypeRefused(ProblemError):
-    """415 ``unsupported-media-type``: the body is neither CSV nor JSON (never echoed)."""
-
-    def __init__(self) -> None:
-        super().__init__(
-            415, "unsupported-media-type", "Unsupported Media Type", MEDIA_TYPE_REFUSED
         )
 
 
@@ -241,15 +229,6 @@ class ImportCaps:
 
 
 @dataclass(frozen=True)
-class RowError:
-    """One problem of one row: ``field`` is an import column, or None for the whole row."""
-
-    row: int
-    field: str | None
-    problem: str
-
-
-@dataclass(frozen=True)
 class ParsedRow:
     row: int
     data: ImportRow
@@ -275,37 +254,10 @@ class ParsedImport:
 
 def sort_errors(errors: Sequence[RowError]) -> tuple[RowError, ...]:
     """Row order, then column order (a whole-row problem first); one problem per row and field."""
-    order = {name: index for index, name in enumerate(IMPORT_COLUMNS)}
-    unique: dict[tuple[int, str | None], RowError] = {}
-    for error in errors:
-        unique.setdefault((error.row, error.field), error)
-    return tuple(
-        sorted(
-            unique.values(),
-            key=lambda e: (e.row, -1 if e.field is None else order.get(e.field, len(order))),
-        )
-    )
+    return _sort_errors(errors, IMPORT_COLUMNS)
 
 
 # ---- parsing ---------------------------------------------------------------------------------
-
-
-def media_type_of(content_type: str | None) -> str:
-    """The supported media type of a ``Content-Type`` header (parameters ignored), else 415."""
-    normalised = (content_type or "").split(";", 1)[0].strip().lower()
-    if normalised not in MEDIA_TYPES:
-        raise ImportMediaTypeRefused()
-    return normalised
-
-
-def _decode(body: bytes) -> str:
-    try:
-        text = body.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise ImportUnreadable(NOT_UTF8) from exc
-    if "\x00" in text:
-        raise ImportUnreadable(NUL_IN_FILE)
-    return text
 
 
 def _header(cells: Sequence[str]) -> list[str]:
@@ -334,34 +286,24 @@ def _csv_value(column: str, cell: str) -> object:
 
 def _csv_records(text: str) -> Iterator[tuple[dict[str, object], bool]]:
     """``(record, extra_cells)`` per non-blank data row; raises ``ImportUnreadable``."""
-    csv.field_size_limit(FIELD_SIZE_LIMIT)
-    reader = csv.reader(io.StringIO(text, newline=""), strict=True)
-    try:
-        header: list[str] | None = None
-        for cells in reader:
-            stripped = [cell.strip() for cell in cells]
-            if not any(stripped):
-                continue
-            if header is None:
-                header = _header(stripped)
-                continue
-            record = {
-                column: _csv_value(column, cell)
-                for column, cell in zip(header, stripped, strict=False)
-                if cell
-            }
-            yield record, any(stripped[len(header) :])
-    except csv.Error as exc:
-        raise ImportUnreadable(CSV_BROKEN) from exc
+    header: list[str] | None = None
+    for cells in csv_rows(text, broken_detail=CSV_BROKEN):
+        stripped = [cell.strip() for cell in cells]
+        if header is None:
+            header = _header(stripped)
+            continue
+        record = {
+            column: _csv_value(column, cell)
+            for column, cell in zip(header, stripped, strict=False)
+            if cell
+        }
+        yield record, any(stripped[len(header) :])
     if header is None:
         raise ImportUnreadable(NO_TERMS)
 
 
 def _json_records(text: str) -> list[object]:
-    try:
-        document = load_json(text)
-    except ValueError as exc:  # JSONDecodeError, duplicate keys, NaN, nesting too deep
-        raise ImportUnreadable(JSON_BROKEN) from exc
+    document = load_json_document(text)
     if not isinstance(document, list):
         raise ImportUnreadable(JSON_NOT_ARRAY)
     return document
@@ -432,7 +374,7 @@ def parse_import(body: bytes, media_type: str, caps: ImportCaps) -> ParsedImport
     """
     if media_type not in MEDIA_TYPES:
         raise ImportMediaTypeRefused()
-    text = _decode(body)
+    text = decode_text(body)
     rows: list[ParsedRow] = []
     errors: list[RowError] = []
     names: list[tuple[int, str]] = []

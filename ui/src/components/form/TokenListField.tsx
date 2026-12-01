@@ -5,8 +5,47 @@
 // field label, below the input, and every add or remove is announced in a polite live region
 // ("Added synonym client"). `monospace` draws the input and the chips in the code font, for real
 // values. `TokenChips` is the chip list alone, for a picker that adds chips its own way.
+//
+// A new chip row moves the content below it. When the input is left with a pointer (pressing
+// another control), the chip is added only after that press ends, so the click still lands on
+// what was under the pointer; leaving with the keyboard adds it at once.
+
+/** Whether a pointer is pressed now, shared by every TokenListField on the page. */
+const pointer = { down: false, listeners: 0 };
+const onPointerDown = () => {
+  pointer.down = true;
+};
+const onPointerUp = () => {
+  pointer.down = false;
+};
+
+function usePointerTracking() {
+  useEffect(() => {
+    if (pointer.listeners === 0) {
+      document.addEventListener("pointerdown", onPointerDown, true);
+      document.addEventListener("pointerup", onPointerUp, true);
+      document.addEventListener("pointercancel", onPointerUp, true);
+    }
+    pointer.listeners += 1;
+    return () => {
+      pointer.listeners -= 1;
+      if (pointer.listeners === 0) {
+        pointer.down = false;
+        document.removeEventListener("pointerdown", onPointerDown, true);
+        document.removeEventListener("pointerup", onPointerUp, true);
+        document.removeEventListener("pointercancel", onPointerUp, true);
+      }
+    };
+  }, []);
+}
 import { X } from "lucide-react";
-import { useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 import { IconButton } from "@/components/Button";
 import { cx } from "@/lib/cx";
 import { FormField, useFormFieldControl } from "./FormField";
@@ -147,6 +186,7 @@ export function TokenListField({
   const [own, setOwn] = useState<string | undefined>(undefined);
   const [announcement, setAnnouncement] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  usePointerTracking();
 
   /** Adds the values in order and stops at the first refusal, which stays typed with its message. */
   function add(candidates: string[]): void {
@@ -216,7 +256,22 @@ export function TokenListField({
         }}
         onKeyDown={onKeyDown}
         onBlur={() => {
-          if (draft.trim() !== "") add([draft]);
+          if (draft.trim() === "") return;
+          const typed = draft;
+          if (!pointer.down) {
+            add([typed]);
+            return;
+          }
+          // After the press (and its click) ends, so the chip row moves nothing under it.
+          window.addEventListener(
+            "pointerup",
+            () => {
+              window.setTimeout(() => {
+                add([typed]);
+              }, 0);
+            },
+            { once: true },
+          );
         }}
         onPaste={(text) => {
           // A pasted list with commas or line breaks becomes one chip per value.

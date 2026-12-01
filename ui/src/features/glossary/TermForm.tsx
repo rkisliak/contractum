@@ -434,6 +434,8 @@ export function TermForm({
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<Errors>({});
   const [summary, setSummary] = useState(false);
+  // Counts failed submits: focus moves to the summary once per submit, never while fixing fields.
+  const [failedSubmits, setFailedSubmits] = useState(0);
   const [problem, setProblem] = useState<Problem | null>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const problemRef = useRef<HTMLDivElement>(null);
@@ -478,8 +480,8 @@ export function TermForm({
       : null;
 
   useEffect(() => {
-    if (summary) summaryRef.current?.focus();
-  }, [summary, errors]);
+    if (failedSubmits > 0) summaryRef.current?.focus();
+  }, [failedSubmits]);
   useEffect(() => {
     if (problem !== null) problemRef.current?.focus();
   }, [problem]);
@@ -507,6 +509,7 @@ export function TermForm({
     if (Object.keys(found).length > 0 || payload === null) {
       setErrors(found);
       setSummary(true);
+      setFailedSubmits((count) => count + 1);
       return;
     }
     setErrors({});
@@ -525,6 +528,7 @@ export function TermForm({
       if (Object.keys(fieldErrors).length > 0) {
         setErrors(fieldErrors);
         setSummary(true);
+        setFailedSubmits((count) => count + 1);
       }
       setProblem(rest);
     };

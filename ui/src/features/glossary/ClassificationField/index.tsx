@@ -1,8 +1,8 @@
 // The term form's two radio groups. ClassificationField: the four levels from Public to Restricted
-// in one row (2 x 2 below 768px), each with its one-line meaning. PiiField: "Yes" and "No" side by
-// side. Both are a fieldset with a legend, native radios that share one name (so the arrow keys
-// move between options), and no default: the proposer chooses on purpose. An error marks the
-// group and is read with it.
+// in one row where the group is wide enough (else 2 x 2), each with its one-line meaning.
+// PiiField: "Yes" and "No" side by side. Both are a fieldset with a legend, native radios that
+// share one name (so the arrow keys move between options), and no default: the proposer chooses
+// on purpose. An error marks the group and is read with it.
 import { CircleAlert } from "lucide-react";
 import { cx } from "@/lib/cx";
 import {

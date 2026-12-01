@@ -1,7 +1,7 @@
 // TokenListField: Enter, a comma, a pasted list and leaving the input add chips; Backspace in the
 // empty input and the "Remove {value}" buttons remove them; duplicates, the limit and a validator
 // refuse a value and keep it typed; every change is announced in the polite live region.
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -112,14 +112,33 @@ describe("TokenListField", () => {
     expect(screen.queryByRole("list")).toBeNull();
   });
 
-  it("adds what was typed when the input is left", async () => {
+  it("adds what was typed after a press elsewhere ends", async () => {
     const user = userEvent.setup();
     render(<Harness />);
     await user.type(
       screen.getByRole("textbox", { name: "Synonyms" }),
       "patron",
     );
-    await user.click(screen.getByRole("button", { name: "Elsewhere" }));
+    await user.pointer({
+      keys: "[MouseLeft>]",
+      target: screen.getByRole("button", { name: "Elsewhere" }),
+    });
+    // The input lost focus, but the chip waits for the press to end.
+    expect(values()).toBe("");
+    await user.pointer({ keys: "[/MouseLeft]" });
+    await waitFor(() => {
+      expect(values()).toBe("patron");
+    });
+  });
+
+  it("adds what was typed at once when the input is left with Tab", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.type(
+      screen.getByRole("textbox", { name: "Synonyms" }),
+      "patron",
+    );
+    await user.tab();
     expect(values()).toBe("patron");
   });
 

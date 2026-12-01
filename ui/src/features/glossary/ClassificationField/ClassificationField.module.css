@@ -2,9 +2,11 @@
  * The term form's radio groups (enterprise radios-checkboxes-toggle.md, cards.md). Tokens only.
  * Each option is a bordered choice card holding the native radio (drawn by global.css), its label
  * and, for a classification, a one-line meaning. A checked card takes the brand border and the
- * brand-softer fill. The four levels sit in one row, 2 x 2 below 768px; Yes and No sit side by side.
+ * brand-softer fill. The four levels sit in one row when the group is at least 44rem wide, else
+ * 2 x 2; Yes and No sit side by side.
  */
 .fieldset {
+  container-type: inline-size;
   display: grid;
   gap: var(--spacing-2);
   min-width: 0;
@@ -38,7 +40,9 @@
   grid-template-columns: repeat(2, minmax(0, 10rem));
 }
 
-@media (min-width: 768px) {
+/* One row only where each card fits its meaning in a few lines (the form column is narrower than
+ * the viewport); two by two otherwise. */
+@container (min-width: 44rem) {
   .levels {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }

@@ -288,9 +288,15 @@ describe("propose a term: the form", () => {
     expect(screen.getByRole("combobox", { name: "Owner" })).toHaveFocus();
     expect(meaningBox()).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText("Enter what the term means.")).toBeVisible();
-    // Fixing a field takes it off the list.
+    // Fixing a field takes it off the list, and focus stays in the field being fixed.
     await user.type(meaningBox(), "A meaning.");
     expect(await screen.findByText("Fix 5 fields to submit")).toBeVisible();
+    expect(meaningBox()).toHaveFocus();
+    expect(meaningBox()).toHaveValue("A meaning.");
+    await user.click(screen.getByRole("radio", { name: /Internal/ }));
+    expect(screen.getByRole("radio", { name: /Internal/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Internal/ })).toHaveFocus();
+    expect(await screen.findByText("Fix 4 fields to submit")).toBeVisible();
     expect(calls.proposals).toHaveLength(0);
   });
 

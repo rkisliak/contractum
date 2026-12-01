@@ -1250,6 +1250,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/glossary/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find glossary terms similar to a name
+         * @description Terms you may see in the folder, the folders above it and the folders below it whose name
+         *     or a synonym equals or resembles ``name``: the warning of the term form and the review page.
+         *     A name under 3 characters gets an empty list. ``exclude_term_id`` leaves out the term being
+         *     edited.
+         */
+        get: operations["similar_glossary_terms_api_v1_glossary_similar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/glossary/terms": {
         parameters: {
             query?: never;
@@ -4612,6 +4635,43 @@ export interface components {
         GlossaryRejectIn: {
             /** Reason */
             reason: string;
+        };
+        /**
+         * GlossarySimilarItemOut
+         * @description A term you may see that resembles the name. ``reason``: ``same_name`` (the same name),
+         *     ``synonym_of`` (the name is one of its synonyms) or ``similar_to`` (a near spelling).
+         *     ``blocking`` is true for an exact match with an approved term: approval would refuse the name.
+         */
+        GlossarySimilarItemOut: {
+            /** Blocking */
+            blocking: boolean;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "same_name" | "synonym_of" | "similar_to";
+            /** State */
+            state: string;
+        };
+        /**
+         * GlossarySimilarOut
+         * @description At most 5 terms, exact matches first, then the most similar. There is no count.
+         */
+        GlossarySimilarOut: {
+            /** Items */
+            items: components["schemas"]["GlossarySimilarItemOut"][];
         };
         /**
          * GlossaryTermChangeIn
@@ -13314,7 +13374,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Folder is archived */
+            /** @description Folder is archived, or an approved term you can see in the same folder chain already uses the name or a synonym */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13421,7 +13481,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The proposal was already decided, or the folder is archived */
+            /** @description The proposal was already decided, the folder is archived, or an approved term in the same folder chain already uses the name or a synonym */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13457,7 +13517,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A dependency (such as the authorization service) is unavailable */
+            /** @description Authorization is temporarily unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -13659,6 +13719,93 @@ export interface operations {
                 };
             };
             /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    similar_glossary_terms_api_v1_glossary_similar_get: {
+        parameters: {
+            query: {
+                name: string;
+                folder_id: string;
+                exclude_term_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossarySimilarOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is missing or longer than 120 characters */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -14115,7 +14262,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The term already has an open proposal, is deprecated or is not approved, or the folder is archived */
+            /** @description The term already has an open proposal, is deprecated or is not approved, the folder is archived, or an approved term you can see in the same folder chain already uses the name or a synonym */
             409: {
                 headers: {
                     [name: string]: unknown;

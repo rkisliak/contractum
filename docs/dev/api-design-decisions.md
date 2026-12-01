@@ -727,6 +727,13 @@ A term is never deleted. Published contracts may hold its address, so an approve
 be deprecated, and a deprecated term keeps answering. Deprecation frees the name, so a new term
 can take it over; the optional successor points readers to that term.
 
+A name conflict tells no more than the caller may see. One folder chain holds one approved term
+per name, so approval must check folders the approver cannot read. The 409 `term-name-taken`
+names the other term only when the approver may see it; otherwise its detail is a fixed text. The
+residual is one bit: an approver above a blocked subtree learns that some approved term below
+uses the name. Proposals are checked only against terms the proposer sees, and the near-duplicate
+list shows only visible terms.
+
 The server decides the size of a change. A change proposal is classified against the current
 approved version by the term's own rule table, apart from the contract diff. The approver may
 raise a minor change to breaking but never lower it, so a breaking change cannot slip into an

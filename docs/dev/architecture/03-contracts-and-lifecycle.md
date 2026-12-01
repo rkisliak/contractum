@@ -445,6 +445,13 @@ its second prefix, `/api/v1/glossary` (the routes below start with it, not with
 - **Deprecation.** `POST /terms/{term_id}/deprecate` ends an approved term for good, optionally
   naming an approved successor the caller can see. The term keeps answering at its address and
   no longer reserves its name. Nothing deletes a term.
+- **One name per chain.** A folder chain is a folder with the folders above and below it. It
+  never holds two approved terms with the same normalised name or synonym; sibling folders may
+  reuse one. `glossary/matcher.py` compares the `name` and `synonym` key rows of approved terms
+  over the whole chain at approval, under one advisory lock per key, so two approvals of one name
+  take turns. The 409 `term-name-taken` names the other term only when the approver may see it.
+  Proposals are checked against the terms the proposer sees. `GET /similar` lists up to five
+  visible near-duplicates by `pg_trgm` similarity for the form and the review page.
 - **Folder scope.** The folder decides who sees a term and whose stewards approve it. A term at
   ROOT is company-wide; a term in an Organization, Project or Team is local. `folder_id`, `ancestor_ids` and
   `organization_id` come from identity's folder facts.
@@ -465,7 +472,8 @@ Each write records one outbox event (`glossary_term.proposed`, `glossary_term.ve
 synonyms, allowed values or a rejection reason.
 
 *Where in the code:* `contracts/src/dc_contracts/glossary/` (`service.py`, `compat.py`,
-`visibility.py`, `search.py`, `keys.py`, `models.py`, `events.py`) and `api/glossary.py`.
+`visibility.py`, `search.py`, `keys.py`, `matcher.py`, `models.py`, `events.py`) and
+`api/glossary.py`.
 
 ## How do consuming teams learn about changes?
 

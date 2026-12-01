@@ -216,3 +216,57 @@ def test_version_text_accepts_only_plain_version_characters() -> None:
     assert version_text("x" * MAX_VERSION_CHARS) == "x" * MAX_VERSION_CHARS
     assert version_text("x" * (MAX_VERSION_CHARS + 1)) is None
     assert version_text(None) is None
+
+
+# --- glossary bindings are part of a column's meaning (Phase 22, BIND-04) ----------------------
+
+TERM_A = "0b5f0f8e-5d0e-4b7a-9c1e-1a2b3c4d5e6f"
+TERM_B = "7d1c2a3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+
+
+def bound(term: str | None, major: int = 1, *, version: str) -> dict[str, Any]:
+    document = contract("id", "amount", version=version)
+    if term is not None:
+        document["schema"][0]["properties"][1]["authoritativeDefinitions"] = [
+            {"type": "glossary", "url": f"/api/v1/glossary/terms/{term}/versions/{major}"}
+        ]
+    return document
+
+
+@pytest.mark.parametrize(
+    ("code", "after_term", "after_major"),
+    [("term-binding-changed", TERM_B, 1), ("term-pin-moved", TERM_A, 2)],
+)
+def test_a_meaning_change_under_a_minor_bump_needs_the_next_major(
+    code: str, after_term: str, after_major: int
+) -> None:
+    before = bound(TERM_A, version="1.4.0")
+    compat = build(before, bound(after_term, after_major, version="1.5.0"))
+
+    section = compat.section
+    assert (section.required_bump, section.bump_ok) == ("major", False)
+    change = next(c for c in section.changes if c.code == code)
+    assert change.change_class == "breaking"
+    assert change.path == "schema.orders.properties.amount"
+    assert change.attribute == "authoritativeDefinitions"
+    assert (change.before, change.after) == (f"{TERM_A}/1", f"{after_term}/{after_major}")
+    (finding,) = compat.findings
+    assert finding.rule_key == "semver-breaking-change"
+    assert finding.blocking is True
+    assert "2.0.0" in finding.message
+
+    passed = build(before, bound(after_term, after_major, version="2.0.0"))
+    assert passed.section.bump_ok is True
+    assert passed.findings == []
+    assert any(c.code == code for c in passed.section.changes)
+
+
+def test_a_removed_binding_under_a_patch_bump_passes_with_a_warning_row() -> None:
+    compat = build(bound(TERM_A, version="1.4.0"), bound(None, version="1.4.1"))
+
+    assert compat.section.bump_ok is True
+    assert compat.section.required_bump == "minor"
+    assert compat.findings == []
+    change = next(c for c in compat.section.changes if c.code == "term-binding-removed")
+    assert change.change_class == "warning"
+    assert (change.before, change.after) == (f"{TERM_A}/1", None)

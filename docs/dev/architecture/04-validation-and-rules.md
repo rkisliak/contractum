@@ -438,7 +438,7 @@ adds four kinds of semantic checks.
 
 On publish, contracts sends the previous published version as the `baseline`, and the highest
 stable major version published so far as `stable_major_floor`. Validation compares the two
-documents with the classifier in `dc_odcs.diff` (`classifier_version` `odcs-compat-1`):
+documents with the classifier in `dc_odcs.diff` (`classifier_version` `odcs-compat-2`):
 
 1. **Normalize.** Lists such as `schema[]` and `properties[]` are keyed by `name`, so reordering
    is not a change.

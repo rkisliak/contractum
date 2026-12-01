@@ -1282,7 +1282,8 @@ Saving a draft, an on-demand check and publishing all return the same report sha
 Reports also carry a `compatibility` section that compares the document with the previous
 published version. It lists each change as `breaking`, `warning` or `info` and gives
 `required_bump`. A breaking change needs a new major version. Otherwise, the report carries the
-blocking finding `semver-breaking-change`.
+blocking finding `semver-breaking-change`. Linking a column to a different glossary term, or moving
+its pin to another major, is a breaking change; removing a link is a warning.
 
 Reports also carry a `glossary` section with one row for each column binding, in document order:
 

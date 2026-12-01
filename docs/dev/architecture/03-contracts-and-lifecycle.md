@@ -716,7 +716,7 @@ The service can compare two documents and classify every change as **breaking**,
 - **First normalize.** Lists such as `schema[]` and `properties[]` are keyed by name, so
   reordering them is not a change.
 - **Then walk.** The classifier walks both documents and classifies each difference with a fixed
-  rule table (`dc_odcs.diff`, classifier version `odcs-compat-1`).
+  rule table (`dc_odcs.diff`, classifier version `odcs-compat-2`).
 
 The service uses it in three places:
 

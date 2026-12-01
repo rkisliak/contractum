@@ -1639,7 +1639,7 @@ a `baseline` in the run request, validation compares the document with it, using
 ```json
 {"compatibility": {
   "status": "compared", "baseline": {"version_id": "...", "semver": "1.0.0"},
-  "classifier_version": "odcs-compat-1", "declared_version": "1.1.0",
+  "classifier_version": "odcs-compat-2", "declared_version": "1.1.0",
   "required_bump": "major", "bump_ok": false,
   "counts": {"breaking": 1, "warning": 0, "info": 0},
   "changes": [{"code": "property-removed", "class": "breaking",
@@ -1666,8 +1666,28 @@ a `baseline` in the run request, validation compares the document with it, using
   length, range and size bounds, `enum` and a server's `type`. Strings are cut at 200 characters.
   Both are `null` for everything else, so descriptions, examples, quality SQL and other free text
   never enter a report.
+- A glossary binding row carries the canonical `"<term id>/<major>"` as `before` and `after`,
+  never the author's URL (see the binding rows below).
 - `declared_version` and `baseline.semver` are shown only when they are plain version characters,
   at most 255 (`MAX_VERSION_CHARS`).
+
+Once terms are governed, the glossary term a column is linked to is part of what the column
+means. So the classifier also compares the bindings of each column that both documents have
+(`dc_odcs.diff.bindings`). It pairs columns by the same name-keyed path, and only the term id and
+the major count, so a different host is no change. The rows have `element_kind` `property` and
+`attribute` `authoritativeDefinitions`:
+
+| `code` | `class` | When |
+|--------|---------|------|
+| `term-binding-changed` | `breaking` | The column is linked to a different term |
+| `term-pin-moved` | `breaking` | The column is linked to another major of the same term |
+| `term-binding-removed` | `warning` | A binding was removed from the column |
+| `term-binding-added` | `info` | A binding was added to the column |
+
+A removed or added column gets no binding row, because its own change covers it. The rows count
+like any change, so a rebinding published as a minor gets `semver-breaking-change`. They came with
+classifier version `odcs-compat-2`. The `metadata-changed` rows for the definition entries stay as
+they were.
 
 Two **native findings** belong to the platform, not to a rule set. Their `source` is `native`,
 `mode` `enforce`, `severity` `error` and `blocking` true, and every member of `rule_set` is `null`.

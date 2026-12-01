@@ -152,7 +152,7 @@ Use before changing anything under `shared/`.
    both import it, never a second implementation. Public names: `compare(before, after, *,
    max_changes)` -> `DiffResult` (`changes`, `counts`, `changes_total`, `truncated`,
    `classifier_version`, `as_binding()`), `Change`, `required_bump(result, *, declared,
-   stable_major_floor)` -> `BumpVerdict`, `CLASSIFIER_VERSION` (`odcs-compat-1`) and
+   stable_major_floor)` -> `BumpVerdict`, `CLASSIFIER_VERSION` (`odcs-compat-2`) and
    `ALLOWED_VALUE_ATTRIBUTES`. Rules for changing it:
    - The package is stdlib-only (no test enforces it, so check the imports in review): no
      `jsonschema_rs`, no `deepdiff`, no `jsonpatch`. Never compare documents with deepdiff or jsonpatch: they key
@@ -165,8 +165,14 @@ Use before changing anything under `shared/`.
      Duplicate natural keys get `name`, `name~2`, `name~3`; a removed or added subtree is one
      change at its root; the declared `version` token is excluded; the walk is iterative.
    - `Change.before/after` carry values only for `ALLOWED_VALUE_ATTRIBUTES` (strings capped at
-     200 characters); descriptions, examples, quality SQL and custom property values never leave
-     the classifier, so reports and notices built from it cannot leak document text.
+     200 characters) and for the glossary binding rows (`BINDING_ATTRIBUTE`, only the canonical
+     `"<term id>/<major>"` that `diff/bindings.py` builds; the walk never records a value for
+     `authoritativeDefinitions`). Descriptions, examples, quality SQL and custom property values
+     never leave the classifier, so reports and notices built from it cannot leak document text.
+   - `diff/bindings.py` (`binding_changes`) pairs the properties of both sides by the walk's
+     name-keyed path and compares their bindings by term id and major: a different term or another
+     major is breaking, a removed binding a warning, an added one info. Its codes are not table
+     rows, so `test_diff_golden.EXTRA_CODES` requires a golden case for each.
    - Every attribute of both vendored ODCS schemas needs a decision: a row naming it, an entry in
      `table.METADATA_ONLY` (info), a structural role in the walk, or (servers) the
      `CONNECTION_WILDCARD` row. `tests/unit/test_diff_completeness.py` walks the schemas and fails

@@ -164,11 +164,14 @@ The platform libraries every service builds on. Each is its own uv workspace mem
 
 - `__init__.py` (the public surface), `gate.py`, `loader.py`, `validate.py`, `extract.py`,
   `errors.py`, `schemas/`.
-- `diff/` (`model.py`, `normalise.py`, `walk.py`, `table.py`, `bounds.py`): the one breaking-change
-  classifier, pure stdlib. It normalises keyed collections, walks both documents and classifies
-  through the rule table. Public names: `compare`, `required_bump`, `Change`, `DiffResult`,
-  `BumpVerdict`, `CLASSIFIER_VERSION` = `odcs-compat-1`. At most `MAX_DIFF_CHANGES` (10,000)
-  changes; `before`/`after` values only for `value_allowed` attributes. The golden corpus and the
+- `diff/` (`model.py`, `normalise.py`, `walk.py`, `table.py`, `bounds.py`, `bindings.py`): the one
+  breaking-change classifier, pure stdlib. It normalises keyed collections, walks both documents and
+  classifies through the rule table. `bindings.py` (`binding_changes`) adds the glossary binding
+  rows: a rebinding or a pin moved to another major is breaking, a removed binding a warning, an
+  added one info. Public names: `compare`, `required_bump`, `Change`, `DiffResult`, `BumpVerdict`,
+  `CLASSIFIER_VERSION` = `odcs-compat-2`. At most `MAX_DIFF_CHANGES` (10,000) changes;
+  `before`/`after` values only for `value_allowed` attributes (a binding row carries only
+  `"<term id>/<major>"`). The golden corpus and the
   rule-table completeness gate are in `tests/unit`; the datacontract-cli oracle is opt-in and
   never in the lock.
 - Two opt-in datacontract-cli oracles live in `tests/oracle` (`-m oracle`, a throwaway

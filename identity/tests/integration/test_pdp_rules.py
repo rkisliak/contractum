@@ -266,3 +266,65 @@ async def test_roles_from_different_sources_union_their_permissions(stage: Any) 
         # a Policy Manager alone never reads content, but does read its metadata permission
         assert await _outcome(client, pm_only, "contract:read", tree.team) == "not_found"
         assert await _outcome(client, pm_only, "contract:read-metadata", tree.team) == "allow"
+
+
+async def test_only_an_interactive_sign_in_approves_glossary_terms(
+    stage: Any,
+    create_user: Callable[..., Awaitable[Any]],
+    login: Callable[..., Awaitable[str]],
+    create_pat: Callable[..., Awaitable[dict[str, Any]]],
+    create_service_account: Callable[..., Awaitable[dict[str, Any]]],
+    sql: Sql,
+) -> None:
+    """glossary:approve (approve and reject) needs a person signed in with a JWT: a steward's own
+    personal access token and a service account key with the same role are refused with 403
+    interactive-session-required, recorded as ``interactive_required``. The refusal comes only
+    after the folder is visible, so a token never learns about a folder it cannot see."""
+    from datetime import UTC, datetime, timedelta
+
+    async with stage() as (client, db, tree, admin, mint):
+        steward = await create_user(client, admin, "glossary-steward")
+        db.grant(steward.principal_id, "data_steward", tree.team)
+        db.grant("fake:steward", "data_steward", tree.team)
+        jwt = await login(client, steward.username, steward.password)
+        pat = (await create_pat(client, jwt, name="pipeline"))["token"]
+        account = await create_service_account(client, admin, tree.org, "glossary-bot")
+        db.grant(account["principal_id"], "data_steward", tree.team, ptype="service_account")
+        made = await client.post(
+            f"/api/v1/identity/service-accounts/{account['id']}/keys",
+            json={"name": "k", "expires_at": (datetime.now(UTC) + timedelta(days=30)).isoformat()},
+            headers={"Authorization": f"Bearer {admin}"},
+        )
+        assert made.status_code == 201, made.text
+        key = str(made.json()["token"])
+
+        # Interactive sign-ins of a steward are allowed: a local login and an IdP token.
+        for token in (jwt, mint("steward")):
+            decision = await _check(client, token, "glossary:approve", tree.team)
+            assert decision["outcome"] == "allow"
+        # The same steward's token and the account's key hold the role but cannot approve.
+        for token in (pat, key):
+            response = await client.post(
+                CHECK,
+                json={"permission": "glossary:approve", "folder_id": tree.team},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert response.status_code == 403, response.text
+            assert response.headers["content-type"] == "application/problem+json"
+            assert response.json()["type"] == "urn:dc:problem:interactive-session-required"
+            # Visibility first: a folder outside the grant stays the uniform not-found answer.
+            assert await _outcome(client, token, "glossary:approve", tree.team_other) == (
+                "not_found"
+            )
+            # The rest of the glossary workflow is not interactive-only.
+            assert await _outcome(client, token, "glossary:propose", tree.team) == "allow"
+        refused = sql(
+            db.url,
+            "SELECT actor->>'id' AS principal FROM outbox WHERE action = 'check.denied' "
+            "AND detail->>'permission' = 'glossary:approve' "
+            "AND detail->>'outcome' = 'interactive_required' ORDER BY id",
+        )
+        assert [row["principal"] for row in refused] == [
+            steward.principal_id,
+            account["principal_id"],
+        ]

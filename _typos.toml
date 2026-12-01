@@ -72,3 +72,6 @@ caf = "caf"
 chec = "chec"
 # "Alph", a search prefix in a listing test.
 alph = "alph"
+# "custmer balanse": search queries misspelled on purpose to test the glossary's typo-tolerant search.
+custmer = "custmer"
+balanse = "balanse"

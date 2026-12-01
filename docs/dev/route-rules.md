@@ -1210,8 +1210,11 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
   - JSON body; an unknown field is 422. Required: `name` (1 to 120 characters, the name rule),
     `meaning` (1 to 2000), `logical_type`, `classification`, `pii` and `owner` (`{type, id}`).
   - Optional: up to 20 `synonyms` (like the name), up to 10 `examples` (1 to 200 characters),
-    `format` (64), up to 100 `allowed_values` (1 to 200 characters) and `unit` (32). Synonyms and
-    allowed values may not repeat.
+    `format` (64), up to 100 `allowed_values` (1 to 200 characters), `unit` (32) and up to 20
+    `related_term_ids`. Synonyms, allowed values and related terms may not repeat.
+  - Each related term must be another approved term the caller can see. An unknown id, a hidden
+    term, a term that is not approved and the term itself all answer the same 422 at
+    `/body/related_term_ids`. Identity is asked for the caller's scopes for any non-empty list.
   - The owner is the caller or a typed id that identity confirms. Any other owner is 422 at
     `/body/owner`; an identity outage is 503.
   - An archived folder is 409 `folder-archived`.
@@ -1305,8 +1308,10 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     meaning, synonyms, examples, related terms and owner. Lists compare as sets. Content equal to
     the approved version is 422 at `/body`.
   - A lower classification, or PII from yes to no, sets `classification_lowered`.
-  - The owner is checked as for a new term. An archived folder is 409 `folder-archived`.
-  - The state checks run once without a lock, so they answer before the name check. Then the name
+  - The owner and the related terms are checked as for a new term; the term itself is never a
+    related term. An archived folder is 409 `folder-archived`.
+  - The state checks run once without a lock, so they answer before the related terms and the
+    name check. Then the name
     and synonyms are checked like a new term's, the term itself aside, so a rename gets the same
     409 `term-name-taken`. Approval checks the whole chain again.
   - 201 with `Location: /api/v1/glossary/terms/{term_id}`. The term stays `approved`; its
@@ -1317,7 +1322,8 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     proposal with the provisional number 1.0 and no classification, and search finds the new
     name. Audit `glossary_term.proposed`, whose `before` shows the old state.
 - `POST /api/v1/glossary/terms/{term_id}/change-check`
-  - The same policy, body and state checks as a change proposal, without the owner check. A
+  - The same policy, body and state checks as a change proposal, without the owner and related
+    term checks. A
     rejected or withdrawn term is 409 `term-not-approved`: proposing it again is not a change.
   - Answers `{change, reason_codes, classification_lowered, provisional_version}`. No row, no
     lock and no event.
@@ -1366,7 +1372,12 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     caller's scope. A never-approved term is visible only to callers who may read proposals there.
   - A hidden term is the 404 of an unknown id. Identity records the refusal under
     `glossary:read-approved`, or `glossary:read` for a never-approved term.
-  - `proposal` is set only for callers who may read proposals in the folder.
+  - `proposal` and `pending_proposal` (`{version_id, version, proposed_by, proposed_at}`) are set
+    only for callers who may read proposals in the folder; both are null for everyone else.
+  - `related` lists `{id, name, state}` for the related terms of the approved version, or of the
+    newest version while the term was never approved, that the caller can see. A related term
+    the caller cannot see is left out, with no placeholder. Every answer that returns a term
+    carries `related` and `pending_proposal` by the same rules.
 - `GET /api/v1/glossary/terms/{term_id}/versions/{ref}`
   - The same visibility. `ref` is `<major>`, the newest approved or superseded minor of that
     major, or `<major>.<minor>`, in canonical numbers.

@@ -85,6 +85,16 @@ serves them back, byte for byte.
     `/body/replaced_by_term_id`. A deprecated term keeps resolving and no longer reserves its name.
   - The owner is checked by `check_owner`: the caller itself, or a typed id
     `RemoteAuthorizer.known_principals` confirms; else 422 at `/body/owner`, 503 on an outage.
+  - Related terms (`related_term_ids`, at most 20, no repeats): propose, change and propose again
+    call `check_related_terms` before any lock (after `precheck_change` for a change). Each must
+    be another approved term the proposer sees; unknown, hidden, unapproved and self are one 422
+    at `/body/related_term_ids` (`RELATED_TERM_REFUSED`), and the scopes are read for every
+    non-empty list. The change check skips it, like the owner check.
+  - Every route that answers a `GlossaryTermOut` goes through `api/glossary._term_answer`:
+    `related` holds the head version's related terms the caller sees
+    (`visible_related_terms`, hidden ones left out; identity is asked only when there are any)
+    and `pending_proposal` summarises the `proposal` it was given, which only read-scope callers
+    (and the proposer's own answer) get. `_Scopes` asks identity at most once per request.
 - `glossary/matcher.py`: one folder chain (the folder, every folder above and every folder below)
   holds one approved term per normalised name or synonym (`glossary_term_key` kinds `name` and
   `synonym`, never `abbreviation`); siblings may reuse a name and a deprecated term reserves

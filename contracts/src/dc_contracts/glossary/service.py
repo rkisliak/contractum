@@ -91,7 +91,12 @@ from dc_contracts.glossary.models import (
     GlossaryTerm,
     GlossaryTermVersion,
 )
-from dc_contracts.glossary.visibility import TermScopes, sees_published_in, unavailable
+from dc_contracts.glossary.visibility import (
+    TermScopes,
+    is_term_visible,
+    sees_published_in,
+    unavailable,
+)
 
 API_PREFIX = "/api/v1/glossary"
 # Default time until a term's next review (months after the approval).
@@ -316,6 +321,57 @@ async def refuse_visible_name_conflict(
     visible = first_visible(conflicts, await load_scopes())
     if visible is not None:
         raise name_taken(visible)
+
+
+RELATED_TERM_REFUSED = "Each related term must be another approved term you can see."
+
+
+async def check_related_terms(
+    session: AsyncSession,
+    related_ids: Sequence[uuid.UUID],
+    *,
+    term_id: uuid.UUID | None,
+    load_scopes: Callable[[], Awaitable[TermScopes]],
+) -> None:
+    """Every related term must be another approved term the proposer may see.
+
+    An unknown id, a hidden term, a term that is not approved and the term itself all answer the
+    same 422 at ``/body/related_term_ids``, so the answer never tells a hidden term from a
+    missing one. The proposer's scopes are read for every non-empty list, before any lock.
+    """
+    if not related_ids:
+        return
+    scopes = await load_scopes()
+    rows = (
+        await session.execute(select(GlossaryTerm).where(GlossaryTerm.id.in_(set(related_ids))))
+    ).scalars()
+    found = {row.id: row for row in rows}
+    for related_id in related_ids:
+        related = found.get(related_id)
+        if (
+            related_id == term_id
+            or related is None
+            or related.state != "approved"
+            or not is_term_visible(related, scopes)
+        ):
+            raise field_error("/body/related_term_ids", RELATED_TERM_REFUSED)
+
+
+async def visible_related_terms(
+    session: AsyncSession, related_ids: Sequence[uuid.UUID], scopes: TermScopes
+) -> list[GlossaryTerm]:
+    """The related terms the caller may see, in the stored order; hidden ones are left out."""
+    if not related_ids:
+        return []
+    rows = (
+        await session.execute(select(GlossaryTerm).where(GlossaryTerm.id.in_(set(related_ids))))
+    ).scalars()
+    found = {row.id: row for row in rows}
+    return [
+        found[related_id]
+        for related_id in related_ids
+        if related_id in found and is_term_visible(found[related_id], scopes)
+    ]
 
 
 async def propose_term(

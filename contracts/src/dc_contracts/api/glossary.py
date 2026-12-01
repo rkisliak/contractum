@@ -68,6 +68,7 @@ from dc_contracts.glossary.service import (
     TermContent,
     approve_proposal,
     check_owner,
+    check_related_terms,
     deprecate_term,
     first_visible,
     load_version,
@@ -84,11 +85,13 @@ from dc_contracts.glossary.service import (
     stable_url,
     term_folder,
     utc_today,
+    visible_related_terms,
     withdraw_proposal,
 )
 from dc_contracts.glossary.visibility import (
     READ,
     READ_APPROVED,
+    TermScopes,
     can_read_proposals,
     decisive_permission,
     is_term_visible,
@@ -109,6 +112,7 @@ FORMAT_MAX_CHARS = 64
 UNIT_MAX_CHARS = 32
 OWNER_ID_MAX_CHARS = 200
 REJECT_REASON_MAX_CHARS = 1000
+MAX_RELATED_TERMS = 20
 # "<major>.<minor>" with two 9-digit numbers is 19 characters; longer refs are never valid.
 VERSION_REF_MAX_CHARS = 19
 
@@ -176,7 +180,8 @@ class GlossaryOwnerIn(BaseModel):
 
 class GlossaryTermProposalIn(BaseModel):
     """A new term. Every core field is required: name, meaning, logical type, classification,
-    PII and owner. Text is stored as plain text, exactly as checked here."""
+    PII and owner. Text is stored as plain text, exactly as checked here. ``related_term_ids``
+    (at most 20) must each be another approved term you can see."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -191,10 +196,16 @@ class GlossaryTermProposalIn(BaseModel):
     classification: GlossaryClassification
     pii: StrictBool
     owner: GlossaryOwnerIn
+    related_term_ids: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_RELATED_TERMS)
 
     @model_validator(mode="after")
     def _no_duplicates(self) -> GlossaryTermProposalIn:
-        for name, values in (("synonyms", self.synonyms), ("allowed_values", self.allowed_values)):
+        repeating: tuple[tuple[str, list[str] | list[uuid.UUID]], ...] = (
+            ("synonyms", self.synonyms),
+            ("allowed_values", self.allowed_values),
+            ("related_term_ids", self.related_term_ids),
+        )
+        for name, values in repeating:
             if len(set(values)) != len(values):
                 raise ValueError(f"{name} must not repeat a value")
         return self
@@ -283,9 +294,29 @@ class GlossaryTermVersionOut(BaseModel):
     stable_url: str | None
 
 
+class GlossaryRelatedTermOut(BaseModel):
+    """A related term you can see, with its state (it may have been deprecated since)."""
+
+    id: uuid.UUID
+    name: str
+    state: str
+
+
+class GlossaryPendingProposalOut(BaseModel):
+    """The change waiting for a decision: which version, who proposed it and when."""
+
+    version_id: uuid.UUID
+    version: str
+    proposed_by: str
+    proposed_at: datetime
+
+
 class GlossaryTermOut(BaseModel):
     """A term: its approved head (``current_version``, null until the first approval) and, for
-    callers who may read proposals in its folder, its pending ``proposal``."""
+    callers who may read proposals in its folder, its pending ``proposal`` and the
+    ``pending_proposal`` summary (null for everyone else). ``related`` lists the related terms of
+    the approved version (of the newest version while the term was never approved) that you can
+    see; a related term you cannot see is left out."""
 
     id: uuid.UUID
     folder_id: uuid.UUID
@@ -296,6 +327,9 @@ class GlossaryTermOut(BaseModel):
     stable_url: str | None
     current_version: GlossaryTermVersionOut | None
     proposal: GlossaryTermVersionOut | None
+    # Always sent; the defaults only keep earlier generated clients compiling.
+    pending_proposal: GlossaryPendingProposalOut | None = None
+    related: list[GlossaryRelatedTermOut] = Field(default_factory=list)
     created_by: str
     created_at: datetime
     updated_by: str
@@ -493,10 +527,60 @@ def _history_item(entry: history.HistoryEntry) -> GlossaryTermHistoryItemOut:
     )
 
 
+def _pending_out(proposal: GlossaryTermVersion | None) -> GlossaryPendingProposalOut | None:
+    if proposal is None or proposal.state != "proposed":
+        return None
+    return GlossaryPendingProposalOut(
+        version_id=proposal.id,
+        version=f"{proposal.major}.{proposal.minor}",
+        proposed_by=proposal.proposed_by,
+        proposed_at=proposal.proposed_at,
+    )
+
+
+class _Scopes:
+    """The caller's term scopes, asked of identity at most once per request."""
+
+    def __init__(self, request: Request, known: TermScopes | None = None) -> None:
+        self._request = request
+        self._value = known
+
+    async def __call__(self) -> TermScopes:
+        if self._value is None:
+            self._value = await load_term_scopes(self._request)
+        return self._value
+
+
+async def _related_out(
+    session: AsyncSession, head: GlossaryTermVersion | None, scopes: _Scopes
+) -> list[GlossaryRelatedTermOut]:
+    """The head version's related terms the caller may see (identity is asked only if any)."""
+    if head is None or not head.related_term_ids:
+        return []
+    visible = await visible_related_terms(session, list(head.related_term_ids), await scopes())
+    return [GlossaryRelatedTermOut(id=t.id, name=t.name, state=t.state) for t in visible]
+
+
+async def _term_answer(
+    session: AsyncSession,
+    scopes: _Scopes,
+    term: GlossaryTerm,
+    current: GlossaryTermVersion | None,
+    proposal: GlossaryTermVersion | None,
+    *,
+    head: GlossaryTermVersion | None = None,
+) -> GlossaryTermOut:
+    """The term answer with its related terms; ``head`` defaults to the approved version, else
+    the proposal."""
+    shown = head if head is not None else (current if current is not None else proposal)
+    return _term_out(term, current, proposal, await _related_out(session, shown, scopes))
+
+
 def _term_out(
     term: GlossaryTerm,
     current: GlossaryTermVersion | None,
     proposal: GlossaryTermVersion | None,
+    related: list[GlossaryRelatedTermOut],
 ) -> GlossaryTermOut:
     return GlossaryTermOut(
         id=term.id,
@@ -508,6 +592,8 @@ def _term_out(
         stable_url=stable_url(term.id, current.major) if current is not None else None,
         current_version=_version_out(term, current) if current is not None else None,
         proposal=_version_out(term, proposal) if proposal is not None else None,
+        pending_proposal=_pending_out(proposal),
+        related=related,
         created_by=term.created_by,
         created_at=term.created_at,
         updated_by=term.updated_by,
@@ -535,6 +621,7 @@ def _content(body: GlossaryTermProposalIn, owner: PrincipalRef) -> TermContent:
         synonyms=tuple(body.synonyms),
         examples=tuple(body.examples),
         allowed_values=tuple(body.allowed_values),
+        related_term_ids=tuple(body.related_term_ids),
     )
 
 
@@ -577,19 +664,21 @@ async def propose_glossary_term(
     owner = PrincipalRef(type=body.owner.type, id=body.owner.id)
     await check_owner(request.app.state.authorizer_factory(request), principal, owner)
     content = _content(body, owner)
+    scopes = _Scopes(request)
+    await check_related_terms(uow.session, body.related_term_ids, term_id=None, load_scopes=scopes)
     await refuse_visible_name_conflict(
         uow.session,
         folder_id=facts.id,
         ancestor_ids=facts.ancestor_ids,
         content=content,
         exclude_term_id=None,
-        load_scopes=lambda: load_term_scopes(request),
+        load_scopes=scopes,
     )
     term, version = await propose_term(uow, facts, content, actor_id=uow.actor.id)
     # Commit before answering: the client only sees 201 once the rows and the event are durable.
     await uow.commit()
     response.headers["Location"] = f"/api/v1/glossary/terms/{term.id}"
-    return _term_out(term, None, version)
+    return await _term_answer(uow.session, scopes, term, None, version)
 
 
 @router.post(
@@ -642,7 +731,7 @@ async def approve_glossary_proposal(
         scopes = await load_term_scopes(request)
         raise name_taken(first_visible(taken.conflicts, scopes)) from None
     await uow.commit()
-    return _term_out(term, version, None)
+    return await _term_answer(uow.session, _Scopes(request), term, version, None)
 
 
 @router.post(
@@ -680,7 +769,7 @@ async def reject_glossary_proposal(
     )
     current = await load_version(uow.session, term.current_version_id)
     await uow.commit()
-    return _term_out(term, current, None)
+    return await _term_answer(uow.session, _Scopes(request), term, current, None)
 
 
 @router.post(
@@ -710,7 +799,7 @@ async def withdraw_glossary_proposal(
     term, _ = await withdraw_proposal(uow, version_id, actor_id=uow.actor.id)
     current = await load_version(uow.session, term.current_version_id)
     await uow.commit()
-    return _term_out(term, current, None)
+    return await _term_answer(uow.session, _Scopes(request), term, current, None)
 
 
 @router.post(
@@ -754,7 +843,7 @@ async def deprecate_glossary_term(
     current = await load_version(uow.session, term.current_version_id)
     if changed:
         await uow.commit()
-    return _term_out(term, current, None)
+    return await _term_answer(uow.session, _Scopes(request, scopes), term, current, None)
 
 
 _CHANGE_RESPONSES: dict[int | str, dict[str, object]] = {
@@ -809,18 +898,22 @@ async def propose_glossary_change(
     # The term's state answers first; then a rename or a new synonym is checked like a new name
     # (the term never conflicts with itself). Both run before the term lock.
     await precheck_change(uow.session, term_id, content)
+    scopes = _Scopes(request)
+    await check_related_terms(
+        uow.session, body.related_term_ids, term_id=term_id, load_scopes=scopes
+    )
     await refuse_visible_name_conflict(
         uow.session,
         folder_id=facts.id,
         ancestor_ids=facts.ancestor_ids,
         content=content,
         exclude_term_id=term_id,
-        load_scopes=lambda: load_term_scopes(request),
+        load_scopes=scopes,
     )
     term, current, version = await propose_change(uow, term_id, content, actor_id=uow.actor.id)
     await uow.commit()
     response.headers["Location"] = f"/api/v1/glossary/terms/{term.id}"
-    return _term_out(term, current, version)
+    return await _term_answer(uow.session, scopes, term, current, version)
 
 
 @router.post(
@@ -858,8 +951,8 @@ async def check_glossary_change(
 
 async def _visible_term(
     request: Request, session: AsyncSession, term_id: uuid.UUID
-) -> tuple[GlossaryTerm, bool]:
-    """The term if the caller may see it, with whether it may read proposals there.
+) -> tuple[GlossaryTerm, TermScopes]:
+    """The term if the caller may see it, with the caller's scopes.
 
     An unknown id is the 404; a hidden term is the same 404 once identity recorded the refusal.
     """
@@ -871,7 +964,7 @@ async def _visible_term(
     scopes = await load_term_scopes(request)
     if not is_term_visible(term, scopes):
         raise await recorded_refusal(request, decisive_permission(term), term.folder_id)
-    return term, can_read_proposals(term, scopes)
+    return term, scopes
 
 
 @router.get(
@@ -1003,12 +1096,15 @@ async def get_glossary_term(
     request: Request,
     session: Annotated[AsyncSession, Depends(read_session)],
 ) -> GlossaryTermOut:
-    """Read a term you may see: its approved version and, where you may, its pending proposal."""
-    term, reads_proposals = await _visible_term(request, session, term_id)
+    """Read a term you may see: its approved version, the related terms you may see and, where
+    you may read proposals, its pending proposal."""
+    term, scopes = await _visible_term(request, session, term_id)
     current = await load_version(session, term.current_version_id)
+    reads_proposals = can_read_proposals(term, scopes)
     latest = await load_version(session, term.latest_version_id) if reads_proposals else None
     proposal = latest if latest is not None and latest.state == "proposed" else None
-    return _term_out(term, current, proposal)
+    head = current if current is not None else latest
+    return await _term_answer(session, _Scopes(request, scopes), term, current, proposal, head=head)
 
 
 @router.get(
@@ -1032,9 +1128,13 @@ async def list_glossary_term_versions(
     """The versions of a term you may see, newest first: the approved and superseded ones, and,
     where you may read proposals, the proposed, rejected and withdrawn ones with the rejection
     reason."""
-    term, reads_proposals = await _visible_term(request, session, term_id)
+    term, scopes = await _visible_term(request, session, term_id)
     page = await history.term_versions(
-        session, term.id, include_unreleased=reads_proposals, limit=limit, cursor=cursor
+        session,
+        term.id,
+        include_unreleased=can_read_proposals(term, scopes),
+        limit=limit,
+        cursor=cursor,
     )
     return GlossaryTermVersionListOut(
         items=[_version_list_item(term, version) for version in page.items],
@@ -1094,7 +1194,7 @@ async def get_glossary_term_version(
     session: Annotated[AsyncSession, Depends(read_session)],
 ) -> GlossaryTermVersionOut:
     """Read an approved term version by ``<major>`` (its newest minor) or ``<major>.<minor>``."""
-    term, _ = await _visible_term(request, session, term_id)
+    term, _scopes = await _visible_term(request, session, term_id)
     version = await resolve_version_ref(session, term.id, ref)
     if version is None:
         raise not_found()

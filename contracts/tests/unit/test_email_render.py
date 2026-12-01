@@ -52,7 +52,47 @@ EXTRAS: dict[str, dict[str, Any]] = {
     "contract.version.sunset_approaching": {"sunset_date": "2027-01-12", "lead_days": 14},
     "contract.version.unpublish_blocked": {},
     "card.subscription.removed": {"reason": "duplicate pin", "removed_by": "someone"},
+    "glossary.term.breaking_approved": {
+        "term_id": str(uuid.uuid4()),
+        "old_major": 1,
+        "new_major": 2,
+        "contracts": [
+            {"contract_id": str(uuid.uuid4()), "odcs_id": ODCS_ID, "versions": ["1.0.0"]}
+        ],
+        "more": False,
+    },
 }
+
+
+def test_a_term_notice_lists_at_most_twenty_contracts_and_links_only_a_valid_term_id() -> None:
+    contracts = [
+        {"contract_id": str(uuid.uuid4()), "odcs_id": f"urn:c{i}\r\nBcc: x", "versions": ["1.0.0"]}
+        for i in range(25)
+    ]
+    extra = {"term_id": "../../admin", "old_major": 1, "new_major": 2, "contracts": contracts}
+    notice = FakeNotice("glossary.term.breaking_approved", payload(**extra))
+    _, text = render_email(notice, "orders consumers")
+    assert "urn:c19 Bcc: x: 1.0.0" in text and "urn:c20" not in text
+    assert "and more pinned contracts that bind this term" in text
+    assert "Term page" not in text and "../../admin" not in text
+    assert "\r" not in text
+
+
+def test_a_term_body_template_may_use_the_contracts_list_and_the_term_link() -> None:
+    term = str(uuid.uuid4())
+    notice = FakeNotice(
+        "glossary.term.breaking_approved",
+        payload(**{**EXTRAS["glossary.term.breaking_approved"], "term_id": term}),
+    )
+    templates = {"glossary.term.breaking_approved": {"body": "{term_url}|{affected_contracts}"}}
+    _, text = render_email(notice, "orders consumers", templates)
+    assert text.startswith(f"/glossary/terms/{term}|\n\nA breaking version")
+    _, other = render_email(
+        FakeNotice("contract.version.published", payload(status="preview")),
+        "orders consumers",
+        {"contract.version.published": {"body": "[{term_url}{affected_contracts}]"}},
+    )
+    assert other == "[]"
 
 
 def test_every_notice_type_has_a_subject_template() -> None:

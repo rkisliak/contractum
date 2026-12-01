@@ -23,6 +23,7 @@ NID = uuid.UUID("00000000-0000-4000-8000-000000000001")
 CID = uuid.UUID("00000000-0000-4000-8000-000000000002")
 CONTRACT = "00000000-0000-4000-8000-000000000003"
 VERSION = "00000000-0000-4000-8000-000000000004"
+TERM = "00000000-0000-4000-8000-000000000005"
 WHEN = datetime(2026, 11, 13, 9, 30, tzinfo=UTC)
 
 
@@ -105,6 +106,24 @@ CASES: dict[str, tuple[str, dict[str, Any]]] = {
     "unpublish": ("contract.version.unpublish_blocked", base()),
     "removed": ("card.subscription.removed", base(reason="duplicate pin", removed_by="someone")),
     "generic": ("contract.something.else", base()),
+    "term_breaking": (
+        "glossary.term.breaking_approved",
+        {
+            "contract": {"id": CONTRACT, "odcs_id": "urn:datacontract:orders"},
+            "term_id": TERM,
+            "old_major": 2,
+            "new_major": 3,
+            "contracts": [
+                {
+                    "contract_id": CONTRACT,
+                    "odcs_id": "urn:datacontract:orders",
+                    "versions": ["1.0.0", "1.1.0"],
+                },
+                {"contract_id": VERSION, "odcs_id": "urn:x\r\nBcc: x@y", "versions": ["2.0.0"]},
+            ],
+            "more": True,
+        },
+    ),
     "hostile": (
         "contract.version.deprecated",
         {
@@ -159,6 +178,10 @@ GOLDEN: dict[str, tuple[str, str]] = {
     "hostile": (
         "[Contractum] urn:x Bcc: x@y 2.3.0 deprecated (sunset 2027-01-12)",
         "[Contractum] urn:x Bcc: x@y 2.3.0 deprecated (sunset 2027-01-12)\n\nCard: Analytics team\nEvent: contract.version.deprecated\nContract id: 00000000-0000-4000-8000-000000000003\nODCS id: urn:x Bcc: x@y\nVersion: 2.3.0\nSunset date: 2027-01-12\nNotice id: 00000000-0000-4000-8000-000000000001\nOccurred at: 2026-11-13T09:30:00+00:00\n\nYou get this message because your subscriber card has the email channel on.\n",
+    ),
+    "term_breaking": (
+        "[Contractum] A glossary term your subscription depends on changed",
+        "[Contractum] A glossary term your subscription depends on changed\n\nCard: Analytics team\nEvent: glossary.term.breaking_approved\nContract id: 00000000-0000-4000-8000-000000000003\nODCS id: urn:datacontract:orders\nNotice id: 00000000-0000-4000-8000-000000000001\nOccurred at: 2026-11-13T09:30:00+00:00\n\nA breaking version of a glossary term was approved (major 2 to 3). Your card pins these versions, bound to major 2:\n  urn:datacontract:orders: 1.0.0, 1.1.0\n  urn:x Bcc: x@y: 2.0.0\n  and more pinned contracts that bind this term\nTerm page: /glossary/terms/00000000-0000-4000-8000-000000000005\n\nYou get this message because your subscriber card has the email channel on.\n",
     ),
 }
 

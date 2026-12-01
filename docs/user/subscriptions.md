@@ -260,6 +260,13 @@ answers "Not found".
 | `contract.version.sunset_approaching` | Cards that pin that deprecated version | A set number of days before the sunset date: 30 and 7 by default |
 | `contract.version.unpublish_blocked` | Cards that pin that version | The owner tried to unpublish it and was refused. At most once a day per card and version, by default |
 | `card.subscription.removed` | The card whose pin was removed | A contract owner removed the pin. The notice carries the reason |
+| `glossary.term.breaking_approved` | Cards that pin a published version bound to the term's previous major | A breaking version of a glossary term is approved. One notice per card lists the card's affected contracts and pinned versions |
+
+When a glossary term gets a breaking version, a card gets one notice for that approval, even when
+it pins more than one affected contract. The notice lists up to 20 affected contracts, by contract id, with the
+pinned versions of each. When there are more, `more` is `true`. The notice also carries the term id,
+the old and the new major, and the email links to the term page. It never carries the term's name
+or meaning. A minor term change sends no notice, because the pinned versions keep their meaning.
 
 Only active pins count, and archived cards are never told. A notice carries identifiers, versions
 and event fields. It never carries contract content, contacts or members. A Global admin can change

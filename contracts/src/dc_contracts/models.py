@@ -689,6 +689,7 @@ NOTICE_EVENT_TYPES: tuple[str, ...] = (
     "contract.version.sunset_approaching",
     "contract.version.unpublish_blocked",
     "card.subscription.removed",
+    "glossary.term.breaking_approved",
 )
 UNIQUE_NOTICE_DEDUPE_CONSTRAINT = "uq_card_notice_card_dedupe"
 

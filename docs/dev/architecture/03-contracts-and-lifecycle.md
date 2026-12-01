@@ -539,6 +539,38 @@ without the meaning, examples, synonyms, allowed values or a rejection reason.
 `personal.py`, `history.py`, `importer.py`, `models.py`, `events.py`) and
 `api/glossary.py`.
 
+### How does a column get its meaning?
+
+A column gets its meaning from a **binding**: an `authoritativeDefinitions` entry of the column
+whose URL is a term's version address, `/api/v1/glossary/terms/<term id>/versions/<major>`. The
+binding pins a major version, so a minor change of the term reaches the column and a breaking change
+does not.
+
+![Flowchart: in the browser, the glossary panel writes a column or a binding into the editor buffer, and the editor hints ask POST /api/v1/glossary/term-matches with the column names and bindings. Save sends the buffer as it is to the contracts gate, which counts the bindings apart from contract links and refuses more than 1000 with 422 too-many-links, then stores the author's bytes. At publish, contracts resolves every binding to its term version and sends the term facts to validation](../../images/diagrams/03-contracts-and-lifecycle-9.png)
+
+- **Written in the browser.** The draft editor's glossary panel inserts a term's column, or binds
+  the column under the cursor, as one text edit (`ui/src/features/glossary/picker/columnEdit.ts`).
+  Only the new text is added; the rest of the buffer keeps its bytes. The server never rewrites a
+  document: it stores what the author saves.
+- **Counted at the gate.** The ingest gate counts bindings apart from contract links. More than
+  1000 (`MAX_TERM_BINDINGS`) is **422 `too-many-links`**. A glossary URL is never a contract link:
+  it reaches neither the reference index nor the delete guard.
+- **Hints while typing.** `POST /api/v1/glossary/term-matches` answers two questions for the editor.
+  For each column name, it lists the approved or proposed terms whose name, synonym or abbreviation
+  key equals the name's key, at most five per column. For each binding, it returns the pinned
+  version's spec, `outside_chain` (the term's name only) or `not_available`. An unknown term, a
+  hidden term and a major that was never approved all answer `not_available`. It reads only terms
+  the caller may see in the contract's folder and the folders above it, after a `glossary:list`
+  and folder read check, and it writes nothing. The editor turns the answer into warnings that
+  never block (`ui/src/features/glossary/picker/glossaryHints.ts`).
+- **Resolved at publish.** Save and publish send the term facts of every binding to validation,
+  and the publish re-checks them under the term locks (see
+  [How does a publish work?](#how-does-a-publish-work) and
+  [04 Validation and rules](04-validation-and-rules.md)).
+
+*Where in the code:* `contracts/src/dc_contracts/glossary/term_matches.py`,
+`shared/dc-odcs/src/dc_odcs/terms.py` (the binding rule) and `ui/src/features/glossary/picker/`.
+
 ## How do consuming teams learn about changes?
 
 ![Card notices in seven numbered steps: a lifecycle write commits an outbox event, the relay publishes it to NATS, the notice consumer writes card notices and deliveries, and the delivery worker sends a signed webhook to an allowed host or asks the mail service, which sends by SMTP or Microsoft Graph; the sunset scheduler writes notices directly](../../images/diagrams/03-contracts-and-lifecycle-6.png)
@@ -610,6 +642,7 @@ The numbers match the picture above.
    | `contract.version_deprecated` | `contract.version.deprecated` |
    | `contract.version_unpublish_blocked` | `contract.version.unpublish_blocked` |
    | `card.subscription_removed` | `card.subscription.removed` |
+   | `glossary_term.version_approved` (breaking only) | `glossary.term.breaking_approved` |
 
 2. **The outbox relay** publishes the event to NATS JetStream, stream `AUDIT`, on a subject under
    `audit.contracts.>`.
@@ -625,6 +658,13 @@ The numbers match the picture above.
      same diff classifier as validation. Cards whose pinned version the new one breaks get a
      separate `contract.version.breaking_published` notice. It lists at most 50 changes per
      pinned version and a diff URL.
+   - For a breaking glossary term approval, the approval itself writes only its one
+     `glossary_term.version_approved` event. The consumer finds the audience with one statement
+     over the where-used index (`contract_term_binding`): active pins on published versions bound
+     to the term's previous major. Each card gets one `glossary.term.breaking_approved` digest of
+     its own contracts (at most 20 by id, then `more`), dedupe key `event:<event_id>:term-breaking`.
+     `materialise_rows` writes the digests through `unnest` in statements of 500 cards, in the
+     consumer's one transaction. A minor approval notifies nobody.
    - Payloads carry identifiers, SemVer and change codes only. Document text, contacts and
      members are refused by a forbidden-key list.
    - Cards can read their notices at `GET /cards/{card_id}/notices`.

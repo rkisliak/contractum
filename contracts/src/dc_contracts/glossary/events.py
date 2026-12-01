@@ -1,8 +1,10 @@
 """Audit action names of every glossary write, with the aggregate type each one uses.
 
 Every term write records exactly one outbox event (one ``uow.audit()`` per unit of work). Each
-action splits into valid NATS subject tokens through ``dc_core.events.subject_for``, and the
-contracts notices consumer has no handler for any of them, so they never notify a subscriber.
+action splits into valid NATS subject tokens through ``dc_core.events.subject_for``. The contracts
+notices consumer handles only ``VERSION_APPROVED``, and only a breaking one: it notifies the
+subscriber cards pinned to versions bound to the term's previous major
+(``notices._term_breaking_approved``). Every other action notifies nobody.
 Snapshots come from the models' ``__audit_fields__`` only: never the meaning, examples, synonyms,
 allowed values or a decision reason.
 """

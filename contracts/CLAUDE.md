@@ -351,6 +351,18 @@ serves them back, byte for byte.
   for cards pinned to a version it breaks. The publish event carries a `notify_pins` snapshot, the
   consumer computes the diffs, and the dedupe key is `event:<id>:breaking`. Handlers return a list
   of `NoticePlan`s, each with its own dedupe key.
+- Breaking term notices (IMPC-03, migration 0024): `glossary_term.version_approved` has the
+  handler `notices._term_breaking_approved`, which acts only on `after.version.change_type ==
+  "breaking"` (a malformed field is `InvalidNoticeEvent`). One statement (`_TERM_AUDIENCE`) reads
+  the active pins of non-archived cards on published versions whose `contract_term_binding` rows
+  have the term and `term_major = major - 1`. `plan_term_notices` (pure) builds one
+  `glossary.term.breaking_approved` digest per card: `term_id`, `old_major`, `new_major`, at most
+  `MAX_TERM_NOTICE_CONTRACTS` (20) contracts by id with their SemVers, `more`; `contract_id` is the
+  first one. It returns a `BatchedPlan`, which `handle_payload` writes with `materialise_rows`
+  (parallel arrays through `unnest`, `MATERIALISE_BATCH` = 500 cards per statement, the same dedupe
+  and delivery CTE), dedupe key `event:<id>:term-breaking`. Never put the term name or meaning in
+  the payload. Tests: `tests/unit/test_term_breaking_notice.py`,
+  `tests/integration/test_term_breaking_notices.py`, `test_migration_0024.py`.
 - Webhook channel configuration (`webhooks.py`): `PATCH /cards/{card_id}` sets `webhook_url` and
   `webhook_enabled`.
   - The URL must be https, without userinfo, and resolve to globally routable addresses only unless
@@ -383,7 +395,10 @@ serves them back, byte for byte.
   - Rendering: `render_email(notice, card, templates)` uses the defaults or the stored override,
     rendered by `dc_core.platform_settings.render_template` (plain `{placeholder}` substitution of
     sanitised, bounded values, never `str.format`). The rendered subject is sanitised again.
-    `tests/unit/test_email_golden.py` pins the defaults byte for byte.
+    `tests/unit/test_email_golden.py` pins the defaults byte for byte. The breaking term notice
+    fills `{affected_contracts}` (`mailer._affected_block`, payload fields only, at most 20 lines)
+    and `{term_url}` (`/glossary/terms/<term id>`, only for a valid UUID); both are empty for
+    every other type.
   - The bearer is the notifier service account's key, read from the secret file
     `/run/secrets/mail_api_key` (a key of the contracts Kubernetes Secret).
   - Email uses the same lease, retry schedule and terminal state as webhooks; every failure code

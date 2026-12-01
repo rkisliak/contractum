@@ -33,6 +33,7 @@ from dc_odcs.diff.model import value_allowed
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import select, text
 
+from dc_contracts.glossary.events import TERM_AGGREGATE, VERSION_APPROVED
 from dc_contracts.lifecycle import SemverParts, compare_semver, parse_semver
 from dc_contracts.models import (
     NOTICE_EVENT_TYPES,
@@ -73,6 +74,13 @@ MAX_BREAKING_PIN_VERSIONS: Final = 25
 # Changes listed per pinned version; ``changes_total`` carries the number found (D-164).
 MAX_BREAKING_CHANGES: Final = 50
 BREAKING_EVENT_TYPE: Final = "contract.version.breaking_published"
+TERM_BREAKING_EVENT_TYPE: Final = "glossary.term.breaking_approved"
+# A breaking term notice lists at most this many of the card's affected contracts (``more`` flags
+# the rest), so one digest stays bounded whatever the card pins (IMPC-03, T-22-12).
+MAX_TERM_NOTICE_CONTRACTS: Final = 20
+# Cards per ``materialise_rows`` statement: a large audience is written in a few statements of
+# this size inside the consumer's one transaction, never one statement per card.
+MATERIALISE_BATCH: Final = 500
 
 
 class InvalidNoticeEvent(ValueError):
@@ -92,6 +100,18 @@ class NoticePlan(NamedTuple):
     dedupe_key: str
 
 
+class BatchedPlan(NamedTuple):
+    """A plan whose cards each get their own payload and contract (one digest per card).
+
+    ``rows`` is ``(card_id, contract_id, payload)``; ``handle_payload`` writes them through
+    ``materialise_rows`` in statements of ``MATERIALISE_BATCH`` cards.
+    """
+
+    event_type: str
+    rows: list[tuple[str, uuid.UUID, dict[str, Any]]]
+    dedupe_key: str
+
+
 class _Envelope(BaseModel):
     """The envelope fields the materialiser needs; the rest is the audit store's business."""
 
@@ -108,7 +128,7 @@ class _Envelope(BaseModel):
 
 Handler = Callable[
     ["AsyncSession", _Envelope, ContractsSettings],
-    Awaitable[list[NoticePlan]],
+    Awaitable[Sequence[NoticePlan | BatchedPlan]],
 ]
 
 
@@ -256,6 +276,78 @@ async def materialise(
         },
     )
     return int(result.scalar_one())
+
+
+_MATERIALISE_ROWS = text(
+    """
+    WITH n AS (
+        INSERT INTO card_notice
+            (card_id, event_type, contract_id, version_id, payload, dedupe_key,
+             source_event_id, occurred_at)
+        SELECT r.card_id, CAST(:event_type AS text), r.contract_id, NULL,
+               CAST(r.payload AS jsonb), CAST(:dedupe_key AS text),
+               CAST(:source_event_id AS uuid), CAST(:occurred_at AS timestamptz)
+        FROM unnest(
+            CAST(:card_ids AS uuid[]), CAST(:contract_ids AS uuid[]), CAST(:payloads AS text[])
+        ) AS r(card_id, contract_id, payload)
+        ON CONFLICT ON CONSTRAINT uq_card_notice_card_dedupe DO NOTHING
+        RETURNING id, card_id
+    ), d AS (
+        INSERT INTO card_notice_delivery (notice_id, channel)
+        SELECT n.id, ch.channel
+        FROM n
+        JOIN subscriber_card k ON k.id = n.card_id
+        CROSS JOIN LATERAL (
+            VALUES ('email', k.email_enabled), ('webhook', k.webhook_enabled)
+        ) AS ch(channel, enabled)
+        WHERE ch.enabled
+        RETURNING 1
+    )
+    SELECT count(*) FROM n
+    """
+)
+
+
+async def materialise_rows(
+    session: AsyncSession,
+    *,
+    event_type: str,
+    rows: Sequence[tuple[uuid.UUID | str, uuid.UUID | str, dict[str, Any]]],
+    dedupe_key: str,
+    occurred_at: datetime,
+    source_event_id: uuid.UUID | str | None = None,
+) -> int:
+    """Record one notice per row, each with its own contract and payload, and its deliveries.
+
+    Like ``materialise`` (the same dedupe conflict and delivery CTE), but the cards, contracts and
+    payloads travel as parallel arrays through ``unnest``, ``MATERIALISE_BATCH`` cards per
+    statement, so a large audience costs a few statements in the caller's transaction. A card
+    listed twice keeps its first row. Returns the number of notices inserted.
+    """
+    unique: dict[str, tuple[str, str]] = {}
+    for card_id, contract_id, payload in rows:
+        _assert_identifiers_only(payload)
+        unique.setdefault(
+            str(card_id), (str(contract_id), json.dumps(payload, separators=(",", ":")))
+        )
+    ordered = sorted(unique.items())
+    created = 0
+    for start in range(0, len(ordered), MATERIALISE_BATCH):
+        chunk = ordered[start : start + MATERIALISE_BATCH]
+        result = await session.execute(
+            _MATERIALISE_ROWS,
+            {
+                "event_type": event_type,
+                "dedupe_key": dedupe_key,
+                "source_event_id": None if source_event_id is None else str(source_event_id),
+                "occurred_at": occurred_at,
+                "card_ids": [card for card, _ in chunk],
+                "contract_ids": [contract for _, (contract, _) in chunk],
+                "payloads": [payload for _, (_, payload) in chunk],
+            },
+        )
+        created += int(result.scalar_one())
+    return created
 
 
 async def notify_card(
@@ -653,6 +745,134 @@ async def _breaking_published(
     ]
 
 
+# --- the breaking glossary term notice (IMPC-03, D-R8) -------------------------------------------
+
+# The cards with an active pin on a published version that binds the term at ``old_major``, with
+# the pinned SemVers per contract: one set-based statement driven by the where-used index.
+_TERM_AUDIENCE = text(
+    """
+    SELECT s.card_id, s.contract_id, c.odcs_id, array_agg(DISTINCT v.semver) AS semvers
+    FROM card_subscription s
+    JOIN subscriber_card k ON k.id = s.card_id
+    JOIN contract_version v ON v.id = s.version_id
+    JOIN contract c ON c.id = s.contract_id
+    WHERE s.ended_at IS NULL
+      AND k.archived_at IS NULL
+      AND v.state = 'published'
+      AND s.version_id IN (
+          SELECT b.version_id FROM contract_term_binding b
+          WHERE b.term_id = CAST(:term_id AS uuid) AND b.term_major = CAST(:old_major AS integer)
+      )
+    GROUP BY s.card_id, s.contract_id, c.odcs_id
+    ORDER BY s.card_id, s.contract_id
+    """
+)
+
+
+class TermAudienceRow(NamedTuple):
+    """One card's pins on one affected contract."""
+
+    card_id: str
+    contract_id: uuid.UUID
+    odcs_id: str
+    semvers: tuple[str, ...]
+
+
+def _term_version(envelope: _Envelope) -> tuple[uuid.UUID, str, int]:
+    """The term id, change type and new major of an approval event, read strictly."""
+    if envelope.aggregate_type != TERM_AGGREGATE:
+        raise InvalidNoticeEvent("the approval event is not about a glossary term")
+    try:
+        term_id = uuid.UUID(envelope.aggregate_id)
+    except ValueError:
+        raise InvalidNoticeEvent("the approval event's aggregate is not a term id") from None
+    version = (envelope.after or {}).get("version")
+    if not isinstance(version, Mapping):
+        raise InvalidNoticeEvent("the approval event does not carry its version")
+    change_type = version.get("change_type")
+    major = version.get("major")
+    if change_type not in ("new", "minor", "breaking"):
+        raise InvalidNoticeEvent("the approval event carries no valid change type")
+    if not isinstance(major, int) or isinstance(major, bool) or major < 1:
+        raise InvalidNoticeEvent("the approval event carries no valid major")
+    if change_type == "breaking" and major < 2:
+        raise InvalidNoticeEvent("a breaking approval cannot be major 1")
+    return term_id, str(change_type), major
+
+
+def _semvers_oldest_first(semvers: Sequence[str]) -> list[str]:
+    """Distinct SemVers in SemVer precedence order (ties by text, so the order is total)."""
+
+    def cmp(a: str, b: str) -> int:
+        result = compare_semver(_precedence(a), _precedence(b))
+        return result if result != 0 else (a > b) - (a < b)
+
+    return sorted(set(semvers), key=cmp_to_key(cmp))
+
+
+def plan_term_notices(
+    rows: Sequence[TermAudienceRow], *, term_id: uuid.UUID, new_major: int
+) -> list[tuple[str, uuid.UUID, dict[str, Any]]]:
+    """One digest per card: its affected contracts by id (at most 20), each with its SemVers.
+
+    Pure, so the grouping, ordering and cap are unit tested. ``contract_id`` (the notice column) is
+    the card's first affected contract. The payload carries identifiers, majors and SemVer only.
+    """
+    by_card: dict[str, list[TermAudienceRow]] = {}
+    for row in rows:
+        by_card.setdefault(row.card_id, []).append(row)
+    planned: list[tuple[str, uuid.UUID, dict[str, Any]]] = []
+    for card_id in sorted(by_card):
+        affected = sorted(by_card[card_id], key=lambda row: row.contract_id.int)
+        shown = affected[:MAX_TERM_NOTICE_CONTRACTS]
+        first = shown[0]
+        payload = notice_payload(
+            contract_id=first.contract_id,
+            odcs_id=first.odcs_id,
+            version_id=None,
+            semver=None,
+            term_id=str(term_id),
+            old_major=new_major - 1,
+            new_major=new_major,
+            contracts=[
+                {
+                    "contract_id": str(row.contract_id),
+                    "odcs_id": row.odcs_id,
+                    "versions": _semvers_oldest_first(row.semvers),
+                }
+                for row in shown
+            ],
+            more=len(affected) > len(shown),
+        )
+        planned.append((card_id, first.contract_id, payload))
+    return planned
+
+
+async def _term_breaking_approved(
+    session: AsyncSession, envelope: _Envelope, settings: ContractsSettings
+) -> list[BatchedPlan]:
+    """Tell each card pinned to a version bound to the term's previous major, once (IMPC-03).
+
+    The approval wrote one outbox event; the audience is read here, after it committed, with one
+    statement over the where-used index, so an approval never waits for its fan-out. A minor or
+    new-term approval notifies nobody.
+    """
+    term_id, change_type, major = _term_version(envelope)
+    if change_type != "breaking":
+        return []
+    result = await session.execute(
+        _TERM_AUDIENCE, {"term_id": str(term_id), "old_major": major - 1}
+    )
+    rows = [
+        TermAudienceRow(str(row.card_id), row.contract_id, str(row.odcs_id), tuple(row.semvers))
+        for row in result.all()
+    ]
+    planned = plan_term_notices(rows, term_id=term_id, new_major=major)
+    if not planned:
+        return []
+    return [BatchedPlan(TERM_BREAKING_EVENT_TYPE, planned, f"{_event_key(envelope)}:term-breaking")]
+
+
 _RECENT_BLOCKED = text(
     """
     SELECT DISTINCT card_id::text FROM card_notice
@@ -725,6 +945,7 @@ EVENT_HANDLERS: dict[str, tuple[Handler, ...]] = {
     "contract.version_deprecated": (_deprecated,),
     "card.subscription_removed": (_subscription_removed,),
     "contract.version_unpublish_blocked": (_unpublish_blocked,),
+    VERSION_APPROVED: (_term_breaking_approved,),
 }
 
 
@@ -762,6 +983,16 @@ async def handle_payload(
     async with session_factory() as session, session.begin():
         for handler in handlers:
             for plan in await handler(session, envelope, resolved):
+                if isinstance(plan, BatchedPlan):
+                    created += await materialise_rows(
+                        session,
+                        event_type=plan.event_type,
+                        rows=plan.rows,
+                        dedupe_key=plan.dedupe_key,
+                        occurred_at=envelope.occurred_at,
+                        source_event_id=envelope.event_id,
+                    )
+                    continue
                 if not plan.card_ids:
                     continue
                 created += await materialise(
@@ -817,8 +1048,12 @@ __all__ = [
     "BREAKING_EVENT_TYPE",
     "EVENT_HANDLERS",
     "MAX_BREAKING_CHANGES",
+    "MATERIALISE_BATCH",
     "MAX_BREAKING_PIN_VERSIONS",
+    "MAX_TERM_NOTICE_CONTRACTS",
     "NOTICE_TYPES",
+    "TERM_BREAKING_EVENT_TYPE",
+    "BatchedPlan",
     "BreakingGroup",
     "InvalidNoticeEvent",
     "NoticePlan",
@@ -829,8 +1064,10 @@ __all__ = [
     "handle_payload",
     "list_notices",
     "materialise",
+    "materialise_rows",
     "notice_payload",
     "notify_card",
     "pins_for_contract",
     "plan_breaking_notices",
+    "plan_term_notices",
 ]

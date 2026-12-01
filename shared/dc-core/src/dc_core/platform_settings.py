@@ -148,7 +148,7 @@ class PlatformSettings(SettingsModel):
 # --- notifications (quick 261120-0yd, D-18 to D-26) ---------------------------------------------
 
 SUBJECT_PREFIX = "[Contractum]"
-# The event types an email template can be set for: today's seven notice types plus the fallback.
+# The event types an email template can be set for: today's eight notice types plus the fallback.
 EVENT_TYPES: tuple[str, ...] = (
     "contract.version.published",
     "contract.version.breaking_published",
@@ -157,6 +157,7 @@ EVENT_TYPES: tuple[str, ...] = (
     "contract.version.sunset_approaching",
     "contract.version.unpublish_blocked",
     "card.subscription.removed",
+    "glossary.term.breaking_approved",
     "generic",
 )
 # One subject template per event type (D-20): byte for byte what the mailer produced before
@@ -177,10 +178,17 @@ DEFAULT_EMAIL_SUBJECTS: Mapping[str, str] = {
         f"{SUBJECT_PREFIX} {{odcs}} {{semver}}: the owner wants to unpublish it"
     ),
     "card.subscription.removed": f"{SUBJECT_PREFIX} your pin of {{odcs}} {{semver}} was removed",
+    "glossary.term.breaking_approved": (
+        f"{SUBJECT_PREFIX} A glossary term your subscription depends on changed"
+    ),
     "generic": f"{SUBJECT_PREFIX} notice for {{odcs}}",
 }
+# ``{breaking_changes}`` and ``{affected_contracts}`` are empty for every other notice type, so the
+# one default body serves them all. ``{affected_contracts}`` (breaking glossary term notice only)
+# lists the card's affected contracts and versions and ends with the term page link
+# (``{term_url}``, ``/glossary/terms/<term id>``).
 DEFAULT_EMAIL_BODY = (
-    "{subject}\n\n{details}{breaking_changes}\n\n"
+    "{subject}\n\n{details}{breaking_changes}{affected_contracts}\n\n"
     "You get this message because your subscriber card has the email channel on.\n"
 )
 SUBJECT_PLACEHOLDERS: tuple[str, ...] = (
@@ -200,6 +208,8 @@ BODY_PLACEHOLDERS: tuple[str, ...] = (
     "subject",
     "details",
     "breaking_changes",
+    "affected_contracts",
+    "term_url",
     "contract_id",
     "notice_id",
     "occurred_at",

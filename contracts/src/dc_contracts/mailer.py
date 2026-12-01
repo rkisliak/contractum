@@ -17,6 +17,7 @@ and never end up in an error code (T-04.1-41).
 from __future__ import annotations
 
 import re
+import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -59,6 +60,10 @@ MAX_EMAIL_CHANGES = 50
 _CHANGE_LINE_LIMIT = 300
 _BLOCK_CHAR_BUDGET = 10_000
 _BREAKING = "contract.version.breaking_published"
+_TERM_BREAKING = "glossary.term.breaking_approved"
+# The affected-contracts list of a breaking term notice: the payload's own cap (20 contracts, then
+# ``more``), each line sanitised and capped like a change line.
+MAX_EMAIL_TERM_CONTRACTS = 20
 
 # One subject template per notice type (D-100) and the default body live in
 # ``dc_core.platform_settings`` (quick 261120-0yd, D-20): the Global admin can override them, and
@@ -167,6 +172,49 @@ def _breaking_block(payload: Mapping[str, Any]) -> list[str]:
     return lines
 
 
+def term_url(payload: Mapping[str, Any]) -> str:
+    """The UI path of the notice's term (``/glossary/terms/<id>``), or "" without a valid id."""
+    raw = _pick(payload, "term_id")
+    try:
+        return f"/glossary/terms/{uuid.UUID(raw or '')}"
+    except ValueError:
+        return ""
+
+
+def _affected_block(payload: Mapping[str, Any]) -> str:
+    """The card's affected contracts (ODCS id and pinned SemVers), the ``more`` line and the term
+    page link, from the payload allow-list only; empty when the payload lists no contract."""
+    entries = [c for c in payload.get("contracts") or [] if isinstance(c, Mapping)]
+    lines: list[str] = []
+    for entry in entries[:MAX_EMAIL_TERM_CONTRACTS]:
+        odcs = _pick(entry, "odcs_id") or _pick(entry, "contract_id") or _UNKNOWN
+        raw_versions = entry.get("versions")
+        versions = [
+            text
+            for text in (
+                _scalar(v) for v in (raw_versions if isinstance(raw_versions, list) else [])
+            )
+            if text
+        ]
+        text = f"{odcs}: {', '.join(versions)}" if versions else odcs
+        lines.append("  " + sanitize_header_text(text, _CHANGE_LINE_LIMIT))
+    if not lines:
+        return ""
+    if payload.get("more") is True or len(entries) > MAX_EMAIL_TERM_CONTRACTS:
+        lines.append("  and more pinned contracts that bind this term")
+    old_major = _int(payload.get("old_major"))
+    new_major = _int(payload.get("new_major"))
+    block = (
+        f"\n\nA breaking version of a glossary term was approved (major {old_major} to "
+        f"{new_major}). Your card pins these versions, bound to major {old_major}:\n"
+        + "\n".join(lines)
+    )
+    url = term_url(payload)
+    if url:
+        block += f"\nTerm page: {url}"
+    return block
+
+
 Templates = Mapping[str, Mapping[str, str]]
 
 
@@ -243,11 +291,14 @@ def render_email(
         block = _breaking_block(payload)
         if block:
             breaking = "\n\nBreaking changes for the versions your card pins:\n" + "\n".join(block)
+    affected = _affected_block(payload) if notice.event_type == _TERM_BREAKING else ""
     body_fields = {
         **fields,
         "subject": subject,
         "details": details,
         "breaking_changes": breaking,
+        "affected_contracts": affected,
+        "term_url": term_url(payload) if notice.event_type == _TERM_BREAKING else "",
         "contract_id": sanitize_header_text(contract_id or "", _BODY_VALUE_LIMIT) or _UNKNOWN,
         "notice_id": str(notice.id),
         "occurred_at": notice.occurred_at.isoformat(),

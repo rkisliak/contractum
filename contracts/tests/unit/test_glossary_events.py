@@ -1,9 +1,10 @@
-"""Every glossary audit action is a valid NATS subject and never reaches the notices consumer.
+"""Every glossary audit action is a valid NATS subject; only a breaking approval notifies.
 
 The action names are the public audit vocabulary of the glossary: the audit query filters on them
-and the term History tab reads them. Each one must split into valid subject tokens, start with its
-own aggregate type, and be ignored by ``notices.handle_payload`` (no notice is ever sent for a
-glossary write in this release).
+and the term History tab reads them. Each one must split into valid subject tokens and start with
+its own aggregate type. ``notices.handle_payload`` ignores every one of them except
+``glossary_term.version_approved``, whose handler notifies only for a breaking approval (IMPC-03,
+tested in ``test_term_breaking_notice.py``).
 """
 
 from __future__ import annotations
@@ -63,10 +64,12 @@ def test_each_action_maps_to_a_valid_subject_under_its_own_aggregate(action: str
     assert subject == f"audit.contracts.{aggregate}.{action}"
 
 
-@pytest.mark.parametrize("action", sorted(EXPECTED))
-async def test_the_notices_consumer_ignores_every_glossary_action(
+@pytest.mark.parametrize("action", sorted(set(EXPECTED) - {events.VERSION_APPROVED}))
+async def test_the_notices_consumer_ignores_every_other_glossary_action(
     action: str, no_query_sessions: async_sessionmaker[AsyncSession]
 ) -> None:
+    # Only a breaking approval notifies (``notices._term_breaking_approved``, IMPC-03); its
+    # branches are in ``test_term_breaking_notice.py``.
     assert action not in EVENT_HANDLERS
     aggregate = events.ACTION_AGGREGATES[action]
     envelope = {

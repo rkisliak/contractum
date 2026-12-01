@@ -415,6 +415,7 @@ export const glossaryCopy = {
     expansionInvalid: "Use one word of letters or digits, for example amount.",
     expansionSame: "Use a word that differs from the abbreviation.",
     added: "Abbreviation added",
+    addFor: (org: string) => `It applies to the terms of ${org}.`,
     remove: "Remove abbreviation",
     removeFor: (abbr: string) => `Remove abbreviation ${abbr}`,
     removing: "Removing…",
@@ -422,7 +423,6 @@ export const glossaryCopy = {
     removeBody: (org: string, abbr: string, word: string) =>
       `Search and matching in ${org} stop reading ${abbr} as ${word}.`,
     keep: "Keep abbreviation",
-    removed: "Abbreviation removed",
   },
   proposals: {
     caption: "My proposals",

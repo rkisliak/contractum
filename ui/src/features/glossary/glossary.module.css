@@ -95,3 +95,42 @@
   justify-content: flex-end;
   gap: var(--spacing-2);
 }
+
+/* An abbreviation as it appears in column names: real code, so monospace. */
+.abbr {
+  font-family: var(--font-family-monospace);
+}
+
+/* A dialog's fields one under the other (Add abbreviation). */
+.dialogForm {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+/* The Abbreviations toolbar: Organization (with more than one) and the search box side by side,
+ * one under the other below 768px. */
+.abbreviationToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-4);
+}
+
+.abbreviationOrg {
+  flex: 1 1 12rem;
+  max-width: 20rem;
+}
+
+.abbreviationSearch {
+  flex: 2 1 16rem;
+  max-width: 32rem;
+}
+
+@media (max-width: 767px) {
+  .abbreviationOrg,
+  .abbreviationSearch {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}

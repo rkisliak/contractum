@@ -280,8 +280,9 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   (`ImportTermsAction`, `glossary:curate` anywhere: a secondary `Upload` button, below 768px the
   IconButton `Menu` "More actions"), a `TabNav` "Glossary sections" from
   `glossaryTabs({ propose, approve })` (Terms always, My proposals with `glossary:propose`
-  anywhere, Review overdue with propose or approve; a lone Terms renders no bar) and an optional
-  tab description under it. The nav entry Terms stays current through its `activeFor`.
+  anywhere, Review overdue with propose or approve, Abbreviations always) and an optional tab
+  description under it. A tab may pass its own `actions` instead of Propose term and Import terms
+  (Abbreviations does). The nav entry Terms stays current through its `activeFor`.
 - `ImportDialog` (Dialog 896, "Import terms", `useImportTerms`): the Choose state has the Scope
   folder (`FolderSelect` narrowed by `useCuratableFolderIds`, `foldersHolding(..., CURATE)`), a
   native file input in a field frame (`accept=".csv,.json"`) and the two `data:` template links
@@ -295,6 +296,19 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   shows the fixed copy with the server's detail; 422 `import-invalid` reads `row_errors` (an
   allow-listed problem member, `rowErrorsOf`) back into the table. The empty terms list offers
   `ImportTermsButton` next to "Propose term".
+- `AbbreviationsPage` (`/glossary/abbreviations`, `?org=&q=` through `validateAbbreviationSearch`,
+  `useAbbreviations(organizationId, q)`, "Load more abbreviations"): the selected Organization is
+  `selectedOrganization` (the URL's, else the first the caller curates, else the first by name);
+  the "Organization" `SelectField` shows only with more than one Organization, otherwise the tab
+  description names it. Columns: Abbreviation (monospace row header), Stands for, Source
+  ("Built-in" or the Organization badge with `Building2`), Added by (`PrincipalName`, hidden below
+  768px) and, only with `glossary:curate` at the selected Organization (`useCapabilities`), the
+  ghost "Remove abbreviation {abbr}" on that Organization's rows. Remove confirms through
+  `ConfirmDialog` ("Remove abbreviation “{abbr}”?", the Organization named in the body). The tab's
+  header action is "Add abbreviation" (`AddAbbreviationDialog`, Dialog 448: `abbreviationErrors`
+  checks `^[a-z0-9]{1,12}$` and one word of letters or digits; 409 `abbreviation-exists` lands on
+  the Abbreviation field, a refused field gets the dialog's own words). The demo seed adds Acme's
+  `rmt` so the layout audit opens the remove confirmation.
 - `MyProposalsPage` (`/glossary/proposals`, `useMyProposals`, "Load more proposals"): Term (link
   to the term page, line 2 "New term" or "Change to version x.y"), Change, Scope, State
   (`TermBadges`, a rejected row adds "Reason: {text}") and Updated (decision, else submission

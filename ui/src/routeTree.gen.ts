@@ -26,6 +26,7 @@ import { Route as AppContractsNewRouteImport } from './routes/_app/contracts/new
 import { Route as AppFoldersIndexRouteImport } from './routes/_app/folders/index'
 import { Route as AppFoldersFolderIdRouteImport } from './routes/_app/folders/$folderId'
 import { Route as AppGlossaryIndexRouteImport } from './routes/_app/glossary/index'
+import { Route as AppGlossaryAbbreviationsRouteImport } from './routes/_app/glossary/abbreviations'
 import { Route as AppGlossaryOverdueRouteImport } from './routes/_app/glossary/overdue'
 import { Route as AppGlossaryProposalsRouteImport } from './routes/_app/glossary/proposals'
 import { Route as AppGovernanceDriftRouteImport } from './routes/_app/governance/drift'
@@ -156,6 +157,12 @@ const AppGlossaryIndexRoute = AppGlossaryIndexRouteImport.update({
   path: '/glossary/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppGlossaryAbbreviationsRoute =
+  AppGlossaryAbbreviationsRouteImport.update({
+    id: '/glossary/abbreviations',
+    path: '/glossary/abbreviations',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppGlossaryOverdueRoute = AppGlossaryOverdueRouteImport.update({
   id: '/glossary/overdue',
   path: '/glossary/overdue',
@@ -418,6 +425,7 @@ export interface FileRoutesByFullPath {
   '/contracts/$contractId': typeof AppContractsContractIdRouteWithChildren
   '/contracts/new': typeof AppContractsNewRoute
   '/folders/$folderId': typeof AppFoldersFolderIdRouteWithChildren
+  '/glossary/abbreviations': typeof AppGlossaryAbbreviationsRoute
   '/glossary/overdue': typeof AppGlossaryOverdueRoute
   '/glossary/proposals': typeof AppGlossaryProposalsRoute
   '/governance/drift': typeof AppGovernanceDriftRoute
@@ -479,6 +487,7 @@ export interface FileRoutesByTo {
   '/account/tokens': typeof AppAccountTokensRoute
   '/cards/$cardId': typeof AppCardsCardIdRoute
   '/contracts/new': typeof AppContractsNewRoute
+  '/glossary/abbreviations': typeof AppGlossaryAbbreviationsRoute
   '/glossary/overdue': typeof AppGlossaryOverdueRoute
   '/glossary/proposals': typeof AppGlossaryProposalsRoute
   '/governance/drift': typeof AppGovernanceDriftRoute
@@ -543,6 +552,7 @@ export interface FileRoutesById {
   '/_app/contracts/$contractId': typeof AppContractsContractIdRouteWithChildren
   '/_app/contracts/new': typeof AppContractsNewRoute
   '/_app/folders/$folderId': typeof AppFoldersFolderIdRouteWithChildren
+  '/_app/glossary/abbreviations': typeof AppGlossaryAbbreviationsRoute
   '/_app/glossary/overdue': typeof AppGlossaryOverdueRoute
   '/_app/glossary/proposals': typeof AppGlossaryProposalsRoute
   '/_app/governance/drift': typeof AppGovernanceDriftRoute
@@ -608,6 +618,7 @@ export interface FileRouteTypes {
     | '/contracts/$contractId'
     | '/contracts/new'
     | '/folders/$folderId'
+    | '/glossary/abbreviations'
     | '/glossary/overdue'
     | '/glossary/proposals'
     | '/governance/drift'
@@ -669,6 +680,7 @@ export interface FileRouteTypes {
     | '/account/tokens'
     | '/cards/$cardId'
     | '/contracts/new'
+    | '/glossary/abbreviations'
     | '/glossary/overdue'
     | '/glossary/proposals'
     | '/governance/drift'
@@ -732,6 +744,7 @@ export interface FileRouteTypes {
     | '/_app/contracts/$contractId'
     | '/_app/contracts/new'
     | '/_app/folders/$folderId'
+    | '/_app/glossary/abbreviations'
     | '/_app/glossary/overdue'
     | '/_app/glossary/proposals'
     | '/_app/governance/drift'
@@ -910,6 +923,13 @@ declare module '@tanstack/react-router' {
       path: '/glossary'
       fullPath: '/glossary/'
       preLoaderRoute: typeof AppGlossaryIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/glossary/abbreviations': {
+      id: '/_app/glossary/abbreviations'
+      path: '/glossary/abbreviations'
+      fullPath: '/glossary/abbreviations'
+      preLoaderRoute: typeof AppGlossaryAbbreviationsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/glossary/overdue': {
@@ -1317,6 +1337,7 @@ interface AppRouteChildren {
   AppContractsContractIdRoute: typeof AppContractsContractIdRouteWithChildren
   AppContractsNewRoute: typeof AppContractsNewRoute
   AppFoldersFolderIdRoute: typeof AppFoldersFolderIdRouteWithChildren
+  AppGlossaryAbbreviationsRoute: typeof AppGlossaryAbbreviationsRoute
   AppGlossaryOverdueRoute: typeof AppGlossaryOverdueRoute
   AppGlossaryProposalsRoute: typeof AppGlossaryProposalsRoute
   AppGovernanceDriftRoute: typeof AppGovernanceDriftRoute
@@ -1358,6 +1379,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppContractsContractIdRoute: AppContractsContractIdRouteWithChildren,
   AppContractsNewRoute: AppContractsNewRoute,
   AppFoldersFolderIdRoute: AppFoldersFolderIdRouteWithChildren,
+  AppGlossaryAbbreviationsRoute: AppGlossaryAbbreviationsRoute,
   AppGlossaryOverdueRoute: AppGlossaryOverdueRoute,
   AppGlossaryProposalsRoute: AppGlossaryProposalsRoute,
   AppGovernanceDriftRoute: AppGovernanceDriftRoute,

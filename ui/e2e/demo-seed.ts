@@ -8,7 +8,8 @@
 //         mandatory, so it warns first), the published template "Acme batch table", the
 //         approved glossary term "Customer ID" (synonym "Client"; version 1.1 adds
 //         "Customer number") and the approved term "Order total" with a breaking change waiting
-//         for review (the unit EUR), which the review queue and review page show
+//         for review (the unit EUR), which the review queue and review page show, and the
+//         Acme abbreviation "rmt" for "remittance" on the Abbreviations tab
 //   Fraud: card demo-analytics-team pinned to Orders 1.0.0
 //   Identities: local user demo-alice in the Acme group acme-data-engineers, the Acme service
 //   account acme-pipeline, and the fake directory's Entra user Alice and service principal
@@ -358,6 +359,25 @@ async function ensureReviewProposal(
   });
 }
 
+/** Acme's own abbreviation, so the Abbreviations tab has an Organization row to remove. */
+export const DEMO_ABBREVIATION = { abbr: "rmt", expansion: "remittance" };
+
+async function ensureAbbreviation(api: Client, acmeId: string): Promise<void> {
+  const rows = await api.all<{ abbr: string; organization_id: string | null }>(
+    `glossary/abbreviations?organization_id=${acmeId}&q=${DEMO_ABBREVIATION.abbr}`,
+  );
+  if (
+    rows.some(
+      (row) =>
+        row.abbr === DEMO_ABBREVIATION.abbr && row.organization_id === acmeId,
+    )
+  )
+    return;
+  await api.post(`glossary/organizations/${acmeId}/abbreviations`, {
+    json: DEMO_ABBREVIATION,
+  });
+}
+
 async function ensureCard(
   api: Client,
   fraudId: string,
@@ -460,6 +480,7 @@ export async function ensureDemoData(
   await ensureTemplate(api, acme.id);
   await ensureTerm(api, acme.id);
   await ensureReviewProposal(api, acme.id);
+  await ensureAbbreviation(api, acme.id);
   await ensureCard(api, fraud.id, ordersId);
   // Last: once mandatory, the set warns on every later publish under Acme.
   await ensureRuleSet(api, acme.id);

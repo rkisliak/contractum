@@ -71,17 +71,18 @@ async function table() {
 }
 
 describe("Glossary tabs", () => {
-  it("shows Terms, My proposals and Review overdue to a proposer", async () => {
+  it("shows Terms, My proposals, Review overdue and Abbreviations to a proposer", async () => {
     renderProposals();
     const tabs = await screen.findByRole("navigation", {
       name: "Glossary sections",
     });
-    const links = within(tabs).getAllByRole("link");
-    expect(links.map((link) => link.textContent)).toEqual([
-      "Terms",
-      "My proposals",
-      "Review overdue",
-    ]);
+    await waitFor(() => {
+      expect(
+        within(tabs)
+          .getAllByRole("link")
+          .map((link) => link.textContent),
+      ).toEqual(["Terms", "My proposals", "Review overdue", "Abbreviations"]);
+    });
     expect(
       within(tabs).getByRole("link", { name: "My proposals" }),
     ).toHaveAttribute("aria-current", "page");
@@ -93,24 +94,37 @@ describe("Glossary tabs", () => {
     );
   });
 
-  it("shows Terms and Review overdue to an approver who does not propose", async () => {
+  it("shows Terms, Review overdue and Abbreviations to an approver who does not propose", async () => {
     renderProposals({ permissions: APPROVER, path: "/glossary/terms" });
     const tabs = await screen.findByRole("navigation", {
       name: "Glossary sections",
+    });
+    await waitFor(() => {
+      expect(
+        within(tabs)
+          .getAllByRole("link")
+          .map((link) => link.textContent),
+      ).toEqual(["Terms", "Review overdue", "Abbreviations"]);
+    });
+  });
+
+  it("shows a reader Terms and the read-only Abbreviations tab only", async () => {
+    const { queryClient } = renderProposals({
+      permissions: READER,
+      path: "/glossary/terms",
+    });
+    const tabs = await screen.findByRole("navigation", {
+      name: "Glossary sections",
+    });
+    // Every access answer is in, so a tab that needs more access would show by now.
+    await waitFor(() => {
+      expect(queryClient.isFetching()).toBe(0);
     });
     expect(
       within(tabs)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Terms", "Review overdue"]);
-  });
-
-  it("renders no tab bar when only Terms is visible", async () => {
-    renderProposals({ permissions: READER, path: "/glossary/terms" });
-    await screen.findByRole("heading", { level: 1, name: "Glossary" });
-    expect(
-      screen.queryByRole("navigation", { name: "Glossary sections" }),
-    ).toBeNull();
+    ).toEqual(["Terms", "Abbreviations"]);
   });
 });
 

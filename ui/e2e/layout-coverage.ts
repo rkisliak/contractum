@@ -118,6 +118,12 @@ export const ROUTES: Record<string, (d: Demo) => (string | null)[]> = {
   // Empty on a live stack (a review date cannot be in the past); layout.spec.ts also measures it
   // with overdue rows answered in the browser.
   "glossary/overdue": () => ["/glossary/overdue"],
+  // The demo admin sees Acme's own "rmt" beside the built-in list (and the Organization select when
+  // the stack holds more than one Organization), then a search that matches nothing.
+  "glossary/abbreviations": (d) => [
+    `/glossary/abbreviations?org=${d.acme.id}`,
+    "/glossary/abbreviations?q=zz-no-such-abbreviation",
+  ],
   "glossary/review/index": () => ["/glossary/review"],
   // The demo change to "Order total" waiting for review (a breaking change with a diff).
   "glossary/review/$versionId": (d) => [`/glossary/review/${d.proposal}`],
@@ -221,6 +227,10 @@ export const OVERLAYS: Record<string, RegExp[]> = {
   // Import terms, opened from the header (the crawl never checks a file; layout.spec.ts opens the
   // checked state with row errors and warnings by hand).
   "features/glossary/ImportDialog.tsx": [/^Import terms$/],
+  // The Abbreviations tab: Add abbreviation, and the remove confirmation on Acme's "rmt" (the demo
+  // seed adds it; the crawl never confirms).
+  "features/glossary/AbbreviationsPage.tsx": [/^Remove abbreviation “.+”\?$/],
+  "features/glossary/AddAbbreviationDialog.tsx": [/^Add abbreviation$/],
   // Opened from the term page's More actions (and the overdue rows layout.spec.ts answers).
   "features/glossary/ConfirmValidDialog.tsx": [/^Confirm .+ is still valid\?$/],
   // My proposals: the row menu and its withdraw confirmation (the demo change to Order total).
@@ -398,6 +408,11 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
   // The volume long proposal is the admin's own.
   "glossary/proposals": () => ["/glossary/proposals"],
   "glossary/overdue": () => ["/glossary/overdue"],
+  // Every volume Organization in the select, and the longest search text.
+  "glossary/abbreviations": (v) => [
+    `/glossary/abbreviations?org=${v.orgs[0]?.id ?? ""}`,
+    `/glossary/abbreviations?q=${"q".repeat(64)}`,
+  ],
   "glossary/review/index": () => ["/glossary/review"],
   // A new term with the longest name, meaning and values, waiting for review.
   "glossary/review/$versionId": (v) => [`/glossary/review/${v.longProposal}`],

@@ -281,8 +281,9 @@ must not be taken in the folder chain.
 
 ### Import terms
 
-With the **Data steward** role, or as a Global admin, you can propose many terms at once from a
-file. Everyone else does not see **Import terms**. On a phone, it is in the **More actions** menu.
+If you approve glossary terms in a folder, or you are a Global admin, you can propose a whole list
+of terms from one file. Everyone else does not see **Import terms**. On a phone, you find it in the
+**More actions** menu.
 
 1. On a Glossary page, select **Import terms**.
 2. Pick the **Scope folder**. Every term in the file is proposed in that folder.
@@ -295,7 +296,7 @@ example term. A CSV file has a header row, and list columns such as synonyms sep
 with `|`. A JSON file is an array of terms. In both, the owner is a username, an e-mail address or
 a group name.
 
-The check writes nothing. It shows how many rows are ready, have errors or have warnings. **Rows
+The check writes nothing. It counts the rows that are ready, have errors or have warnings. **Rows
 with errors** names each row, its term name, the column and what to fix. **Rows with warnings**
 lists terms you can see that resemble a row's name. A warning does not block the import.
 
@@ -304,14 +305,14 @@ file, select **Choose another file**, then check it again. A file the check cann
 message that points you to the templates.
 
 Every imported term becomes a proposal. Nothing is approved by import: an approver reviews each
-term in the review queue, as for a term proposed through the form. After the import, **My
-proposals** opens with the new terms.
+term in the review queue, as for a term proposed through the form. After the import, the proposals
+tab opens with the new terms.
 
 ### Follow your proposals
 
-The Glossary pages have tabs under the title. **Terms** is always there, and with **Terms** alone no
-tabs are shown. **Review overdue** appears when you may propose or approve terms, and
-**My proposals** when you may propose terms.
+The Glossary pages have tabs under the title. **Terms** and **Abbreviations** are always there.
+**Review overdue** appears when you may propose or approve terms, and **My proposals** when you may
+propose terms.
 
 The proposals tab lists every term and change you proposed, newest first. Each row shows the term,
 **New term** or the version the change applies to, the kind of change, the scope, the state and the
@@ -341,6 +342,31 @@ that no new version is created and names the next review date, 12 months from to
 **Confirm still valid** to move the date, or **Keep current date** to leave it. The term's owner, a
 member of the owner group, an approver of its folder and a Global admin may confirm it. If the term
 needs a change instead, open the row menu and select **Propose change**.
+
+### Abbreviations
+
+Column names often use short forms, such as `cust` for customer or `amt` for amount. Search and
+matching expand them, so a search for "cust id" finds "Customer ID". The **Abbreviations** tab lists
+the short forms they read. Each row shows the abbreviation, the word it stands for, its source and
+who added it.
+
+- **Built-in** abbreviations, such as `qty` for quantity, apply everywhere. Nobody can change them.
+- Each organization can add its own. They apply only to the terms of that organization, and other
+  organizations never see them.
+
+When you can read more than one organization, pick one in **Organization**. The tab then shows the
+built-in list and the list of that organization. **Search abbreviations** finds a short form or the
+word it stands for.
+
+People who approve glossary terms in an organization, and Global admins, keep its list:
+
+1. Select **Add abbreviation**.
+2. Type the **Abbreviation** as it appears in column names: 1 to 12 lowercase letters or digits.
+3. Type the one word it **Stands for**, then select **Add abbreviation**.
+
+To take an abbreviation out, select the bin icon in its row and confirm with **Remove
+abbreviation**. Search changes at once for the terms of that organization. Everyone else reads the
+lists but sees no buttons.
 
 ### Your glossary tasks on Home
 

@@ -54,8 +54,9 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 /**
  * The tabs of the Glossary list pages: Terms always, My proposals for proposers, Review overdue
- * for proposers and approvers (owners and data stewards). With Terms alone no tab bar renders.
- * The tabs only hide; each list asks the API, which answers only the caller's own rows.
+ * for proposers and approvers (owners and data stewards), Abbreviations always (read-only without
+ * glossary:curate). The tabs only hide; each list asks the API, which answers only the caller's
+ * own rows.
  */
 export function glossaryTabs(access: {
   propose: boolean;
@@ -70,6 +71,7 @@ export function glossaryTabs(access: {
     ...(access.propose || access.approve
       ? [{ to: "/glossary/overdue", label: tabs.overdue }]
       : []),
+    { to: "/glossary/abbreviations", label: tabs.abbreviations },
   ];
 }
 

@@ -689,12 +689,18 @@ export function useImportTerms() {
 
 /**
  * The built-in abbreviations plus the list of `organizationId` (null: the lists of every
- * Organization the caller reads), by short form, in keyset pages with no total.
+ * Organization the caller reads), by short form, in keyset pages with no total. Pass `enabled`
+ * false until the Organization is known.
  */
-export function useAbbreviations(organizationId: string | null, q: string) {
+export function useAbbreviations(
+  organizationId: string | null,
+  q: string,
+  enabled = true,
+) {
   const api = useApi();
   return useCursorList<GlossaryAbbreviation, GlossaryAbbreviationList>({
     queryKey: glossaryKeys.abbreviations(organizationId, q),
+    enabled,
     fetchPage: async (cursor) => {
       const { data } = await api.GET("/api/v1/glossary/abbreviations", {
         params: {

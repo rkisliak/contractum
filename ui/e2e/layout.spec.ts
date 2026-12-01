@@ -273,6 +273,68 @@ async function explicitStates(page: Page, width: Width): Promise<void> {
   });
   await audit(page, width, "/glossary/terms/new invalid submit");
 
+  // Import terms: "Check file" with nothing chosen (the field errors), then a real dry run of a
+  // file with row errors and a near-duplicate warning (a dry run writes nothing). Below 768px the
+  // action sits in the header's More actions menu.
+  await page.goto("/glossary/terms");
+  await settle(page);
+  if (width === "phone") {
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Import terms" }).click();
+  } else {
+    await page.getByRole("button", { name: "Import terms" }).click();
+  }
+  const importDialog = page.getByRole("dialog", { name: "Import terms" });
+  await expect(importDialog).toBeVisible();
+  opened.add(await nameOfOverlay(importDialog));
+  await importDialog.getByRole("button", { name: "Check file" }).click();
+  await expect(
+    importDialog.getByText("Choose a CSV or JSON file."),
+  ).toBeVisible();
+  await audit(page, width, "import terms required", false);
+  await importDialog
+    .getByRole("combobox", { name: "Scope folder" })
+    .selectOption(demo.acme.id);
+  await importDialog.getByLabel("CSV or JSON file").setInputFiles({
+    name: "layout-probe.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      [
+        "name,meaning,logical_type,classification,pii,owner",
+        "Layout probe term with a long name that wraps in the table,A probe.,string,internal,no,no-such-owner-anywhere",
+        "Layout probe count,A probe.,decimal,internal,maybe,no-such-owner-anywhere",
+        `${demo.term.name} code,A probe.,string,internal,no,no-such-owner-anywhere`,
+      ].join("\n"),
+    ),
+  });
+  await importDialog.getByRole("button", { name: "Check file" }).click();
+  await expect(importDialog.getByText(/rows? ready · /)).toBeVisible();
+  await expect(
+    importDialog.getByRole("table", { name: "Rows with errors" }),
+  ).toBeVisible();
+  await audit(page, width, "import terms checked with errors", false);
+  await dismiss(page);
+
+  // Add abbreviation submitted with values it refuses (the field errors); nothing is sent.
+  await page.goto(`/glossary/abbreviations?org=${demo.acme.id}`);
+  await settle(page);
+  await page.getByRole("button", { name: "Add abbreviation" }).click();
+  const addAbbreviation = page.getByRole("dialog", {
+    name: "Add abbreviation",
+  });
+  await expect(addAbbreviation).toBeVisible();
+  opened.add(await nameOfOverlay(addAbbreviation));
+  await addAbbreviation.getByLabel("Abbreviation").fill("Not Valid!");
+  await addAbbreviation.getByLabel("Stands for").fill("two words");
+  await addAbbreviation
+    .getByRole("button", { name: "Add abbreviation" })
+    .click();
+  await expect(
+    addAbbreviation.getByText(/^Use 1 to 12 lowercase letters or digits/),
+  ).toBeVisible();
+  await audit(page, width, "add abbreviation invalid", false);
+  await dismiss(page);
+
   // The audit event drawer.
   await page.goto("/audit");
   await settle(page);

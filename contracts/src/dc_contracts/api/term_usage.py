@@ -1,9 +1,10 @@
-"""Bound meaning, read side: Where used and the meanings of a version (IMPC-01, IMPC-05).
+"""Bound meaning, read side: Where used, impact preview and meanings (IMPC-01, IMPC-02, IMPC-05).
 
 Two routers, because the routes live under both public prefixes contracts owns:
 
 * ``glossary_router`` (``/api/v1/glossary``): ``GET /terms/{term_id}/usage``, the contracts that
-  bind a term.
+  bind a term, and ``GET /proposals/{version_id}/impact``, the contracts a pending proposal
+  would affect.
 * ``contracts_router`` (``/api/v1/contracts``):
   ``GET /contracts/{contract_id}/versions/{ref}/meanings``, every bound column of one version
   with its meaning where the caller may read the term.
@@ -19,7 +20,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from typing import Annotated
 
-from dc_auth.authorizer import Authorizer, FolderScope
+from dc_auth.authorizer import Authorizer, AuthorizerUnavailable, FolderScope, Outcome
 from dc_auth.deps import recorded_refusal, require
 from dc_core.app import read_session
 from dc_core.policy import PolicyRouter
@@ -31,8 +32,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dc_contracts.access_events import record_content_read
 from dc_contracts.api.contracts import contract_folder
 from dc_contracts.api.versions import visible_version
+from dc_contracts.glossary import queue
+from dc_contracts.glossary.impact_preview import ImpactContract, impact_page
 from dc_contracts.glossary.models import GlossaryTerm
-from dc_contracts.glossary.service import not_found
+from dc_contracts.glossary.service import load_version, not_found, proposal_decided
 from dc_contracts.glossary.usage import (
     MAX_WHERE_USED_PAGE_SIZE,
     WHERE_USED_PAGE_SIZE,
@@ -41,10 +44,12 @@ from dc_contracts.glossary.usage import (
     where_used_page,
 )
 from dc_contracts.glossary.visibility import (
+    READ,
     TermScopes,
     decisive_permission,
     is_term_visible,
     load_term_scopes,
+    unavailable,
 )
 from dc_contracts.impact import parse_cursor, scope_for
 from dc_contracts.lifecycle import parts_of
@@ -100,6 +105,36 @@ class GlossaryTermUsagePageOut(BaseModel):
     """One page of the contracts you may read that bind the term. There is no total."""
 
     items: list[GlossaryTermUsageItemOut]
+    next_cursor: str | None
+
+
+class GlossaryImpactColumnOut(BaseModel):
+    """A column the proposal would affect: bound to the current major (``major``), or unbound
+    and newly matching one of the proposal's added name or synonym keys (``key``)."""
+
+    pointer: str
+    column: str | None
+    major: int | None
+    key: str | None
+
+
+class GlossaryImpactContractOut(BaseModel):
+    contract_id: uuid.UUID
+    odcs_id: str
+    folder_id: uuid.UUID
+    version_id: uuid.UUID
+    semver: str | None
+    name: str | None
+    columns: list[GlossaryImpactColumnOut]
+
+
+class GlossaryImpactPageOut(BaseModel):
+    """One page of the Latest contracts you may read that the proposal would affect: ``bound``
+    for a breaking proposal, ``new_matches`` for added names or synonyms. ``next_cursor`` is set
+    while contracts remain to be checked, even when this page found none. There is no total."""
+
+    bound: list[GlossaryImpactContractOut]
+    new_matches: list[GlossaryImpactContractOut]
     next_cursor: str | None
 
 
@@ -186,6 +221,18 @@ def _usage_item(item: UsageContract) -> GlossaryTermUsageItemOut:
     )
 
 
+def _impact_out(item: ImpactContract) -> GlossaryImpactContractOut:
+    return GlossaryImpactContractOut(
+        contract_id=item.contract_id,
+        odcs_id=item.odcs_id,
+        folder_id=item.folder_id,
+        version_id=item.version_id,
+        semver=item.semver,
+        name=item.name,
+        columns=[GlossaryImpactColumnOut(**column.__dict__) for column in item.columns],
+    )
+
+
 # -- routes ----------------------------------------------------------------------------------------
 
 
@@ -216,6 +263,51 @@ async def list_glossary_term_usage(
     page = await where_used_page(session, term_id, scope, after, limit)
     return GlossaryTermUsagePageOut(
         items=[_usage_item(item) for item in page.items], next_cursor=page.next_cursor
+    )
+
+
+@glossary_router.get(
+    "/proposals/{version_id}/impact",
+    summary="Preview which contracts a glossary proposal would affect",
+    response_model=GlossaryImpactPageOut,
+    dependencies=[require("glossary:list")],
+    responses={
+        404: {"description": "Proposal not found, or the caller may not read proposals there"},
+        409: {"description": "The proposal was already decided or withdrawn"},
+        422: {"description": "Invalid cursor"},
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def get_glossary_proposal_impact(
+    version_id: uuid.UUID,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+    cursor: Annotated[str | None, Query(max_length=64)] = None,
+) -> GlossaryImpactPageOut:
+    """Before you decide a pending proposal, page through the Latest contracts you may read in
+    the term's folder and below that it would affect: for a breaking change the columns bound
+    to the current major, for added names or synonyms the unbound columns that would newly
+    match. You need to be allowed to read proposals in the term's folder. Nothing you may not
+    see is counted or mentioned."""
+    after = parse_cursor(cursor, "/query/cursor")
+    term, proposal, _base = await queue.proposal_detail(session, version_id)
+    authorizer = request.app.state.authorizer_factory(request)
+    try:
+        # Identity records a refusal itself; an unreadable proposal is the unknown one's 404.
+        decision = await authorizer.check(request.state.principal, READ, term.folder_id)
+    except AuthorizerUnavailable as exc:
+        raise unavailable() from exc
+    if decision.outcome is not Outcome.ALLOW:
+        raise not_found()
+    if proposal.state != "proposed":
+        raise proposal_decided()
+    current = await load_version(session, term.current_version_id)
+    scope = await scope_of(request, READ_PUBLISHED)
+    page = await impact_page(session, term, proposal, current, scope, after)
+    return GlossaryImpactPageOut(
+        bound=[_impact_out(item) for item in page.bound],
+        new_matches=[_impact_out(item) for item in page.new_matches],
+        next_cursor=page.next_cursor,
     )
 
 

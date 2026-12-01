@@ -966,6 +966,40 @@ GET /api/v1/glossary/terms/{term_id}/usage?limit=50
 - Contracts come in id order, `limit` is 1 to 100 (default 50), and `next_cursor` gets the next
   page. The answer has no total and no count.
 
+### Preview the impact of a change
+
+Before you approve or reject a pending proposal, see which contracts it would affect:
+
+```text
+GET /api/v1/glossary/proposals/{version_id}/impact
+```
+
+```json
+{"bound": [{"contract_id": "019b...", "odcs_id": "urn:dc:orders", "folder_id": "019b...",
+            "version_id": "019b...", "semver": "2.1.0", "name": "Orders",
+            "columns": [{"pointer": "/schema/0/properties/2", "column": "order_total",
+                         "major": 1, "key": null}]}],
+ "new_matches": [{"contract_id": "019b...", "odcs_id": "urn:dc:invoices",
+                  "folder_id": "019b...", "version_id": "019b...", "semver": "1.0.0",
+                  "name": "Invoices",
+                  "columns": [{"pointer": "/schema/0/properties/4", "column": "gross_amount",
+                               "major": null, "key": "gross amount"}]}],
+ "next_cursor": "MDE5YjJj..."}
+```
+
+- You need to be allowed to read proposals in the term's folder, like for the proposal itself.
+  Otherwise the answer is 404, like a proposal that does not exist. A decided or withdrawn
+  proposal answers 409 `term-proposal-decided`.
+- Only the Latest versions of contracts in the term's folder and below, in folders where you may
+  read published versions, are checked. Nothing you may not read is listed or counted.
+- `bound` is filled for a breaking proposal: the columns bound to the term's current major.
+- `new_matches` is filled for a proposal that adds a name or a synonym: unbound columns whose
+  name would now match it, by the same exact rule as the binding switch. Columns marked
+  intentionally unbound are left out, and `id`, `name`, `status` and `code` match only with
+  their object's name.
+- Each page checks 25 contracts and lists only those affected, so a page can be empty while
+  `next_cursor` is set. Follow `next_cursor` until it is null. There is no total.
+
 ### Make binding mandatory
 
 By default a column that looks like a glossary term only gets a warning. A folder can make

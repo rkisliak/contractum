@@ -345,6 +345,60 @@ async function explicitStates(page: Page, width: Width): Promise<void> {
   await settle(page);
   await audit(page, width, "/folders?contracts=true expanded");
 
+  // Review overdue with rows, and Home with every glossary task card. A live stack cannot hold a
+  // past review date, and the demo admin has no decided proposal from someone else, so the overdue
+  // list and the decision notices are answered in the browser with the demo term (the review
+  // queue stays live: the demo change to Order total waits). The crawl opens the row's confirm
+  // dialog and menu and never submits.
+  const overdueRow = {
+    term_id: demo.term.id,
+    name: demo.term.name,
+    folder_id: demo.acme.id,
+    version: "1.1",
+    owner: { type: "local_group", id: "0d6f3b8e-5f3a-4c1e-9a77-2b1c4d5e6f70" },
+    review_by: "2026-01-31",
+    days_overdue: 120,
+    is_owner: true,
+    last_confirmed_at: null,
+    last_confirmed_by: null,
+  };
+  await page.route("**/api/v1/glossary/overdue?*", (route) =>
+    route.fulfill({ json: { items: [overdueRow], next_cursor: null } }),
+  );
+  await page.route("**/api/v1/glossary/notices?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            version_id: demo.proposal,
+            term_id: demo.term.id,
+            name: demo.term.name,
+            version: "1.1",
+            folder_id: demo.acme.id,
+            outcome: "rejected",
+            decided_by: "local:00000000-0000-4000-8000-000000000001",
+            decided_at: "2026-11-30T11:00:00Z",
+            reason:
+              "Say which systems use this identifier, and add the CRM spelling as a synonym.",
+          },
+        ],
+        next_cursor: null,
+      },
+    }),
+  );
+  try {
+    await page.goto("/glossary/overdue");
+    await settle(page);
+    await audit(page, width, "/glossary/overdue with rows");
+    await crawl(page, width, "/glossary/overdue");
+    await page.goto("/");
+    await settle(page);
+    await audit(page, width, "home with glossary tasks");
+  } finally {
+    await page.unroute("**/api/v1/glossary/overdue?*");
+    await page.unroute("**/api/v1/glossary/notices?*");
+  }
+
   // Not found.
   await page.goto("/contracts/00000000-0000-4000-8000-000000000000");
   await audit(page, width, "contract not found");

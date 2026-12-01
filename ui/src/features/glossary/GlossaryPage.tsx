@@ -11,6 +11,7 @@ import { Drawer } from "@/components/Drawer";
 import { SelectField, TextField } from "@/components/form";
 import { PageHeader } from "@/components/PageHeader";
 import { shortPrincipal, usePrincipalName } from "@/components/PrincipalName";
+import { TabNav } from "@/components/Tabs";
 import { holdsAny, useHeldAccess } from "@/features/access/useHeldAccess";
 import {
   PrincipalPicker,
@@ -45,6 +46,85 @@ import styles from "./GlossaryPage.module.css";
 export type { GlossarySearch } from "./search";
 
 const SEARCH_DEBOUNCE_MS = 300;
+
+/**
+ * The tabs of the Glossary list pages: Terms always, My proposals for proposers, Review overdue
+ * for proposers and approvers (owners and data stewards). With Terms alone no tab bar renders.
+ * The tabs only hide; each list asks the API, which answers only the caller's own rows.
+ */
+export function glossaryTabs(access: {
+  propose: boolean;
+  approve: boolean;
+}): { to: string; label: string; exact?: boolean }[] {
+  const tabs = glossaryCopy.tabs;
+  return [
+    { to: "/glossary/terms", label: tabs.terms },
+    ...(access.propose
+      ? [{ to: "/glossary/proposals", label: tabs.proposals }]
+      : []),
+    ...(access.propose || access.approve
+      ? [{ to: "/glossary/overdue", label: tabs.overdue }]
+      : []),
+  ];
+}
+
+/**
+ * The header every Glossary list page shares: the "Glossary" PageHeader with "Propose term" for
+ * proposers, the tabs under it, then the tab's own description (Review overdue has one).
+ */
+export function GlossaryListHeader({
+  documentTitle,
+  description,
+  proposeFolder,
+}: {
+  /** The browser tab title of a tab other than Terms ("My proposals"). */
+  documentTitle?: string;
+  /** The tab's description, under the tabs. */
+  description?: string;
+  /** The Scope filter's folder, preselected in the form "Propose term" opens. */
+  proposeFolder?: string;
+}) {
+  const held = useHeldAccess();
+  const propose =
+    held.data !== undefined && holdsAny(held.data, "glossary:propose");
+  const approve =
+    held.data !== undefined && holdsAny(held.data, "glossary:approve");
+  return (
+    <>
+      <PageHeader
+        title={glossaryCopy.title}
+        documentTitle={documentTitle}
+        description={glossaryCopy.description}
+        breadcrumbs={[{ label: "Home", to: "/" }]}
+        actions={
+          propose ? <ProposeTermLink folder={proposeFolder} /> : undefined
+        }
+      />
+      <TabNav
+        label={glossaryCopy.tabs.label}
+        items={glossaryTabs({ propose, approve })}
+      />
+      {description ? (
+        <p className={styles.tabDescription}>{description}</p>
+      ) : null}
+    </>
+  );
+}
+
+/** "Propose term": opens the form, with a folder preselected when one is given. */
+export function ProposeTermLink({ folder }: { folder?: string }) {
+  return (
+    <ButtonLink
+      variant="primary"
+      size="small"
+      icon={Plus}
+      to="/glossary/terms/new"
+      search={{ folder }}
+    >
+      {glossaryCopy.form.proposeTerm}
+    </ButtonLink>
+  );
+}
 
 /** The five filters (State to Owner), as the toolbar and the drawer edit them. */
 type Filters = Pick<
@@ -264,17 +344,7 @@ export function GlossaryPage({
   const filtered = isFiltered(search);
   const count = filterCount(search);
   // "Propose term" opens the form with the Scope filter's folder preselected.
-  const proposeLink = (
-    <ButtonLink
-      variant="primary"
-      size="small"
-      icon={Plus}
-      to="/glossary/terms/new"
-      search={{ folder: search.folder }}
-    >
-      {glossaryCopy.form.proposeTerm}
-    </ButtonLink>
-  );
+  const proposeLink = <ProposeTermLink folder={search.folder} />;
   const clearButton = (
     <Button variant="ghost" size="small" onClick={clearAll}>
       {glossaryCopy.clearFilters}
@@ -283,12 +353,7 @@ export function GlossaryPage({
 
   return (
     <>
-      <PageHeader
-        title={glossaryCopy.title}
-        description={glossaryCopy.description}
-        breadcrumbs={[{ label: "Home", to: "/" }]}
-        actions={canPropose ? proposeLink : undefined}
-      />
+      <GlossaryListHeader proposeFolder={search.folder} />
       <div className={styles.stack}>
         <div className={styles.toolbarFrame}>
           <form

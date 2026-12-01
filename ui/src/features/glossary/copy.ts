@@ -329,6 +329,98 @@ export const glossaryCopy = {
       return `${String(days)} ${days === 1 ? "day" : "days"}`;
     },
   },
+  tabs: {
+    label: "Glossary sections",
+    terms: "Terms",
+    proposals: "My proposals",
+    overdue: "Review overdue",
+  },
+  proposals: {
+    caption: "My proposals",
+    loading: "proposals",
+    term: "Term",
+    change: "Change",
+    scope: "Scope",
+    state: "State",
+    updated: "Updated",
+    actions: "Actions",
+    actionsFor: (name: string) => `Actions for ${name}`,
+    reason: (text: string) => `Reason: ${text}`,
+    loadMore: "Load more proposals",
+    loadingMore: "Loading more proposals…",
+    emptyHeading: "No proposals yet",
+    emptyBody: "Terms you propose appear here with their review status.",
+    withdraw: "Withdraw proposal",
+    withdrawing: "Withdrawing…",
+    proposeAgain: "Propose again",
+    withdrawTitle: (name: string) => `Withdraw the proposal for ${name}?`,
+    withdrawBody:
+      "It leaves the review queue. You can propose the term again later.",
+    keepProposal: "Keep proposal",
+    withdrawn: "Proposal withdrawn",
+  },
+  overdue: {
+    description:
+      "Terms you own or steward whose review date has passed. They stay usable.",
+    caption: "Terms overdue for review",
+    loading: "overdue terms",
+    term: "Term",
+    scope: "Scope",
+    owner: "Owner",
+    reviewBy: "Review by",
+    action: "Action",
+    daysOverdue: (days: number) =>
+      `${String(days)} ${days === 1 ? "day" : "days"} overdue`,
+    loadMore: "Load more terms",
+    loadingMore: "Loading more terms…",
+    emptyHeading: "No terms overdue",
+    emptyBody:
+      "Terms you own or steward appear here when their review date passes.",
+  },
+  confirm: {
+    action: "Confirm still valid",
+    confirming: "Confirming…",
+    title: (name: string) => `Confirm ${name} is still valid?`,
+    body: (date: string) =>
+      `No new version is created. The next review date becomes ${date}.`,
+    keep: "Keep current date",
+    confirmed: (name: string, date: string) =>
+      `Review date for ${name} moved to ${date}`,
+  },
+  actions: {
+    more: "More actions",
+    copyLink: "Copy term link",
+    linkCopied: "Term link copied",
+    copyFailedTitle:
+      "The clipboard is unavailable. Copy the term link from here.",
+    deprecate: "Deprecate term",
+    deprecating: "Deprecating…",
+    deprecateTitle: (name: string) => `Deprecate ${name}?`,
+    deprecateBody:
+      "Contracts that already use it keep resolving and show a warning. No one can use it for new columns. You cannot undo this.",
+    keepTerm: "Keep term",
+    deprecated: (name: string) => `${name} deprecated`,
+  },
+  home: {
+    section: "Your glossary tasks",
+    updatesCard: "Updates on your proposals",
+    approved: (name: string, version: string, by: string, date: string) =>
+      `${name} ${version} was approved by ${by} on ${date}.`,
+    rejected: (name: string, version: string, reason: string) =>
+      `${name} ${version} was rejected: ${reason}`,
+    rejectedNoReason: (name: string, version: string) =>
+      `${name} ${version} was rejected.`,
+    openProposal: "Open proposal",
+    dismiss: (name: string) => `Dismiss update for ${name}`,
+    seeAllProposals: "See all proposals",
+    reviewCard: "Terms waiting for your review",
+    /** "Open review queue (12)", capped at 99+. */
+    openQueue: (count: string) => `Open review queue (${count})`,
+    overdueCard: "Terms overdue for review",
+    seeAllOverdue: "See all overdue terms",
+    quickLink: "Glossary",
+    quickHint: "Search the agreed meaning of business terms.",
+  },
   history: {
     caption: "History",
     loading: "history",

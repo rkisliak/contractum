@@ -138,3 +138,10 @@ export function cleanSearch(search: GlossarySearch): GlossarySearch {
     ...(owner ? { owner } : {}),
   };
 }
+
+/** A bounded id from the URL, or undefined, so a raw search value never passes through. */
+export function boundedId(value: unknown): string | undefined {
+  return typeof value === "string" && value !== ""
+    ? value.slice(0, 64)
+    : undefined;
+}

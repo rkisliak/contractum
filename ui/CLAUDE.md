@@ -168,9 +168,10 @@ adds its route here and its file at the matching path.
   `/governance/dry-run`, `/governance/drift`.
 - Glossary: `/glossary` (redirects to `/glossary/terms`), `/glossary/terms`
   (`?q=&letter=&state=&classification=&pii=&folder=&owner=`), `/glossary/terms/new`
-  (`?folder=`), `/glossary/terms/$termId` with the child routes `overview` (index), `versions`
-  (`?from=&to=`), `history` and `edit`, `/glossary/proposals`, `/glossary/overdue`,
-  `/glossary/abbreviations` (`?org=&q=`), `/glossary/review` and `/glossary/review/$versionId`.
+  (`?folder=&again=`), `/glossary/terms/$termId` with the child routes `overview` (index),
+  `versions` (`?from=&to=`), `history` and `edit` (`?again=`), `/glossary/proposals`,
+  `/glossary/overdue`, `/glossary/abbreviations` (`?org=&q=`), `/glossary/review` and
+  `/glossary/review/$versionId`.
 - Subscriptions and audit: `/cards`, `/cards/$cardId`, `/audit`.
 - Admin: `/admin/users`, `/admin/groups` and `/admin/service-accounts` (each with
   `?source=local|entra&q=`; absent source means All), their details `/admin/users/$userId`,

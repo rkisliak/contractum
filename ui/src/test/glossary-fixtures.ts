@@ -1,5 +1,8 @@
 // Glossary records for the term page tests (Overview, Versions, History, TermDiff).
 import type {
+  GlossaryMyProposalItem,
+  GlossaryNoticeItem,
+  GlossaryOverdueItem,
   GlossaryTerm,
   GlossaryTermHistoryItem,
   GlossaryTermVersion,
@@ -92,6 +95,64 @@ export function termHistoryFixture(
     changed_fields: [],
     replaced_by_term_id: null,
     review_by: "2027-11-30",
+    ...overrides,
+  };
+}
+
+export function myProposalFixture(
+  overrides: Partial<GlossaryMyProposalItem> = {},
+): GlossaryMyProposalItem {
+  return {
+    version_id: "p-1",
+    term_id: "term-1",
+    name: "Customer ID",
+    version: "1.1",
+    base_version: "1.0",
+    computed_change: "minor",
+    change_type: "minor",
+    folder_id: "acme-id",
+    state: "proposed",
+    term_state: "approved",
+    proposed_at: "2026-11-28T09:00:00Z",
+    decided_by: null,
+    decided_at: null,
+    rejection_reason: null,
+    withdrawable: true,
+    ...overrides,
+  };
+}
+
+export function overdueFixture(
+  overrides: Partial<GlossaryOverdueItem> = {},
+): GlossaryOverdueItem {
+  return {
+    term_id: "term-1",
+    name: "Customer ID",
+    folder_id: "acme-id",
+    version: "1.0",
+    owner: { type: "user", id: "local:ada" },
+    review_by: "2026-11-28",
+    days_overdue: 3,
+    is_owner: true,
+    last_confirmed_at: null,
+    last_confirmed_by: null,
+    ...overrides,
+  };
+}
+
+export function noticeFixture(
+  overrides: Partial<GlossaryNoticeItem> = {},
+): GlossaryNoticeItem {
+  return {
+    version_id: "p-1",
+    term_id: "term-1",
+    name: "Customer ID",
+    version: "1.1",
+    folder_id: "acme-id",
+    outcome: "approved",
+    decided_by: "local:bob",
+    decided_at: "2026-11-30T11:00:00Z",
+    reason: null,
     ...overrides,
   };
 }

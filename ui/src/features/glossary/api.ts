@@ -1,12 +1,22 @@
 // Glossary term reads over the typed client. Every query key starts with "glossary", so one
 // invalidation refreshes the list, a term and its versions. The list is a keyset list without a
 // total (GET /glossary/terms answers only the terms the caller may see).
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import type { paths } from "@/api/schema.gen";
 import type {
   GlossaryApproveBody,
   GlossaryChangeCheck,
+  GlossaryMyProposalItem,
+  GlossaryMyProposals,
+  GlossaryNotices,
+  GlossaryOverdue,
+  GlossaryOverdueItem,
   GlossaryProposalDetail,
   GlossaryReviewQueue,
   GlossaryReviewQueueItem,
@@ -47,6 +57,11 @@ export const glossaryKeys = {
   reviewQueue: ["glossary", "review-queue", "list"] as const,
   reviewSummary: ["glossary", "review-queue", "summary"] as const,
   proposal: (versionId: string) => ["glossary", "proposal", versionId] as const,
+  myProposals: ["glossary", "my-proposals"] as const,
+  overdue: ["glossary", "overdue"] as const,
+  /** Home asks one short page; the key carries its size so it never mixes with a longer list. */
+  overdueHome: ["glossary", "overdue", "home"] as const,
+  notices: ["glossary", "notices"] as const,
 };
 
 export const TERM_PAGE_SIZE = 50;
@@ -54,6 +69,9 @@ export const TERM_PAGE_SIZE = 50;
 export const VERSION_PAGE_SIZE = 100;
 export const HISTORY_PAGE_SIZE = 50;
 export const REVIEW_PAGE_SIZE = 50;
+export const PERSONAL_PAGE_SIZE = 50;
+/** Home shows at most this many rows per glossary task card. */
+export const HOME_ROWS = 5;
 /** The nav count pill asks again this often (and when the window regains focus). */
 export const REVIEW_SUMMARY_REFRESH_MS = 60_000;
 
@@ -99,6 +117,38 @@ export function useTerm(id: string) {
         throw new Error("GET /glossary/terms/{id} had no body");
       return data;
     },
+  });
+}
+
+/**
+ * The names of the terms with these ids that the caller may see (a hidden one is a 404 and is left
+ * out), for related terms the screen holds only as ids. Undefined until every answer is in.
+ */
+export function useTermNames(
+  ids: readonly string[],
+): ReadonlyMap<string, string> | undefined {
+  const api = useApi();
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: glossaryKeys.term(id),
+      queryFn: async (): Promise<GlossaryTerm> => {
+        const { data } = await api.GET("/api/v1/glossary/terms/{term_id}", {
+          params: { path: { term_id: id } },
+        });
+        if (data === undefined)
+          throw new Error("GET /glossary/terms/{id} had no body");
+        return data;
+      },
+      retry: false,
+    })),
+    combine: (results) =>
+      results.some((result) => result.isPending)
+        ? undefined
+        : new Map(
+            results.flatMap((result) =>
+              result.data ? [[result.data.id, result.data.name] as const] : [],
+            ),
+          ),
   });
 }
 
@@ -311,10 +361,11 @@ export function useProposeChange(termId: string) {
  * The proposals the caller may approve or reject, oldest first, in keyset pages ("Load more
  * proposals"). A caller without approve rights gets an empty page.
  */
-export function useReviewQueue() {
+export function useReviewQueue(enabled = true) {
   const api = useApi();
   return useCursorList<GlossaryReviewQueueItem, GlossaryReviewQueue>({
     queryKey: glossaryKeys.reviewQueue,
+    enabled,
     fetchPage: async (cursor) => {
       const { data } = await api.GET("/api/v1/glossary/review-queue", {
         params: {
@@ -336,10 +387,11 @@ export function useReviewQueue() {
  * above 99). Asked every 60 seconds and when the window regains focus; every glossary write
  * invalidates it with the other glossary queries.
  */
-export function useReviewQueueSummary() {
+export function useReviewQueueSummary(enabled = true) {
   const api = useApi();
   return useQuery({
     queryKey: glossaryKeys.reviewSummary,
+    enabled,
     queryFn: async (): Promise<number> => {
       const { data } = await api.GET("/api/v1/glossary/review-queue/summary");
       if (data === undefined)
@@ -352,10 +404,11 @@ export function useReviewQueueSummary() {
 }
 
 /** Everything the review page shows for one proposal; a hidden or unknown one is a 404. */
-export function useProposal(versionId: string) {
+export function useProposal(versionId: string, enabled = true) {
   const api = useApi();
   return useQuery({
     queryKey: glossaryKeys.proposal(versionId),
+    enabled,
     queryFn: async (): Promise<GlossaryProposalDetail> => {
       const { data } = await api.GET(
         "/api/v1/glossary/proposals/{version_id}",
@@ -404,6 +457,183 @@ export function useRejectProposal(versionId: string) {
       );
       if (data === undefined)
         throw new Error("POST /glossary/proposals/{id}/reject had no body");
+      return data;
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: glossaryKeys.all }),
+  });
+}
+
+/** The caller's own proposals, newest first, in keyset pages ("Load more proposals"). */
+export function useMyProposals() {
+  const api = useApi();
+  return useCursorList<GlossaryMyProposalItem, GlossaryMyProposals>({
+    queryKey: glossaryKeys.myProposals,
+    fetchPage: async (cursor) => {
+      const { data } = await api.GET("/api/v1/glossary/my-proposals", {
+        params: {
+          query: {
+            limit: PERSONAL_PAGE_SIZE,
+            ...(cursor === null ? {} : { cursor }),
+          },
+        },
+      });
+      if (data === undefined)
+        throw new Error("GET /glossary/my-proposals had no body");
+      return data;
+    },
+  });
+}
+
+/**
+ * Approved terms the caller owns or approves whose review date has passed, most overdue first, in
+ * keyset pages. Pass `enabled` false for a caller who neither proposes nor approves anywhere.
+ */
+export function useOverdue(enabled = true) {
+  const api = useApi();
+  return useCursorList<GlossaryOverdueItem, GlossaryOverdue>({
+    queryKey: glossaryKeys.overdue,
+    enabled,
+    fetchPage: async (cursor) => {
+      const { data } = await api.GET("/api/v1/glossary/overdue", {
+        params: {
+          query: {
+            limit: PERSONAL_PAGE_SIZE,
+            ...(cursor === null ? {} : { cursor }),
+          },
+        },
+      });
+      if (data === undefined)
+        throw new Error("GET /glossary/overdue had no body");
+      return data;
+    },
+  });
+}
+
+/** The first overdue terms for the Home card: one page of HOME_ROWS. */
+export function useOverdueHome(enabled: boolean) {
+  const api = useApi();
+  return useQuery({
+    queryKey: glossaryKeys.overdueHome,
+    enabled,
+    queryFn: async (): Promise<GlossaryOverdue> => {
+      const { data } = await api.GET("/api/v1/glossary/overdue", {
+        params: { query: { limit: HOME_ROWS } },
+      });
+      if (data === undefined)
+        throw new Error("GET /glossary/overdue had no body");
+      return data;
+    },
+  });
+}
+
+/**
+ * Decisions on the caller's proposals from the last 30 days that the caller has not dismissed,
+ * newest first: one page of HOME_ROWS for the Home card. In-app only; nothing is e-mailed.
+ */
+export function useNotices(enabled: boolean) {
+  const api = useApi();
+  return useQuery({
+    queryKey: glossaryKeys.notices,
+    enabled,
+    queryFn: async (): Promise<GlossaryNotices> => {
+      const { data } = await api.GET("/api/v1/glossary/notices", {
+        params: { query: { limit: HOME_ROWS } },
+      });
+      if (data === undefined)
+        throw new Error("GET /glossary/notices had no body");
+      return data;
+    },
+  });
+}
+
+/**
+ * Dismiss one decision notice. The row leaves the Home card at once; a failure puts it back. A
+ * success asks the server again, so a sixth notice moves up.
+ */
+export function useDismissNotice() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (versionId: string): Promise<void> => {
+      await api.POST("/api/v1/glossary/notices/{version_id}/dismiss", {
+        params: { path: { version_id: versionId } },
+      });
+    },
+    onMutate: async (versionId) => {
+      await queryClient.cancelQueries({ queryKey: glossaryKeys.notices });
+      const before = queryClient.getQueryData<GlossaryNotices>(
+        glossaryKeys.notices,
+      );
+      if (before !== undefined)
+        queryClient.setQueryData<GlossaryNotices>(glossaryKeys.notices, {
+          ...before,
+          items: before.items.filter((item) => item.version_id !== versionId),
+        });
+      return { before };
+    },
+    onError: (_error, _versionId, context) => {
+      if (context?.before !== undefined)
+        queryClient.setQueryData(glossaryKeys.notices, context.before);
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: glossaryKeys.notices }),
+  });
+}
+
+/**
+ * Confirm an approved term is still valid: the review date moves 12 months on, no new version.
+ * Every glossary query refreshes (the term, the lists, the Home cards).
+ */
+export function useConfirmTerm(termId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (): Promise<GlossaryTerm> => {
+      const { data } = await api.POST(
+        "/api/v1/glossary/terms/{term_id}/confirm",
+        { params: { path: { term_id: termId } }, body: null },
+      );
+      if (data === undefined)
+        throw new Error("POST /glossary/terms/{id}/confirm had no body");
+      return data;
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: glossaryKeys.all }),
+  });
+}
+
+/** Withdraw the caller's own pending proposal; it leaves the queue and the count. */
+export function useWithdrawProposal() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (versionId: string): Promise<GlossaryTerm> => {
+      const { data } = await api.POST(
+        "/api/v1/glossary/proposals/{version_id}/withdraw",
+        { params: { path: { version_id: versionId } } },
+      );
+      if (data === undefined)
+        throw new Error("POST /glossary/proposals/{id}/withdraw had no body");
+      return data;
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: glossaryKeys.all }),
+  });
+}
+
+/** Deprecate an approved term for good; it keeps answering at its address. */
+export function useDeprecateTerm(termId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (): Promise<GlossaryTerm> => {
+      const { data } = await api.POST(
+        "/api/v1/glossary/terms/{term_id}/deprecate",
+        { params: { path: { term_id: termId } }, body: null },
+      );
+      if (data === undefined)
+        throw new Error("POST /glossary/terms/{id}/deprecate had no body");
       return data;
     },
     onSuccess: () =>

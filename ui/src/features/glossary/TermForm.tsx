@@ -70,8 +70,10 @@ import {
   useProposeChange,
   useProposeTerm,
   useRelatedTermOptions,
+  useProposal,
   useSimilarTerms,
   useTerm,
+  useTermNames,
 } from "./api";
 import {
   ClassificationField,
@@ -274,10 +276,17 @@ function isClassification(value: string): value is Classification {
   return ["public", "internal", "confidential", "restricted"].includes(value);
 }
 
-/** The form values of an existing version (a change starts from the approved content). */
+/**
+ * The form values of an existing version: a change starts from the approved content, "Propose
+ * again" from the rejected one.
+ */
 export function valuesOfVersion(
   version: GlossaryTermVersion,
-  term: GlossaryTerm,
+  term: {
+    folder_id: string;
+    /** The related terms the caller can see, with their names. */
+    related?: readonly { id: string; name: string }[] | null;
+  },
   ownerLabel: string,
 ): TermFormValues {
   const ownerType = OWNER_TYPES.find((type) => type === version.owner.type);
@@ -420,10 +429,16 @@ type FormMode =
 export function TermForm({
   mode,
   initial,
+  baseline = initial,
   folderOptions,
 }: {
   mode: FormMode;
   initial: TermFormValues;
+  /**
+   * What a change is measured against for the change hint: the approved content. It differs from
+   * `initial` when "Propose again" pre-fills a rejected change.
+   */
+  baseline?: TermFormValues;
   /** The folders a new term may go to (a change keeps its folder). */
   folderOptions?: readonly Folder[];
 }) {
@@ -468,7 +483,9 @@ export function TermForm({
   // The change hint: what the server would make of this change (no write).
   const body = bodyOf(values);
   const checkBody = useDebouncedValue(
-    mode.kind === "change" && mode.term.current_version !== null && dirty
+    mode.kind === "change" &&
+      mode.term.current_version !== null &&
+      fingerprint(values) !== fingerprint(baseline)
       ? body
       : null,
     CHECK_DEBOUNCE_MS,
@@ -1031,16 +1048,49 @@ const GLOSSARY_CRUMBS = [
   { label: glossaryCopy.title, to: "/glossary/terms" },
 ];
 
+/**
+ * "Propose again": the caller's rejected proposal `again` (a version id), read through the proposal
+ * detail, with the names of its related terms the caller can see. `ready` is false while it loads;
+ * `version` is null without `again`, for a proposal that is not rejected, or when it cannot be read
+ * (the form then starts as it would without it).
+ */
+function useRejectedProposal(again: string | undefined) {
+  const detail = useProposal(again ?? "", again !== undefined);
+  const rejected =
+    detail.data?.proposal.state === "rejected" ? detail.data : null;
+  const names = useTermNames(rejected?.proposal.related_term_ids ?? []);
+  if (again === undefined) return { ready: true, version: null } as const;
+  if (detail.isPending || (rejected !== null && names === undefined))
+    return { ready: false, version: null } as const;
+  if (rejected === null || names === undefined)
+    return { ready: true, version: null } as const;
+  return {
+    ready: true,
+    version: rejected.proposal,
+    folderId: rejected.folder_id,
+    related: [...names].map(([id, name]) => ({ id, name })),
+  } as const;
+}
+
 /** /glossary/terms/new: shown to callers who may propose somewhere. */
-export function NewTermPage({ folder }: { folder?: string }) {
+export function NewTermPage({
+  folder,
+  again,
+}: {
+  folder?: string;
+  /** A rejected new term of the caller's whose values pre-fill the form. */
+  again?: string;
+}) {
   const held = useHeldAccess();
   const me = useMe();
   const folders = useFolderList();
+  const rejected = useRejectedProposal(again);
   const title = copy.newTitle;
   if (
     held.data === undefined ||
     me.data === undefined ||
-    folders.data === undefined
+    folders.data === undefined ||
+    !rejected.ready
   )
     return (
       <FormPage title={title} breadcrumbs={GLOSSARY_CRUMBS}>
@@ -1065,11 +1115,25 @@ export function NewTermPage({ folder }: { folder?: string }) {
     id: me.data.principal_id,
     label: me.data.display_name,
   };
+  const prefill =
+    rejected.version === null
+      ? null
+      : valuesOfVersion(
+          rejected.version,
+          {
+            // The rejected term's folder, when the caller may still propose there.
+            folder_id: options.some((option) => option.id === rejected.folderId)
+              ? rejected.folderId
+              : preselected,
+            related: rejected.related,
+          },
+          rejected.version.owner.id,
+        );
   return (
     <FormPage title={title} breadcrumbs={GLOSSARY_CRUMBS}>
       <TermForm
         mode={{ kind: "new" }}
-        initial={emptyValues(preselected, owner)}
+        initial={prefill ?? emptyValues(preselected, owner)}
         folderOptions={options}
       />
     </FormPage>
@@ -1077,9 +1141,17 @@ export function NewTermPage({ folder }: { folder?: string }) {
 }
 
 /** /glossary/terms/$termId/edit: a change to an approved term, for proposers in its folder. */
-export function ChangeTermPage({ termId }: { termId: string }) {
+export function ChangeTermPage({
+  termId,
+  again,
+}: {
+  termId: string;
+  /** A rejected change of the caller's to this term whose values pre-fill the form. */
+  again?: string;
+}) {
   const term = useTerm(termId);
   const caps = useTermFolderCapabilities(term.data?.folder_id);
+  const rejected = useRejectedProposal(again);
   const version = term.data
     ? (term.data.current_version ?? term.data.proposal)
     : null;
@@ -1098,7 +1170,7 @@ export function ChangeTermPage({ termId }: { termId: string }) {
         onRetry={() => void term.refetch()}
       />
     );
-  if (term.data === undefined || caps.isPending)
+  if (term.data === undefined || caps.isPending || !rejected.ready)
     return <Skeleton label={glossaryCopy.loadingTerm} rows={6} />;
   const data = term.data;
   const crumbs = [
@@ -1112,13 +1184,23 @@ export function ChangeTermPage({ termId }: { termId: string }) {
         <NotAvailable what={copy.notAvailableChange} />
       </FormPage>
     );
+  const approved = valuesOfVersion(version, data, version.owner.id);
   return (
     <FormPage title={title} breadcrumbs={crumbs}>
       <TermForm
         key={version.id}
         mode={{ kind: "change", term: data, version }}
         // The owner's label is its id until identity names it (OwnerField shows the name then).
-        initial={valuesOfVersion(version, data, version.owner.id)}
+        initial={
+          rejected.version?.term_id === data.id
+            ? valuesOfVersion(
+                rejected.version,
+                { folder_id: data.folder_id, related: rejected.related },
+                rejected.version.owner.id,
+              )
+            : approved
+        }
+        baseline={approved}
       />
     </FormPage>
   );

@@ -26,6 +26,8 @@ import { Route as AppContractsNewRouteImport } from './routes/_app/contracts/new
 import { Route as AppFoldersIndexRouteImport } from './routes/_app/folders/index'
 import { Route as AppFoldersFolderIdRouteImport } from './routes/_app/folders/$folderId'
 import { Route as AppGlossaryIndexRouteImport } from './routes/_app/glossary/index'
+import { Route as AppGlossaryOverdueRouteImport } from './routes/_app/glossary/overdue'
+import { Route as AppGlossaryProposalsRouteImport } from './routes/_app/glossary/proposals'
 import { Route as AppGovernanceDriftRouteImport } from './routes/_app/governance/drift'
 import { Route as AppGovernanceDryRunRouteImport } from './routes/_app/governance/dry-run'
 import { Route as AppRuleSetsIndexRouteImport } from './routes/_app/rule-sets/index'
@@ -152,6 +154,16 @@ const AppFoldersFolderIdRoute = AppFoldersFolderIdRouteImport.update({
 const AppGlossaryIndexRoute = AppGlossaryIndexRouteImport.update({
   id: '/glossary/',
   path: '/glossary/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppGlossaryOverdueRoute = AppGlossaryOverdueRouteImport.update({
+  id: '/glossary/overdue',
+  path: '/glossary/overdue',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppGlossaryProposalsRoute = AppGlossaryProposalsRouteImport.update({
+  id: '/glossary/proposals',
+  path: '/glossary/proposals',
   getParentRoute: () => AppRoute,
 } as any)
 const AppGovernanceDriftRoute = AppGovernanceDriftRouteImport.update({
@@ -406,6 +418,8 @@ export interface FileRoutesByFullPath {
   '/contracts/$contractId': typeof AppContractsContractIdRouteWithChildren
   '/contracts/new': typeof AppContractsNewRoute
   '/folders/$folderId': typeof AppFoldersFolderIdRouteWithChildren
+  '/glossary/overdue': typeof AppGlossaryOverdueRoute
+  '/glossary/proposals': typeof AppGlossaryProposalsRoute
   '/governance/drift': typeof AppGovernanceDriftRoute
   '/governance/dry-run': typeof AppGovernanceDryRunRoute
   '/rule-sets/$ruleSetId': typeof AppRuleSetsRuleSetIdRoute
@@ -465,6 +479,8 @@ export interface FileRoutesByTo {
   '/account/tokens': typeof AppAccountTokensRoute
   '/cards/$cardId': typeof AppCardsCardIdRoute
   '/contracts/new': typeof AppContractsNewRoute
+  '/glossary/overdue': typeof AppGlossaryOverdueRoute
+  '/glossary/proposals': typeof AppGlossaryProposalsRoute
   '/governance/drift': typeof AppGovernanceDriftRoute
   '/governance/dry-run': typeof AppGovernanceDryRunRoute
   '/rule-sets/$ruleSetId': typeof AppRuleSetsRuleSetIdRoute
@@ -527,6 +543,8 @@ export interface FileRoutesById {
   '/_app/contracts/$contractId': typeof AppContractsContractIdRouteWithChildren
   '/_app/contracts/new': typeof AppContractsNewRoute
   '/_app/folders/$folderId': typeof AppFoldersFolderIdRouteWithChildren
+  '/_app/glossary/overdue': typeof AppGlossaryOverdueRoute
+  '/_app/glossary/proposals': typeof AppGlossaryProposalsRoute
   '/_app/governance/drift': typeof AppGovernanceDriftRoute
   '/_app/governance/dry-run': typeof AppGovernanceDryRunRoute
   '/_app/rule-sets/$ruleSetId': typeof AppRuleSetsRuleSetIdRoute
@@ -590,6 +608,8 @@ export interface FileRouteTypes {
     | '/contracts/$contractId'
     | '/contracts/new'
     | '/folders/$folderId'
+    | '/glossary/overdue'
+    | '/glossary/proposals'
     | '/governance/drift'
     | '/governance/dry-run'
     | '/rule-sets/$ruleSetId'
@@ -649,6 +669,8 @@ export interface FileRouteTypes {
     | '/account/tokens'
     | '/cards/$cardId'
     | '/contracts/new'
+    | '/glossary/overdue'
+    | '/glossary/proposals'
     | '/governance/drift'
     | '/governance/dry-run'
     | '/rule-sets/$ruleSetId'
@@ -710,6 +732,8 @@ export interface FileRouteTypes {
     | '/_app/contracts/$contractId'
     | '/_app/contracts/new'
     | '/_app/folders/$folderId'
+    | '/_app/glossary/overdue'
+    | '/_app/glossary/proposals'
     | '/_app/governance/drift'
     | '/_app/governance/dry-run'
     | '/_app/rule-sets/$ruleSetId'
@@ -886,6 +910,20 @@ declare module '@tanstack/react-router' {
       path: '/glossary'
       fullPath: '/glossary/'
       preLoaderRoute: typeof AppGlossaryIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/glossary/overdue': {
+      id: '/_app/glossary/overdue'
+      path: '/glossary/overdue'
+      fullPath: '/glossary/overdue'
+      preLoaderRoute: typeof AppGlossaryOverdueRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/glossary/proposals': {
+      id: '/_app/glossary/proposals'
+      path: '/glossary/proposals'
+      fullPath: '/glossary/proposals'
+      preLoaderRoute: typeof AppGlossaryProposalsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/governance/drift': {
@@ -1279,6 +1317,8 @@ interface AppRouteChildren {
   AppContractsContractIdRoute: typeof AppContractsContractIdRouteWithChildren
   AppContractsNewRoute: typeof AppContractsNewRoute
   AppFoldersFolderIdRoute: typeof AppFoldersFolderIdRouteWithChildren
+  AppGlossaryOverdueRoute: typeof AppGlossaryOverdueRoute
+  AppGlossaryProposalsRoute: typeof AppGlossaryProposalsRoute
   AppGovernanceDriftRoute: typeof AppGovernanceDriftRoute
   AppGovernanceDryRunRoute: typeof AppGovernanceDryRunRoute
   AppRuleSetsRuleSetIdRoute: typeof AppRuleSetsRuleSetIdRoute
@@ -1318,6 +1358,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppContractsContractIdRoute: AppContractsContractIdRouteWithChildren,
   AppContractsNewRoute: AppContractsNewRoute,
   AppFoldersFolderIdRoute: AppFoldersFolderIdRouteWithChildren,
+  AppGlossaryOverdueRoute: AppGlossaryOverdueRoute,
+  AppGlossaryProposalsRoute: AppGlossaryProposalsRoute,
   AppGovernanceDriftRoute: AppGovernanceDriftRoute,
   AppGovernanceDryRunRoute: AppGovernanceDryRunRoute,
   AppRuleSetsRuleSetIdRoute: AppRuleSetsRuleSetIdRoute,

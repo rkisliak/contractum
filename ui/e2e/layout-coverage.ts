@@ -112,6 +112,12 @@ export const ROUTES: Record<string, (d: Demo) => (string | null)[]> = {
   "glossary/terms/$termId/history": (d) => [
     `/glossary/terms/${d.term.id}/history`,
   ],
+  // The admin's own proposals (the demo change to "Order total" waits, so a row menu offers
+  // Withdraw proposal).
+  "glossary/proposals": () => ["/glossary/proposals"],
+  // Empty on a live stack (a review date cannot be in the past); layout.spec.ts also measures it
+  // with overdue rows answered in the browser.
+  "glossary/overdue": () => ["/glossary/overdue"],
   "glossary/review/index": () => ["/glossary/review"],
   // The demo change to "Order total" waiting for review (a breaking change with a diff).
   "glossary/review/$versionId": (d) => [`/glossary/review/${d.proposal}`],
@@ -211,6 +217,15 @@ export const OVERLAYS: Record<string, RegExp[]> = {
   "features/glossary/ApproveDialog.tsx": [/^Approve .+/],
   "features/glossary/RejectDialog.tsx": [/^Reject .+/],
   "features/glossary/GlossaryPage.tsx": [/^Filters$/],
+  // Opened from the term page's More actions (and the overdue rows layout.spec.ts answers).
+  "features/glossary/ConfirmValidDialog.tsx": [/^Confirm .+ is still valid\?$/],
+  // My proposals: the row menu and its withdraw confirmation (the demo change to Order total).
+  "features/glossary/MyProposalsPage.tsx": [
+    /^menu Actions for .+/,
+    /^Withdraw the proposal for .+\?$/,
+  ],
+  // The overdue rows' menu (Propose change), on rows layout.spec.ts answers in the browser.
+  "features/glossary/OverduePage.tsx": [/^menu Actions for .+/],
   // The leave confirmation of the term form, opened by hand in layout.spec.ts and volume.spec.ts
   // (the crawl never edits a form): a typed name, then "Discard proposal".
   "features/glossary/TermForm.tsx": [/^Leave without submitting\?$/],
@@ -371,6 +386,9 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
   "glossary/terms/$termId/history": (v) => [
     `/glossary/terms/${v.longTerm.id}/history`,
   ],
+  // The volume long proposal is the admin's own.
+  "glossary/proposals": () => ["/glossary/proposals"],
+  "glossary/overdue": () => ["/glossary/overdue"],
   "glossary/review/index": () => ["/glossary/review"],
   // A new term with the longest name, meaning and values, waiting for review.
   "glossary/review/$versionId": (v) => [`/glossary/review/${v.longProposal}`],

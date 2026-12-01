@@ -69,3 +69,29 @@
   flex-wrap: wrap;
   gap: var(--spacing-2);
 }
+
+/* Line 2 of a rejected row's State cell: the full reason, which wraps. */
+.reason {
+  margin: 0;
+  color: var(--color-body);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+/* "3 days overdue": warning text with its calendar icon, under the review date. */
+.overdue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  color: var(--color-fg-warning);
+  white-space: nowrap;
+}
+
+/* A row's actions side by side, level with each other, at the end of the row. */
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-2);
+}

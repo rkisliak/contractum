@@ -261,6 +261,40 @@ A term has at most one change waiting for review. If one is already waiting, the
 you submit, and your edits stay in the form. Renaming a term is a minor change, and the new name
 must not be taken in the folder chain.
 
+### Follow your proposals
+
+The Glossary pages have tabs under the title. **Terms** is always there. **My proposals** appears
+when you may propose terms, and **Review overdue** when you may propose or approve terms. With
+**Terms** alone, no tabs are shown.
+
+**My proposals** lists every term and change you proposed, newest first. Each row shows the term,
+**New term** or the version the change applies to, the kind of change, the scope, the state and the
+date of the last update. The state is **Proposed**, **Approved**, **Rejected** or **Withdrawn**. A
+rejected proposal shows the reason under its state, in full.
+
+The menu at the end of a row, **Actions for** the term name, offers what you can still do:
+
+- **Withdraw proposal** takes back a proposal that is still waiting. Confirm with **Withdraw
+  proposal**, or keep it with **Keep proposal**. It leaves the review queue, and you can propose the
+  term again later.
+- **Propose again** opens the form filled in with the values of a rejected proposal. Change what the
+  reason asks for, then submit it again.
+
+A row with nothing left to do has no menu.
+
+### Keep terms current
+
+Every approved term has a review date. When it passes, the term shows **Review overdue**, but it
+stays usable. **Review overdue** lists the terms you own, yourself or through a group, and the
+terms in folders where you approve terms, most overdue first. Each row shows the scope, the owner,
+the review date and how many days it is overdue.
+
+To keep a term that is still right, select **Confirm still valid** in its row. The dialog says
+that no new version is created and names the next review date, 12 months from today. Select
+**Confirm still valid** to move the date, or **Keep current date** to leave it. The term's owner, a
+member of the owner group, an approver of its folder and a Global admin may confirm it. If the term
+needs a change instead, open the row menu and select **Propose change**.
+
 ### Which terms you see
 
 You see the approved terms of every folder you can read. You also see the terms of the folders

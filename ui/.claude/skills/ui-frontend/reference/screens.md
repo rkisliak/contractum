@@ -275,6 +275,32 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   ("Reload proposal"), `self-approval-refused` and `classification-downgrade-refused` to the fixed
   copy, anything else to `ProblemAlert`; success toasts and returns to the queue. Every decision
   invalidates the `glossary` keys (queue, count, proposal, term).
+- `GlossaryListHeader` (exported from `GlossaryPage.tsx`) is the shared head of the list tabs:
+  the "Glossary" `PageHeader` with "Propose term" (`ProposeTermLink`), a `TabNav` "Glossary
+  sections" from `glossaryTabs({ propose, approve })` (Terms always, My proposals with
+  `glossary:propose` anywhere, Review overdue with propose or approve; a lone Terms renders no
+  bar) and an optional tab description under it. The nav entry Terms stays current through its
+  `activeFor`.
+- `MyProposalsPage` (`/glossary/proposals`, `useMyProposals`, "Load more proposals"): Term (link
+  to the term page, line 2 "New term" or "Change to version x.y"), Change, Scope, State
+  (`TermBadges`, a rejected row adds "Reason: {text}") and Updated (decision, else submission
+  date); the row `Menu` "Actions for {name}" holds "Propose again" for a rejected row and
+  "Withdraw proposal" (danger) while `withdrawable`, and is left out when empty. `WithdrawDialog`
+  ("Withdraw the proposal for {name}?", `useWithdrawProposal`) is shared with the term page.
+  "Propose again" navigates with `?again=<versionId>`: `/glossary/terms/$termId/edit` for a
+  rejected change to an approved term, else `/glossary/terms/new?folder=`. The form reads the
+  rejected version through `useProposal` and the related term names through `useTermNames` (a
+  hidden one is left out); a change measures the change hint against the approved values
+  (`TermForm baseline`).
+- `OverduePage` (`/glossary/overdue`, `useOverdue`, "Load more terms"): Term, Scope, Owner
+  (`OwnerName`), Review by (`OverdueBy`: the date, then "{n} days overdue" in `fg-warning` with
+  `CalendarClock`) and the action cell: a secondary "Confirm still valid" and, only where
+  `proposableFolders` allows, the row `Menu` with "Propose change". A live stack cannot hold a
+  past review date, so `e2e/layout.spec.ts` answers overdue rows in the browser to measure it.
+- `ConfirmValidDialog` (Dialog 448, `useConfirmTerm`): "Confirm {name} is still valid?", "No new
+  version is created. The next review date becomes {date}." (`inTwelveMonths`), "Confirm still
+  valid" and "Keep current date"; it stays open on failure and toasts the date the server stored.
+  The term page, the Overdue list and Home share it.
 
 ## Subscriber cards
 

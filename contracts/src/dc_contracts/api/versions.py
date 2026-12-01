@@ -303,7 +303,7 @@ def _by_precedence_descending(a: ContractVersion, b: ContractVersion) -> int:
     return compare_semver(parts_of(b), parts_of(a))
 
 
-async def _visible_version(
+async def visible_version(
     request: Request, session: AsyncSession, contract_id: uuid.UUID, ref: str
 ) -> tuple[Contract, ContractVersion]:
     """The contract and the visible version ``ref`` names, or the one 404 for everything else."""
@@ -481,7 +481,7 @@ async def get_contract_version_metadata(
     session: Annotated[AsyncSession, Depends(read_session)],
 ) -> ContractVersionMetadataOut:
     """The metadata of one visible version, by ``latest`` or SemVer."""
-    contract, version = await _visible_version(request, session, contract_id, ref)
+    contract, version = await visible_version(request, session, contract_id, ref)
     _add_deprecation_headers(response, version)
     return _metadata_out(contract_id, version, await latest_parts(session, contract))
 
@@ -522,7 +522,7 @@ async def get_contract_version(
     session: Annotated[AsyncSession, Depends(read_session)],
 ) -> Response:
     """One published version of the contract, by ``latest`` or SemVer."""
-    _contract, version = await _visible_version(request, session, contract_id, ref)
+    _contract, version = await visible_version(request, session, contract_id, ref)
     # Authorization already ran, so Accept is only looked at for a caller who may read it.
     target = negotiate(request.headers.get("accept"), version.media_type)
     # Revalidation comes after authorization, visibility and the 406 decision, so a conditional
@@ -583,7 +583,7 @@ async def get_contract_version_validation_report(
     session: Annotated[AsyncSession, Depends(read_session)],
 ) -> ContractValidationReportOut | Response:
     """The stored report a visible version was published with, by ``latest`` or SemVer."""
-    _contract, version = await _visible_version(request, session, contract_id, ref)
+    _contract, version = await visible_version(request, session, contract_id, ref)
     run_id, version_id, semver = version.validation_run_id, version.id, parts_of(version).text
     content_sha256 = version.content_sha256
     # The rows are read: end the transaction before the network call holds the request.

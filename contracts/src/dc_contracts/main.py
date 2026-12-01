@@ -24,6 +24,8 @@ from dc_contracts.api.governance import router as governance_router
 from dc_contracts.api.settings import TestEmailLimiter
 from dc_contracts.api.settings import router as settings_router
 from dc_contracts.api.templates import router as templates_router
+from dc_contracts.api.term_usage import contracts_router as term_usage_contracts_router
+from dc_contracts.api.term_usage import glossary_router as term_usage_glossary_router
 from dc_contracts.api.versions import router as versions_router
 from dc_contracts.delivery import notifier_hook
 from dc_contracts.glossary.detector import detector_hook
@@ -69,6 +71,8 @@ def create_contracts_app(
             governance_router,
             settings_router,
             glossary_router,
+            term_usage_glossary_router,
+            term_usage_contracts_router,
             glossary_candidates_router,
         ],
         internal_routers=[

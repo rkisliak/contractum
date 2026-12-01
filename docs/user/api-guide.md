@@ -205,6 +205,38 @@ An owner can also act on a published version:
 - **Unpublish** hides a version from everyone except owners. The current Latest cannot be
   unpublished. **Republish** brings it back as a Preview or older version.
 
+### Read the meanings of a version
+
+One call returns what every bound column of a published version means:
+
+```text
+GET /api/v1/contracts/contracts/{contract_id}/versions/latest/meanings
+GET /api/v1/contracts/contracts/{contract_id}/versions/1.4.0/meanings
+```
+
+```json
+{"contract_id": "019b...", "version_id": "019b...", "semver": "1.4.0",
+ "bindings": [{"pointer": "/schema/0/properties/2",
+               "binding_pointer": "/schema/0/properties/2/authoritativeDefinitions/0/url",
+               "column": "order_total", "term_id": "019b2c4d-7e8f-7a1b-9c2d-3e4f5a6b7c8d",
+               "major": 1, "version": "1.2", "recorded": true, "state": "approved",
+               "available": true, "name": "Order Total",
+               "meaning": "The amount the customer pays, tax included.",
+               "logical_type": "number", "classification": "internal"}]}
+```
+
+- You need the same access as for the version's document. An unpublished version answers 404
+  to a reader, like its document. Each answer is recorded as a read of the contract.
+- `version` is the term version the binding resolved to when the version was published, and
+  `recorded` is true. A version published before bindings were recorded is resolved at the time
+  of the call, with `recorded` false.
+- `state` is the term's state for the pinned major today: `approved`, `superseded`,
+  `deprecated`, `proposed` or `not_found`. A term outside the contract's folder or the folders
+  above it is `not_found`.
+- `name`, `meaning`, `logical_type` and `classification` are set only for terms you may read.
+  For any other term `available` is false and the four fields are null.
+- Bindings are listed in document order.
+
 ## Choose the document format
 
 Contracts are ODCS documents in YAML or JSON. A version fetch returns the exact stored bytes with
@@ -902,6 +934,37 @@ POST /api/v1/glossary/term-matches
 - Each distinct binding is answered once, in the order you sent them. `bindings` takes at most
   1000 entries, and `major` is a whole number from 1 to 999999. More, or another value, is 422
   `validation-error`.
+
+### Where a term is used
+
+Before you change a term, list the published contracts that bind it:
+
+```text
+GET /api/v1/glossary/terms/{term_id}/usage?limit=50
+```
+
+```json
+{"items": [{"contract_id": "019b...", "odcs_id": "urn:dc:orders", "folder_id": "019b...",
+            "name": "Orders",
+            "newest": {"version_id": "019b...", "semver": "2.1.0",
+                       "columns": [{
+                         "pointer": "/schema/0/properties/2",
+                         "binding_pointer": "/schema/0/properties/2/authoritativeDefinitions/0/url",
+                         "column": "order_total", "major": 1, "resolved_version": "1.2"}]},
+            "older": [{"version_id": "019b...", "semver": "2.0.0", "majors": [1]}],
+            "more_versions": false}],
+ "next_cursor": null}
+```
+
+- You need to be allowed to read the term. A term you may not read answers 404, like a term
+  that does not exist.
+- Only contracts in folders where you may read published versions are listed. A term at ROOT
+  shows only the contracts inside your own Organizations.
+- Each contract lists the bound columns of its newest published version that binds the term,
+  then up to 20 older binding versions. `more_versions` is true when there are more.
+  Unpublished versions and deleted contracts are left out.
+- Contracts come in id order, `limit` is 1 to 100 (default 50), and `next_cursor` gets the next
+  page. The answer has no total and no count.
 
 ### Make binding mandatory
 

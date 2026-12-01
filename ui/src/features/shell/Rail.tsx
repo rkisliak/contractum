@@ -10,7 +10,13 @@ import { Tooltip } from "@/components/Tooltip";
 import { useHeldAccess } from "@/features/access/useHeldAccess";
 import { cx } from "@/lib/cx";
 import { AccountMenu } from "./AccountMenu";
-import { countLabel, isCurrent, visibleSections, type NavEntry } from "./nav";
+import {
+  countedName,
+  countLabel,
+  isCurrent,
+  visibleSections,
+  type NavEntry,
+} from "./nav";
 import styles from "./Rail.module.css";
 
 export function Rail({
@@ -134,10 +140,7 @@ function CountedRailItem({
   useCount: () => number | undefined;
 }) {
   const count = countLabel(useCount());
-  const waiting =
-    count === null
-      ? null
-      : (entry.countName?.(count) ?? `${entry.label}, ${count}`);
+  const waiting = count === null ? null : countedName(entry, count);
   return <RailItem {...props} waiting={waiting} />;
 }
 

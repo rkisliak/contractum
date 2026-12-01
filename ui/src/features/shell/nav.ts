@@ -53,8 +53,11 @@ export type NavEntry = {
    * marks the entry's section with a dot. Called only while the entry is visible.
    */
   useCount?: () => number | undefined;
-  /** The link's accessible name with the count shown ("Review queue, 3 waiting"). */
-  countName?: (count: string) => string;
+  /**
+   * The word after the count in the link's name: "waiting" names the link "Review queue, 3
+   * waiting" (the visible label and pill, plus hidden words, so the name contains what is shown).
+   */
+  countUnit?: string;
 };
 
 export type NavSection = {
@@ -131,7 +134,7 @@ export const NAV_SECTIONS: NavSection[] = [
         // Shown wherever the caller may approve terms; the count is the server's, capped at 100.
         visible: anyOf("glossary:approve"),
         useCount: () => useReviewQueueSummary().data,
-        countName: glossaryCopy.review.navWaiting,
+        countUnit: glossaryCopy.review.navUnit,
       },
     ],
   },
@@ -269,6 +272,14 @@ export function isCurrent(
   return [entry.to, ...(entry.activeFor ?? [])].some(
     (route) => pathname === route || pathname.startsWith(`${route}/`),
   );
+}
+
+/** The entry's name with a count: "Review queue, 3 waiting". */
+export function countedName(
+  entry: Pick<NavEntry, "label" | "countUnit">,
+  count: string,
+): string {
+  return `${entry.label}, ${count}${entry.countUnit ? ` ${entry.countUnit}` : ""}`;
 }
 
 /** The count as the pill shows it: nothing at 0 or while unknown, "99+" above 99. */

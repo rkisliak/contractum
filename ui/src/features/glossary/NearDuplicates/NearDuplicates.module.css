@@ -26,3 +26,8 @@
   gap: var(--spacing-1) var(--spacing-2);
   overflow-wrap: anywhere;
 }
+
+/* In a card of its own (the review page's Similar terms) the rows sit 16px apart, like facts. */
+.spaced {
+  gap: var(--spacing-4);
+}

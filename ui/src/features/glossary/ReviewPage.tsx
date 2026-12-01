@@ -138,6 +138,7 @@ export function ReviewPage({ versionId }: { versionId: string }) {
                 to={detail.proposal}
                 fromLabel={detail.base.version}
                 toLabel={detail.proposal.version}
+                captionHidden
               />
             </Card>
           )}

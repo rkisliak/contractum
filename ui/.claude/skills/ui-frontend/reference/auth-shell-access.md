@@ -112,9 +112,12 @@ activeFor? }`, with `access` the `HeldAccess` from `useHeldAccess`. `activeFor` 
   holds the first); `glossary:list` is a baseline permission and never shows it.
 - Glossary > Review queue (`Inbox`) is shown with `glossary:approve` anywhere. An entry may carry
   `useCount` (a hook, called only while the entry is visible, one component per entry so the hook
-  order never changes) and `countName`: the `Sidebar` shows the count as a pill (14/500
+  order never changes) and `countUnit`: the `Sidebar` shows the count as a pill (14/500
   fg-brand-strong on brand-softer, min 20 x 20px, not rendered at 0 or while unknown, "99+" above
-  99, `countLabel`) and names the link "Review queue, 3 waiting". The Review queue count is
+  99, `countLabel`) and names the link `countedName` ("Review queue, 3 waiting"). A space text node
+  sits between the label and the pill, so the visible text "Review queue 3" stays inside the name
+  (axe `label-content-name-mismatch`); hidden words in a `VisuallyHidden` would not work, because
+  Chrome puts spaces around an out-of-flow span ("Review queue , 3"). The Review queue count is
   `useReviewQueueSummary` (refetch every 60 s and on focus, invalidated with every glossary key).
 - `visible` only hides. Gate on `holdsAny(access, ...)` with the permission the area's first
   request needs, never on a baseline principal permission (`audit:list`, `group:list`,

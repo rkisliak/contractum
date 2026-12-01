@@ -3,12 +3,14 @@
 // terms) shows each value, and a value only one side has carries the word "Added" or "Removed",
 // never colour alone. The meaning shows both texts in full. At 768px and up it is a table
 // "Field | {from} | {to}"; below, each field is a block with "Before" and "After". Values render
-// as text. The review page reuses it.
+// as text. The review page reuses it inside its Changes card, with the caption for screen readers
+// only.
 import type { ReactNode } from "react";
 import type { GlossaryTermVersion } from "@/api/types";
 import { Badge } from "@/components/Badge";
 import { StatusBadge } from "@/components/Badge/status";
 import { DataTable, type Column } from "@/components/DataTable";
+import { VisuallyHidden } from "@/components/VisuallyHidden";
 import { isNotFound } from "@/lib/unexpected";
 import { useTerm } from "../api";
 import { glossaryCopy, termFieldLabel, TERM_FIELD_LABELS } from "../copy";
@@ -173,6 +175,7 @@ export function TermDiff({
   fromLabel,
   toLabel,
   relatedNames = new Map(),
+  captionHidden = false,
 }: {
   from: DiffVersion;
   to: DiffVersion;
@@ -181,6 +184,8 @@ export function TermDiff({
   toLabel: string;
   /** Names of related terms the page already knows (id -> name). */
   relatedNames?: ReadonlyMap<string, string>;
+  /** Keep the caption for screen readers only, under a card that already names the diff. */
+  captionHidden?: boolean;
 }) {
   const fields = changedFields(from, to);
   if (fields.length === 0)
@@ -224,13 +229,18 @@ export function TermDiff({
       <div className={styles.wide}>
         <DataTable
           caption={copy.caption(fromLabel, toLabel)}
+          captionHidden={captionHidden}
           columns={columns}
           rows={fields}
           getRowId={(field) => field}
         />
       </div>
       <div className={styles.narrow}>
-        <p className={styles.caption}>{copy.caption(fromLabel, toLabel)}</p>
+        {captionHidden ? (
+          <VisuallyHidden>{copy.caption(fromLabel, toLabel)}</VisuallyHidden>
+        ) : (
+          <p className={styles.caption}>{copy.caption(fromLabel, toLabel)}</p>
+        )}
         <ul className={styles.blocks}>
           {fields.map((field) => (
             <li key={field} className={styles.block}>

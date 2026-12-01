@@ -6,7 +6,13 @@ import {
 } from "@/features/access/permissionRegistry";
 import { heldAccess } from "@/features/access/useHeldAccess";
 import { makeMe } from "@/test/renderApp";
-import { countLabel, isCurrent, NAV_SECTIONS, visibleSections } from "./nav";
+import {
+  countedName,
+  countLabel,
+  isCurrent,
+  NAV_SECTIONS,
+  visibleSections,
+} from "./nav";
 
 function entryIds(sections: ReturnType<typeof visibleSections>): string[] {
   return sections.flatMap((section) =>
@@ -216,7 +222,7 @@ describe("navigation registry", () => {
       (entry) => entry.id === "glossary-review",
     );
     if (review === undefined) throw new Error("no Review queue entry");
-    expect(review.countName?.("3")).toBe("Review queue, 3 waiting");
+    expect(countedName(review, "3")).toBe("Review queue, 3 waiting");
     expect(review.useCount).toBeTypeOf("function");
     expect(isCurrent(review, "/glossary/review")).toBe(true);
     expect(isCurrent(review, "/glossary/review/v-1")).toBe(true);

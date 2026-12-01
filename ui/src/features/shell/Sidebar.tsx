@@ -10,7 +10,13 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useHeldAccess } from "@/features/access/useHeldAccess";
 import { cx } from "@/lib/cx";
 import { GlobalSearch } from "./GlobalSearch";
-import { countLabel, isCurrent, visibleSections, type NavEntry } from "./nav";
+import {
+  countedName,
+  countLabel,
+  isCurrent,
+  visibleSections,
+  type NavEntry,
+} from "./nav";
 import styles from "./Sidebar.module.css";
 
 export function Sidebar({
@@ -115,11 +121,9 @@ function EntryLink({
       to={entry.to}
       className={cx(styles.item, current && styles.current)}
       aria-current={current ? "page" : undefined}
-      aria-label={
-        count === null
-          ? undefined
-          : (entry.countName?.(count) ?? `${entry.label}, ${count}`)
-      }
+      // "Review queue, 3 waiting": it holds the visible label and count in their order, so the
+      // name contains what is shown (WCAG 2.5.3, label in name).
+      aria-label={count === null ? undefined : countedName(entry, count)}
       onClick={onNavigate}
     >
       <Icon
@@ -130,9 +134,10 @@ function EntryLink({
       />
       <span>{entry.label}</span>
       {count === null ? null : (
-        <span className={styles.count} aria-hidden="true">
-          {count}
-        </span>
+        <>
+          {/* Keeps "Review queue 3" apart in the visible text (the flex row shows no space). */}{" "}
+          <span className={styles.count}>{count}</span>
+        </>
       )}
     </Link>
   );

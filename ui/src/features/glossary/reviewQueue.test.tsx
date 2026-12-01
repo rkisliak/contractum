@@ -85,7 +85,7 @@ describe("Review queue navigation", () => {
     const link = await within(nav).findByRole("link", { name: "Review queue" });
     expect(link).toHaveAttribute("href", "/glossary/review");
     expect(link).toHaveAttribute("aria-current", "page");
-    expect(within(link).queryByText("0")).toBeNull();
+    expect(link).toHaveTextContent(/^Review queue$/);
   });
 
   it("counts the waiting proposals and says so in the link's name", async () => {
@@ -94,7 +94,7 @@ describe("Review queue navigation", () => {
     const link = await within(nav).findByRole("link", {
       name: "Review queue, 3 waiting",
     });
-    expect(within(link).getByText("3")).toBeVisible();
+    expect(link).toHaveTextContent("Review queue 3");
   });
 
   it("caps the pill at 99+", async () => {
@@ -103,7 +103,7 @@ describe("Review queue navigation", () => {
     const link = await within(nav).findByRole("link", {
       name: "Review queue, 99+ waiting",
     });
-    expect(within(link).getByText("99+")).toBeVisible();
+    expect(link).toHaveTextContent("Review queue 99+");
   });
 
   it("marks the Glossary section on the rail with a dot and the count", async () => {

@@ -8,6 +8,7 @@
 import type { GlossarySimilarItem } from "@/api/types";
 import { Alert } from "@/components/Alert";
 import { TextLink } from "@/components/TextLink";
+import { cx } from "@/lib/cx";
 import { glossaryCopy } from "../copy";
 import { TermBadges } from "../TermBadges";
 import { useScopeLabel } from "../TermOverview";
@@ -41,7 +42,7 @@ export function NearDuplicates({
   const scopeOf = useScopeLabel();
   if (items.length === 0) return null;
   const rows = (
-    <ul className={styles.list}>
+    <ul className={cx(styles.list, bare && styles.spaced)}>
       {items.slice(0, 5).map((item) => {
         const scope = scopeOf(item.folder_id);
         return (

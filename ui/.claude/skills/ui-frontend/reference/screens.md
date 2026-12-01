@@ -263,12 +263,12 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   `aria-disabled` (focusable, so its Tooltip and `aria-describedby` reason show), "own" a neutral
   notice and no actions. A decided proposal shows "This proposal was {approved|rejected} by
   {name} on {date}." and the reason. The body is a `2fr 1fr` grid from 1024px (cells stretch, the
-  last card grows): Changes (`TermDiff` base vs proposal) or Proposed term, beside Proposal
-  (`computedChangeText`) and Similar terms (`NearDuplicates bare`, left out when empty). 404 is
-  `NotFound`.
+  last card grows): Changes (`TermDiff captionHidden`, base vs proposal) or Proposed term,
+  beside Proposal (`computedChangeText`) and Similar terms (`NearDuplicates bare`, rows 16px
+  apart, left out when empty). 404 is `NotFound`.
 - `ApproveDialog` (Dialog 512, "Approve {name} {x.y}"): Change type through the shared
-  `ChoiceFieldset` (`layout="split"`, minor disabled when the server classed breaking, with
-  `breakingNote`), none for a new term; Review by (`inTwelveMonths`, not in the past); the flag
+  `ChoiceFieldset` (`layout="split"`: one option per row below a 36rem group, minor disabled
+  when the server classed breaking, with `breakingNote`), none for a new term; Review by (`inTwelveMonths`, not in the past); the flag
   notice; `useApproveProposal`. `RejectDialog` (Dialog 512, "Reject {name} {x.y}"): a required
   reason (max 1,000) focused on open through `Dialog initialFocus`; `useRejectProposal`. Both stay
   open on failure: `decision.tsx` maps `interactive-session-required`, `term-proposal-decided`

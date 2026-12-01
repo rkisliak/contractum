@@ -233,8 +233,8 @@ export const glossaryCopy = {
   },
   review: {
     navLabel: "Review queue",
-    /** The nav link's name with a count: "Review queue, 3 waiting". */
-    navWaiting: (count: string) => `Review queue, ${count} waiting`,
+    /** The word after the nav count: the link reads "Review queue, 3 waiting". */
+    navUnit: "waiting",
     title: "Review queue",
     description:
       "Proposals you can approve. Your own proposals appear only if you are a Global admin.",

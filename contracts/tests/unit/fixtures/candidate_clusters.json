@@ -1,0 +1,1272 @@
+{
+ "description": "Labelled columns for the glossary candidate clustering. gold is the cluster a steward would accept (null for generic or noise columns); traps are id pairs that must never share a cluster; abbreviations is an Organization list used on top of the built-in list.",
+ "abbreviations": {
+  "po": "purchase order",
+  "no": "number"
+ },
+ "observations": [
+  {
+   "id": "c001",
+   "name": "cust_email",
+   "logical_type": "string",
+   "description": "Email address of the customer",
+   "gold": "customer email"
+  },
+  {
+   "id": "c002",
+   "name": "customerEmail",
+   "logical_type": "string",
+   "gold": "customer email"
+  },
+  {
+   "id": "c003",
+   "name": "customer_email_addr",
+   "logical_type": "string",
+   "description": "Customer contact email",
+   "gold": "customer email"
+  },
+  {
+   "id": "c004",
+   "name": "CustomerEmailAddress",
+   "logical_type": "string",
+   "gold": "customer email"
+  },
+  {
+   "id": "c005",
+   "name": "customer-email",
+   "logical_type": "string",
+   "gold": "customer email"
+  },
+  {
+   "id": "c006",
+   "name": "customer_id",
+   "logical_type": "integer",
+   "description": "Identifier of the customer",
+   "gold": "customer identifier"
+  },
+  {
+   "id": "c007",
+   "name": "custId",
+   "logical_type": "integer",
+   "gold": "customer identifier"
+  },
+  {
+   "id": "c008",
+   "name": "CustomerID",
+   "logical_type": "integer",
+   "gold": "customer identifier"
+  },
+  {
+   "id": "c009",
+   "name": "cust_identifier",
+   "logical_type": "integer",
+   "gold": "customer identifier"
+  },
+  {
+   "id": "c010",
+   "name": "customer.id",
+   "logical_type": "integer",
+   "gold": "customer identifier"
+  },
+  {
+   "id": "c011",
+   "name": "customer_id",
+   "logical_type": "integer",
+   "gold": "customer identifier"
+  },
+  {
+   "id": "c012",
+   "name": "acct_nbr",
+   "logical_type": "string",
+   "description": "Bank account number",
+   "gold": "account number"
+  },
+  {
+   "id": "c013",
+   "name": "accountNumber",
+   "logical_type": "string",
+   "gold": "account number"
+  },
+  {
+   "id": "c014",
+   "name": "account_no",
+   "logical_type": "string",
+   "gold": "account number"
+  },
+  {
+   "id": "c015",
+   "name": "AcctNum",
+   "logical_type": "string",
+   "gold": "account number"
+  },
+  {
+   "id": "c016",
+   "name": "account_number",
+   "logical_type": "string",
+   "description": "The account number",
+   "gold": "account number"
+  },
+  {
+   "id": "c017",
+   "name": "order_amt",
+   "logical_type": "number",
+   "description": "Total amount of the order",
+   "gold": "order amount"
+  },
+  {
+   "id": "c018",
+   "name": "orderAmount",
+   "logical_type": "number",
+   "gold": "order amount"
+  },
+  {
+   "id": "c019",
+   "name": "OrderAmt",
+   "logical_type": "number",
+   "gold": "order amount"
+  },
+  {
+   "id": "c020",
+   "name": "order_amount",
+   "logical_type": "number",
+   "gold": "order amount"
+  },
+  {
+   "id": "c021",
+   "name": "order_dt",
+   "logical_type": "date",
+   "description": "Date the order was placed",
+   "gold": "order date"
+  },
+  {
+   "id": "c022",
+   "name": "orderDate",
+   "logical_type": "date",
+   "gold": "order date"
+  },
+  {
+   "id": "c023",
+   "name": "OrderDate",
+   "logical_type": "date",
+   "gold": "order date"
+  },
+  {
+   "id": "c024",
+   "name": "order_date",
+   "logical_type": "date",
+   "gold": "order date"
+  },
+  {
+   "id": "c025",
+   "name": "po_number",
+   "logical_type": "string",
+   "description": "Purchase order number",
+   "gold": "purchase order number"
+  },
+  {
+   "id": "c026",
+   "name": "poNbr",
+   "logical_type": "string",
+   "gold": "purchase order number"
+  },
+  {
+   "id": "c027",
+   "name": "purchase_order_number",
+   "logical_type": "string",
+   "gold": "purchase order number"
+  },
+  {
+   "id": "c028",
+   "name": "PurchaseOrderNo",
+   "logical_type": "string",
+   "gold": "purchase order number"
+  },
+  {
+   "id": "c029",
+   "name": "po_num",
+   "logical_type": "string",
+   "gold": "purchase order number"
+  },
+  {
+   "id": "c030",
+   "name": "shipping_address",
+   "logical_type": "string",
+   "description": "Where the goods are shipped",
+   "gold": "shipping address"
+  },
+  {
+   "id": "c031",
+   "name": "shippingAddress",
+   "logical_type": "string",
+   "gold": "shipping address"
+  },
+  {
+   "id": "c032",
+   "name": "shipping_addr",
+   "logical_type": "string",
+   "gold": "shipping address"
+  },
+  {
+   "id": "c033",
+   "name": "ShippingAddress",
+   "logical_type": "string",
+   "gold": "shipping address"
+  },
+  {
+   "id": "c034",
+   "name": "prod_qty",
+   "logical_type": "integer",
+   "description": "Number of product units",
+   "gold": "product quantity"
+  },
+  {
+   "id": "c035",
+   "name": "productQuantity",
+   "logical_type": "integer",
+   "gold": "product quantity"
+  },
+  {
+   "id": "c036",
+   "name": "product_qty",
+   "logical_type": "integer",
+   "gold": "product quantity"
+  },
+  {
+   "id": "c037",
+   "name": "ProductQty",
+   "logical_type": "integer",
+   "gold": "product quantity"
+  },
+  {
+   "id": "c038",
+   "name": "inv_total",
+   "logical_type": "number",
+   "description": "Invoice total including tax",
+   "gold": "invoice total"
+  },
+  {
+   "id": "c039",
+   "name": "invoiceTotal",
+   "logical_type": "number",
+   "gold": "invoice total"
+  },
+  {
+   "id": "c040",
+   "name": "invoice_total",
+   "logical_type": "number",
+   "gold": "invoice total"
+  },
+  {
+   "id": "c041",
+   "name": "InvoiceTotal",
+   "logical_type": "number",
+   "gold": "invoice total"
+  },
+  {
+   "id": "c042",
+   "name": "txn_ts",
+   "logical_type": "timestamp",
+   "description": "When the transaction happened",
+   "gold": "transaction timestamp"
+  },
+  {
+   "id": "c043",
+   "name": "transactionTimestamp",
+   "logical_type": "timestamp",
+   "gold": "transaction timestamp"
+  },
+  {
+   "id": "c044",
+   "name": "transaction_ts",
+   "logical_type": "timestamp",
+   "gold": "transaction timestamp"
+  },
+  {
+   "id": "c045",
+   "name": "TxnTimestamp",
+   "logical_type": "timestamp",
+   "gold": "transaction timestamp"
+  },
+  {
+   "id": "c046",
+   "name": "emp_name",
+   "logical_type": "string",
+   "description": "Full name of the employee",
+   "gold": "employee name"
+  },
+  {
+   "id": "c047",
+   "name": "employeeName",
+   "logical_type": "string",
+   "gold": "employee name"
+  },
+  {
+   "id": "c048",
+   "name": "EmployeeName",
+   "logical_type": "string",
+   "gold": "employee name"
+  },
+  {
+   "id": "c049",
+   "name": "employee_nm",
+   "logical_type": "string",
+   "gold": "employee name"
+  },
+  {
+   "id": "c050",
+   "name": "mgr_id",
+   "logical_type": "integer",
+   "description": "Identifier of the manager",
+   "gold": "manager identifier"
+  },
+  {
+   "id": "c051",
+   "name": "managerId",
+   "logical_type": "integer",
+   "gold": "manager identifier"
+  },
+  {
+   "id": "c052",
+   "name": "manager_id",
+   "logical_type": "integer",
+   "gold": "manager identifier"
+  },
+  {
+   "id": "c053",
+   "name": "acct_bal",
+   "logical_type": "number",
+   "description": "Current account balance",
+   "gold": "account balance"
+  },
+  {
+   "id": "c054",
+   "name": "accountBalance",
+   "logical_type": "number",
+   "gold": "account balance"
+  },
+  {
+   "id": "c055",
+   "name": "account_balance",
+   "logical_type": "number",
+   "gold": "account balance"
+  },
+  {
+   "id": "c056",
+   "name": "AcctBalance",
+   "logical_type": "number",
+   "gold": "account balance"
+  },
+  {
+   "id": "c057",
+   "name": "unit_price",
+   "logical_type": "number",
+   "description": "Price of one unit",
+   "gold": "unit price"
+  },
+  {
+   "id": "c058",
+   "name": "unitPrice",
+   "logical_type": "number",
+   "gold": "unit price"
+  },
+  {
+   "id": "c059",
+   "name": "UnitPrice",
+   "logical_type": "number",
+   "gold": "unit price"
+  },
+  {
+   "id": "c060",
+   "name": "unit_prc",
+   "logical_type": "number",
+   "description": "Price for a single unit",
+   "gold": "unit price"
+  },
+  {
+   "id": "c061",
+   "name": "currency_code",
+   "logical_type": "string",
+   "description": "ISO 4217 currency code",
+   "gold": "currency code"
+  },
+  {
+   "id": "c062",
+   "name": "currencyCode",
+   "logical_type": "string",
+   "gold": "currency code"
+  },
+  {
+   "id": "c063",
+   "name": "CurrencyCode",
+   "logical_type": "string",
+   "gold": "currency code"
+  },
+  {
+   "id": "c064",
+   "name": "currency_cd",
+   "logical_type": "string",
+   "gold": "currency code"
+  },
+  {
+   "id": "c065",
+   "name": "country_code",
+   "logical_type": "string",
+   "description": "ISO 3166 country code",
+   "gold": "country code"
+  },
+  {
+   "id": "c066",
+   "name": "countryCode",
+   "logical_type": "string",
+   "gold": "country code"
+  },
+  {
+   "id": "c067",
+   "name": "CountryCode",
+   "logical_type": "string",
+   "gold": "country code"
+  },
+  {
+   "id": "c068",
+   "name": "cntry_code",
+   "logical_type": "string",
+   "gold": "country code"
+  },
+  {
+   "id": "c069",
+   "name": "postal_code",
+   "logical_type": "string",
+   "description": "Postal code of the address",
+   "gold": "postal code"
+  },
+  {
+   "id": "c070",
+   "name": "postalCode",
+   "logical_type": "string",
+   "gold": "postal code"
+  },
+  {
+   "id": "c071",
+   "name": "PostalCode",
+   "logical_type": "string",
+   "gold": "postal code"
+  },
+  {
+   "id": "c072",
+   "name": "zip_code",
+   "logical_type": "string",
+   "description": "ZIP or postal code",
+   "gold": "postal code"
+  },
+  {
+   "id": "c073",
+   "name": "phone_number",
+   "logical_type": "string",
+   "description": "Contact phone number",
+   "gold": "phone number"
+  },
+  {
+   "id": "c074",
+   "name": "phoneNumber",
+   "logical_type": "string",
+   "gold": "phone number"
+  },
+  {
+   "id": "c075",
+   "name": "phone_nbr",
+   "logical_type": "string",
+   "gold": "phone number"
+  },
+  {
+   "id": "c076",
+   "name": "phone_no",
+   "logical_type": "string",
+   "gold": "phone number"
+  },
+  {
+   "id": "c077",
+   "name": "PhoneNum",
+   "logical_type": "string",
+   "gold": "phone number"
+  },
+  {
+   "id": "c078",
+   "name": "first_name",
+   "logical_type": "string",
+   "description": "Given name of the person",
+   "gold": "first name"
+  },
+  {
+   "id": "c079",
+   "name": "firstName",
+   "logical_type": "string",
+   "gold": "first name"
+  },
+  {
+   "id": "c080",
+   "name": "FirstName",
+   "logical_type": "string",
+   "gold": "first name"
+  },
+  {
+   "id": "c081",
+   "name": "fname",
+   "logical_type": "string",
+   "gold": "first name"
+  },
+  {
+   "id": "c082",
+   "name": "last_name",
+   "logical_type": "string",
+   "description": "Family name of the person",
+   "gold": "last name"
+  },
+  {
+   "id": "c083",
+   "name": "lastName",
+   "logical_type": "string",
+   "gold": "last name"
+  },
+  {
+   "id": "c084",
+   "name": "LastName",
+   "logical_type": "string",
+   "gold": "last name"
+  },
+  {
+   "id": "c085",
+   "name": "surname",
+   "logical_type": "string",
+   "gold": "last name"
+  },
+  {
+   "id": "c086",
+   "name": "birth_date",
+   "logical_type": "date",
+   "description": "Date of birth",
+   "gold": "birth date"
+  },
+  {
+   "id": "c087",
+   "name": "birthDate",
+   "logical_type": "date",
+   "gold": "birth date"
+  },
+  {
+   "id": "c088",
+   "name": "date_of_birth",
+   "logical_type": "date",
+   "description": "Date of birth of the person",
+   "gold": "birth date"
+  },
+  {
+   "id": "c089",
+   "name": "dob",
+   "logical_type": "date",
+   "gold": "birth date"
+  },
+  {
+   "id": "c090",
+   "name": "BirthDt",
+   "logical_type": "date",
+   "gold": "birth date"
+  },
+  {
+   "id": "c091",
+   "name": "discount_pct",
+   "logical_type": "number",
+   "description": "Discount as a percentage",
+   "gold": "discount percent"
+  },
+  {
+   "id": "c092",
+   "name": "discountPercent",
+   "logical_type": "number",
+   "gold": "discount percent"
+  },
+  {
+   "id": "c093",
+   "name": "discount_percent",
+   "logical_type": "number",
+   "gold": "discount percent"
+  },
+  {
+   "id": "c094",
+   "name": "DiscountPct",
+   "logical_type": "number",
+   "gold": "discount percent"
+  },
+  {
+   "id": "c095",
+   "name": "order_ref",
+   "logical_type": "string",
+   "description": "External order reference",
+   "gold": "order reference"
+  },
+  {
+   "id": "c096",
+   "name": "orderRef",
+   "logical_type": "string",
+   "gold": "order reference"
+  },
+  {
+   "id": "c097",
+   "name": "order_reference",
+   "logical_type": "string",
+   "gold": "order reference"
+  },
+  {
+   "id": "c098",
+   "name": "OrderReference",
+   "logical_type": "string",
+   "gold": "order reference"
+  },
+  {
+   "id": "c099",
+   "name": "src_system",
+   "logical_type": "string",
+   "description": "System the record came from",
+   "gold": "source system"
+  },
+  {
+   "id": "c100",
+   "name": "sourceSystem",
+   "logical_type": "string",
+   "gold": "source system"
+  },
+  {
+   "id": "c101",
+   "name": "source_system",
+   "logical_type": "string",
+   "gold": "source system"
+  },
+  {
+   "id": "c102",
+   "name": "SrcSystem",
+   "logical_type": "string",
+   "gold": "source system"
+  },
+  {
+   "id": "c103",
+   "name": "seq_nbr",
+   "logical_type": "integer",
+   "description": "Line sequence number",
+   "gold": "sequence number"
+  },
+  {
+   "id": "c104",
+   "name": "sequenceNumber",
+   "logical_type": "integer",
+   "gold": "sequence number"
+  },
+  {
+   "id": "c105",
+   "name": "seq_no",
+   "logical_type": "integer",
+   "gold": "sequence number"
+  },
+  {
+   "id": "c106",
+   "name": "SeqNum",
+   "logical_type": "integer",
+   "gold": "sequence number"
+  },
+  {
+   "id": "c107",
+   "name": "cust_addr",
+   "logical_type": "string",
+   "description": "Postal address of the customer",
+   "gold": "customer address"
+  },
+  {
+   "id": "c108",
+   "name": "customerAddress",
+   "logical_type": "string",
+   "gold": "customer address"
+  },
+  {
+   "id": "c109",
+   "name": "customer_address",
+   "logical_type": "string",
+   "gold": "customer address"
+  },
+  {
+   "id": "c110",
+   "name": "CustomerAddr",
+   "logical_type": "string",
+   "gold": "customer address"
+  },
+  {
+   "id": "c111",
+   "name": "avg_order_value",
+   "logical_type": "number",
+   "description": "Average value of an order",
+   "gold": "average order value"
+  },
+  {
+   "id": "c112",
+   "name": "averageOrderValue",
+   "logical_type": "number",
+   "gold": "average order value"
+  },
+  {
+   "id": "c113",
+   "name": "avg_order_val",
+   "logical_type": "number",
+   "gold": "average order value"
+  },
+  {
+   "id": "c114",
+   "name": "AvgOrderValue",
+   "logical_type": "number",
+   "gold": "average order value"
+  },
+  {
+   "id": "c115",
+   "name": "inv_dt",
+   "logical_type": "date",
+   "description": "Date of the invoice",
+   "gold": "invoice date"
+  },
+  {
+   "id": "c116",
+   "name": "invoiceDate",
+   "logical_type": "date",
+   "gold": "invoice date"
+  },
+  {
+   "id": "c117",
+   "name": "invoice_date",
+   "logical_type": "date",
+   "gold": "invoice date"
+  },
+  {
+   "id": "c118",
+   "name": "InvoiceDt",
+   "logical_type": "date",
+   "gold": "invoice date"
+  },
+  {
+   "id": "c119",
+   "name": "prod_cat",
+   "logical_type": "string",
+   "description": "Category of the product",
+   "gold": "product category"
+  },
+  {
+   "id": "c120",
+   "name": "productCategory",
+   "logical_type": "string",
+   "gold": "product category"
+  },
+  {
+   "id": "c121",
+   "name": "product_category",
+   "logical_type": "string",
+   "gold": "product category"
+  },
+  {
+   "id": "c122",
+   "name": "ProductCat",
+   "logical_type": "string",
+   "gold": "product category"
+  },
+  {
+   "id": "c123",
+   "name": "usr_name",
+   "logical_type": "string",
+   "description": "Login name of the user",
+   "gold": "user name"
+  },
+  {
+   "id": "c124",
+   "name": "userName",
+   "logical_type": "string",
+   "gold": "user name"
+  },
+  {
+   "id": "c125",
+   "name": "user_name",
+   "logical_type": "string",
+   "gold": "user name"
+  },
+  {
+   "id": "c126",
+   "name": "username",
+   "logical_type": "string",
+   "gold": "user name"
+  },
+  {
+   "id": "c127",
+   "name": "interest_rate",
+   "logical_type": "number",
+   "description": "Annual interest rate of the loan",
+   "gold": "interest rate"
+  },
+  {
+   "id": "c128",
+   "name": "interestRate",
+   "logical_type": "number",
+   "gold": "interest rate"
+  },
+  {
+   "id": "c129",
+   "name": "InterestRate",
+   "logical_type": "number",
+   "gold": "interest rate"
+  },
+  {
+   "id": "c130",
+   "name": "conversion_rate",
+   "logical_type": "number",
+   "description": "Share of visits that convert",
+   "gold": "conversion rate"
+  },
+  {
+   "id": "c131",
+   "name": "conversionRate",
+   "logical_type": "number",
+   "gold": "conversion rate"
+  },
+  {
+   "id": "c132",
+   "name": "ConversionRate",
+   "logical_type": "number",
+   "gold": "conversion rate"
+  },
+  {
+   "id": "c133",
+   "name": "order_status",
+   "logical_type": "string",
+   "description": "Order status as a label",
+   "gold": "order status text"
+  },
+  {
+   "id": "c134",
+   "name": "orderStatus",
+   "logical_type": "string",
+   "gold": "order status text"
+  },
+  {
+   "id": "c135",
+   "name": "OrderStatus",
+   "logical_type": "string",
+   "gold": "order status text"
+  },
+  {
+   "id": "c136",
+   "name": "order_status",
+   "logical_type": "integer",
+   "description": "Order status as a numeric code",
+   "gold": "order status number"
+  },
+  {
+   "id": "c137",
+   "name": "orderStatus",
+   "logical_type": "integer",
+   "description": "Numeric order status",
+   "gold": "order status number"
+  },
+  {
+   "id": "c138",
+   "name": "id",
+   "logical_type": "integer",
+   "description": "Row identifier",
+   "gold": null
+  },
+  {
+   "id": "c139",
+   "name": "ID",
+   "logical_type": "integer",
+   "gold": null
+  },
+  {
+   "id": "c140",
+   "name": "Id",
+   "logical_type": "integer",
+   "gold": null
+  },
+  {
+   "id": "c141",
+   "name": "id",
+   "logical_type": "string",
+   "description": "Surrogate key",
+   "gold": null
+  },
+  {
+   "id": "c142",
+   "name": "name",
+   "logical_type": "string",
+   "description": "Name",
+   "gold": null
+  },
+  {
+   "id": "c143",
+   "name": "Name",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c144",
+   "name": "NAME",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c145",
+   "name": "status",
+   "logical_type": "string",
+   "description": "Status label",
+   "gold": null
+  },
+  {
+   "id": "c146",
+   "name": "Status",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c147",
+   "name": "status",
+   "logical_type": "integer",
+   "description": "Status number",
+   "gold": null
+  },
+  {
+   "id": "c148",
+   "name": "STATUS",
+   "logical_type": "integer",
+   "gold": null
+  },
+  {
+   "id": "c149",
+   "name": "type",
+   "logical_type": "string",
+   "description": "Kind of record",
+   "gold": null
+  },
+  {
+   "id": "c150",
+   "name": "type",
+   "logical_type": "integer",
+   "description": "Type number",
+   "gold": null
+  },
+  {
+   "id": "c151",
+   "name": "code",
+   "logical_type": "string",
+   "description": "A code",
+   "gold": null
+  },
+  {
+   "id": "c152",
+   "name": "code",
+   "logical_type": "integer",
+   "description": "Numeric code",
+   "gold": null
+  },
+  {
+   "id": "c153",
+   "name": "value",
+   "logical_type": "number",
+   "description": "Measured value",
+   "gold": null
+  },
+  {
+   "id": "c154",
+   "name": "value",
+   "logical_type": "string",
+   "description": "Value as text",
+   "gold": null
+  },
+  {
+   "id": "c155",
+   "name": "created_at",
+   "logical_type": "timestamp",
+   "gold": null
+  },
+  {
+   "id": "c156",
+   "name": "createdAt",
+   "logical_type": "timestamp",
+   "gold": null
+  },
+  {
+   "id": "c157",
+   "name": "updated_at",
+   "logical_type": "timestamp",
+   "gold": null
+  },
+  {
+   "id": "c158",
+   "name": "updatedAt",
+   "logical_type": "timestamp",
+   "gold": null
+  },
+  {
+   "id": "c159",
+   "name": "created_by",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c160",
+   "name": "updated_by",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c161",
+   "name": "description",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c162",
+   "name": "desc",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c163",
+   "name": "flag",
+   "logical_type": "boolean",
+   "gold": null
+  },
+  {
+   "id": "c164",
+   "name": "amount",
+   "logical_type": "number",
+   "gold": null
+  },
+  {
+   "id": "c165",
+   "name": "amt",
+   "logical_type": "number",
+   "gold": null
+  },
+  {
+   "id": "c166",
+   "name": "count",
+   "logical_type": "integer",
+   "gold": null
+  },
+  {
+   "id": "c167",
+   "name": "cnt",
+   "logical_type": "integer",
+   "gold": null
+  },
+  {
+   "id": "c168",
+   "name": "comment",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c169",
+   "name": "notes",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c170",
+   "name": "active",
+   "logical_type": "boolean",
+   "gold": null
+  },
+  {
+   "id": "c171",
+   "name": "version",
+   "logical_type": "integer",
+   "gold": null
+  },
+  {
+   "id": "c172",
+   "name": "category",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c173",
+   "name": "label",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c174",
+   "name": "title",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c175",
+   "name": "text",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c176",
+   "name": "data",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c177",
+   "name": "timestamp",
+   "logical_type": "timestamp",
+   "gold": null
+  },
+  {
+   "id": "c178",
+   "name": "ts",
+   "logical_type": "timestamp",
+   "gold": null
+  },
+  {
+   "id": "c179",
+   "name": "date",
+   "logical_type": "date",
+   "gold": null
+  },
+  {
+   "id": "c180",
+   "name": "dt",
+   "logical_type": "date",
+   "gold": null
+  },
+  {
+   "id": "c181",
+   "name": "key",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c182",
+   "name": "source",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c183",
+   "name": "src",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c184",
+   "name": "number",
+   "logical_type": "integer",
+   "gold": null
+  },
+  {
+   "id": "c185",
+   "name": "rate",
+   "logical_type": "number",
+   "description": "Annual interest rate",
+   "gold": null
+  },
+  {
+   "id": "c186",
+   "name": "rate",
+   "logical_type": "string",
+   "description": "Conversion rate band",
+   "gold": null
+  },
+  {
+   "id": "c187",
+   "name": "weather_index",
+   "logical_type": "number",
+   "gold": null
+  },
+  {
+   "id": "c188",
+   "name": "legacy_field_7",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c189",
+   "name": "row_hash",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c190",
+   "name": "batch_run",
+   "logical_type": "integer",
+   "gold": null
+  },
+  {
+   "id": "c191",
+   "name": "partition_key",
+   "logical_type": "string",
+   "gold": null
+  },
+  {
+   "id": "c192",
+   "name": "etl_load_ts",
+   "logical_type": "timestamp",
+   "gold": null
+  }
+ ],
+ "traps": [
+  [
+   "c133",
+   "c136"
+  ],
+  [
+   "c134",
+   "c137"
+  ],
+  [
+   "c127",
+   "c130"
+  ],
+  [
+   "c128",
+   "c131"
+  ],
+  [
+   "c185",
+   "c186"
+  ],
+  [
+   "c145",
+   "c147"
+  ],
+  [
+   "c149",
+   "c150"
+  ],
+  [
+   "c151",
+   "c152"
+  ],
+  [
+   "c153",
+   "c154"
+  ],
+  [
+   "c138",
+   "c141"
+  ],
+  [
+   "c078",
+   "c082"
+  ],
+  [
+   "c024",
+   "c117"
+  ],
+  [
+   "c109",
+   "c001"
+  ],
+  [
+   "c006",
+   "c052"
+  ]
+ ]
+}

@@ -112,9 +112,9 @@ A migration Job still runs, and it finds nothing to do.
 
 ### Upgrade to the release with the business glossary
 
-The release that adds the business glossary adds three migrations: `0017_data_steward_role` in
-the `identity` database, and `0020_glossary` and `0021_glossary_history_index` in the `contracts`
-database.
+The release that adds the business glossary adds four migrations: `0017_data_steward_role` in
+the `identity` database, and `0020_glossary`, `0021_glossary_history_index` and
+`0022_glossary_personal_indexes` in the `contracts` database.
 
 - The `contracts` database needs the `pg_trgm` extension. On a managed PostgreSQL, allow it
   before you upgrade (see [Managed PostgreSQL](deploy-kubernetes.md#managed-postgresql)). The

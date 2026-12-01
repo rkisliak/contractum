@@ -45,6 +45,9 @@ from dc_contracts.models import ContractsBase
 UNIQUE_VERSION_NUMBER_INDEX = "uq_glossary_term_version_number"
 UNIQUE_PENDING_PROPOSAL_INDEX = "uq_glossary_term_version_pending"
 UNIQUE_ABBREVIATION_CONSTRAINT = "uq_glossary_abbreviation_organization_id_abbr"
+# The personal lists' indexes (migration 0022).
+OVERDUE_INDEX = "ix_glossary_term_overdue"
+PROPOSED_BY_INDEX = "ix_glossary_term_version_proposed_by"
 
 TERM_STATES = ("proposed", "approved", "deprecated", "rejected", "withdrawn")
 VERSION_STATES = ("proposed", "approved", "superseded", "rejected", "withdrawn")
@@ -101,6 +104,13 @@ class GlossaryTerm(ContractsBase, AuditColumnsMixin):
         Index("ix_glossary_term_ancestor_ids", "ancestor_ids", postgresql_using="gin"),
         Index("ix_glossary_term_folder_id", "folder_id", "id"),
         Index("ix_glossary_term_name_key", "name_key", "id"),
+        # The overdue list (migration 0022): approved terms by review date, then id.
+        Index(
+            OVERDUE_INDEX,
+            "review_by",
+            "id",
+            postgresql_where=text("state = 'approved'"),
+        ),
     )
     __audit_fields__: ClassVar[tuple[str, ...]] = (
         "id",
@@ -168,6 +178,8 @@ class GlossaryTermVersion(ContractsBase, AuditColumnsMixin):
         CheckConstraint("major >= 1 AND minor >= 0", name="version_numbers"),
         CheckConstraint(f"length(name) BETWEEN 1 AND {MAX_TERM_NAME_CHARS}", name="name_length"),
         Index("ix_glossary_term_version_term_id", "term_id"),
+        # A proposer's own proposals and decision notices (migration 0022), newest id first.
+        Index(PROPOSED_BY_INDEX, "proposed_by", "id"),
         Index("ix_glossary_term_version_meaning_tsv", "meaning_tsv", postgresql_using="gin"),
         Index(
             UNIQUE_VERSION_NUMBER_INDEX,

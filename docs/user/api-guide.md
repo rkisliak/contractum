@@ -336,7 +336,7 @@ POST /api/v1/glossary/proposals/{version_id}/approve
 - Nobody approves their own proposal (403 `self-approval-refused`), except a Global admin. That
   approval is marked `self_approved` on the version and in the audit trail.
 - The first approved version is 1.0. Without `review_by`, the term is due for review 12 months
-  after the approval.
+  after the approval. See [Review dates](#review-dates).
 - An approved term with the same name or synonym in the same folder chain refuses the approval
   with 409 `term-name-taken`. See [One name per folder chain](#one-name-per-folder-chain).
 - For a change, `change_type` takes `minor` or `breaking`. Without it, the server's verdict
@@ -625,6 +625,91 @@ GET /api/v1/glossary/proposals/{version_id}
   everything again.
 - People who may propose or approve in the term's folder can read its proposals. Anyone else gets
   404, like a proposal that does not exist.
+
+### Review dates
+
+Every approved term has a review-by date: 12 months after the approval unless the approver chose
+another date. When the date has passed, the term is overdue. An overdue term stays fully usable:
+it reads, resolves and appears in searches as before, with `overdue` set to `true` in the list.
+
+List the overdue terms you answer for:
+
+```text
+GET /api/v1/glossary/overdue
+```
+
+```json
+{"items": [{"term_id": "019b2c4d-...", "name": "Customer ID", "folder_id": "019b2c4d-...",
+            "version": "1.2", "owner": {"type": "local_group", "id": "019b2c4d-..."},
+            "review_by": "2026-11-28", "days_overdue": 3, "is_owner": true,
+            "last_confirmed_at": null, "last_confirmed_by": null}],
+ "next_cursor": null}
+```
+
+- You see the terms you own, yourself or through a group, and the terms in folders where you
+  approve terms (Data Stewards of the folder or above, and Global admins). `is_owner` tells which.
+- The most overdue term comes first. Dates compare against today in UTC.
+- You only see terms you can open. Pages work like the term list, with no total.
+
+Confirm a term is still valid:
+
+```text
+POST /api/v1/glossary/terms/{term_id}/confirm
+{"review_by": "2027-06-30"}
+```
+
+- The body is optional. Without `review_by`, the new date is 12 months from today. A date in the
+  past is 422.
+- Confirming creates no new version. The term answer shows `last_confirmed_at` and
+  `last_confirmed_by`, and the term's history records the confirmation.
+- The owner, a member of the owner group, a Data Steward of the folder or a Global admin may
+  confirm. Anyone else who can see the term gets 403 `forbidden`; anyone who cannot gets 404.
+- A Data Steward or Global admin who is not the owner needs an interactive sign-in (403
+  `interactive-session-required`). A read-only personal access token never confirms.
+- Only an approved term can be confirmed (409 `term-not-approved`).
+
+### Your proposals and their outcome
+
+List every proposal you made, newest first:
+
+```text
+GET /api/v1/glossary/my-proposals
+```
+
+- Each item has the term and version, `base_version` (the approved version a change starts from,
+  or `null` for a new term), `computed_change`, the folder and the `state`.
+- A rejected proposal carries `rejection_reason`. `withdrawable` is `true` while the proposal
+  waits, so you can still withdraw it.
+- You only ever see your own proposals.
+
+Read the decisions others made on your proposals:
+
+```text
+GET /api/v1/glossary/notices
+```
+
+```json
+{"items": [{"version_id": "019b2c4d-...", "term_id": "019b2c4d-...", "name": "Basket",
+            "version": "1.0", "folder_id": "019b2c4d-...", "outcome": "rejected",
+            "decided_by": "local:...", "decided_at": "2026-12-01T10:15:00Z",
+            "reason": "Use the ledger wording instead."}],
+ "next_cursor": null}
+```
+
+- A notice is an approval or a rejection of your proposal from the last 30 days, newest first.
+  `reason` is set for a rejection.
+- A decision you made on your own proposal is not a notice.
+- Notices are shown in the app only. Nothing is sent by email.
+
+Dismiss a notice when you have read it:
+
+```text
+POST /api/v1/glossary/notices/{version_id}/dismiss
+```
+
+- The notice disappears for you only. Dismissing it again changes nothing.
+- A version you did not propose, or one nobody decided, is 404.
+- A read-only personal access token cannot dismiss.
 
 ## Read the audit trail
 

@@ -292,6 +292,32 @@
   "target": "folder",
   "targets": "org_a/team_a/team_b"
  },
+ "confirm_glossary_term_api_v1_glossary_terms__term_id__confirm_post": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "POST",
+  "no_grant": "200",
+  "path": "/api/v1/glossary/terms/{term_id}/confirm",
+  "permission": "glossary:write",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "200",
+   "data_steward": "200",
+   "global_admin": "200",
+   "global_reader": "200",
+   "notifier": "200",
+   "org_admin": "200",
+   "org_reader": "200",
+   "policy_manager": "200",
+   "project_admin": "200",
+   "project_editor": "200",
+   "team_admin": "200",
+   "team_editor": "200",
+   "team_reader": "200"
+  },
+  "target": "principal",
+  "targets": "none"
+ },
  "create_card_route_api_v1_contracts_folders__folder_id__cards_post": {
   "allow_restricted": false,
   "anonymous": "401",
@@ -1123,6 +1149,32 @@
   },
   "target": "folder",
   "targets": "org_a/team_a/team_b"
+ },
+ "dismiss_glossary_notice_api_v1_glossary_notices__version_id__dismiss_post": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "POST",
+  "no_grant": "200",
+  "path": "/api/v1/glossary/notices/{version_id}/dismiss",
+  "permission": "glossary:write",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "200",
+   "data_steward": "200",
+   "global_admin": "200",
+   "global_reader": "200",
+   "notifier": "200",
+   "org_admin": "200",
+   "org_reader": "200",
+   "policy_manager": "200",
+   "project_admin": "200",
+   "project_editor": "200",
+   "team_admin": "200",
+   "team_editor": "200",
+   "team_reader": "200"
+  },
+  "target": "principal",
+  "targets": "none"
  },
  "enforce_platform_rule_set_version_now_api_v1_validation_folders__folder_id__platform_rule_sets__rule_set_id__versions__version_no__enforce_now_post": {
   "allow_restricted": false,
@@ -2582,6 +2634,58 @@
   "target": "principal",
   "targets": "none"
  },
+ "list_glossary_notices_api_v1_glossary_notices_get": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "GET",
+  "no_grant": "200",
+  "path": "/api/v1/glossary/notices",
+  "permission": "glossary:list",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "200",
+   "data_steward": "200",
+   "global_admin": "200",
+   "global_reader": "200",
+   "notifier": "200",
+   "org_admin": "200",
+   "org_reader": "200",
+   "policy_manager": "200",
+   "project_admin": "200",
+   "project_editor": "200",
+   "team_admin": "200",
+   "team_editor": "200",
+   "team_reader": "200"
+  },
+  "target": "principal",
+  "targets": "none"
+ },
+ "list_glossary_overdue_api_v1_glossary_overdue_get": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "GET",
+  "no_grant": "200",
+  "path": "/api/v1/glossary/overdue",
+  "permission": "glossary:list",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "200",
+   "data_steward": "200",
+   "global_admin": "200",
+   "global_reader": "200",
+   "notifier": "200",
+   "org_admin": "200",
+   "org_reader": "200",
+   "policy_manager": "200",
+   "project_admin": "200",
+   "project_editor": "200",
+   "team_admin": "200",
+   "team_editor": "200",
+   "team_reader": "200"
+  },
+  "target": "principal",
+  "targets": "none"
+ },
  "list_glossary_review_queue_api_v1_glossary_review_queue_get": {
   "allow_restricted": false,
   "anonymous": "401",
@@ -2841,6 +2945,32 @@
   },
   "target": "folder",
   "targets": "org_a/team_a/team_b"
+ },
+ "list_my_glossary_proposals_api_v1_glossary_my_proposals_get": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "GET",
+  "no_grant": "200",
+  "path": "/api/v1/glossary/my-proposals",
+  "permission": "glossary:list",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "200",
+   "data_steward": "200",
+   "global_admin": "200",
+   "global_reader": "200",
+   "notifier": "200",
+   "org_admin": "200",
+   "org_reader": "200",
+   "policy_manager": "200",
+   "project_admin": "200",
+   "project_editor": "200",
+   "team_admin": "200",
+   "team_editor": "200",
+   "team_reader": "200"
+  },
+  "target": "principal",
+  "targets": "none"
  },
  "list_my_sessions_api_v1_identity_me_sessions_get": {
   "allow_restricted": false,

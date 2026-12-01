@@ -11,6 +11,7 @@ import json
 from typing import Any
 
 import pytest
+from dc_rules.checks import EMPTY_REFS, PROBE_REFS, probe_bindings
 from dc_rules.evaluator import references_document_binding
 from dc_rules.model import RuleDef
 from dc_rules.ports import ExpressionEngine, Limits, RuleCompileError, Targeter
@@ -171,6 +172,43 @@ def test_refs_has_the_five_maps_by_default_and_the_guard_idiom_works(
         ].outcome
         == "pass"
     )
+
+
+def test_refs_terms_is_an_empty_map_by_default(
+    engine: ExpressionEngine, targeter: Targeter
+) -> None:
+    assert run(engine, targeter, [unit("refs.terms.size() == 0")])[0].outcome == "pass"
+
+
+TERM_URL = (
+    "https://dc.example/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1"
+)
+TERM_RULE = (
+    "refs.terms.all(u, refs.terms[u].state != 'not_found')"
+    " && refs.terms.all(u, !has(refs.terms[u].logical_type)"
+    " || refs.terms[u].logical_type == 'string')"
+)
+
+
+def test_a_rule_over_refs_terms_reads_the_facts(
+    engine: ExpressionEngine, targeter: Targeter
+) -> None:
+    found = {TERM_URL: {"state": "approved", "version": "1.0", "logical_type": "string"}}
+    missing = {TERM_URL: {"state": "not_found"}}
+    unverifiable = {TERM_URL: {"state": "unverifiable"}}
+    assert run(engine, targeter, [unit(TERM_RULE)], refs={"terms": found})[0].outcome == "pass"
+    assert run(engine, targeter, [unit(TERM_RULE)], refs={"terms": missing})[0].outcome == "fail"
+    outcome = run(engine, targeter, [unit(TERM_RULE)], refs={"terms": unverifiable})[0].outcome
+    assert outcome == "pass"
+
+
+def test_a_rule_over_refs_terms_runs_against_the_probe_bindings(
+    engine: ExpressionEngine, targeter: Targeter
+) -> None:
+    probe = probe_bindings({})["refs"]
+    assert EMPTY_REFS["terms"] == {}
+    assert len(probe["terms"]) == PROBE_REFS
+    assert run(engine, targeter, [unit(TERM_RULE)], refs=probe)[0].outcome == "pass"
 
 
 def test_refs_supplied_by_the_job_are_visible(engine: ExpressionEngine, targeter: Targeter) -> None:

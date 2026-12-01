@@ -267,6 +267,17 @@ MAX_TERM_MAJOR = 999999
 # The longest URL the binding pattern looks at: a longer string is a plain link, unread.
 MAX_BINDING_URL_CHARS = 2048
 
+# Term facts on the contracts -> validation wire (Phase 22). Contracts resolves each distinct
+# ``(term id, major)`` of a document and sends it under the canonical key ``"<uuid>/<major>"``
+# (lowercase, ASCII, at most 43 characters), never under the author's raw URL. The ASCII-escaped
+# JSON of the whole ``term_facts`` member is at most ``TERM_WIRE_MAX_BYTES``: over it, a save sends
+# no facts and a publish is refused. Validation's ``run_body_cap`` adds the same budget as slack.
+TERM_WIRE_MAX_BYTES = 2 * 1024 * 1024
+TERM_FACT_KEY_PATTERN = (
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[1-9][0-9]{0,5}$"
+)
+TERM_FACT_STATES = ("approved", "superseded", "deprecated", "proposed", "not_found")
+
 _UUID = r"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"
 # Used with ``fullmatch``: an optional ``http(s)://authority``, then exactly the binding path and a
 # major of 1 to 999999 without a leading zero, then at most one trailing slash.
@@ -297,6 +308,11 @@ def parse_term_binding_url(url: str) -> tuple[str, int] | None:
     if found is None:
         return None
     return found.group(1).lower(), int(found.group(2))
+
+
+def term_fact_key(term_id: str, major: int) -> str:
+    """The canonical wire key of one bound term major: ``"<lowercase uuid>/<major>"``."""
+    return f"{term_id.lower()}/{major}"
 
 
 def _children(node: dict[str, Any], pointer: str) -> list[tuple[str, dict[str, Any]]]:

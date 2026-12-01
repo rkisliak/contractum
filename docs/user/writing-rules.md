@@ -294,7 +294,26 @@ extensions. Regular expressions (`matches()`) use RE2, so they cannot hang.
 | `ctx.operation` | `"save"` when a draft is saved or checked, `"publish"` at the publish gate |
 | `previous` | the previous published version of the contract, or `null` on a first publish |
 | `changes` | the list of classified changes since `previous`. Each change is a map with `code`, `class` (`breaking`, `warning` or `info`), `element_kind`, `path`, `pointer_before`, `pointer_after`, `attribute`, `before` and `after`. The list is empty on a first publish. |
-| `refs` | reference facts that the platform looks up before the rules run: the maps `elements`, `servers`, `contracts`, `principals` and `teams`. Each value is `found`, `not_found` or `unverifiable`. Only `not_found` should fail a rule. |
+| `refs` | reference facts that the platform looks up before the rules run: the maps `elements`, `servers`, `contracts`, `principals`, `teams` and `terms`. Each value is `found`, `not_found` or `unverifiable`. Only `not_found` should fail a rule. `refs.terms` is different: see [Glossary term facts](#glossary-term-facts). |
+
+### Glossary term facts
+
+`refs.terms` has one entry for each column binding of the contract. The key is the binding URL as
+the document writes it. The value is a map:
+
+- `state`: `approved`, `superseded` (an older major of the term), `deprecated`, `proposed` (a term
+  that was never approved), `not_found` (an unknown term, or a term outside the contract's folder
+  and the folders above it) or `unverifiable` (the platform could not look the term up).
+- For `approved`, `superseded` and `deprecated` only: `term_id`, `major`, `version` (the exact
+  version the binding resolved to, for example `"2.3"`), `logical_type`, `format`, `unit`,
+  `classification`, `pii` and `allowed_values`. `format` and `unit` can be `null`.
+
+The facts never carry the term's meaning, examples or synonyms. Only `not_found` should fail a
+rule; treat `unverifiable` as unknown, never as a failure. Guard optional fields with `has()`:
+
+```cel
+refs.terms.all(u, refs.terms[u].state != 'not_found')
+```
 
 ### Helper functions
 

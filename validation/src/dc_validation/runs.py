@@ -28,7 +28,12 @@ from dc_auth.authorizer import FolderFacts
 from dc_auth.principal import Principal
 from dc_core.app import read_session
 from dc_core.problems import ProblemError
-from dc_odcs import MAX_VERSION_CHARS, schema_manifest_sha256, validate_structure
+from dc_odcs import (
+    MAX_TERM_BINDINGS,
+    MAX_VERSION_CHARS,
+    schema_manifest_sha256,
+    validate_structure,
+)
 from dc_odcs.diff import DiffResult, compare
 from dc_rules.model import DSL_VERSION, DslVersion, Operation, RuleDef
 from dc_rules.protocol import EvalUnit, UnitResult
@@ -38,7 +43,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from dc_validation.compat import BaselineRef, build_compatibility, floor_from_version, version_text
-from dc_validation.facts import ValidationRefFactsIn, build_refs, summarise_refs
+from dc_validation.facts import TermFactsIn, ValidationRefFactsIn, build_refs, summarise_refs
 from dc_validation.ingest import parse_document
 from dc_validation.models import RuleSetVersion, ValidationRun
 from dc_validation.report import (
@@ -121,6 +126,9 @@ class ValidationRunIn(BaseModel):
     # What contracts found out about the document's contract links (D-153); validation never
     # calls contracts. A link without a fact here is unverifiable.
     ref_facts: ValidationRefFactsIn | None = None
+    # What contracts resolved the document's glossary bindings to (BIND-02), keyed by
+    # ``"<term uuid>/<major>"``. A binding without a fact here is unverifiable.
+    term_facts: TermFactsIn | None = Field(default=None, max_length=MAX_TERM_BINDINGS)
 
 
 @dataclass(frozen=True)
@@ -149,6 +157,7 @@ class RunRequest:
     # On-demand pairs have no publish history: the floor comes from the previous document itself.
     derive_floor: bool = False
     ref_facts: ValidationRefFactsIn | None = None
+    term_facts: TermFactsIn | None = None
 
 
 class ValidationRunOut(BaseModel):
@@ -296,6 +305,7 @@ def decode_request(body: ValidationRunIn) -> RunRequest:
         baseline=baseline,
         stable_major_floor=body.stable_major_floor,
         ref_facts=body.ref_facts,
+        term_facts=body.term_facts,
     )
 
 
@@ -494,7 +504,13 @@ async def execute_run(
         stable_major_floor=floor,
     )
     refs = await build_refs(
-        app_state, principal, facts, parsed.document, request.ref_facts, authorizer=authorizer
+        app_state,
+        principal,
+        facts,
+        parsed.document,
+        request.ref_facts,
+        authorizer=authorizer,
+        sent_terms=request.term_facts,
     )
     results = await _evaluate(sandbox, units, parsed.document, ctx, compared, refs)
     report = build_report(

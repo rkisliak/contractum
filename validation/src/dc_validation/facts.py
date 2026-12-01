@@ -3,14 +3,20 @@
 Rules cannot do I/O, so everything a contract references is resolved before evaluation into
 string-keyed maps whose keys are the references as written and whose values are tri-state
 (``found``, ``not_found``, ``unverifiable``); only ``not_found`` can fail a rule. Elements and
-servers are answered by the document itself (``dc_odcs.element_refs``); contract links arrive in
-the run request (validation never calls contracts); people and teams come from identity.
+servers are answered by the document itself (``dc_odcs.element_refs``); contract links and
+glossary term facts arrive in the run request (validation never calls contracts); people and teams
+come from identity.
+
+Term facts (BIND-02) are keyed on the wire by ``dc_odcs.term_fact_key`` (``"<uuid>/<major>"``).
+``refs.terms`` is keyed by each binding URL exactly as the document writes it, on any host; a
+binding without a sent fact is ``{"state": "unverifiable"}``, which never fails a rule.
 """
 
 from __future__ import annotations
 
 import logging
 import time
+import uuid
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
@@ -20,11 +26,14 @@ from dc_core.problems import ProblemError
 from dc_odcs import (
     MAX_REFS,
     MAX_VERSION_CHARS,
+    TERM_FACT_KEY_PATTERN,
     TooManyLinks,
     extract_contract_refs,
+    extract_term_bindings,
     reference_inputs,
     resolve_internal,
     string_at,
+    term_fact_key,
     too_many_links,
 )
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -67,6 +76,47 @@ class ValidationRefFactsIn(BaseModel):
     contracts: dict[_LinkKey, ValidationLinkFactIn] = Field(
         default_factory=dict, max_length=MAX_LINK_FACTS
     )
+
+
+# The glossary field limits (contracts ``glossary/fields.py``), restated: validation never imports
+# contracts. A version is "M.m" with each part at most 2147483647 (23 characters).
+_TERM_VERSION_MAX_CHARS = 23
+_TERM_TYPE_MAX_CHARS = 32
+_TERM_FORMAT_MAX_CHARS = 64
+_TERM_UNIT_MAX_CHARS = 32
+_TERM_MAX_ALLOWED_VALUES = 100
+_TERM_ALLOWED_VALUE_MAX_CHARS = 200
+
+TermFactState = Literal["approved", "superseded", "deprecated", "proposed", "not_found"]
+_TermFactKey = Annotated[str, StringConstraints(pattern=TERM_FACT_KEY_PATTERN)]
+_AllowedValue = Annotated[str, StringConstraints(max_length=_TERM_ALLOWED_VALUE_MAX_CHARS)]
+
+
+class ValidationTermFactIn(BaseModel):
+    """What contracts resolved one bound term major to: its state and the version's spec fields.
+
+    Never the meaning, the examples or the synonyms. ``proposed`` and ``not_found`` carry no
+    version and no spec fields.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    state: TermFactState
+    term_id: uuid.UUID | None = None
+    major: int | None = Field(default=None, ge=1, le=999999)
+    version: str | None = Field(default=None, max_length=_TERM_VERSION_MAX_CHARS)
+    logical_type: str | None = Field(default=None, max_length=_TERM_TYPE_MAX_CHARS)
+    format: str | None = Field(default=None, max_length=_TERM_FORMAT_MAX_CHARS)
+    unit: str | None = Field(default=None, max_length=_TERM_UNIT_MAX_CHARS)
+    classification: str | None = Field(default=None, max_length=_TERM_TYPE_MAX_CHARS)
+    pii: bool | None = None
+    allowed_values: list[_AllowedValue] | None = Field(
+        default=None, max_length=_TERM_MAX_ALLOWED_VALUES
+    )
+
+
+# The ``term_facts`` member of the run request; at most ``MAX_TERM_BINDINGS`` entries.
+TermFactsIn = dict[_TermFactKey, ValidationTermFactIn]
 
 
 RefState = Literal["found", "not_found", "unverifiable"]
@@ -229,6 +279,34 @@ def contract_facts(
     return out
 
 
+def term_facts(
+    document: Any, sent: dict[str, ValidationTermFactIn] | None
+) -> dict[str, dict[str, Any]]:
+    """``refs.terms``: every binding URL of the document, mapped to the fact sent for its key.
+
+    The key is the URL as written (any host); two URLs naming one ``(term, major)`` share the fact.
+    A binding without a fact (none sent, a resolver outage, a save over the wire budget) is
+    ``unverifiable``. A document over the binding cap is 422 ``too-many-links``.
+    """
+    facts = {} if sent is None else sent
+    try:
+        bindings = extract_term_bindings(document)
+    except TooManyLinks as exc:
+        raise rejection_to_problem(too_many_links(exc)) from exc
+    out: dict[str, dict[str, Any]] = {}
+    for binding in bindings:
+        raw = string_at(document, binding.pointer)
+        if raw is None or raw in out:
+            continue
+        fact = facts.get(term_fact_key(binding.term_id, binding.major))
+        out[raw] = (
+            {"state": "unverifiable"}
+            if fact is None
+            else fact.model_dump(mode="json", exclude_unset=True)
+        )
+    return out
+
+
 async def build_refs(
     app_state: Any,
     principal: Principal,
@@ -237,8 +315,9 @@ async def build_refs(
     ref_facts: ValidationRefFactsIn | None,
     *,
     authorizer: Any | None = None,
+    sent_terms: dict[str, ValidationTermFactIn] | None = None,
 ) -> dict[str, Any]:
-    """The ``refs`` binding: elements, servers, contracts, principals and teams."""
+    """The ``refs`` binding: elements, servers, contracts, principals, teams and terms."""
     settings = app_state.settings
     cap = settings.max_refs_per_kind
     inputs = reference_inputs(document)
@@ -252,16 +331,20 @@ async def build_refs(
         "contracts": contract_facts(document, ref_facts),
         "principals": principals,
         "teams": teams,
+        "terms": term_facts(document, sent_terms),
     }
 
 
 __all__ = [
     "MAX_LINK_FACTS",
+    "TermFactsIn",
     "PrincipalCache",
     "ValidationLinkFactIn",
     "ValidationRefFactsIn",
+    "ValidationTermFactIn",
     "build_refs",
     "contract_facts",
     "resolve_people",
     "summarise_refs",
+    "term_facts",
 ]

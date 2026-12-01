@@ -17,7 +17,11 @@ export function TermPage({ termId }: { termId: string }) {
   if (term.isError)
     return isNotFound(term.error) ? (
       <NotFound
-        back={{ label: glossaryCopy.backLabel, to: "/glossary/terms" }}
+        back={{
+          label: glossaryCopy.backLabel,
+          crumb: glossaryCopy.title,
+          to: "/glossary/terms",
+        }}
       />
     ) : (
       <ProblemAlert

@@ -134,7 +134,8 @@ unavailableReason? }[]`, optional `header`. `unavailableReason` keeps the item f
   - Tabs (`TabNav`) follow the header directly. The shell owns the width: content is 80% of the
     main area, `padding-inline: max(32px, 4%)`, no cap.
   - `NotFound` renders the same frame (`nested` gives an h2 inside a page that already has one)
-    and takes an optional `back`. It covers a detail 404 and unknown URLs.
+    and takes an optional `back: { label, to, crumb? }` ("Back to {label}"; the breadcrumb reads
+    `crumb`, else `label` capitalized). It covers a detail 404 and unknown URLs.
   - `features/shell/pageFrame.test.tsx` renders every leaf route under `/_app` and asserts a Home
     breadcrumb and exactly one frame h1.
   - `Breadcrumb` takes `items: { label, to? }[]`; the last is the current page.

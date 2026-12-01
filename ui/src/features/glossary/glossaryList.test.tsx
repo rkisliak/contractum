@@ -526,6 +526,10 @@ describe("term page", () => {
         "This item does not exist, or you do not have access to it.",
       ),
     ).toBeVisible();
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(
+      within(crumbs).getByRole("link", { name: "Glossary" }),
+    ).toHaveAttribute("href", "/glossary/terms");
     await user.click(
       screen.getByRole("button", { name: "Back to the glossary" }),
     );

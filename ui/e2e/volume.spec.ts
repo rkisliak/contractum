@@ -821,6 +821,112 @@ test.describe("volume audit", () => {
     }
   });
 
+  // UI-SPEC "UI Considerations" backstops for the Terms list under volume: the toolbar wraps in
+  // rows that never leave one filter alone (1024 to 1440, with and without Clear filters), long
+  // names wrap inside the row header, and the A-Z strip is one row that scrolls on a phone.
+  test("volume: the glossary toolbar, long names and the A-Z strip", async ({
+    page,
+  }) => {
+    test.setTimeout(20 * 60_000);
+    const { ctx, issues } = makeContext(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signIn(page);
+    const lists = [
+      "/glossary/terms",
+      `/glossary/terms?folder=${volume.longTeam.id}`,
+      `/glossary/terms?folder=${volume.longTeam.id}&state=any&classification=restricted&pii=yes`,
+    ];
+    for (const width of [1024, 1280, 1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const url of lists) {
+        const label = `${url} @${String(width)}`;
+        issues.reset();
+        await page.goto(url);
+        await settle(page);
+        await expect(
+          page
+            .getByRole("table", { name: "Terms" })
+            .locator("tbody tr")
+            .first(),
+        ).toBeVisible({ timeout: 30_000 });
+        const report = await page.evaluate(() => {
+          const out: string[] = [];
+          const form = document.querySelector(
+            "form[role=search][aria-label='Search and filter terms']",
+          );
+          if (!form) return ["no toolbar"];
+          // The toolbar's flex items: its children, with display: contents expanded.
+          const items: Element[] = [];
+          const walk = (el: Element) => {
+            for (const child of Array.from(el.children)) {
+              const display = getComputedStyle(child).display;
+              if (display === "none") continue;
+              if (display === "contents") walk(child);
+              else items.push(child);
+            }
+          };
+          walk(form);
+          const rows: { top: number; names: string[] }[] = [];
+          for (const item of items) {
+            const r = item.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) continue;
+            const name =
+              item.querySelector("label")?.textContent.trim() ||
+              item.textContent.trim().slice(0, 24) ||
+              item.tagName;
+            const row = rows.find((x) => Math.abs(x.top - r.top) < 4);
+            if (row) row.names.push(name);
+            else rows.push({ top: r.top, names: [name] });
+          }
+          const searchOnly = (names: string[]) =>
+            names.length === 1 && names[0] === "Search terms";
+          const filterRows = rows.filter((row) => !searchOnly(row.names));
+          if (filterRows.length > 1)
+            for (const row of filterRows)
+              if (row.names.length === 1)
+                out.push(`toolbar: "${row.names[0] ?? ""}" alone on a row`);
+          // Long names wrap inside their row header, never past it.
+          for (const th of Array.from(
+            document.querySelectorAll("main table th[scope=row]"),
+          )) {
+            if (th.scrollWidth > th.clientWidth + 1)
+              out.push(
+                `row header overflows: ${String(th.scrollWidth)} > ${String(th.clientWidth)}px (${th.textContent.slice(0, 30)})`,
+              );
+          }
+          // The A-Z strip: one row; on a phone it scrolls sideways.
+          const list = document.querySelector(
+            "nav[aria-label='Filter by first letter'] ul, nav[aria-label='Filter by first letter'] ol",
+          );
+          if (!list) return [...out, "no A-Z strip"];
+          const tops = new Set(
+            Array.from(list.children).map((li) =>
+              Math.round(li.getBoundingClientRect().top),
+            ),
+          );
+          if (tops.size > 1)
+            out.push(`A-Z strip wraps to ${String(tops.size)} rows`);
+          if (window.innerWidth < 768) {
+            if (getComputedStyle(list).overflowX !== "auto")
+              out.push("A-Z strip does not scroll on a phone");
+            if (list.scrollWidth <= list.clientWidth)
+              out.push(
+                "A-Z strip fits a phone without scrolling (check the 44px items)",
+              );
+          }
+          return out;
+        });
+        expect.soft(report, `${label}: glossary list layout`).toEqual([]);
+        const w: Width =
+          width >= 1440 ? "desktop" : width >= 1024 ? "laptop" : "phone";
+        await audit(ctx, page, w, `glossary list ${label}`, true, "route");
+        expect
+          .soft(issues.take(), `${label}: console, page or API errors`)
+          .toEqual([]);
+      }
+    }
+  });
+
   test("volume: the wanderer's pages at 1440, 1024 and 390", async ({
     page,
   }) => {

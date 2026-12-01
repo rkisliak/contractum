@@ -74,12 +74,17 @@ Read this before you write or change a UI test. The commands are in `ui/CLAUDE.m
 
 - `chromium` runs every spec except the volume files.
 - `chromium-dark` (`colorScheme: "dark"`) runs only the read-only "every area renders cleanly"
-  journey, `e2e/design-screens.spec.ts` and the layout audit, so axe and the layout rules also
-  guard the dark theme.
+  journey, `e2e/design-screens.spec.ts`, the layout audit and the Glossary axe test of
+  `e2e/axe-routes.spec.ts`, so axe and the layout rules also guard the dark theme.
+- `e2e/axe-routes.spec.ts` loads every route of the route tree as the Global admin. Its Glossary
+  test also names each Glossary screen with its search, filter and compare states, and opens each
+  Glossary dialog, menu and the phone Filters drawer for axe.
 - `volume-setup`, `volume` and `volume-dark`: see "Volume audit".
 - `design-screens.spec.ts` writes full-page screenshots of home, a folder, folder contracts,
   contract versions, the rule set editor, audit, `/folders`, `/contracts` and a contract page to
-  `test-results/design/<page>-<project>.png` for visual review.
+  `test-results/design/<page>-<project>.png` for visual review. Its Glossary test shoots, at 1440
+  and 390 (`-390` in the name), the Ledger editor's Terms list and propose form and the Acme
+  steward's Home (`home-glossary`), the "Customer ID" term page and the "Order total" review page.
 
 ## Personas and journeys
 
@@ -88,7 +93,9 @@ Read this before you write or change a UI test. The commands are in `ui/CLAUDE.m
 - `e2e/full-journey.spec.ts` (with `e2e/journey-helpers.ts`): the whole UI as admin. Every area
   and tab gets an h1, no ProblemAlert, no console, page or API error, and axe; plus real writes
   across areas. `cleanupJourneyTeams` (in `beforeAll` and `afterAll`) archives the cards,
-  soft-deletes the contracts and archives every "Journey ..." team under Acme > Payments.
+  soft-deletes the contracts and archives every "Journey ..." team under Acme > Payments. Its
+  Glossary part visits every Glossary route and opens every Glossary dialog, drawer and menu
+  (each left with Escape, nothing submitted).
 - `e2e/non-admin-journey.spec.ts` runs the same checks as four personas, and no API error is
   allow-listed:
   - the Ledger Team editor `ledger-editor` (through the group `demo-ledger-editors`);
@@ -170,8 +177,14 @@ Files: `e2e/volume.spec.ts`, `e2e/volume-seed.ts`, `e2e/seed-client.ts`, `e2e/vo
 - The layout rules run again over a large, hostile-but-valid dataset seeded through the admin
   API: 40 folders, 320 users, 160 groups, 30 service accounts, 55 Entra registrations, 120 grants,
   40 rule sets with 127 versions, 210 contracts (ten with 25 versions), 20 templates, 110
-  subscriber cards and 120 tokens. Names include 200 characters without spaces, Arabic, Hebrew,
+  subscriber cards, 120 tokens and 150 approved glossary terms in the long-named team
+  (`glossaryTerm(n)`: 120-character, Arabic, Hebrew and accented names, meanings up to 2,000
+  characters, up to 20 synonyms). Names include 200 characters without spaces, Arabic, Hebrew,
   CJK, emoji and bidi controls.
+- "the glossary toolbar, long names and the A-Z strip" measures the Terms list at 1024, 1280,
+  1440 and 390: the toolbar may give the search box a row of its own, but never leaves one filter
+  alone on a row; names wrap inside the row header; the A-Z strip is one row and scrolls on a
+  phone.
 - **Compose test stack only.** Never run the seed against the Kubernetes release.
 - Projects: `volume-setup` (idempotent seed; asserts every minimum, runs itself twice and demands
   zero writes the second time), then `volume` and `volume-dark` (`dependencies:

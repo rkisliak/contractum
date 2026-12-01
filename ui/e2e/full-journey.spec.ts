@@ -2,8 +2,11 @@
 // area and its main tabs render (h1, no ProblemAlert or error boundary, no console/page/API error,
 // no CSP violation through the fixture, axe clean), then a run of real writes across areas.
 // Demo data (Acme > Payments > Ledger/Fraud, the "Orders" contract, the acme-baseline rule set,
-// the "Acme batch table" template, the demo-analytics-team card) is found through the API.
-import type { Page } from "@playwright/test";
+// the "Acme batch table" template, the demo-analytics-team card, the glossary terms "Customer ID"
+// and "Order total" with its change waiting for review) is found through the API. The Glossary
+// part visits every Glossary route and opens every Glossary dialog, drawer and menu without
+// submitting one.
+import type { Locator, Page } from "@playwright/test";
 import { changeStatusToActiveAndSave, expect, test } from "./fixtures";
 import {
   adminApi,
@@ -51,8 +54,208 @@ async function clickTab(page: Page, name: string | RegExp) {
   await page.getByRole("tab", { name }).click();
 }
 
+/**
+ * Opens an overlay with `open` on the page shown, checks it (no error, axe), then leaves it with
+ * Escape, so nothing is submitted.
+ */
+async function checkOverlay(
+  page: Page,
+  issues: IssueCollector,
+  label: string,
+  h1: string | RegExp,
+  open: () => Promise<void>,
+): Promise<void> {
+  issues.reset();
+  await open();
+  await expectCleanPage(page, issues, label, { h1, dialog: true });
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("dialog").or(page.getByRole("alertdialog")),
+  ).toHaveCount(0);
+}
+
+/** Opens a menu, checks it, and closes it with Escape. */
+async function checkMenu(
+  page: Page,
+  issues: IssueCollector,
+  label: string,
+  h1: string | RegExp,
+  button: string | Locator,
+): Promise<void> {
+  issues.reset();
+  await (
+    typeof button === "string"
+      ? page.getByRole("main").getByRole("button", { name: button })
+      : button
+  ).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await expectCleanPage(page, issues, label, { h1 });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
+/** Every Glossary route, and every Glossary overlay opened and left unanswered. */
+async function glossaryAreas(page: Page, issues: IssueCollector) {
+  const main = page.getByRole("main");
+  await visit(page, issues, "/glossary", { h1: "Glossary" });
+  await expect(page).toHaveURL(/\/glossary\/terms$/);
+  await visit(page, issues, "/glossary/terms", { h1: "Glossary" });
+  await expect(
+    page.getByRole("navigation", { name: "Filter by first letter" }),
+  ).toBeVisible();
+  await visit(page, issues, "/glossary/terms?q=custmer", { h1: "Glossary" });
+  await expect(main.getByRole("link", { name: "Customer ID" })).toBeVisible();
+  await visit(page, issues, "/glossary/terms?letter=C&state=any", {
+    h1: "Glossary",
+  });
+  await checkOverlay(page, issues, "import terms dialog", "Glossary", () =>
+    main.getByRole("button", { name: "Import terms" }).click(),
+  );
+  for (const tab of ["proposals", "overdue", "abbreviations"])
+    await visit(page, issues, `/glossary/${tab}`, { h1: "Glossary" });
+  await visit(page, issues, `/glossary/abbreviations?org=${demo.acme.id}`, {
+    h1: "Glossary",
+  });
+  await checkOverlay(page, issues, "add abbreviation dialog", "Glossary", () =>
+    main.getByRole("button", { name: "Add abbreviation" }).click(),
+  );
+  await visit(
+    page,
+    issues,
+    `/glossary/abbreviations?org=${demo.acme.id}&q=rmt`,
+    { h1: "Glossary" },
+  );
+  await checkOverlay(page, issues, "remove abbreviation", "Glossary", () =>
+    main.getByRole("button", { name: "Remove abbreviation rmt" }).click(),
+  );
+
+  // My proposals: the demo change to Order total is the admin's own. The list is newest first,
+  // so on a stack with many of the admin's proposals it can sit on a later page.
+  await visit(page, issues, "/glossary/proposals", { h1: "Glossary" });
+  const orderTotal = main
+    .getByRole("button", { name: "Actions for Order total" })
+    .first();
+  for (let i = 0; i < 20; i++) {
+    if (await orderTotal.isVisible().catch(() => false)) break;
+    const more = main.getByRole("button", { name: "Load more proposals" });
+    if (!(await more.isVisible().catch(() => false))) break;
+    await more.click();
+    await expect(page.locator("[aria-busy='true']"))
+      .toHaveCount(0, { timeout: 15_000 })
+      .catch(() => undefined);
+  }
+  await checkMenu(
+    page,
+    issues,
+    "my proposals row menu",
+    "Glossary",
+    orderTotal,
+  );
+  await checkOverlay(
+    page,
+    issues,
+    "withdraw confirmation",
+    "Glossary",
+    async () => {
+      await orderTotal.click();
+      await page.getByRole("menuitem", { name: "Withdraw proposal" }).click();
+    },
+  );
+  // The overdue list's row menu, when a term is overdue on this stack.
+  await visit(page, issues, "/glossary/overdue", { h1: "Glossary" });
+  const overdueMenu = main.getByRole("button", { name: /^Actions for / });
+  if ((await overdueMenu.count()) > 0) {
+    await overdueMenu.first().click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await expectCleanPage(page, issues, "overdue row menu", { h1: "Glossary" });
+    await page.keyboard.press("Escape");
+  }
+
+  // The term page, its tabs and actions.
+  const term = `/glossary/terms/${demo.term.id}`;
+  await visit(page, issues, term, { h1: demo.term.name });
+  await checkMenu(
+    page,
+    issues,
+    "term actions menu",
+    demo.term.name,
+    "More actions",
+  );
+  await checkOverlay(
+    page,
+    issues,
+    "confirm still valid",
+    demo.term.name,
+    async () => {
+      await main.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: "Confirm still valid" }).click();
+    },
+  );
+  await checkOverlay(
+    page,
+    issues,
+    "deprecate confirmation",
+    demo.term.name,
+    async () => {
+      await main.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: "Deprecate term" }).click();
+    },
+  );
+  for (const seg of ["versions", "history"])
+    await visit(page, issues, `${term}/${seg}`, { h1: demo.term.name });
+  if (demo.termVersions)
+    await visit(
+      page,
+      issues,
+      `${term}/versions?from=${demo.termVersions.from}&to=${demo.termVersions.to}`,
+      { h1: demo.term.name },
+    );
+  await visit(page, issues, `${term}/edit`, {
+    h1: `Propose a change to ${demo.term.name}`,
+  });
+  await visit(page, issues, `/glossary/terms/new?folder=${demo.ledger.id}`, {
+    h1: "Propose a term",
+  });
+  issues.reset();
+  await page.getByRole("textbox", { name: "Name" }).fill("Full journey check");
+  await checkOverlay(
+    page,
+    issues,
+    "leave the term form",
+    "Propose a term",
+    () => main.getByRole("button", { name: "Discard proposal" }).click(),
+  );
+
+  // The review queue and the review page with both decisions opened.
+  await visit(page, issues, "/glossary/review", { h1: "Review queue" });
+  const review = `/glossary/review/${demo.proposal}`;
+  await visit(page, issues, review, { h1: /^Review / });
+  await checkOverlay(page, issues, "approve dialog", /^Review /, () =>
+    main.getByRole("button", { name: /^Approve/ }).click(),
+  );
+  await checkOverlay(page, issues, "reject dialog", /^Review /, () =>
+    main.getByRole("button", { name: "Reject proposal" }).click(),
+  );
+
+  // On a phone: the Filters drawer and the header's More actions menu.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await visit(page, issues, "/glossary/terms", { h1: "Glossary" });
+  await checkOverlay(page, issues, "filters drawer", "Glossary", () =>
+    main.getByRole("button", { name: /^Filters/ }).click(),
+  );
+  await checkMenu(
+    page,
+    issues,
+    "list actions menu (phone)",
+    "Glossary",
+    "More actions",
+  );
+  if (size) await page.setViewportSize(size);
+}
+
 test("every area renders cleanly against the real API", async ({ page }) => {
-  test.setTimeout(600_000);
+  test.setTimeout(1_200_000);
   const issues = new IssueCollector(page);
   await signIn(page);
 
@@ -153,6 +356,9 @@ test("every area renders cleanly against the real API", async ({ page }) => {
       });
     }
   }
+
+  // Glossary
+  await glossaryAreas(page, issues);
 
   // Audit
   await visit(page, issues, "/audit", { h1: "Audit log" });
@@ -329,6 +535,19 @@ test("real writes across areas", async ({ page }) => {
   await reveal.getByRole("button", { name: /^Close after storing / }).click();
   await expect(reveal).toBeHidden();
   const tokenRow = page.getByRole("row", { name: new RegExp(tokenName) });
+  // The new token may sit on a later page of the list (a warm stack keeps revoked tokens).
+  for (
+    let i = 0;
+    i < 10 && !(await tokenRow.isVisible().catch(() => false));
+    i++
+  ) {
+    const more = page.getByRole("button", { name: /^Load more/ }).first();
+    if (!(await more.isVisible().catch(() => false))) break;
+    await more.click();
+    await expect(page.locator("[aria-busy='true']"))
+      .toHaveCount(0, { timeout: 15_000 })
+      .catch(() => undefined);
+  }
   await tokenRow.getByRole("button", { name: /^Revoke/ }).click();
   const revoke = page.getByRole("alertdialog");
   const confirmText = revoke.getByRole("textbox");

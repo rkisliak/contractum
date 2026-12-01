@@ -11,7 +11,9 @@
 // Entra groups (one with 600 members) and 15 Entra service principals registered from the fake
 // directory, 65 grants on the access-heavy team, 24 folders of access for the non-admin
 // `VOLUME_WANDERER`, 40 rule sets (128 versions), 210 contracts (10 with 25 versions), 20
-// templates, 110 subscriber cards and 120 personal access tokens.
+// templates, 110 subscriber cards and 120 personal access tokens, and 150 approved glossary terms
+// in the long-named team (120-character, right-to-left and accented names, 2,000-character
+// meanings, up to 20 synonyms).
 import type { APIRequestContext } from "@playwright/test";
 import { VOLUME_WANDERER, VOLUME_WANDERER_EMAIL } from "./personas";
 import { Client } from "./seed-client";
@@ -279,6 +281,10 @@ export type Volume = {
   /** A new term waiting for review with a 120-character name, a 2,000-character meaning and the
    * longest lists, at the first Organization: its review page id (a version id). */
   longProposal: string;
+  /** Of the 150 terms in the long-named team: a 120-character name, a 2,000-character meaning
+   * and 20 synonyms (term 0), and an Arabic name (term 1). */
+  synonymTerm: Named;
+  rtlTerm: Named;
 };
 
 // ---------- folders ----------
@@ -1442,6 +1448,11 @@ export async function ensureVolumeData(
   const longIdContract = await ensureLongIdContract(api, ledger, longTeam);
   const longTemplate = await ensureTemplates(api, ledger, folders);
   const longTerm = await ensureLongTerm(api, ledger, org1);
+  const { synonymTerm, rtlTerm } = await ensureGlossaryTerms(
+    api,
+    ledger,
+    longTeam,
+  );
   const longProposal = await ensureLongProposal(api, ledger, org1);
   await ensureLongAbbreviation(api, ledger, org1);
   const card20 = await ensureCards(
@@ -1517,6 +1528,8 @@ export async function ensureVolumeData(
       longTemplate,
       longTerm,
       longProposal,
+      synonymTerm,
+      rtlTerm,
     },
     ledger,
   };
@@ -1575,6 +1588,104 @@ async function ensureLongTerm(
   await api.post(`glossary/proposals/${proposalId}/approve`, { json: {} });
   bump(ledger.created, "terms");
   return term;
+}
+
+// ---------- 150 glossary terms in one team ----------
+
+/** How many approved terms the long-named team holds (the Terms list under volume). */
+export const GLOSSARY_TERM_COUNT = 150;
+const LOGICAL_TYPES = ["string", "integer", "number", "date", "timestamp"];
+const CLASSIFICATIONS = ["public", "internal", "confidential", "restricted"];
+
+/**
+ * The n-th volume term's content. Names cycle through a 120-character name without spaces, an
+ * Arabic and a Hebrew name, an accented name and a 120-character name of ordinary words; every
+ * name and synonym carries the index, because one folder chain never holds two approved terms
+ * that share a name or a synonym.
+ */
+export function glossaryTerm(n: number): {
+  name: string;
+  meaning: string;
+  synonyms: string[];
+  logical_type: string;
+  classification: string;
+  pii: boolean;
+} {
+  const index = String(n).padStart(3, "0");
+  const names = [
+    longToken(`vol-gt-${index}-`, TERM_NAME_MAX),
+    `${CATALOGUE.arabic} ${index}`,
+    `${CATALOGUE.hebrew} ${index}`,
+    `Café Renée Zöe Niño Ångström ${index}`,
+    `Volume glossary term ${index} with a name of ordinary words that runs to the full length the glossary allows`
+      .padEnd(TERM_NAME_MAX, ".")
+      .slice(0, TERM_NAME_MAX),
+  ];
+  const synonymCount = n % 4 === 0 ? 20 : 3;
+  return {
+    name: names[n % names.length] ?? "",
+    meaning: longText(n % 3 === 0 ? TERM_MEANING_MAX : 160 + n),
+    synonyms: Array.from(
+      { length: synonymCount },
+      (_, j) => `vol synonym ${index} ${String(j).padStart(2, "0")}`,
+    ),
+    logical_type: LOGICAL_TYPES[n % LOGICAL_TYPES.length] ?? "string",
+    classification: CLASSIFICATIONS[n % CLASSIFICATIONS.length] ?? "internal",
+    pii: n % 2 === 0,
+  };
+}
+
+/** The 150 approved terms of `team`, proposed and approved by the admin (flagged self-approvals). */
+async function ensureGlossaryTerms(
+  api: Client,
+  ledger: Ledger,
+  team: Folder,
+): Promise<{ synonymTerm: Named; rtlTerm: Named }> {
+  const listed = await api.all<TermRow>(
+    `glossary/terms?folder_id=${team.id}&state=any`,
+  );
+  const byName = new Map(listed.map((t) => [t.name, t]));
+  const ids = new Map<string, string>();
+  const me = await api.get<{ principal_id: string }>("identity/me");
+  const wanted = Array.from({ length: GLOSSARY_TERM_COUNT }, (_, n) =>
+    glossaryTerm(n),
+  );
+  await pool(wanted, 6, async (content) => {
+    const found = byName.get(content.name);
+    if (found) ids.set(content.name, found.id);
+    if (found?.state === "approved") {
+      bump(ledger.existing, "glossary-terms");
+      return;
+    }
+    let proposalId: string | undefined;
+    if (found) {
+      const read = await api.get<{ proposal: { id: string } | null }>(
+        `glossary/terms/${found.id}`,
+      );
+      proposalId = read.proposal?.id;
+    } else {
+      const created = await api.post(`glossary/folders/${team.id}/terms`, {
+        json: { ...content, owner: { type: "user", id: me.principal_id } },
+      });
+      const body = created.body as { id: string; proposal: { id: string } };
+      ids.set(content.name, body.id);
+      proposalId = body.proposal.id;
+    }
+    if (proposalId === undefined)
+      throw new Error(
+        `volume seed: glossary term ${content.name.slice(0, 40)} is ${found?.state ?? "?"}`,
+      );
+    await api.post(`glossary/proposals/${proposalId}/approve`, { json: {} });
+    bump(ledger.created, "glossary-terms");
+  });
+  const named = (n: number): Named => {
+    const { name } = glossaryTerm(n);
+    const id = ids.get(name);
+    if (id === undefined)
+      throw new Error(`volume seed: glossary term ${String(n)} missing`);
+    return { id, name };
+  };
+  return { synonymTerm: named(0), rtlTerm: named(1) };
 }
 
 // ---------- the long glossary proposal ----------
@@ -1828,6 +1939,15 @@ export async function findVolume(api: Client): Promise<Volume> {
     longProposalRead.proposal ?? undefined,
     "the long proposal's version",
   ).id;
+  const teamTerms = await api.all<Named>(
+    `glossary/terms?folder_id=${longTeam.id}`,
+  );
+  const [synonymTerm, rtlTerm] = [0, 1].map((n) =>
+    need(
+      teamTerms.find((t) => t.name === glossaryTerm(n).name),
+      `volume glossary term ${String(n)}`,
+    ),
+  ) as [Named, Named];
   const cards = await api.all<Named>(
     `contracts/folders/${need(teams[5], "a team").id}/cards`,
   );
@@ -1867,5 +1987,7 @@ export async function findVolume(api: Client): Promise<Volume> {
     longTemplate,
     longTerm,
     longProposal,
+    synonymTerm: { id: synonymTerm.id, name: synonymTerm.name },
+    rtlTerm: { id: rtlTerm.id, name: rtlTerm.name },
   };
 }

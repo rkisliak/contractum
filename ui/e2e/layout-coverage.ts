@@ -390,13 +390,22 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
     `/folders/${v.longTeam.id}/access`,
   ],
   "glossary/index": () => ["/glossary"],
-  "glossary/terms/index": () => [
+  // The 150 terms of the long-named team (120-character, Arabic, Hebrew and accented names; up to
+  // 20 synonyms), the letter "#" they mostly fall under, and the longest search text.
+  "glossary/terms/index": (v) => [
     "/glossary/terms",
+    `/glossary/terms?folder=${v.longTeam.id}`,
+    `/glossary/terms?folder=${v.longTeam.id}&letter=%23`,
     `/glossary/terms?${LONG_Q}`,
   ],
-  "glossary/terms/$termId/index": (v) => [`/glossary/terms/${v.longTerm.id}`],
+  "glossary/terms/$termId/index": (v) => [
+    `/glossary/terms/${v.longTerm.id}`,
+    `/glossary/terms/${v.synonymTerm.id}`,
+    `/glossary/terms/${v.rtlTerm.id}`,
+  ],
   "glossary/terms/$termId/versions": (v) => [
     `/glossary/terms/${v.longTerm.id}/versions`,
+    `/glossary/terms/${v.synonymTerm.id}/versions`,
   ],
   "glossary/terms/new": () => ["/glossary/terms/new"],
   "glossary/terms/$termId/edit": (v) => [

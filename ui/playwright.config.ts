@@ -29,12 +29,13 @@ export default defineConfig({
       testIgnore: /volume\.(spec|setup)\.ts$/,
     },
     // The enterprise design system has an automatic dark theme (prefers-color-scheme): the
-    // read-only full journey (h1, no errors, axe) and the design screenshots run again in dark.
+    // read-only full journey (h1, no errors, axe), the design screenshots, the layout audit and
+    // the Glossary axe test run again in dark.
     {
       name: "chromium-dark",
       use: { ...devices["Desktop Chrome"], colorScheme: "dark" },
-      testMatch: /(full-journey|design-screens|layout)\.spec\.ts$/,
-      grep: /every area renders cleanly|design screenshots|layout audit/,
+      testMatch: /(full-journey|design-screens|layout|axe-routes)\.spec\.ts$/,
+      grep: /every area renders cleanly|design screenshots|layout audit|glossary routes and overlays/,
     },
     // The high-volume rendering audit (quick 261120-6i0): `volume-setup` seeds the compose test
     // stack through the admin API (idempotent, minutes on a cold stack); `volume` and

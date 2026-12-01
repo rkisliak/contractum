@@ -5,7 +5,13 @@ import { request } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { adminPassword } from "./journey-helpers";
 import { Client } from "./seed-client";
-import { ensureVolumeData, TEAM_SLUGS, type Folder } from "./volume-seed";
+import {
+  ensureVolumeData,
+  GLOSSARY_TERM_COUNT,
+  LONG_TEAM,
+  TEAM_SLUGS,
+  type Folder,
+} from "./volume-seed";
 
 const GATEWAY_URL = process.env.DC_UI_E2E_SETUP_URL ?? "https://traefik";
 
@@ -84,6 +90,14 @@ async function assertMinimums(api: Client): Promise<void> {
     templates.filter((t) => t.name.startsWith("vol-tpl-")).length,
     "volume templates",
   ).toBeGreaterThanOrEqual(20);
+  const longTeam = folders.find((f) => f.slug === LONG_TEAM);
+  const terms = await api.all<{ state: string }>(
+    `glossary/terms?folder_id=${longTeam?.id ?? ""}`,
+  );
+  expect(
+    terms.filter((t) => t.state === "approved").length,
+    "approved glossary terms in the long-named team",
+  ).toBeGreaterThanOrEqual(GLOSSARY_TERM_COUNT);
   const pats = await api.all<{ name: string }>("identity/pats");
   expect(
     pats.filter((t) => t.name.startsWith("vol-pat-")).length,

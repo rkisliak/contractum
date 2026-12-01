@@ -258,6 +258,10 @@ export const OVERLAYS: Record<string, RegExp[]> = {
   // The leave confirmation of the term form, opened by hand in layout.spec.ts and volume.spec.ts
   // (the crawl never edits a form): a typed name, then "Discard proposal".
   "features/glossary/TermForm.tsx": [/^Leave without submitting\?$/],
+  // The draft editor's Glossary panel is a drawer below the wide layout (an aside at 1440), and
+  // its "Propose missing term" dialog: both opened by hand in layout.spec.ts on the demo draft.
+  "features/glossary/picker/GlossaryPanel.tsx": [/^Glossary$/],
+  "features/glossary/picker/ProposeTermDialog.tsx": [/^Propose a term$/],
   "features/rule-sets/CreateRuleSetDialog.tsx": [/^Create rule set$/],
   "features/rule-sets/RuleDraftEditor.tsx": [
     /^Edit draft as JSON$/,

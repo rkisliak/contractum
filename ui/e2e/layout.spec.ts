@@ -335,6 +335,34 @@ async function explicitStates(page: Page, width: Width): Promise<void> {
   await audit(page, width, "add abbreviation invalid", false);
   await dismiss(page);
 
+  // The draft editor's Glossary panel (a drawer at 390, an aside at 1440) and its "Propose
+  // missing term" dialog, left unanswered (Escape), which changes nothing.
+  if (demo.draftId) {
+    await page.goto(`/contracts/${demo.orders.id}/drafts/${demo.draftId}`);
+    await settle(page);
+    await page
+      .locator("main")
+      .getByRole("button", { name: "Glossary", exact: true })
+      .first()
+      .click();
+    const drawer = page.getByRole("dialog", { name: "Glossary" });
+    if (width === "phone") {
+      await expect(drawer).toBeVisible();
+      opened.add(await nameOfOverlay(drawer));
+    }
+    await audit(page, width, "draft editor glossary panel", false);
+    await page
+      .getByRole("button", { name: "Propose missing term" })
+      .filter({ visible: true })
+      .first()
+      .click();
+    const propose = page.getByRole("dialog", { name: "Propose a term" });
+    await expect(propose).toBeVisible();
+    opened.add(await nameOfOverlay(propose));
+    await audit(page, width, "propose a term dialog", false);
+    await dismiss(page);
+  }
+
   // The audit event drawer.
   await page.goto("/audit");
   await settle(page);

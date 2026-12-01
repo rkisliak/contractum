@@ -528,6 +528,63 @@ export const glossaryCopy = {
     emptyBody: "Changes to this term appear here.",
     notAvailable: "The history of this term",
   },
+  /** The Glossary panel in the draft editor (Phase 21 field picker). */
+  picker: {
+    toggle: "Glossary",
+    title: "Glossary",
+    close: "Close glossary",
+    searchLabel: "Search terms",
+    stateLabel: "Term state",
+    approved: "Approved",
+    proposed: "Proposed",
+    resultsLabel: "Matching terms",
+    loadingList: "terms",
+    loadingTerm: "term",
+    loadMore: "Load more terms",
+    loadingMore: "Loading more terms…",
+    emptyApprovedHeading: "No approved terms match",
+    emptyProposedHeading: "No proposed terms match",
+    emptyBody: "Check the spelling, try a synonym, or propose the term.",
+    chooseHint:
+      "Choose a term to read its meaning, then insert its column or link the column under the cursor.",
+    back: "Back to results",
+    meaning: "Meaning",
+    logicalType: "Logical type",
+    format: "Format",
+    classification: "Classification",
+    owner: "Owner",
+    allowedValues: "Allowed values",
+    unit: "Unit",
+    linksVersion: "Links version",
+    insert: "Insert column",
+    link: "Link to this column",
+    /** The column under the cursor that Link writes to. */
+    linkTarget: (column: string) => `Column under the cursor: ${column}`,
+    inserted: (name: string) =>
+      `Inserted the ${name} column. Save the draft to keep it.`,
+    linked: (name: string) =>
+      `Linked the column to ${name}. Save the draft to keep it.`,
+    proposedTitle: "This term is not approved yet",
+    proposedBody:
+      "A draft may still link to it. Its meaning can change before an approver accepts it.",
+    noVersion: "This term has no version you can link.",
+    propose: "Propose missing term",
+    proposeTitle: "Propose a term",
+    refusals: {
+      "not-parsed":
+        "The draft does not parse as YAML or JSON. Fix the syntax first.",
+      "unsupported-api-version":
+        "The draft's apiVersion is not v3.1.0 or v3.2.0, so the column shape is unknown.",
+      "no-schema":
+        "Put the cursor inside a schema object to insert a column there.",
+      "flow-style":
+        "This part of the draft is written in flow style ({ … }). Use block style to add a column.",
+      "already-bound": "This column is already linked to a term.",
+      "no-column": "Put the cursor on a column to link it.",
+      "unsafe-edit":
+        "This edit would change other parts of the draft, so it was not made.",
+    },
+  },
 } as const;
 
 /** One line per classification level: what it means for who may see the data. */

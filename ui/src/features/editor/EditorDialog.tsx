@@ -6,12 +6,16 @@
 // to "Expand editor" (Dialog). The caller unmounts its page editor while this is open, so there is
 // never a second live Monaco instance on one buffer.
 import { Maximize2, Minimize2 } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { IconButton } from "@/components/Button";
 import { Dialog } from "@/components/Dialog";
 import { Skeleton } from "@/components/states";
 import { Tooltip } from "@/components/Tooltip";
-import { CodeEditor, type CodeEditorProps } from "./CodeEditor";
+import {
+  CodeEditor,
+  type CodeEditorHandle,
+  type CodeEditorProps,
+} from "./CodeEditor";
 import styles from "./CodeEditor.module.css";
 
 export function ExpandEditorButton({ onClick }: { onClick: () => void }) {
@@ -39,6 +43,10 @@ export type EditorDialogProps = {
   notices?: ReactNode;
   /** The page editor's props, or null while the document is still loading. */
   editor: Omit<CodeEditorProps, "fit" | "height" | "ref"> | null;
+  /** The handle of the full-screen editor (the page editor is unmounted while this is open). */
+  editorRef?: Ref<CodeEditorHandle>;
+  /** Wraps the editor, for a side panel beside it (the draft editor's Glossary panel). */
+  around?: (editor: ReactNode) => ReactNode;
 };
 
 export function EditorDialog({
@@ -48,6 +56,8 @@ export function EditorDialog({
   toolbar,
   notices,
   editor,
+  editorRef,
+  around = (node) => node,
 }: EditorDialogProps) {
   return (
     <Dialog
@@ -61,7 +71,7 @@ export function EditorDialog({
       <div className={styles.dialogToolbar}>{toolbar}</div>
       {notices}
       {editor ? (
-        <CodeEditor {...editor} fit="container" />
+        around(<CodeEditor {...editor} ref={editorRef} fit="container" />)
       ) : (
         <Skeleton label="document" rows={8} />
       )}

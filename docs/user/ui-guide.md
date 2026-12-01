@@ -487,6 +487,8 @@ Open the contract's **Drafts** tab and a draft. The draft editor toolbar has the
 - **Validate draft**: checks the draft against the ODCS JSON Schema and every rule set that applies
   to the folder. With unsaved changes, the button reads **Save and validate**.
 - **Publish**: opens the publish dialog. Save first.
+- **Glossary**: opens the glossary panel beside the editor. See
+  [Insert a column from the glossary](#insert-a-column-from-the-glossary).
 - **Compare with Latest**, **Download buffer** and **Discard draft**.
 
 ![The draft editor with Save draft, Validate draft, Publish, Compare with Latest, Download buffer and Discard draft above the document and its findings](../images/ui/draft-editor.png)
@@ -513,6 +515,44 @@ that passes.
 Each finding shows the rule, its message and where in the document it applies. A contract that has
 a blocking finding cannot be published. [Writing rules](writing-rules.md) explains findings and
 when they block.
+
+### Insert a column from the glossary
+
+The glossary panel lets you add a column that follows an agreed business term, without leaving the
+draft. It is in the page editor and in the full-screen editor. On a screen narrower than 1024 px it
+opens as a drawer.
+
+1. Put the cursor where the column belongs: on a column, or inside a schema object.
+2. Choose **Glossary** in the toolbar.
+3. Search for the term. The list shows the terms you can see, with their meaning, logical type and
+   classification.
+4. Choose a term to read its meaning, logical type, format, classification, owner, allowed values
+   and unit. **Links version** names the major version the column will point to.
+5. Choose **Insert column**. The column goes right after the column under the cursor, or at the end
+   of the schema object that holds the cursor.
+
+The editor marks the draft as unsaved. Save the draft to keep the column. One undo removes it.
+
+The inserted column has the term's name in snake case, its logical type, meaning, classification
+and a glossary link. The link is an `authoritativeDefinitions` entry with `type: glossary` and the
+term's version URL. Allowed values become an `enum` list in an ODCS v3.2.0 draft, and a `quality`
+check with `invalidValues` in an ODCS v3.1.0 draft. Only the inserted text changes: the rest of
+the document keeps its bytes, comments and formatting.
+
+To link a column you already wrote, put the cursor on it and choose **Link to this column**. The
+panel names the column under the cursor. Linking adds the glossary link and only the term keys the
+column lacks. The column name and the keys you wrote stay as they are.
+
+A button is turned off when its edit cannot be made safely, and the panel says why. For example:
+
+- The draft does not parse, or its `apiVersion` is not v3.1.0 or v3.2.0.
+- The cursor is not inside a schema object, or not on a column.
+- The column is already linked to a term.
+- That part of the draft is written in flow style (`{ ... }`).
+
+Switch the list from **Approved** to **Proposed** to use a term that waits for approval. The panel
+then warns that the term is not approved yet. A draft may still link to it, but its meaning can
+change before an approver accepts it. The list shows only the proposals you may read.
 
 ### Manage published versions
 

@@ -1,10 +1,12 @@
-// Glossary records for the term page tests (Overview, Versions, History, TermDiff).
+// Glossary records for the term page tests (Overview, Versions, History, TermDiff) and the draft
+// editor's Glossary panel.
 import type {
   GlossaryMyProposalItem,
   GlossaryNoticeItem,
   GlossaryOverdueItem,
   GlossaryTerm,
   GlossaryTermHistoryItem,
+  GlossaryTermListItem,
   GlossaryTermVersion,
   GlossaryTermVersionListItem,
 } from "@/api/types";
@@ -155,4 +157,56 @@ export function noticeFixture(
     reason: null,
     ...overrides,
   };
+}
+
+export function termListItemFixture(
+  overrides: Partial<GlossaryTermListItem> = {},
+): GlossaryTermListItem {
+  return {
+    id: "term-1",
+    folder_id: "acme-id",
+    organization_id: "acme-id",
+    name: "Customer ID",
+    meaning_preview: "The number that identifies one customer across systems.",
+    logical_type: "string",
+    format: "uuid",
+    classification: "internal",
+    pii: true,
+    state: "approved",
+    overdue: false,
+    review_by: "2099-12-01",
+    matched: null,
+    ...overrides,
+  };
+}
+
+/** A new term that is not approved yet: no current version, its first version is the proposal. */
+export function proposedTermFixture(
+  overrides: Partial<GlossaryTerm> = {},
+): GlossaryTerm {
+  return termFixture({
+    id: "term-2",
+    name: "Order total",
+    state: "proposed",
+    stable_url: null,
+    current_version: null,
+    proposal: termVersionFixture({
+      id: "v-2",
+      term_id: "term-2",
+      term_state: "proposed",
+      state: "proposed",
+      name: "Order total",
+      meaning: "The amount the customer pays for one order.",
+      logical_type: "number",
+      format: null,
+      allowed_values: [],
+      unit: "EUR",
+      synonyms: [],
+      examples: [],
+      decided_by: null,
+      decided_at: null,
+      stable_url: null,
+    }),
+    ...overrides,
+  });
 }

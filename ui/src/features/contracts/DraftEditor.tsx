@@ -8,6 +8,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import {
+  BookOpenText,
   CheckCheck,
   Download,
   GitCompare,
@@ -15,7 +16,14 @@ import {
   Save,
   Trash2,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import {
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { isApiError, type Problem } from "@/api/problem";
 import type { ContractDraft } from "@/api/types";
 import { Alert } from "@/components/Alert";
@@ -40,6 +48,8 @@ import {
 import { locatePointer } from "@/features/editor/pointerMap";
 import { useCapabilities } from "@/features/access/useCapabilities";
 import { useFolderList } from "@/features/folders/api";
+import { glossaryCopy } from "@/features/glossary/copy";
+import { GlossaryWorkspace } from "@/features/glossary/picker/GlossaryPanel";
 import { isNotFound, problemOf } from "@/lib/unexpected";
 import { firstSemver } from "@/lib/text";
 import { contractName } from "./ContractLayout";
@@ -180,6 +190,11 @@ export function DraftEditor({
   const [discardOpen, setDiscardOpen] = useState(false);
   // The full-screen editor; the page editor is unmounted while it is open.
   const [expanded, setExpanded] = useState(false);
+  // The Glossary panel beside the editor (Phase 21 field picker), on the page and full screen.
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const glossaryId = useId();
+  const pageGlossaryButton = useRef<HTMLButtonElement | null>(null);
+  const dialogGlossaryButton = useRef<HTMLButtonElement | null>(null);
 
   // Seed the buffer once from the first load (and after an explicit reload).
   if (doc.data && meta.data && saved === null) {
@@ -555,6 +570,43 @@ export function DraftEditor({
   ) : problem ? (
     <ProblemAlert problem={problem} context="action" />
   ) : null;
+  const glossaryButton = (ref: Ref<HTMLButtonElement>) =>
+    !readOnly ? (
+      <Button
+        ref={ref}
+        variant={glossaryOpen ? "primary" : "secondary"}
+        size="small"
+        icon={BookOpenText}
+        aria-expanded={glossaryOpen}
+        aria-controls={glossaryOpen ? glossaryId : undefined}
+        onClick={() => {
+          setGlossaryOpen((open) => !open);
+        }}
+      >
+        {glossaryCopy.picker.toggle}
+      </Button>
+    ) : null;
+  // The editor and the panel: the panel reads the cursor and hands back one edit, which the
+  // editor applies as one undo step. The logic lives in features/glossary/picker.
+  const withGlossary = (editor: ReactNode, fill = false) => (
+    <GlossaryWorkspace
+      open={glossaryOpen && !readOnly}
+      id={glossaryId}
+      fill={fill}
+      editor={editor}
+      text={text}
+      language={language}
+      folderId={contract.data?.folder_id ?? null}
+      cursorOffset={() => editorRef.current?.cursorOffset() ?? null}
+      onEdit={(edit) => {
+        editorRef.current?.applyEdit(edit);
+      }}
+      onClose={() => {
+        setGlossaryOpen(false);
+        (expanded ? dialogGlossaryButton : pageGlossaryButton).current?.focus();
+      }}
+    />
+  );
   const editorProps = {
     value: text,
     onChange: setBuffer,
@@ -635,6 +687,7 @@ export function DraftEditor({
             Compare with Latest
           </ButtonLink>
         ) : null}
+        {glossaryButton(pageGlossaryButton)}
         {downloadButton}
         {!readOnly ? (
           <Button
@@ -704,15 +757,17 @@ export function DraftEditor({
           </Link>
         </Alert>
       ) : null}
-      {expanded ? null : (
-        // Fills the window while it is the last element; with findings below, a large fixed
-        // height keeps them reachable.
-        <CodeEditor
-          ref={editorRef}
-          {...editorProps}
-          fit={report ? "tall" : "fill"}
-        />
-      )}
+      {expanded
+        ? null
+        : // Fills the window while it is the last element; with findings below, a large fixed
+          // height keeps them reachable.
+          withGlossary(
+            <CodeEditor
+              ref={editorRef}
+              {...editorProps}
+              fit={report ? "tall" : "fill"}
+            />,
+          )}
       {report ? (
         <FindingsPanel
           heading={
@@ -748,6 +803,7 @@ export function DraftEditor({
             {stateBadge}
             {saveButton}
             {validateButton}
+            {glossaryButton(dialogGlossaryButton)}
             {downloadButton}
           </>
         }
@@ -759,6 +815,8 @@ export function DraftEditor({
           </>
         }
         editor={editorProps}
+        editorRef={editorRef}
+        around={(editor) => withGlossary(editor, true)}
       />
       <PublishDialog
         open={publishOpen}

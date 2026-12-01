@@ -1451,8 +1451,8 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     user and its groups), the `glossary:approve` scope and the two visibility scopes.
   - Lists approved terms whose `review_by` is before today (UTC). The owner of the approved
     version is one of the caller's grantees, or the approve scope covers the term's folder. The
-    rows are also trimmed by the visibility rule. All of it is SQL; a caller with neither gets an
-    empty page without a query.
+    rows are also trimmed by the visibility rule, in SQL. A caller with neither gets an empty
+    page without a query.
   - Each item is `{term_id, name, folder_id, version, owner {type, id}, review_by, days_overdue,
     is_owner, last_confirmed_at, last_confirmed_by}`.
   - Most overdue first by `(review_by, id)`, served by `ix_glossary_term_overdue`. `limit` (1 to

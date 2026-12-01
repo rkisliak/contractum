@@ -108,6 +108,7 @@ export const ROUTES: Record<string, (d: Demo) => (string | null)[]> = {
     "/glossary/terms/new",
     `/glossary/terms/new?folder=${d.acme.id}`,
   ],
+  "glossary/terms/$termId/edit": (d) => [`/glossary/terms/${d.term.id}/edit`],
   "glossary/terms/$termId/history": (d) => [
     `/glossary/terms/${d.term.id}/history`,
   ],
@@ -358,6 +359,9 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
     `/glossary/terms/${v.longTerm.id}/versions`,
   ],
   "glossary/terms/new": () => ["/glossary/terms/new"],
+  "glossary/terms/$termId/edit": (v) => [
+    `/glossary/terms/${v.longTerm.id}/edit`,
+  ],
   "glossary/terms/$termId/history": (v) => [
     `/glossary/terms/${v.longTerm.id}/history`,
   ],

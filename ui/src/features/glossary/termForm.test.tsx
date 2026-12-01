@@ -564,7 +564,186 @@ describe("similar terms and related terms", () => {
   });
 });
 
+describe("propose a change", () => {
+  const approved = termFixture({
+    related: [{ id: "term-2", name: "Order", state: "approved" }],
+    current_version: termVersionFixture({
+      related_term_ids: ["term-2", "term-hidden"],
+    }),
+  });
+
+  it("pre-fills every field, keeps the scope read-only and titles the page", async () => {
+    renderForm("/glossary/terms/term-1/edit", { term: approved });
+    await formHeading("Propose a change to Customer ID");
+    expect(nameBox()).toHaveValue("Customer ID");
+    expect(meaningBox()).toHaveValue(
+      "The number that identifies one customer across systems.",
+    );
+    expect(screen.getByRole("combobox", { name: "Logical type" })).toHaveValue(
+      "string",
+    );
+    expect(screen.getByRole("radio", { name: /Internal/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Yes" })).toBeChecked();
+    const scope = screen.getByRole("textbox", { name: "Scope folder" });
+    expect(scope).toHaveValue("acme");
+    expect(scope).toHaveAttribute("readonly");
+    const synonyms = screen.getByRole("list", { name: "Synonyms" });
+    expect(within(synonyms).getByText("Client")).toBeVisible();
+    // Only the related terms the caller can see.
+    const related = screen.getByRole("list", { name: "Related terms" });
+    expect(within(related).getAllByRole("listitem")).toHaveLength(1);
+    expect(
+      screen.getByRole("button", { name: "Submit change for review" }),
+    ).toBeVisible();
+    // Nothing changed yet: no hint.
+    expect(screen.queryByText(/^Expected:/)).toBeNull();
+    // The preview links the term's own major.
+    expect(
+      screen.getByRole("complementary", { name: "ODCS column preview" }),
+    ).toHaveTextContent("/api/v1/glossary/terms/term-1/versions/1");
+  });
+
+  it("shows the server's change hint after a change, with the breaking reason", async () => {
+    const user = userEvent.setup();
+    const { calls } = renderForm("/glossary/terms/term-1/edit", {
+      term: approved,
+    });
+    await formHeading("Propose a change to Customer ID");
+    await user.type(meaningBox(), " Updated.");
+    expect(
+      await screen.findByText("Expected: minor change, new version 1.1."),
+    ).toBeVisible();
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Logical type" }),
+      "integer",
+    );
+    expect(
+      await screen.findByText(
+        "Expected: breaking change, new version 2.0, because the logical type changed.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("complementary", { name: "ODCS column preview" }),
+    ).toHaveTextContent("/api/v1/glossary/terms/term-1/versions/2");
+    // The similar-term check leaves the term itself out.
+    await user.type(nameBox(), "s");
+    await waitFor(() => {
+      expect(calls.similar.at(-1)?.get("exclude_term_id")).toBe("term-1");
+    });
+    expect(calls.checks.length).toBeGreaterThan(0);
+  });
+
+  it("submits the change and opens the term page", async () => {
+    const user = userEvent.setup();
+    const { calls, router } = renderForm("/glossary/terms/term-1/edit", {
+      term: approved,
+    });
+    await formHeading("Propose a change to Customer ID");
+    await user.type(meaningBox(), " Updated.");
+    await user.click(
+      screen.getByRole("button", { name: "Submit change for review" }),
+    );
+    expect(
+      await screen.findByText("Customer ID submitted for review"),
+    ).toBeVisible();
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/glossary/terms/term-1");
+    });
+    expect(calls.changes[0]?.meaning).toBe(
+      "The number that identifies one customer across systems. Updated.",
+    );
+    expect(calls.changes[0]?.related_term_ids).toEqual(["term-2"]);
+    expect(calls.changes[0]?.owner).toEqual({ type: "user", id: "local:ada" });
+  });
+
+  it("shows a refused change as a ProblemAlert and keeps the values", async () => {
+    const user = userEvent.setup();
+    renderForm("/glossary/terms/term-1/edit", {
+      term: approved,
+      change: () =>
+        problem(409, "term-has-pending-proposal", {
+          detail: "This term already has a proposal waiting for review.",
+        }),
+    });
+    await formHeading("Propose a change to Customer ID");
+    await user.type(meaningBox(), " Updated.");
+    await user.click(
+      screen.getByRole("button", { name: "Submit change for review" }),
+    );
+    expect(
+      await screen.findByText(
+        "This term already has a proposal waiting for review.",
+      ),
+    ).toBeVisible();
+    expect(meaningBox()).toHaveValue(
+      "The number that identifies one customer across systems. Updated.",
+    );
+  });
+
+  it("goes back to the term page", async () => {
+    const user = userEvent.setup();
+    const { router } = renderForm("/glossary/terms/term-1/edit", {
+      term: approved,
+    });
+    await formHeading("Propose a change to Customer ID");
+    await user.click(screen.getByRole("button", { name: "Back to term" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/glossary/terms/term-1");
+    });
+  });
+
+  it("is not available without glossary:propose in the term's folder", async () => {
+    renderForm("/glossary/terms/term-1/edit", {
+      term: approved,
+      permissions: READER,
+    });
+    expect(
+      await screen.findByText("Not available at your access level"),
+    ).toBeVisible();
+  });
+
+  it("renders NotFound for a term the caller cannot see", async () => {
+    renderApp("/glossary/terms/term-x/edit", {
+      folders,
+      permissions: PROPOSER,
+      handlers: [
+        http.get("*/api/v1/glossary/terms/:id", () =>
+          problem(404, "not-found"),
+        ),
+      ],
+    });
+    expect(
+      await screen.findByText(
+        "This item does not exist, or you do not have access to it.",
+      ),
+    ).toBeVisible();
+  });
+});
+
 describe("the actions that open the form", () => {
+  it("offers Propose change on an approved term to a proposer in its folder", async () => {
+    renderForm("/glossary/terms/term-1");
+    await screen.findByRole("heading", { level: 1, name: "Customer ID" });
+    const link = await screen.findByRole("link", { name: "Propose change" });
+    expect(link).toHaveAttribute("href", "/glossary/terms/term-1/edit");
+  });
+
+  it("hides Propose change from a reader and on a deprecated term", async () => {
+    renderForm("/glossary/terms/term-1", { permissions: READER });
+    await screen.findByRole("heading", { level: 1, name: "Customer ID" });
+    await screen.findByRole("region", { name: "Meaning" });
+    expect(screen.queryByRole("link", { name: "Propose change" })).toBeNull();
+  });
+
+  it("hides Propose change on a deprecated term", async () => {
+    renderForm("/glossary/terms/term-1", {
+      term: termFixture({ state: "deprecated" }),
+    });
+    await screen.findByRole("heading", { level: 1, name: "Customer ID" });
+    await screen.findByRole("region", { name: "Meaning" });
+    expect(screen.queryByRole("link", { name: "Propose change" })).toBeNull();
+  });
+
   it("offers Propose term on the Glossary to a proposer, with the Scope filter's folder", async () => {
     renderForm("/glossary/terms?folder=acme-id", { related: [] });
     await screen.findByRole("heading", { level: 1, name: "Glossary" });

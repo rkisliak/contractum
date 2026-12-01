@@ -2,9 +2,11 @@
 // header names the term under Home > Glossary with its badges (state, version, classification,
 // PII, Review overdue) and one fact row "Owner {name} · {Scope} · Review by {date}". Notices sit
 // above the tabs only when they apply: a waiting change, an overdue review, a deprecated term.
+// "Propose change" opens the term form for an approved term, for proposers in its folder.
 // History is a tab only for holders of glossary:read in the term's folder (the API answers no one
 // else). A hidden or unknown term is the one NotFound page, so the page never tells whether a term
 // exists. Term text renders as plain text.
+import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import type { GlossaryTerm } from "@/api/types";
 import { Alert } from "@/components/Alert";
@@ -108,6 +110,19 @@ export function TermPage({
           />
         }
         description={<FactRow term={data} />}
+        actions={
+          data.state === "approved" && caps.can("glossary:propose") ? (
+            <ButtonLink
+              variant="primary"
+              size="small"
+              icon={Plus}
+              to="/glossary/terms/$termId/edit"
+              params={{ termId: data.id }}
+            >
+              {glossaryCopy.form.proposeChange}
+            </ButtonLink>
+          ) : undefined
+        }
       />
       <Notices term={data} overdue={overdue} />
       <TabNav label={copy.tabsLabel} items={tabs} />

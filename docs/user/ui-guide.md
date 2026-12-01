@@ -215,7 +215,7 @@ Editors, admins and the people who approve terms can propose a new term. Everyon
 the **Propose term** button.
 
 1. In the navigation panel, under **Glossary**, select **Terms**, then **Propose term**.
-2. Fill in the three sections: **Meaning**, **Technical spec** and **Governance**.
+2. Fill in the **Meaning**, **Technical spec** and **Governance** sections.
 3. Select **Submit for review**.
 
 The name, meaning, logical type, classification, personal data (PII) flag and owner are required.
@@ -227,13 +227,38 @@ can propose in only one folder, the form picks it for you.
 Examples must be made-up values. Never paste real customer data: everyone who can read the term
 sees them.
 
-If you submit with a required field empty, a message at the top of the form says how many fields
-to fix and names each one. Select a name to jump to that field.
+If you submit with a required field empty, a message at the top of the form names each field to
+fix. Select a name to jump to that field.
+
+While you type a name, the form looks for terms you can see with the same or a similar name or
+synonym. **Similar terms already exist** lists up to five of them, with their scope, their state and
+why they match, such as "Same name in acme". Select a name to open that term in a new tab, so your
+form stays as it is. One folder chain, which is a folder with the folders above and below it, holds
+only one approved term per name or synonym. When an approved term in the chain already uses the
+name, the name field says so: choose another name, or propose a change to that term instead.
 
 The **ODCS column preview** shows the column your term becomes in a contract, and it changes as you
 type. The review date is set when someone approves the term: 12 months later, unless the approver
 picks another date. After you submit, the term page opens. The term is **Proposed** until someone
 approves it. If you leave the form with changes you have not submitted, it asks first.
+
+### Propose a change
+
+To change an approved term, open its page and select **Propose change**. You see the button when
+you may propose terms in the term's folder.
+
+The form opens with the current values. The scope folder cannot change. Edit what you need, then
+select **Submit change for review**, or **Back to term** to leave without a proposal.
+
+After each edit, the form shows what the change becomes, for example "Expected: minor change, new
+version 2.2." or "Expected: breaking change, new version 3.0, because the logical type changed." A
+change to the type, format, unit, allowed values, classification or personal data flag is
+breaking. Everything else is minor. This is a hint: the approver may raise a minor change to
+breaking, but never lower it. Only a Global admin can approve a lower classification.
+
+A term has at most one change waiting for review. If one is already waiting, the form says so when
+you submit, and your edits stay in the form. Renaming a term is a minor change, and the new name
+must not be taken in the folder chain.
 
 ### Which terms you see
 

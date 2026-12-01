@@ -1215,11 +1215,11 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
   - The owner is the caller or a typed id that identity confirms. Any other owner is 422 at
     `/body/owner`; an identity outage is 503.
   - An archived folder is 409 `folder-archived`.
-  - Name check against the approved terms the caller can see in the folder chain (the folder, the
-    folders above it and the folders below it): a normalised name or synonym equal to their name
-    or a synonym is 409 `term-name-taken`, naming that term. Identity is asked for the caller's
-    scopes only when the chain holds a conflict. A conflict the caller cannot see passes here;
-    approval refuses it.
+  - Name check against the approved terms the caller can see in the folder chain: the folder, the
+    folders above it and the folders below it. A normalised name or synonym equal to the name or a
+    synonym of such a term is 409 `term-name-taken`, naming that term. Identity is asked for the
+    caller's scopes only when the chain holds a conflict. A conflict the caller cannot see passes
+    here; approval refuses it.
   - 201 with `Location: /api/v1/glossary/terms/{term_id}`. The term is `proposed` with a
     provisional version 1.0. Audit `glossary_term.proposed`.
 - `POST /api/v1/glossary/proposals/{version_id}/approve`
@@ -1343,6 +1343,23 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     order, is 422.
   - The answer is `{items, next_cursor, letters}`, with no total or count. `letters` are the first
     letters among the visible terms under the same filters, the letter filter aside.
+- `GET /api/v1/glossary/similar`
+  - Checked at the principal level (`glossary:list`), then `glossary:read-approved` at the
+    `folder_id` query folder. An unknown folder and a folder the caller cannot read are the same
+    404, and identity records the refusal. An identity outage is 503.
+  - Query parameters: `name` (1 to 120 characters), `folder_id`, and an optional
+    `exclude_term_id` (the term being edited). A name under three characters after trimming, or
+    one with no letter or digit, answers an empty list.
+  - Candidates: approved and proposed terms in the folder chain that the caller can see, by the
+    same visibility rule as the list. A folder below the query folder counts only when visible;
+    a sibling folder never counts.
+  - A term matches when its normalised name or a synonym equals the name, or when their trigram
+    `similarity` reaches 0.5 (a transaction-local threshold). Abbreviation spellings do not count.
+  - Each item is `{id, name, folder_id, state, reason, blocking}`. `reason` is `same_name`,
+    `synonym_of` or `similar_to`. `blocking` is true for an exact match with an approved term,
+    which approval would refuse.
+  - At most 5 items, exact matches first, then the most similar. The answer is `{items}` with no
+    count. No row is written and no event is recorded.
 - `GET /api/v1/glossary/terms/{term_id}`
   - Checked at the principal level, then by visibility. An approved or deprecated term is visible
     where the caller may read approved terms in its folder, or when its folder lies above the

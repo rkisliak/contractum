@@ -85,6 +85,24 @@ serves them back, byte for byte.
     `/body/replaced_by_term_id`. A deprecated term keeps resolving and no longer reserves its name.
   - The owner is checked by `check_owner`: the caller itself, or a typed id
     `RemoteAuthorizer.known_principals` confirms; else 422 at `/body/owner`, 503 on an outage.
+- `glossary/matcher.py`: one folder chain (the folder, every folder above and every folder below)
+  holds one approved term per normalised name or synonym (`glossary_term_key` kinds `name` and
+  `synonym`, never `abbreviation`); siblings may reuse a name and a deprecated term reserves
+  nothing. `chain_conflicts` reads the whole chain whatever the caller sees; `lock_name_keys` takes
+  one `pg_advisory_xact_lock` per key in sorted order.
+  - `approve_proposal` locks the keys and raises `NameTakenError` after the review date and
+    before the write; the approve route rolls the unit back, then loads the approver's scopes and
+    raises `service.name_taken(first_visible(...))`: 409 `term-name-taken`, named (with
+    `conflicting_term`) only for a visible term, else the fixed generic detail. Never call
+    identity under the term lock.
+  - Propose, change and propose again call `refuse_visible_name_conflict` before any lock
+    (change and propose again after `precheck_change`, so the state 409s answer first): only a
+    conflict the proposer sees is refused there.
+  - `similar_terms` backs `GET /similar?name=&folder_id=&exclude_term_id=` (`glossary:list`, then
+    `check(glossary:read-approved, folder_id)`: an unknown or unreadable folder is the 404): up
+    to 5 visible approved or proposed terms in the chain by trigram `similarity` at 0.5
+    (transaction-local), exact first, with `reason` (`same_name`, `synonym_of`, `similar_to`) and
+    `blocking` (exact approved match).
 - `glossary/visibility.py`: `load_term_scopes` asks `accessible_folders_with_ancestors` for
   `glossary:read-approved` and `accessible_folders` for `glossary:read`. Approved and deprecated
   terms are visible in the read-approved scope and in its ancestors; other states only in the read
@@ -435,13 +453,15 @@ lint-imports` enforces it.
 - Integration (needs Docker): `uv run pytest -m integration contracts`
 - Route policy walker: `contracts/tests/unit/test_route_policies.py`.
 - Glossary: `contracts/tests/integration/test_glossary_tracer.py` (propose, approve, ancestor
-  visibility, four eyes, events), `test_glossary_change.py` (change proposals, numbering, the
-  change check, one pending proposal, downgrade authority), `test_glossary_lifecycle.py` (reject,
-  withdraw, propose again, deprecate, no delete), `test_glossary_search.py` (matching,
-  filters, letters, cursors), `test_glossary_visibility_property.py` (list and single reads equal
-  the access oracle), `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_compat.py` and
-  `test_glossary_cursor.py`; through the gateway, `bash scripts/e2e.sh tests/e2e/test_gateway.py
-  -k glossary`.
+  visibility, four eyes, events), `test_glossary_change.py` (change proposals, numbering, the change
+  check, one pending proposal, downgrade authority), `test_glossary_lifecycle.py` (reject, withdraw,
+  propose again, deprecate, no delete), `test_glossary_uniqueness.py` (one name per chain, the
+  naming rule, concurrent approvals), `test_glossary_similar.py` (near-duplicates),
+  `test_glossary_search.py` (matching, filters, letters, cursors),
+  `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
+  `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_compat.py` and
+  `test_glossary_cursor.py`; through the gateway, `bash scripts/e2e.sh tests/e2e/test_gateway.py -k
+  glossary`.
 - Notification settings: `contracts/tests/unit/test_runtime_settings.py`,
   `contracts/tests/unit/test_email_golden.py` and the integration module
   `contracts/tests/integration/test_settings_runtime.py`.

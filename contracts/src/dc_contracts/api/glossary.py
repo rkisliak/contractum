@@ -22,6 +22,7 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
+from dc_auth.authorizer import AuthorizerUnavailable, Outcome
 from dc_auth.authz_wire import PrincipalRef
 from dc_auth.deps import UnitOfWorkDep, current_decision, recorded_refusal, require
 from dc_core.app import read_session
@@ -43,6 +44,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dc_contracts.glossary.compat import ChangeType
+from dc_contracts.glossary.matcher import NearDuplicateReason, similar_terms
 from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
 from dc_contracts.glossary.search import (
     DEFAULT_LIMIT,
@@ -78,10 +80,12 @@ from dc_contracts.glossary.service import (
     withdraw_proposal,
 )
 from dc_contracts.glossary.visibility import (
+    READ_APPROVED,
     can_read_proposals,
     decisive_permission,
     is_term_visible,
     load_term_scopes,
+    unavailable,
 )
 
 router = PolicyRouter(prefix="/api/v1/glossary", tags=["glossary"])
@@ -312,6 +316,26 @@ class GlossaryTermListItemOut(BaseModel):
     overdue: bool
     folder_id: uuid.UUID
     matched: GlossaryTermMatchOut | None
+
+
+class GlossarySimilarItemOut(BaseModel):
+    """A term you may see that resembles the name. ``reason``: ``same_name`` (the same name),
+    ``synonym_of`` (the name is one of its synonyms) or ``similar_to`` (a near spelling).
+    ``blocking`` is true for an exact match with an approved term: approval would refuse the name.
+    """
+
+    id: uuid.UUID
+    name: str
+    folder_id: uuid.UUID
+    state: str
+    reason: NearDuplicateReason
+    blocking: bool
+
+
+class GlossarySimilarOut(BaseModel):
+    """At most 5 terms, exact matches first, then the most similar. There is no count."""
+
+    items: list[GlossarySimilarItemOut]
 
 
 class GlossaryTermListOut(BaseModel):
@@ -821,6 +845,56 @@ async def list_glossary_terms(
         items=[_list_item(hit, today) for hit in page.items],
         next_cursor=page.next_cursor,
         letters=page.letters,
+    )
+
+
+@router.get(
+    "/similar",
+    summary="Find glossary terms similar to a name",
+    response_model=GlossarySimilarOut,
+    dependencies=[require("glossary:list")],
+    responses={
+        404: {"description": "Folder not found, or not visible to the caller"},
+        422: {"description": "The name is missing or longer than 120 characters"},
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def similar_glossary_terms(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+    name: Annotated[str, Query(min_length=1, max_length=TERM_NAME_MAX_CHARS)],
+    folder_id: uuid.UUID,
+    exclude_term_id: uuid.UUID | None = None,
+) -> GlossarySimilarOut:
+    """Terms you may see in the folder, the folders above it and the folders below it whose name
+    or a synonym equals or resembles ``name``: the warning of the term form and the review page.
+    A name under 3 characters gets an empty list. ``exclude_term_id`` leaves out the term being
+    edited."""
+    authorizer = request.app.state.authorizer_factory(request)
+    try:
+        # The folder must be one whose terms the caller reads; identity records a refusal.
+        decision = await authorizer.check(request.state.principal, READ_APPROVED, folder_id)
+    except AuthorizerUnavailable as exc:
+        raise unavailable() from exc
+    facts = decision.folder
+    if decision.outcome is not Outcome.ALLOW or facts is None:
+        raise not_found()
+    scopes = await load_term_scopes(request)
+    found = await similar_terms(
+        session, scopes, name, facts.id, facts.ancestor_ids, exclude_term_id=exclude_term_id
+    )
+    return GlossarySimilarOut(
+        items=[
+            GlossarySimilarItemOut(
+                id=hit.term_id,
+                name=hit.name,
+                folder_id=hit.folder_id,
+                state=hit.state,
+                reason=hit.reason,
+                blocking=hit.blocking,
+            )
+            for hit in found
+        ]
     )
 
 

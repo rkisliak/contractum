@@ -499,6 +499,27 @@ When you may not see it, the detail only says that an approved term in the chain
 Proposing a term, a change or a rejected term again gets the same 409 at once for an approved
 term you can see. A conflict you cannot see is refused at approval.
 
+Look for similar terms before you propose one, for example while someone types a name:
+
+```text
+GET /api/v1/glossary/similar?name=custmer%20id&folder_id={folder_id}
+```
+
+```json
+{"items": [{"id": "019b2c4d-7e8f-7a1b-9c2d-3e4f5a6b7c8d", "name": "Customer ID",
+            "folder_id": "019b2c4d-0000-7a1b-9c2d-3e4f5a6b7c8d", "state": "approved",
+            "reason": "similar_to", "blocking": false}]}
+```
+
+- The answer lists up to 5 approved or proposed terms you can see in the folder chain. Exact
+  matches come first, then the most similar.
+- `reason` is `same_name` (the same name), `synonym_of` (the name is one of the term's synonyms)
+  or `similar_to` (a close spelling).
+- `blocking` is true for an exact match with an approved term. Approval would refuse that name.
+- Pass `exclude_term_id` to leave out the term you are editing.
+- A name under three characters gets an empty list. `name` takes at most 120 characters. A folder
+  you cannot read answers 404, like a folder that does not exist.
+
 ## Read the audit trail
 
 `GET /api/v1/audit/events` shows who changed, read or was refused what, and when. For example,

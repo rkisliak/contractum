@@ -142,6 +142,7 @@ EXPECTED = {
     ("POST", "/api/v1/glossary/proposals/{version_id}/withdraw"): "glossary:propose",
     ("POST", "/api/v1/glossary/terms/{term_id}/deprecate"): "glossary:deprecate",
     ("GET", "/api/v1/glossary/terms"): "glossary:list",
+    ("GET", "/api/v1/glossary/similar"): "glossary:list",
     ("GET", "/api/v1/glossary/terms/{term_id}"): "glossary:list",
     ("GET", "/api/v1/glossary/terms/{term_id}/versions/{ref}"): "glossary:list",
     ("POST", "/api/v1/glossary/terms/{term_id}/proposals"): "glossary:propose",

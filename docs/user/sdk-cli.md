@@ -313,10 +313,10 @@ contractum pull --fail-on-deprecated --sunset-within 30 payments.orders
 - A deprecated version warns. `--fail-on-deprecated` and `--sunset-within DAYS` turn that into
   exit code 1, after the files and the lock are written.
 - `--json` prints a JSON summary.
-- When a pulled version binds columns to glossary terms, its lock entry gets a `terms` list: the
-  term id, the major and the exact term version each binding resolved to when the version was
-  published. Such a lock has `lock_version` 2. A lock with no bound contract keeps
-  `lock_version` 1 and the same bytes as before. contractum reads both.
+- When a pulled version binds columns to glossary terms, its lock entry gets a `terms` list. Each
+  item names a term id, the major and the exact term version the binding resolved to at publish.
+  Such a lock has `lock_version` 2. A lock with no bound contract keeps `lock_version` 1 and the
+  same bytes as before. The client reads both.
 
 Every fetched document is cached, so repeated runs and `--offline` runs need no network. The
 cache lives in the user cache directory (`contractum`), or in `CONTRACTUM_CACHE_DIR`. You can

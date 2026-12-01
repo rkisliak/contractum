@@ -1,0 +1,81 @@
+"""The review queue cursor, without a database.
+
+The cursor is strict: one position has exactly one cursor, and anything else (padding, a stray
+character, a leading zero, a sign, an upper-case id, another list's cursor) is a 422 at
+``/query/cursor``.
+"""
+
+from __future__ import annotations
+
+import base64
+import uuid
+from datetime import UTC, datetime, timedelta, timezone
+
+import pytest
+from dc_contracts.glossary.queue import (
+    MAX_CURSOR_CHARS,
+    PILL_CAP,
+    decode_queue_cursor,
+    encode_queue_cursor,
+)
+from dc_core.problems import ProblemError
+from hypothesis import given
+from hypothesis import strategies as st
+
+pytestmark = pytest.mark.unit
+
+VERSION = uuid.UUID("019aaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa")
+moments = st.datetimes(
+    min_value=datetime(1970, 1, 1), max_value=datetime(9999, 12, 31), timezones=st.just(UTC)
+)
+
+
+def _b64(text: str) -> str:
+    return base64.urlsafe_b64encode(text.encode()).decode().rstrip("=")
+
+
+@given(moments, st.uuids())
+def test_a_cursor_round_trips_to_the_same_position(moment: datetime, version: uuid.UUID) -> None:
+    cursor = encode_queue_cursor(moment, version)
+    assert len(cursor) <= MAX_CURSOR_CHARS
+    assert decode_queue_cursor(cursor) == (moment, version)
+
+
+def test_another_time_zone_gives_the_same_cursor_for_the_same_instant() -> None:
+    moment = datetime(2026, 12, 1, 9, 30, 0, 123456, tzinfo=UTC)
+    shifted = moment.astimezone(timezone(timedelta(hours=2)))
+    assert encode_queue_cursor(moment, VERSION) == encode_queue_cursor(shifted, VERSION)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "",
+        "%%%",
+        "x" * (MAX_CURSOR_CHARS + 1),
+        _b64(f"p:01:{VERSION}"),
+        _b64(f"p:-1:{VERSION}"),
+        _b64(f"p:+1:{VERSION}"),
+        _b64(f"p:1:{str(VERSION).upper()}"),
+        _b64(f"p:1:{VERSION.hex}"),
+        _b64(f"p:1{VERSION}"),
+        _b64("p:1:"),
+        _b64(f"p:{'9' * 19}:{VERSION}"),
+        _b64(f"p:{'9' * 18}:{VERSION}"),  # past the last representable date
+        _b64(f"n:{VERSION}:basket"),
+        _b64(f"v:{VERSION}"),
+        _b64(f"h:{VERSION}"),
+        encode_queue_cursor(datetime(2026, 1, 1, tzinfo=UTC), VERSION) + "=",
+    ],
+)
+def test_anything_but_the_canonical_cursor_is_a_422(raw: str) -> None:
+    with pytest.raises(ProblemError) as caught:
+        decode_queue_cursor(raw)
+    assert caught.value.status == 422
+    assert caught.value.extensions["errors"] == [
+        {"pointer": "/query/cursor", "detail": "cursor is not valid"}
+    ]
+
+
+def test_the_pill_never_counts_past_100() -> None:
+    assert PILL_CAP == 100

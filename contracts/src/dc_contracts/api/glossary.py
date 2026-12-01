@@ -18,6 +18,12 @@ unreleased versions only where the caller may read proposals. The history reads 
 outbox rows through an allow-list and needs ``glossary:read`` at the term's folder; anyone else
 gets the 404, recorded as a refusal.
 
+``GET /review-queue`` lists the pending proposals the caller may decide, oldest first, and
+``GET /review-queue/summary`` counts them, capped at 100 (``dc_contracts.glossary.queue``): both
+are trimmed in SQL by the caller's ``glossary:approve`` scope, with the caller's own proposals only
+inside the ``glossary:approve-own`` scope. A caller without approve rights gets an empty page and
+``{"pending": 0}``, never a 403. The summary is the only count the glossary answers.
+
 ``/terms/{term_id}/versions/{ref}`` is the stable address a contract keeps. ``ref`` is ``<major>``
 (the newest approved minor of that major) or ``<major>.<minor>``; anything else is the 404.
 """
@@ -49,7 +55,7 @@ from pydantic import (
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dc_contracts.glossary import history
+from dc_contracts.glossary import history, queue
 from dc_contracts.glossary.compat import ChangeType
 from dc_contracts.glossary.matcher import NearDuplicateReason, similar_terms
 from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
@@ -437,6 +443,43 @@ class GlossaryTermHistoryOut(BaseModel):
 
     items: list[GlossaryTermHistoryItemOut]
     next_cursor: str | None
+
+
+class GlossaryProposalFlagsOut(BaseModel):
+    """``own``: you made the proposal. ``classification_lowered``: it lowers the classification
+    level or turns PII from yes to no, so only a Global admin may approve it."""
+
+    own: bool
+    classification_lowered: bool
+
+
+class GlossaryReviewQueueItemOut(BaseModel):
+    """A proposal waiting for your decision. ``base_version`` is the approved version it changes
+    (null for a new term); ``version`` is its provisional number."""
+
+    version_id: uuid.UUID
+    term_id: uuid.UUID
+    name: str
+    version: str
+    base_version: str | None
+    computed_change: str
+    flags: GlossaryProposalFlagsOut
+    folder_id: uuid.UUID
+    proposed_by: str
+    proposed_at: datetime
+
+
+class GlossaryReviewQueueOut(BaseModel):
+    """A page of the proposals you may decide, oldest first. There is no total or count."""
+
+    items: list[GlossaryReviewQueueItemOut]
+    next_cursor: str | None
+
+
+class GlossaryReviewQueueSummaryOut(BaseModel):
+    """How many proposals wait for your decision, counted up to 100 and never beyond."""
+
+    pending: int = Field(ge=0, le=queue.PILL_CAP)
 
 
 def _list_item(hit: TermHit, today: date) -> GlossaryTermListItemOut:
@@ -1076,6 +1119,73 @@ async def similar_glossary_terms(
             for hit in found
         ]
     )
+
+
+def _queue_item(item: queue.QueueItem) -> GlossaryReviewQueueItemOut:
+    version = item.version
+    return GlossaryReviewQueueItemOut(
+        version_id=version.id,
+        term_id=version.term_id,
+        name=version.name,
+        version=f"{version.major}.{version.minor}",
+        base_version=item.base_version,
+        computed_change=version.computed_change,
+        flags=GlossaryProposalFlagsOut(
+            own=item.own, classification_lowered=version.classification_lowered
+        ),
+        folder_id=item.folder_id,
+        proposed_by=version.proposed_by,
+        proposed_at=version.proposed_at,
+    )
+
+
+@router.get(
+    "/review-queue",
+    summary="List the glossary proposals you may decide",
+    response_model=GlossaryReviewQueueOut,
+    dependencies=[require("glossary:list")],
+    responses={
+        422: {"description": "Invalid limit or cursor"},
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def list_glossary_review_queue(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+    limit: Annotated[int, Query(ge=1, le=queue.MAX_LIMIT)] = queue.DEFAULT_LIMIT,
+    cursor: Annotated[str | None, Query(max_length=queue.MAX_CURSOR_CHARS)] = None,
+) -> GlossaryReviewQueueOut:
+    """Pending proposals in the folders where you may approve, oldest first. Your own proposals
+    appear only where you may approve them too (a Global admin), flagged ``own``. A proposal
+    that lowers the classification appears flagged, even where only a Global admin may approve
+    it, because you may still reject it."""
+    if cursor is not None:
+        queue.decode_queue_cursor(cursor)  # a bad cursor is a 422 before identity is asked
+    scopes = await queue.load_approve_scopes(request)
+    page = await queue.review_queue(
+        session, scopes, request.state.principal.id, limit=limit, cursor=cursor
+    )
+    return GlossaryReviewQueueOut(
+        items=[_queue_item(item) for item in page.items], next_cursor=page.next_cursor
+    )
+
+
+@router.get(
+    "/review-queue/summary",
+    summary="Count the glossary proposals you may decide, up to 100",
+    response_model=GlossaryReviewQueueSummaryOut,
+    dependencies=[require("glossary:list")],
+    responses={503: {"description": "Authorization is temporarily unavailable"}},
+)
+async def glossary_review_queue_summary(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+) -> GlossaryReviewQueueSummaryOut:
+    """The number of proposals in your review queue, at most 100: the count behind the
+    navigation badge. It counts only proposals you may decide."""
+    scopes = await queue.load_approve_scopes(request)
+    pending = await queue.queue_summary(session, scopes, request.state.principal.id)
+    return GlossaryReviewQueueSummaryOut(pending=pending)
 
 
 _READ_RESPONSES: dict[int | str, dict[str, object]] = {

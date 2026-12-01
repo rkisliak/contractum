@@ -1404,6 +1404,28 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     values and reasons never appear.
   - `limit` (1 to 100, default 50) and `cursor`. A changed cursor is 422. The answer is
     `{items, next_cursor}`, with no total.
+- `GET /api/v1/glossary/review-queue`
+  - Checked at the principal level (`glossary:list`). Identity gives the caller's
+    `glossary:approve` scope and, only when that is not empty, the `glossary:approve-own` scope.
+    The rows are trimmed in SQL by those scopes, never in Python.
+  - Lists the pending proposals whose term folder the approve scope covers. The caller's own
+    proposals appear only where the approve-own scope covers the folder too, so a Data Steward
+    never sees their own and the Global admin sees theirs with `flags.own` true.
+  - A proposal that lowers the classification is listed with `flags.classification_lowered`
+    true, also for a Data Steward who cannot approve it, because they may reject it.
+  - A caller without `glossary:approve` anywhere gets an empty page without a query, never a 403.
+  - Each item is `{version_id, term_id, name, version, base_version, computed_change, flags
+    {own, classification_lowered}, folder_id, proposed_by, proposed_at}`. `base_version` is null
+    for a new term.
+  - Oldest first by `(proposed_at, id)`. `limit` (1 to 100, default 50) and `cursor`; a changed
+    cursor is 422, checked before identity is asked. The answer is `{items, next_cursor}`, with no
+    total. An identity outage is 503.
+- `GET /api/v1/glossary/review-queue/summary`
+  - The same policy, scopes and rows as the queue, counted as
+    `SELECT count(*) FROM (SELECT 1 ... LIMIT 100)`. The answer is `{pending}`, 0 to 100.
+  - This is the only count the glossary answers. It counts proposals inside the caller's own
+    approve scope, which the caller can list anyway, and the cap keeps it cheap whatever the
+    backlog. Every other glossary list has no total.
 
 ## Subscriber card routes
 

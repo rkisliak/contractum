@@ -808,6 +808,11 @@ past the reference index, the delete guard or the facts a rule sees. A document 
 links of one kind must be split. `dc_odcs.terms` (`parse_term_binding_url`, `iter_properties`,
 `extract_term_bindings`) is the one implementation the services use.
 
+An opt-in oracle proves the outside view. `shared/dc-odcs/tests/oracle/test_lint_oracle.py` runs
+Data Contract CLI 1.2.11 `lint` on two contracts whose columns are the ones the field picker
+writes, for ODCS 3.1.0 and 3.2.0. Both pass with no warning. Their glossary links point at a host
+that never resolves, so the run also shows that the CLI does not fetch a binding.
+
 ## Where contracts live
 
 A contract can be created in, and lives in, a folder of any kind, from ROOT down to a

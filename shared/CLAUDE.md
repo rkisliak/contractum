@@ -171,6 +171,13 @@ The platform libraries every service builds on. Each is its own uv workspace mem
   changes; `before`/`after` values only for `value_allowed` attributes. The golden corpus and the
   rule-table completeness gate are in `tests/unit`; the datacontract-cli oracle is opt-in and
   never in the lock.
+- Two opt-in datacontract-cli oracles live in `tests/oracle` (`-m oracle`, a throwaway
+  `uv run --no-project --with datacontract-cli==<version>` environment): `run_oracle.py` checks
+  the breaking-change classifier, and `run_lint_oracle.py` lints the bound fixtures
+  (`tests/fixtures/bound-v3.1.0.json`, `bound-v3.2.0.yaml`) with 1.2.11. Run the lint proof with
+  `uv run pytest -m oracle shared/dc-odcs/tests/oracle/test_lint_oracle.py`. The fixtures are
+  built from `tests/golden/picker_columns.json`, the column the field picker writes per ODCS
+  version. The UI keeps a byte-identical copy (`tests/repo/test_picker_golden_sync.py`).
 - `element_refs.py` (`reference_inputs`, `resolve_internal`): the elements and servers a document
   references, resolved against the document itself, tri-state.
 - `refs.py` (`extract_contract_refs`): `distinct="target"` for the reference index and

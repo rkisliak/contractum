@@ -113,6 +113,8 @@ identity:
   extraEnv: {}
 contracts:
   replicas: 1
+  # Glossary candidate detection: one replica scans published contracts every intervalSeconds.
+  glossaryDetect: {enabled: true, intervalSeconds: 900}
   resources:
     requests: {cpu: 250m, memory: 384Mi}
     limits: {cpu: 1, memory: 1Gi}

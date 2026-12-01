@@ -519,6 +519,18 @@ for an administrator.
 
 ### Other values
 
+**Glossary candidates.** The contracts service looks for column names that several published
+contracts share and lists them as glossary candidates. One replica does this at a time.
+
+- `contracts.glossaryDetect.enabled` (default `true`) sets `DC_GLOSSARY_DETECT_ENABLED`. With
+  `false` the service finds no new candidates. The candidates it already found stay readable.
+- `contracts.glossaryDetect.intervalSeconds` (default `900`) sets `DC_GLOSSARY_DETECT_INTERVAL_S`,
+  the wait between two passes.
+- Two more settings bound the work of one pass. `DC_GLOSSARY_DETECT_BATCH_VERSIONS` (default
+  `100`) is the number of contract versions read. `DC_GLOSSARY_DETECT_MAX_KEYS` (default `20000`)
+  is the number of distinct column names grouped per Organization. Set them through
+  `contracts.extraEnv`.
+
 **Extra environment.** `identity.extraEnv`, `contracts.extraEnv`, `validation.extraEnv` and
 `audit.extraEnv` add environment variables to that service, for example
 `--set identity.extraEnv.DC_MAX_SESSIONS_PER_USER=10`.

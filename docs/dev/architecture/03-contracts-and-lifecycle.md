@@ -571,6 +571,38 @@ does not.
 *Where in the code:* `contracts/src/dc_contracts/glossary/term_matches.py`,
 `shared/dc-odcs/src/dc_odcs/terms.py` (the binding rule) and `ui/src/features/glossary/picker/`.
 
+### How are glossary candidates found?
+
+Auto-detection turns column names that published contracts share into glossary candidates. A
+candidate is only a suggestion: it never becomes a term or binds a column on its own.
+
+![Flowchart: the CandidateDetector task wakes every DC_GLOSSARY_DETECT_INTERVAL_S. Only the replica that holds the advisory lock dc-glossary-detect works; another replica waits. A pass prunes the evidence of contracts without a Latest, scans at most BATCH_VERSIONS Latest versions whose id differs from the watermark, reads only each column's name, types and description, and stores the evidence per Organization. It then groups each dirty partition by key and type family on at most MAX_KEYS keys and files groups with two or more sources as candidates. The list route shows only evidence in folders where the caller may read published contracts](../../images/diagrams/03-contracts-and-lifecycle-10.png)
+
+- **One replica.** `CandidateDetector` is an asyncio task of the contracts service. It runs a
+  pass every `DC_GLOSSARY_DETECT_INTERVAL_S` (900 s) under the session advisory lock
+  `dc-glossary-detect`. `DC_GLOSSARY_DETECT_ENABLED=false` keeps the loop off.
+- **Incremental.** The watermark table `glossary_detect_scan` holds the Latest version scanned per
+  contract. A pass reads only Latest versions whose id differs from it, at most
+  `DC_GLOSSARY_DETECT_BATCH_VERSIONS` (100), so an unchanged contract is never read again. A
+  contract that loses its Latest loses its evidence.
+- **Names only.** For each property the detector keeps the name, `logicalType`, `physicalType` and
+  the description cut at 1000 characters. It never reads examples or any other value. Columns are
+  extracted off the event loop.
+- **Partitions.** Evidence belongs to the contract's Organization, or to ROOT for a contract at
+  ROOT. A changed partition is marked dirty and grouped again on its first
+  `DC_GLOSSARY_DETECT_MAX_KEYS` (20000) distinct keys in key order.
+- **Candidates.** Columns with the same normalised key and type family form a group. A group with
+  evidence from at least two sources becomes a candidate. `glossary_candidate_key` gives each key
+  one owner, so later evidence joins the existing candidate whatever its state. The detector never
+  merges two candidates and writes no audit event: its rows are derived data.
+- **Visibility.** A caller sees a candidate only through evidence in folders where it may read
+  published contracts. The label, the type and the evidence come from those rows only, lists have
+  no counts, and a hidden candidate answers 404 like an unknown one.
+
+*Where in the code:* `contracts/src/dc_contracts/glossary/detector.py`,
+`contracts/src/dc_contracts/glossary/candidates.py` and
+`contracts/src/dc_contracts/api/glossary_candidates.py`.
+
 ## How do consuming teams learn about changes?
 
 ![Card notices in seven numbered steps: a lifecycle write commits an outbox event, the relay publishes it to NATS, the notice consumer writes card notices and deliveries, and the delivery worker sends a signed webhook to an allowed host or asks the mail service, which sends by SMTP or Microsoft Graph; the sunset scheduler writes notices directly](../../images/diagrams/03-contracts-and-lifecycle-6.png)

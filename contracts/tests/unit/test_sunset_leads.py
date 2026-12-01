@@ -78,3 +78,13 @@ def test_settings_reject_non_positive_leads(bad: tuple[int, ...]) -> None:
 def test_settings_reject_a_non_positive_scan_interval() -> None:
     with pytest.raises(ValidationError):
         ContractsSettings(sunset_scan_interval_s=0)
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["glossary_detect_interval_s", "glossary_detect_batch_versions", "glossary_detect_max_keys"],
+)
+@pytest.mark.parametrize("bad", [0, -1])
+def test_settings_reject_non_positive_detector_values(field: str, bad: int) -> None:
+    with pytest.raises(ValidationError, match=f"{field} must be positive"):
+        ContractsSettings(**{field: bad})

@@ -24,6 +24,12 @@ are trimmed in SQL by the caller's ``glossary:approve`` scope, with the caller's
 inside the ``glossary:approve-own`` scope. A caller without approve rights gets an empty page and
 ``{"pending": 0}``, never a 403. The summary is the only count the glossary answers.
 
+``GET /proposals/{version_id}`` is the review page's data: the proposal, the version it changes,
+the server's verdict, the flags, the visible near-duplicates, the decision once made, and what the
+caller may do with it (computed from ``Decision.permissions`` at the term's folder, never from a
+role name). It needs ``glossary:read`` at the term's folder; anyone else gets the 404 of an
+unknown id, recorded by identity as a refusal.
+
 ``/terms/{term_id}/versions/{ref}`` is the stable address a contract keeps. ``ref`` is ``<major>``
 (the newest approved minor of that major) or ``<major>.<minor>``; anything else is the 404.
 """
@@ -57,7 +63,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dc_contracts.glossary import history, queue
 from dc_contracts.glossary.compat import ChangeType
-from dc_contracts.glossary.matcher import NearDuplicateReason, similar_terms
+from dc_contracts.glossary.matcher import NearDuplicate, NearDuplicateReason, similar_terms
 from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
 from dc_contracts.glossary.search import (
     DEFAULT_LIMIT,
@@ -480,6 +486,41 @@ class GlossaryReviewQueueSummaryOut(BaseModel):
     """How many proposals wait for your decision, counted up to 100 and never beyond."""
 
     pending: int = Field(ge=0, le=queue.PILL_CAP)
+
+
+class GlossaryProposalDecisionOut(BaseModel):
+    """Who approved or rejected the proposal and when, with the rejection reason (null for an
+    approval)."""
+
+    by: str
+    at: datetime
+    reason: str | None
+
+
+class GlossaryProposalDetailOut(BaseModel):
+    """Everything the review page shows, from one access-checked read.
+
+    ``base`` is the approved version the proposal changes (null for a new term), so the page can
+    show the difference. ``computed_change`` and ``reason_codes`` are the server's verdict.
+    ``near_duplicates`` lists up to 5 terms you can see whose name resembles the proposal's.
+    ``decision`` is set once the proposal was approved or rejected (a withdrawn proposal has
+    none). ``can_approve`` and ``can_reject`` say what you may do now; ``approve_blocked_reason``
+    says why you may not approve: ``own`` (your own proposal; only a Global admin approves their
+    own) or ``downgrade`` (it lowers the classification; only a Global admin approves that, and
+    you may still reject it). They are hints: approving and rejecting check everything again."""
+
+    proposal: GlossaryTermVersionOut
+    base: GlossaryTermVersionOut | None
+    folder_id: uuid.UUID
+    state: str
+    computed_change: str
+    reason_codes: list[str]
+    flags: GlossaryProposalFlagsOut
+    near_duplicates: list[GlossarySimilarItemOut]
+    decision: GlossaryProposalDecisionOut | None
+    can_approve: bool
+    can_reject: bool
+    approve_blocked_reason: queue.ApproveBlockedReason | None
 
 
 def _list_item(hit: TermHit, today: date) -> GlossaryTermListItemOut:
@@ -1106,19 +1147,7 @@ async def similar_glossary_terms(
     found = await similar_terms(
         session, scopes, name, facts.id, facts.ancestor_ids, exclude_term_id=exclude_term_id
     )
-    return GlossarySimilarOut(
-        items=[
-            GlossarySimilarItemOut(
-                id=hit.term_id,
-                name=hit.name,
-                folder_id=hit.folder_id,
-                state=hit.state,
-                reason=hit.reason,
-                blocking=hit.blocking,
-            )
-            for hit in found
-        ]
-    )
+    return GlossarySimilarOut(items=[_similar_item(hit) for hit in found])
 
 
 def _queue_item(item: queue.QueueItem) -> GlossaryReviewQueueItemOut:
@@ -1186,6 +1215,77 @@ async def glossary_review_queue_summary(
     scopes = await queue.load_approve_scopes(request)
     pending = await queue.queue_summary(session, scopes, request.state.principal.id)
     return GlossaryReviewQueueSummaryOut(pending=pending)
+
+
+def _similar_item(hit: NearDuplicate) -> GlossarySimilarItemOut:
+    return GlossarySimilarItemOut(
+        id=hit.term_id,
+        name=hit.name,
+        folder_id=hit.folder_id,
+        state=hit.state,
+        reason=hit.reason,
+        blocking=hit.blocking,
+    )
+
+
+def _decision_out(version: GlossaryTermVersion) -> GlossaryProposalDecisionOut | None:
+    if version.decided_by is None or version.decided_at is None:
+        return None
+    return GlossaryProposalDecisionOut(
+        by=version.decided_by, at=version.decided_at, reason=version.decision_reason
+    )
+
+
+@router.get(
+    "/proposals/{version_id}",
+    summary="Get a glossary proposal for review",
+    response_model=GlossaryProposalDetailOut,
+    dependencies=[require("glossary:list")],
+    responses={
+        404: {"description": "Proposal not found, or the caller may not read proposals there"},
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def get_glossary_proposal(
+    version_id: uuid.UUID,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+) -> GlossaryProposalDetailOut:
+    """A proposal with the version it changes, the server's verdict, the flags, similar terms
+    you can see, the decision once made, and whether you may approve or reject it. You need to
+    be allowed to read proposals in the term's folder: editors, admins and Data Stewards there."""
+    term, version, base = await queue.proposal_detail(session, version_id)
+    principal = request.state.principal
+    authorizer = request.app.state.authorizer_factory(request)
+    try:
+        # Identity records a refusal itself; the permissions held there decide the hints.
+        decision = await authorizer.check(principal, READ, term.folder_id)
+    except AuthorizerUnavailable as exc:
+        raise unavailable() from exc
+    if decision.outcome is not Outcome.ALLOW:
+        raise not_found()
+    scopes = await load_term_scopes(request)
+    similar = await similar_terms(
+        session, scopes, version.name, term.folder_id, term.ancestor_ids, exclude_term_id=term.id
+    )
+    allowed = queue.capabilities(version, principal.id, decision.permissions)
+    return GlossaryProposalDetailOut(
+        proposal=_version_out(term, version),
+        base=_version_out(term, base) if base is not None else None,
+        folder_id=term.folder_id,
+        state=version.state,
+        computed_change=version.computed_change,
+        reason_codes=list(version.reason_codes),
+        flags=GlossaryProposalFlagsOut(
+            own=version.proposed_by == principal.id,
+            classification_lowered=version.classification_lowered,
+        ),
+        near_duplicates=[_similar_item(hit) for hit in similar],
+        decision=_decision_out(version),
+        can_approve=allowed.can_approve,
+        can_reject=allowed.can_reject,
+        approve_blocked_reason=allowed.approve_blocked_reason,
+    )
 
 
 _READ_RESPONSES: dict[int | str, dict[str, object]] = {

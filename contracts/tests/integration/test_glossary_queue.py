@@ -358,3 +358,226 @@ async def test_the_summary_counts_up_to_100_and_never_beyond(make_stack: MakeSta
         # The list still pages through all 150, without a count.
         assert len(await walk(stack, steward, 100)) == 150
         assert await pending(stack, editor) == 0
+
+
+def denials(stack: Any, sql: Sql, principal_id: str) -> list[dict[str, Any]]:
+    return sql(
+        stack.identity_db_url,
+        "SELECT aggregate_id, detail FROM outbox WHERE aggregate_type = 'authz' "
+        "AND action = 'check.denied' AND actor->>'id' = %s ORDER BY id",
+        principal_id,
+    )
+
+
+def stable(response: httpx.Response) -> dict[str, Any]:
+    body = dict(response.json())
+    for volatile in ("request_id", "instance", "trace_id"):
+        body.pop(volatile, None)
+    return body
+
+
+DETAIL_KEYS = {
+    "proposal",
+    "base",
+    "folder_id",
+    "state",
+    "computed_change",
+    "reason_codes",
+    "flags",
+    "near_duplicates",
+    "decision",
+    "can_approve",
+    "can_reject",
+    "approve_blocked_reason",
+}
+
+
+def hints(detail: dict[str, Any]) -> tuple[bool, bool, str | None]:
+    return detail["can_approve"], detail["can_reject"], detail["approve_blocked_reason"]
+
+
+async def test_the_review_page_reads_everything_it_shows_from_one_checked_read(
+    make_stack: MakeStack,
+) -> None:
+    async with make_stack() as stack:
+        world = await build_world(stack)
+        ids = world.proposals
+        people = world.people
+
+        async def detail(name: str, who: str) -> dict[str, Any]:
+            body = await ok(get(stack, f"/proposals/{ids[name]}", people[who].token))
+            assert set(body) == DETAIL_KEYS
+            return body
+
+        # A change that lowers the classification, seen by a steward: diff base, verdict, flags.
+        change = await detail("Ledger change", "org_steward")
+        assert change["state"] == "proposed"
+        assert change["proposal"]["id"] == ids["Ledger change"]
+        assert change["proposal"]["classification"] == "internal"
+        assert change["proposal"]["pii"] is False
+        assert change["proposal"]["version"] == "2.0"
+        assert change["base"]["version"] == "1.0"
+        assert change["base"]["state"] == "approved"
+        assert change["base"]["classification"] == "confidential"
+        assert change["base"]["pii"] is True
+        assert change["computed_change"] == "breaking"
+        assert set(change["reason_codes"]) == {"classification_changed", "pii_changed"}
+        assert change["reason_codes"] == change["proposal"]["reason_codes"]
+        assert change["flags"] == {"own": False, "classification_lowered": True}
+        assert change["folder_id"] == world.folders["acme_team"]
+        assert change["decision"] is None
+        # The steward may reject the downgrade, never approve it.
+        assert hints(change) == (False, True, "downgrade")
+        assert hints(await detail("Ledger change", "team_steward")) == (False, True, "downgrade")
+        # The Global admin may approve it.
+        assert hints(await detail("Ledger change", "admin")) == (True, True, None)
+
+        # A new term has no base.
+        basket = await detail("Basket", "org_steward")
+        assert basket["base"] is None
+        assert basket["computed_change"] == "new"
+        assert basket["reason_codes"] == []
+        assert hints(basket) == (True, True, None)
+
+        # Own proposals: a steward may decide neither way; the Global admin may, flagged own.
+        steward_own = await detail("Steward Own", "org_steward")
+        assert steward_own["flags"]["own"] is True
+        assert hints(steward_own) == (False, False, "own")
+        admin_own = await detail("Admin Own", "admin")
+        assert admin_own["flags"]["own"] is True
+        assert hints(admin_own) == (True, True, None)
+        assert (await detail("Admin Own", "org_steward"))["flags"]["own"] is False
+
+        # The proposer (an editor) reads the page but may decide nothing, with no reason given.
+        mine = await detail("Basket", "editor")
+        assert mine["flags"]["own"] is True
+        assert hints(mine) == (False, False, None)
+
+        # Near-duplicates: visible terms of the folder chain only.
+        # A proposal at the Project (made before the approval below, which would refuse it):
+        # the Organization steward reads it, the Team editor does not.
+        above = await ok(
+            post(
+                stack,
+                f"/folders/{world.folders['acme_project']}/terms",
+                people["org_steward"].token,
+                term_body("Basket", people["org_steward"].principal_id),
+            ),
+            201,
+        )
+        approved = await ok(
+            post(
+                stack,
+                f"/folders/{world.folders['acme_project']}/terms",
+                stack.admin_token,
+                term_body("Baskets", people["admin"].principal_id),
+            ),
+            201,
+        )
+        await ok(post(stack, f"/proposals/{approved['proposal']['id']}/approve", stack.admin_token))
+        # The other Organization's term is outside the chain.
+        await ok(
+            post(
+                stack,
+                f"/folders/{world.folders['other_team']}/terms",
+                people["other_editor"].token,
+                term_body("Basket", people["other_editor"].principal_id),
+            ),
+            201,
+        )
+        seen_by_editor = (await detail("Basket", "editor"))["near_duplicates"]
+        assert seen_by_editor == [
+            {
+                "id": approved["id"],
+                "name": "Baskets",
+                "folder_id": world.folders["acme_project"],
+                "state": "approved",
+                "reason": "same_name",
+                "blocking": True,
+            }
+        ]
+        seen_by_steward = (await detail("Basket", "org_steward"))["near_duplicates"]
+        assert {(d["id"], d["state"], d["blocking"]) for d in seen_by_steward} == {
+            (approved["id"], "approved", True),
+            (above["id"], "proposed", False),
+        }
+
+        # Decided proposals keep their page, with the decision and no actions.
+        reason = "Use the ledger wording."
+        await ok(
+            post(
+                stack,
+                f"/proposals/{ids['Admin Own']}/reject",
+                people["org_steward"].token,
+                {"reason": reason},
+            )
+        )
+        rejected = await detail("Admin Own", "admin")
+        assert rejected["state"] == "rejected"
+        assert rejected["decision"]["by"] == people["org_steward"].principal_id
+        assert rejected["decision"]["reason"] == reason
+        assert rejected["decision"]["at"]
+        assert hints(rejected) == (False, False, None)
+        await ok(post(stack, f"/proposals/{ids['Ledger change']}/approve", stack.admin_token))
+        decided = await detail("Ledger change", "org_steward")
+        assert decided["state"] == "approved"
+        assert decided["decision"]["by"] == people["admin"].principal_id
+        assert decided["decision"]["reason"] is None
+        assert decided["base"]["version"] == "1.0"
+        assert decided["base"]["state"] == "superseded"
+        assert hints(decided) == (False, False, None)
+        await ok(
+            post(stack, f"/proposals/{ids['Elsewhere']}/withdraw", people["other_editor"].token)
+        )
+        withdrawn = await detail("Elsewhere", "other_steward")
+        assert withdrawn["state"] == "withdrawn"
+        assert withdrawn["decision"] is None
+        assert hints(withdrawn) == (False, False, None)
+
+
+async def test_a_proposal_outside_the_read_scope_is_the_recorded_404_of_an_unknown_one(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    async with make_stack() as stack:
+        world = await build_world(stack)
+        people = world.people
+        target = world.proposals["Basket"]
+        outsider, outsider_id = stack.token("outsider")
+        unknown = await get(stack, f"/proposals/{UNKNOWN}", outsider)
+        assert_problem(unknown, 404, "not-found")
+        # A reader reads the approved terms of the Team but no proposal; the other
+        # Organization's steward and someone without a grant see nothing at all.
+        for who, token, principal_id in (
+            ("reader", people["reader"].token, people["reader"].principal_id),
+            ("other_steward", people["other_steward"].token, people["other_steward"].principal_id),
+            ("outsider", outsider, outsider_id),
+        ):
+            before = len(denials(stack, sql, principal_id))
+            hidden = await get(stack, f"/proposals/{target}", token)
+            assert stable(hidden) == stable(unknown), who
+            rows = denials(stack, sql, principal_id)[before:]
+            assert [r["detail"]["permission"] for r in rows] == ["glossary:read"], who
+            assert [r["detail"]["route"] for r in rows] == [
+                "/api/v1/glossary/proposals/{version_id}"
+            ], who
+        # The Team steward cannot read a Project-level proposal.
+        above = world.proposals["Steward Own"]
+        assert stable(await get(stack, f"/proposals/{above}", people["team_steward"].token)) == (
+            stable(unknown)
+        )
+        assert_problem(await get(stack, "/proposals/not-a-uuid", outsider), 422, "validation-error")
+        anonymous = await stack.client.get(f"{GLOSSARY}/proposals/{target}")
+        assert anonymous.status_code == 401
+
+        steward = people["org_steward"].token
+        stack.identity_link.down = True
+        try:
+            assert_problem(
+                await get(stack, f"/proposals/{target}", steward), 503, "service-unavailable"
+            )
+        finally:
+            stack.identity_link.down = False
+        for failing in ("glossary:read", "glossary:read-approved"):
+            with stack.flaky_authz(fail_permissions=frozenset({failing})):
+                response = await get(stack, f"/proposals/{target}", steward)
+                assert_problem(response, 503, "service-unavailable")

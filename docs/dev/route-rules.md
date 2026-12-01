@@ -1406,8 +1406,8 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     `{items, next_cursor}`, with no total.
 - `GET /api/v1/glossary/review-queue`
   - Checked at the principal level (`glossary:list`). Identity gives the caller's
-    `glossary:approve` scope and, only when that is not empty, the `glossary:approve-own` scope.
-    The rows are trimmed in SQL by those scopes, never in Python.
+    `glossary:approve` scope. When that scope is not empty, it also gives the
+    `glossary:approve-own` scope. The rows are trimmed in SQL by those scopes, never in Python.
   - Lists the pending proposals whose term folder the approve scope covers. The caller's own
     proposals appear only where the approve-own scope covers the folder too, so a Data Steward
     never sees their own and the Global admin sees theirs with `flags.own` true.
@@ -1426,6 +1426,26 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
   - This is the only count the glossary answers. It counts proposals inside the caller's own
     approve scope, which the caller can list anyway, and the cap keeps it cheap whatever the
     backlog. Every other glossary list has no total.
+- `GET /api/v1/glossary/proposals/{version_id}`
+  - Checked at the principal level (`glossary:list`), then `glossary:read` at the term's folder
+    with one identity check. Editors, admins and Data Stewards of the folder hold it. Every other
+    caller gets the 404 of an unknown id, and identity records the refusal under `glossary:read`.
+  - Any version has a page, also a decided one. The answer is `{proposal, base, folder_id,
+    state, computed_change, reason_codes, flags {own, classification_lowered}, near_duplicates,
+    decision, can_approve, can_reject, approve_blocked_reason}`.
+  - `base` is the version the proposal was classified against (`base_version_id`), null for a
+    new term. While a change waits, that is the current approved version.
+  - `near_duplicates` are the items of the similar-terms route for the proposal's name in the
+    term's folder chain, the term itself left out: visible terms only, at most 5.
+  - `decision` is `{by, at, reason}` once the proposal was approved or rejected; `reason` is the
+    rejection reason. A withdrawn proposal has no decision.
+  - The three hints come from the permissions identity reports at the term's folder
+    (`Decision.permissions`), never from a role name. Without `glossary:approve`, or once
+    decided, both are false and the reason null. An own proposal without `glossary:approve-own`
+    gives both false and `own`. A lowered classification without `glossary:approve-downgrade`
+    gives approve false, reject true and `downgrade`.
+  - The hints only shape the screen. The approve and reject routes check everything again with
+    a fresh decision.
 
 ## Subscriber card routes
 

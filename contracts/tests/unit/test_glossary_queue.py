@@ -1,8 +1,10 @@
-"""The review queue cursor, without a database.
+"""The review queue cursor and the review page hints, without a database.
 
 The cursor is strict: one position has exactly one cursor, and anything else (padding, a stray
 character, a leading zero, a sign, an upper-case id, another list's cursor) is a 422 at
-``/query/cursor``.
+``/query/cursor``. The hints follow the approve and reject rules: only a pending proposal, only
+with ``glossary:approve``; one's own needs ``glossary:approve-own``; approving a lowered
+classification needs ``glossary:approve-downgrade``.
 """
 
 from __future__ import annotations
@@ -12,9 +14,12 @@ import uuid
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
+from dc_contracts.glossary.models import GlossaryTermVersion
 from dc_contracts.glossary.queue import (
     MAX_CURSOR_CHARS,
     PILL_CAP,
+    Capabilities,
+    capabilities,
     decode_queue_cursor,
     encode_queue_cursor,
 )
@@ -79,3 +84,54 @@ def test_anything_but_the_canonical_cursor_is_a_422(raw: str) -> None:
 
 def test_the_pill_never_counts_past_100() -> None:
     assert PILL_CAP == 100
+
+
+ME = "local:me"
+STEWARD = frozenset({"glossary:read", "glossary:approve"})
+ADMIN = STEWARD | {"glossary:approve-own", "glossary:approve-downgrade"}
+EDITOR = frozenset({"glossary:read", "glossary:propose"})
+
+
+def _version(
+    *, state: str = "proposed", own: bool = False, lowered: bool = False
+) -> GlossaryTermVersion:
+    return GlossaryTermVersion(
+        state=state, proposed_by=ME if own else "local:someone", classification_lowered=lowered
+    )
+
+
+@pytest.mark.parametrize(
+    ("permissions", "own", "lowered", "expected"),
+    [
+        (STEWARD, False, False, (True, True, None)),
+        (STEWARD, True, False, (False, False, "own")),
+        (STEWARD, False, True, (False, True, "downgrade")),
+        # Own comes first: a steward may not reject their own downgrade either.
+        (STEWARD, True, True, (False, False, "own")),
+        (ADMIN, False, False, (True, True, None)),
+        (ADMIN, True, False, (True, True, None)),
+        (ADMIN, False, True, (True, True, None)),
+        (ADMIN, True, True, (True, True, None)),
+        (EDITOR, False, False, (False, False, None)),
+        (EDITOR, True, True, (False, False, None)),
+        (frozenset(), False, False, (False, False, None)),
+        # approve-own alone (without approve) decides nothing.
+        (
+            frozenset({"glossary:approve-own", "glossary:approve-downgrade"}),
+            True,
+            True,
+            (False, False, None),
+        ),
+    ],
+)
+def test_the_hints_follow_the_approve_and_reject_rules(
+    permissions: frozenset[str], own: bool, lowered: bool, expected: tuple[bool, bool, str | None]
+) -> None:
+    allowed = capabilities(_version(own=own, lowered=lowered), ME, permissions)
+    assert (allowed.can_approve, allowed.can_reject, allowed.approve_blocked_reason) == expected
+
+
+@pytest.mark.parametrize("state", ["approved", "superseded", "rejected", "withdrawn"])
+def test_a_decided_proposal_offers_nothing(state: str) -> None:
+    allowed = capabilities(_version(state=state), ME, ADMIN)
+    assert allowed == Capabilities(can_approve=False, can_reject=False, approve_blocked_reason=None)

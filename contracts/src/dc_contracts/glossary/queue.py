@@ -14,6 +14,13 @@ total.
 **Summary.** ``queue_summary`` counts the same set, capped at ``PILL_CAP``:
 ``SELECT count(*) FROM (SELECT 1 ... LIMIT 100)``. It is a count inside the caller's own approve
 scope, never a total of anything else, and it is the only count the glossary answers.
+
+**Review page.** ``proposal_detail`` loads a version (any state: a decided proposal still has a
+review page), its term and the version it was classified against (``base_version_id``, None for a
+new term). The route checks ``glossary:read`` at the term's folder first. ``capabilities`` says
+whether the caller may approve or reject and why approval is blocked, from the permissions identity
+holds for the caller at that folder (``Decision.permissions``), never from a role name. They are
+hints for the screen: the approve and reject routes check everything again.
 """
 
 from __future__ import annotations
@@ -22,8 +29,10 @@ import base64
 import binascii
 import re
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from dc_auth.authorizer import AuthorizerUnavailable, FolderScope
 from fastapi import Request
@@ -32,7 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
-from dc_contracts.glossary.service import field_error
+from dc_contracts.glossary.service import field_error, load_version, not_found
 from dc_contracts.glossary.visibility import unavailable
 from dc_contracts.search import scope_clause
 
@@ -212,6 +221,59 @@ async def queue_summary(session: AsyncSession, scopes: ApproveScopes, actor_id: 
     return int(counted.scalar_one())
 
 
+# ---- review page ----------------------------------------------------------------------------
+
+ApproveBlockedReason = Literal["own", "downgrade"]
+
+
+@dataclass(frozen=True)
+class Capabilities:
+    """What the caller may do with a proposal, and why approval is blocked (None: it is not, or
+    the caller may not decide here at all)."""
+
+    can_approve: bool
+    can_reject: bool
+    approve_blocked_reason: ApproveBlockedReason | None
+
+
+def capabilities(
+    version: GlossaryTermVersion, actor_id: str, permissions: Collection[str]
+) -> Capabilities:
+    """The approve and reject rules of ``service.approve_proposal`` and ``reject_proposal``.
+
+    Only a pending proposal can be decided, and only with ``glossary:approve``. Deciding one's own
+    proposal needs ``glossary:approve-own`` (both approve and reject); approving a lowered
+    classification needs ``glossary:approve-downgrade`` (rejecting it does not).
+    """
+    if version.state != "proposed" or APPROVE not in permissions:
+        return Capabilities(can_approve=False, can_reject=False, approve_blocked_reason=None)
+    if version.proposed_by == actor_id and APPROVE_OWN not in permissions:
+        return Capabilities(can_approve=False, can_reject=False, approve_blocked_reason="own")
+    if version.classification_lowered and APPROVE_DOWNGRADE not in permissions:
+        return Capabilities(can_approve=False, can_reject=True, approve_blocked_reason="downgrade")
+    return Capabilities(can_approve=True, can_reject=True, approve_blocked_reason=None)
+
+
+async def proposal_detail(
+    session: AsyncSession, version_id: uuid.UUID
+) -> tuple[GlossaryTerm, GlossaryTermVersion, GlossaryTermVersion | None]:
+    """The version, its term and the version it changes (None for a new term).
+
+    An unknown id is the uniform 404; the caller checks the read scope before answering.
+    """
+    row = (
+        await session.execute(
+            select(GlossaryTermVersion, GlossaryTerm)
+            .join(GlossaryTerm, GlossaryTerm.id == GlossaryTermVersion.term_id)
+            .where(GlossaryTermVersion.id == version_id)
+        )
+    ).one_or_none()
+    if row is None:
+        raise not_found()
+    version, term = row
+    return term, version, await load_version(session, version.base_version_id)
+
+
 __all__ = [
     "APPROVE",
     "APPROVE_DOWNGRADE",
@@ -222,10 +284,14 @@ __all__ = [
     "PILL_CAP",
     "ApproveScopes",
     "QueueItem",
+    "ApproveBlockedReason",
+    "Capabilities",
     "QueuePage",
     "decode_queue_cursor",
     "encode_queue_cursor",
+    "capabilities",
     "load_approve_scopes",
+    "proposal_detail",
     "queue_clause",
     "queue_summary",
     "review_queue",

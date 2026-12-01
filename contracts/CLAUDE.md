@@ -146,6 +146,20 @@ serves them back, byte for byte.
     (`_inline`), never bound parameters, so a generic plan still picks those indexes
     (`tests/integration/test_migration_0021.py` explains both plans).
   - Both lists use strict keyset cursors (`v:<version id>`, `h:<outbox id>`) and carry no total.
+- `glossary/queue.py` feeds the review queue and the review page:
+  - `review_queue` backs `GET /review-queue` and `queue_summary` backs `GET /review-queue/summary`
+    (both `glossary:list`). `load_approve_scopes` asks `accessible_folders` for
+    `glossary:approve` and, when that is not empty, `glossary:approve-own`. `queue_clause` keeps
+    pending versions whose term folder the approve scope covers; the caller's own only inside the
+    approve-own scope. Downgrades stay in the list, flagged. No scope means no query.
+  - Oldest first by `(proposed_at, id)` with the strict `p:<microseconds>:<uuid>` cursor. The
+    summary is `SELECT count(*) FROM (SELECT 1 ... LIMIT PILL_CAP)` (100): the only count the
+    glossary answers. Never add a total anywhere else.
+  - `proposal_detail` and `capabilities` back `GET /proposals/{version_id}` (`glossary:list`,
+    then one `check(glossary:read, term folder)`, whose refusal identity records; an unknown id
+    is the same 404). `can_approve`, `can_reject` and `approve_blocked_reason` (`own`,
+    `downgrade`) come from that decision's `permissions`, mirroring `approve_proposal` and
+    `reject_proposal`. They are hints; the decision routes re-check.
 - Tables (migration 0020): `glossary_term`, `glossary_term_version` (content immutable by trigger),
   `glossary_term_key`, `glossary_abbreviation`, `glossary_notice_dismissal`. Actions are the
   constants in `glossary/events.py`; events never carry the meaning, examples, synonyms, allowed
@@ -485,10 +499,11 @@ lint-imports` enforces it.
   naming rule, concurrent approvals), `test_glossary_similar.py` (near-duplicates),
   `test_glossary_search.py` (matching, filters, letters, cursors),
   `test_glossary_versions_history.py` (who sees which versions, the allow-listed history),
+  `test_glossary_queue.py` (who sees which proposals, the capped count, the review page hints),
   `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
   `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_compat.py`,
-  `test_glossary_cursor.py` and `test_glossary_history.py`; through the gateway,
-  `bash scripts/e2e.sh tests/e2e/test_gateway.py -k glossary`.
+  `test_glossary_cursor.py`, `test_glossary_history.py` and `test_glossary_queue.py`; through the
+  gateway, `bash scripts/e2e.sh tests/e2e/test_gateway.py -k glossary`.
 - Notification settings: `contracts/tests/unit/test_runtime_settings.py`,
   `contracts/tests/unit/test_email_golden.py` and the integration module
   `contracts/tests/integration/test_settings_runtime.py`.

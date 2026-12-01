@@ -1,4 +1,4 @@
-"""Bound meaning, read side: Where used, impact preview and meanings (IMPC-01, IMPC-02, IMPC-05).
+"""Bound meaning, read side: Where used, impact, updates and meanings (IMPC-01, -02, -04, -05).
 
 Two routers, because the routes live under both public prefixes contracts owns:
 
@@ -7,7 +7,10 @@ Two routers, because the routes live under both public prefixes contracts owns:
   would affect.
 * ``contracts_router`` (``/api/v1/contracts``):
   ``GET /contracts/{contract_id}/versions/{ref}/meanings``, every bound column of one version
-  with its meaning where the caller may read the term.
+  with its meaning where the caller may read the term;
+  ``GET /contracts/{contract_id}/glossary-updates`` and ``GET /glossary-updates``, the bound
+  terms that moved on, for the contract's editors and for their Home page (owners pull these;
+  nothing is pushed to them).
 
 No route here counts. A list is a keyset page whose WHERE clause holds the caller's
 ``contract:read-published`` scope, and a term the caller may not read is the same 404 as an
@@ -39,7 +42,11 @@ from dc_contracts.glossary.service import load_version, not_found, proposal_deci
 from dc_contracts.glossary.usage import (
     MAX_WHERE_USED_PAGE_SIZE,
     WHERE_USED_PAGE_SIZE,
+    ContractUpdates,
+    GlossaryUpdate,
     UsageContract,
+    glossary_updates_for_contract,
+    glossary_updates_page,
     version_meanings,
     where_used_page,
 )
@@ -58,6 +65,7 @@ glossary_router = PolicyRouter(prefix="/api/v1/glossary", tags=["glossary"])
 contracts_router = PolicyRouter(prefix="/api/v1/contracts")
 
 READ_PUBLISHED = "contract:read-published"
+UPDATE = "contract:update"
 MEANINGS_MEDIA_TYPE = "application/json"
 
 
@@ -135,6 +143,42 @@ class GlossaryImpactPageOut(BaseModel):
 
     bound: list[GlossaryImpactContractOut]
     new_matches: list[GlossaryImpactContractOut]
+    next_cursor: str | None
+
+
+class ContractGlossaryUpdateOut(BaseModel):
+    """A bound term that moved on: ``deprecated``, or ``superseded`` when its current major is
+    above the pinned one. ``name`` is null for a term you may not read."""
+
+    term_id: uuid.UUID
+    name: str | None
+    pinned_major: int
+    current_major: int | None
+    state: str
+
+
+class ContractGlossaryUpdatesOut(BaseModel):
+    """The moved-on terms bound by the contract's Latest version, else its newest published
+    one; empty when nothing moved on."""
+
+    contract_id: uuid.UUID
+    updates: list[ContractGlossaryUpdateOut]
+
+
+class ContractsGlossaryUpdatesItemOut(BaseModel):
+    contract_id: uuid.UUID
+    odcs_id: str
+    folder_id: uuid.UUID
+    version_id: uuid.UUID
+    semver: str | None
+    name: str | None
+    updates: list[ContractGlossaryUpdateOut]
+
+
+class ContractsGlossaryUpdatesPageOut(BaseModel):
+    """One page of the contracts you may edit with at least one moved-on term. No total."""
+
+    items: list[ContractsGlossaryUpdatesItemOut]
     next_cursor: str | None
 
 
@@ -230,6 +274,22 @@ def _impact_out(item: ImpactContract) -> GlossaryImpactContractOut:
         semver=item.semver,
         name=item.name,
         columns=[GlossaryImpactColumnOut(**column.__dict__) for column in item.columns],
+    )
+
+
+def _update_out(update: GlossaryUpdate) -> ContractGlossaryUpdateOut:
+    return ContractGlossaryUpdateOut(**update.__dict__)
+
+
+def _updates_item(item: ContractUpdates) -> ContractsGlossaryUpdatesItemOut:
+    return ContractsGlossaryUpdatesItemOut(
+        contract_id=item.contract_id,
+        odcs_id=item.odcs_id,
+        folder_id=item.folder_id,
+        version_id=item.version_id,
+        semver=item.semver,
+        name=item.name,
+        updates=[_update_out(update) for update in item.updates],
     )
 
 
@@ -350,6 +410,55 @@ async def get_contract_version_meanings(
         version_id=version.id,
         semver=version.semver or "",
         bindings=[ContractMeaningOut(**meaning.__dict__) for meaning in meanings],
+    )
+
+
+@contracts_router.get(
+    "/contracts/{contract_id}/glossary-updates",
+    summary="List the bound glossary terms of a contract that moved on",
+    response_model=ContractGlossaryUpdatesOut,
+    dependencies=[require(UPDATE, target=contract_folder)],
+    responses={
+        404: {"description": "Contract not found, or not visible to the caller"},
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def get_contract_glossary_updates(
+    contract_id: uuid.UUID,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+) -> ContractGlossaryUpdatesOut:
+    """For an editor or admin of the contract: the terms its Latest version (else its newest
+    published version) binds that were deprecated or moved to a newer major."""
+    updates = await glossary_updates_for_contract(session, contract_id, term_scopes(request))
+    return ContractGlossaryUpdatesOut(
+        contract_id=contract_id, updates=[_update_out(update) for update in updates]
+    )
+
+
+@contracts_router.get(
+    "/glossary-updates",
+    summary="List the contracts you may edit whose bound glossary terms moved on",
+    response_model=ContractsGlossaryUpdatesPageOut,
+    dependencies=[require("contract:list")],
+    responses={
+        422: {"description": "Invalid cursor"},
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def list_glossary_updates(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+    cursor: Annotated[str | None, Query(max_length=64)] = None,
+) -> ContractsGlossaryUpdatesPageOut:
+    """For Home: the contracts in folders where you may edit contracts that bind a deprecated
+    term or a term with a newer major, page by page. You see an empty page when you may edit
+    nothing. There is no total."""
+    after = parse_cursor(cursor, "/query/cursor")
+    scope = await scope_of(request, UPDATE)
+    page = await glossary_updates_page(session, scope, after, term_scopes(request))
+    return ContractsGlossaryUpdatesPageOut(
+        items=[_updates_item(item) for item in page.items], next_cursor=page.next_cursor
     )
 
 

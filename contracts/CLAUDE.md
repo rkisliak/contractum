@@ -321,6 +321,26 @@ serves them back, byte for byte.
   Organization, term id and major, `resolved_version`, pointers, column name, `backfilled`),
   written at (g5), never updated, deleted only by the folder purge. Migration 0023 backfilled the
   versions published before it (`system:contracts-migration-0023`).
+- Bound meaning reads (`api/term_usage.py`, two routers: `glossary_router` on
+  `/api/v1/glossary`, `contracts_router` on `/api/v1/contracts`). None of them counts; every list
+  is a keyset page by contract id with the caller's scope in the WHERE clause.
+  - `GET /terms/{term_id}/usage` (`glossary:list`, then the term visibility rule, then the
+    `contract:read-published` scope): `usage.where_used_page`, the newest binding version and at
+    most `MAX_OLDER_VERSIONS` (20) older ones per contract, `more_versions` from a window rank,
+    never a count.
+  - `GET /proposals/{version_id}/impact` (`glossary:list`, then `check(glossary:read, term
+    folder)`, 409 `term-proposal-decided` when not pending): `glossary/impact_preview.py`
+    `impact_page`, `IMPACT_PAGE_SIZE` (25) candidates per page; bound columns at the current major
+    for a breaking proposal, new `dc_odcs.column_match_keys` matches of the added name and synonym
+    keys otherwise. The session is closed before the stored documents are matched in a thread.
+  - `GET /contracts/{contract_id}/versions/{ref}/meanings` (`contract:read-published`,
+    `api/versions.visible_version`): `usage.version_meanings`, recorded versions from the index
+    (or resolved now, `recorded: false`), text fields only for readable terms; records an access
+    event.
+  - `GET /contracts/{contract_id}/glossary-updates` (`contract:update`) and `GET /glossary-updates`
+    (`contract:list`, trimmed to the `contract:update` scope): `usage.glossary_updates_for_contract`
+    and `glossary_updates_page`, deprecated terms and terms whose current major is above the pin,
+    for the Latest (else the newest published) version. Owners pull; nothing is pushed.
 - Rule-set attachments (`attachments.py`, `api/attachments.py`):
   `GET|PUT|DELETE /contracts/{contract_id}/rule-sets[/{rule_set_id}]`.
   - Visibility is decided by validation with the caller's own bearer
@@ -668,7 +688,9 @@ lint-imports` enforces it.
   `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
   `test_term_facts.py` (term fact states, one statement, the chain, two publishers alike),
   `test_publish_term_recheck.py` (the publish re-check race, 503, 422, the where-used rows),
-  `test_migration_0023.py` (the where-used table and its backfill), `test_term_keys.py`
+  `test_migration_0023.py` (the where-used table and its backfill), `test_term_where_used.py`
+  (Where used against the access oracle), `test_term_impact_preview.py` (the impact preview),
+  `test_glossary_updates.py` (owner updates), `test_term_meanings.py` (meanings), `test_term_keys.py`
   (approval dates and matching keys), `test_migration_0025.py` (the key approval date backfill),
   `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_term_matches.py`,
   `test_glossary_compat.py`, `test_glossary_cursor.py`, `test_glossary_history.py`,
@@ -722,6 +744,8 @@ lint-imports` enforces it.
   - The 201 of `POST .../folders/{folder_id}/contracts/from-version` records the **source**
     contract (its SemVer as `ref` with `version_id`, or `ref` `draft` with `draft_id`), with
     `scope_path` the source folder's ancestors from `_check_source`'s decision.
+  - `GET .../contracts/{contract_id}/versions/{ref}/meanings` records like the version fetch
+    (`media_type` `application/json`): it returns what the document's bindings mean.
   - One best-effort event on `access.contracts.contract.read` (stream ACCESS): aggregate the
     contract, action `read`, category `access`, `before`/`after` null, scope the folder's
     `ancestor_ids`, the caller as actor, the correlation id, and `detail` only from `DETAIL_KEYS`

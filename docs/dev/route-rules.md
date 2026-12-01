@@ -1097,6 +1097,19 @@ Internal routes are not in the generated reference, so their entries name the pe
   - 409 `version-not-published` for an unpublished version.
   - Audit `contract.version_deprecated` (`after.reason` when given).
 
+- `GET /api/v1/contracts/contracts/{contract_id}/versions/{ref}/meanings`
+  - The version fetch's policy (`contract:read-published` at the contract's folder) and its
+    visibility: an unpublished version is the reader's 404, recorded under `contract:publish`.
+  - One best-effort access event per 200, like a document read (`media_type`
+    `application/json`).
+  - The four term text fields only for terms the caller may read; otherwise `available` is
+    false. The term scopes are read only when a bound term is in the contract's chain.
+- `GET /api/v1/contracts/contracts/{contract_id}/glossary-updates`
+  - `contract:update` at the contract's folder; a refusal is the uniform 404.
+- `GET /api/v1/contracts/glossary-updates?cursor=`
+  - Principal-level `contract:list`, trimmed in SQL to the caller's `contract:update` scope. An
+    empty scope is an empty page; an outage is 503. Keyset pages of 50 by contract id, no count.
+
 ## Rule impact
 
 - `POST /api/v1/contracts/governance/rule-set-dry-runs`
@@ -1578,6 +1591,23 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     no count or total.
   - The detail returns at most 50 visible evidence rows. A hidden and an unknown candidate are
     the same 404.
+
+- `GET /api/v1/glossary/terms/{term_id}/usage?cursor=&limit=`
+  - Principal-level `glossary:list`, then the term's visibility rule: a hidden term is the same
+    404 as an unknown one, after identity recorded the refusal. Then the caller's
+    `contract:read-published` scope, read once; an outage is 503.
+  - A keyset page by contract id (a strict cursor, a changed one is 422) of the live contracts in
+    that scope whose published versions bind the term. `limit` is 1 to 100, 50 by default.
+  - Each contract carries its newest binding version with the bound columns, at most 20 older
+    binding versions and `more_versions`. No count or total.
+- `GET /api/v1/glossary/proposals/{version_id}/impact?cursor=`
+  - Principal-level `glossary:list`, then one `check(glossary:read, term folder)`, whose refusal
+    identity records. An unreadable and an unknown proposal are the same 404. A decided or
+    withdrawn proposal is 409 `term-proposal-decided`.
+  - Pages of 25 candidates by contract id: live contracts with a Latest in the term's folder or
+    below, inside the caller's `contract:read-published` scope. A page lists only the affected
+    ones and keeps `next_cursor` while candidates remain. Nothing hidden is counted.
+  - The documents are matched off the event loop after the database session is closed.
 
 ## Subscriber card routes
 

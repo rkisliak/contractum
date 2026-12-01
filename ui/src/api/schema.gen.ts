@@ -486,6 +486,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contracts/contracts/{contract_id}/glossary-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the bound glossary terms of a contract that moved on
+         * @description For an editor or admin of the contract: the terms its Latest version (else its newest
+         *     published version) binds that were deprecated or moved to a newer major.
+         */
+        get: operations["get_contract_glossary_updates_api_v1_contracts_contracts__contract_id__glossary_updates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contracts/contracts/{contract_id}/restore": {
         parameters: {
             query?: never;
@@ -653,6 +674,28 @@ export interface paths {
          * @description Flag a published version as deprecated with a sunset date; it stays fetchable.
          */
         post: operations["deprecate_contract_version_api_v1_contracts_contracts__contract_id__versions__ref__deprecate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contracts/contracts/{contract_id}/versions/{ref}/meanings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the meaning of every bound column of a published contract version
+         * @description Every glossary binding of one published version (``latest`` or SemVer): the column, the
+         *     term, the pinned major, the term version it resolved to at publish and the term's state,
+         *     with the name, meaning, logical type and classification of each term you may read.
+         */
+        get: operations["get_contract_version_meanings_api_v1_contracts_contracts__contract_id__versions__ref__meanings_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -933,6 +976,28 @@ export interface paths {
          * @description Create a template draft in a folder of any kind from a raw ODCS 3.1/3.2 document.
          */
         post: operations["create_template_route_api_v1_contracts_folders__folder_id__templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contracts/glossary-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the contracts you may edit whose bound glossary terms moved on
+         * @description For Home: the contracts in folders where you may edit contracts that bind a deprecated
+         *     term or a term with a newer major, page by page. You see an empty page when you may edit
+         *     nothing. There is no total.
+         */
+        get: operations["list_glossary_updates_api_v1_contracts_glossary_updates_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1442,6 +1507,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/glossary/proposals/{version_id}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview which contracts a glossary proposal would affect
+         * @description Before you decide a pending proposal, page through the Latest contracts you may read in
+         *     the term's folder and below that it would affect: for a breaking change the columns bound
+         *     to the current major, for added names or synonyms the unbound columns that would newly
+         *     match. You need to be allowed to read proposals in the term's folder. Nothing you may not
+         *     see is counted or mentioned.
+         */
+        get: operations["get_glossary_proposal_impact_api_v1_glossary_proposals__version_id__impact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/glossary/proposals/{version_id}/reject": {
         parameters: {
             query?: never;
@@ -1717,6 +1806,28 @@ export interface paths {
          *     rejected or withdrawn term that was never approved is proposed again here, as a new term.
          */
         post: operations["propose_glossary_change_api_v1_glossary_terms__term_id__proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/terms/{term_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the published contracts that bind a glossary term
+         * @description Where a term you may see is used: the contracts you may read whose published versions
+         *     bind it, page by page, with the bound columns of each contract's newest binding version.
+         *     There is no total and no count.
+         */
+        get: operations["list_glossary_term_usage_api_v1_glossary_terms__term_id__usage_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4142,6 +4253,40 @@ export interface components {
             source_version?: string | null;
         };
         /**
+         * ContractGlossaryUpdateOut
+         * @description A bound term that moved on: ``deprecated``, or ``superseded`` when its current major is
+         *     above the pinned one. ``name`` is null for a term you may not read.
+         */
+        ContractGlossaryUpdateOut: {
+            /** Current Major */
+            current_major: number | null;
+            /** Name */
+            name: string | null;
+            /** Pinned Major */
+            pinned_major: number;
+            /** State */
+            state: string;
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+        };
+        /**
+         * ContractGlossaryUpdatesOut
+         * @description The moved-on terms bound by the contract's Latest version, else its newest published
+         *     one; empty when nothing moved on.
+         */
+        ContractGlossaryUpdatesOut: {
+            /**
+             * Contract Id
+             * Format: uuid
+             */
+            contract_id: string;
+            /** Updates */
+            updates: components["schemas"]["ContractGlossaryUpdateOut"][];
+        };
+        /**
          * ContractLatestVersionOut
          * @description The contract's Latest published version (lifecycle metadata, not document content).
          */
@@ -4163,6 +4308,41 @@ export interface components {
             items: components["schemas"]["ContractMetadataOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /**
+         * ContractMeaningOut
+         * @description One binding of the version. ``recorded`` is true when ``version`` is the term version
+         *     the binding resolved to at publish, false when it was resolved now. ``state`` is the term's
+         *     state for the pinned major today. ``name``, ``meaning``, ``logical_type`` and
+         *     ``classification`` are set only when you may read the term (``available``).
+         */
+        ContractMeaningOut: {
+            /** Available */
+            available: boolean;
+            /** Binding Pointer */
+            binding_pointer: string;
+            /** Classification */
+            classification: string | null;
+            /** Column */
+            column: string | null;
+            /** Logical Type */
+            logical_type: string | null;
+            /** Major */
+            major: number;
+            /** Meaning */
+            meaning: string | null;
+            /** Name */
+            name: string | null;
+            /** Pointer */
+            pointer: string;
+            /** Recorded */
+            recorded: boolean;
+            /** State */
+            state: string;
+            /** Term Id */
+            term_id: string;
+            /** Version */
+            version: string | null;
         };
         /** ContractMetadataOut */
         ContractMetadataOut: {
@@ -4583,6 +4763,23 @@ export interface components {
             /** Items */
             items: components["schemas"]["ContractVersionMetadataOut"][];
         };
+        /** ContractVersionMeaningsOut */
+        ContractVersionMeaningsOut: {
+            /** Bindings */
+            bindings: components["schemas"]["ContractMeaningOut"][];
+            /**
+             * Contract Id
+             * Format: uuid
+             */
+            contract_id: string;
+            /** Semver */
+            semver: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
         /**
          * ContractVersionMetadataOut
          * @description One visible version of a contract, without its document.
@@ -4865,6 +5062,42 @@ export interface components {
             /** Would Fail */
             would_fail: number;
         };
+        /** ContractsGlossaryUpdatesItemOut */
+        ContractsGlossaryUpdatesItemOut: {
+            /**
+             * Contract Id
+             * Format: uuid
+             */
+            contract_id: string;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Name */
+            name: string | null;
+            /** Odcs Id */
+            odcs_id: string;
+            /** Semver */
+            semver: string | null;
+            /** Updates */
+            updates: components["schemas"]["ContractGlossaryUpdateOut"][];
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * ContractsGlossaryUpdatesPageOut
+         * @description One page of the contracts you may edit with at least one moved-on term. No total.
+         */
+        ContractsGlossaryUpdatesPageOut: {
+            /** Items */
+            items: components["schemas"]["ContractsGlossaryUpdatesItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /**
          * ContractsImpactCountsOut
          * @description Failing rules of one contract: blocking fails, blocking errors and non-blocking ones.
@@ -5082,6 +5315,24 @@ export interface components {
             version: string | null;
         };
         /**
+         * GlossaryBoundColumnOut
+         * @description One bound column: the property pointer, the binding entry, the pinned major and the
+         *     version the binding resolved to when the version was published (null when it resolved to
+         *     nothing).
+         */
+        GlossaryBoundColumnOut: {
+            /** Binding Pointer */
+            binding_pointer: string;
+            /** Column */
+            column: string | null;
+            /** Major */
+            major: number;
+            /** Pointer */
+            pointer: string;
+            /** Resolved Version */
+            resolved_version: string | null;
+        };
+        /**
          * GlossaryCandidateEvidenceOut
          * @description One observed column: where it was seen, its names and types, never a data value.
          */
@@ -5236,6 +5487,61 @@ export interface components {
             id: string;
             /** Type */
             type: string;
+        };
+        /**
+         * GlossaryImpactColumnOut
+         * @description A column the proposal would affect: bound to the current major (``major``), or unbound
+         *     and newly matching one of the proposal's added name or synonym keys (``key``).
+         */
+        GlossaryImpactColumnOut: {
+            /** Column */
+            column: string | null;
+            /** Key */
+            key: string | null;
+            /** Major */
+            major: number | null;
+            /** Pointer */
+            pointer: string;
+        };
+        /** GlossaryImpactContractOut */
+        GlossaryImpactContractOut: {
+            /** Columns */
+            columns: components["schemas"]["GlossaryImpactColumnOut"][];
+            /**
+             * Contract Id
+             * Format: uuid
+             */
+            contract_id: string;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Name */
+            name: string | null;
+            /** Odcs Id */
+            odcs_id: string;
+            /** Semver */
+            semver: string | null;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * GlossaryImpactPageOut
+         * @description One page of the Latest contracts you may read that the proposal would affect: ``bound``
+         *     for a breaking proposal, ``new_matches`` for added names or synonyms. ``next_cursor`` is set
+         *     while contracts remain to be checked, even when this page found none. There is no total.
+         */
+        GlossaryImpactPageOut: {
+            /** Bound */
+            bound: components["schemas"]["GlossaryImpactContractOut"][];
+            /** New Matches */
+            new_matches: components["schemas"]["GlossaryImpactContractOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /**
          * GlossaryImportOut
@@ -6073,6 +6379,42 @@ export interface components {
             unit?: string | null;
         };
         /**
+         * GlossaryTermUsageItemOut
+         * @description A contract that binds the term: its newest binding version, at most 20 older ones and
+         *     whether there are more.
+         */
+        GlossaryTermUsageItemOut: {
+            /**
+             * Contract Id
+             * Format: uuid
+             */
+            contract_id: string;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** More Versions */
+            more_versions: boolean;
+            /** Name */
+            name: string | null;
+            newest: components["schemas"]["GlossaryUsageVersionOut"];
+            /** Odcs Id */
+            odcs_id: string;
+            /** Older */
+            older: components["schemas"]["GlossaryUsageOlderVersionOut"][];
+        };
+        /**
+         * GlossaryTermUsagePageOut
+         * @description One page of the contracts you may read that bind the term. There is no total.
+         */
+        GlossaryTermUsagePageOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryTermUsageItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
          * GlossaryTermVersionListItemOut
          * @description One version in a term's version list. ``decision_reason`` is the rejection reason of a
          *     rejected version (listed only for callers who may read proposals in the term's folder).
@@ -6232,6 +6574,30 @@ export interface components {
             unit: string | null;
             /** Version */
             version: string;
+        };
+        /** GlossaryUsageOlderVersionOut */
+        GlossaryUsageOlderVersionOut: {
+            /** Majors */
+            majors: number[];
+            /** Semver */
+            semver: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /** GlossaryUsageVersionOut */
+        GlossaryUsageVersionOut: {
+            /** Columns */
+            columns: components["schemas"]["GlossaryBoundColumnOut"][];
+            /** Semver */
+            semver: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
         };
         /**
          * GraphTarget
@@ -11272,6 +11638,91 @@ export interface operations {
             };
         };
     };
+    get_contract_glossary_updates_api_v1_contracts_contracts__contract_id__glossary_updates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contract_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractGlossaryUpdatesOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Contract not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     restore_contract_route_api_v1_contracts_contracts__contract_id__restore_post: {
         parameters: {
             query?: never;
@@ -12125,6 +12576,92 @@ export interface operations {
                 };
             };
             /** @description The body is not `{sunset_date: <date>, reason?}`, the sunset date is in the past (invalid-sunset-date), or a reason is required and missing (lifecycle-reason-required) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_contract_version_meanings_api_v1_contracts_contracts__contract_id__versions__ref__meanings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contract_id: string;
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractVersionMeaningsOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Contract not found or not visible, no such published version, or `ref` is neither `latest` nor a strict SemVer string */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -13547,6 +14084,82 @@ export interface operations {
                 };
             };
             /** @description Malformed document, unsupported ODCS version, or failed apiVersion/kind/id gate */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_updates_api_v1_contracts_glossary_updates_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractsGlossaryUpdatesPageOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid cursor */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -15868,6 +16481,102 @@ export interface operations {
             };
         };
     };
+    get_glossary_proposal_impact_api_v1_glossary_proposals__version_id__impact_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryImpactPageOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Proposal not found, or the caller may not read proposals there */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The proposal was already decided or withdrawn */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     reject_glossary_proposal_api_v1_glossary_proposals__version_id__reject_post: {
         parameters: {
             query?: never;
@@ -17054,6 +17763,94 @@ export interface operations {
                 };
             };
             /** @description A field is missing or invalid, the content changes nothing, or the owner is not a known user or group */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_term_usage_api_v1_glossary_terms__term_id__usage_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermUsagePageOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Term not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid limit or cursor */
             422: {
                 headers: {
                     [name: string]: unknown;

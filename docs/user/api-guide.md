@@ -231,8 +231,8 @@ GET /api/v1/contracts/contracts/{contract_id}/versions/1.4.0/meanings
   `recorded` is true. A version published before bindings were recorded is resolved at the time
   of the call, with `recorded` false.
 - `state` is the term's state for the pinned major today: `approved`, `superseded`,
-  `deprecated`, `proposed` or `not_found`. A term outside the contract's folder or the folders
-  above it is `not_found`.
+  `deprecated`, `proposed` or `not_found`. A term outside the contract's folder and the folders
+  above it counts as `not_found`.
 - `name`, `meaning`, `logical_type` and `classification` are set only for terms you may read.
   For any other term `available` is false and the four fields are null.
 - Bindings are listed in document order.
@@ -998,7 +998,37 @@ GET /api/v1/glossary/proposals/{version_id}/impact
   intentionally unbound are left out, and `id`, `name`, `status` and `code` match only with
   their object's name.
 - Each page checks 25 contracts and lists only those affected, so a page can be empty while
-  `next_cursor` is set. Follow `next_cursor` until it is null. There is no total.
+  `next_cursor` is set. Follow `next_cursor` until it is null. The answer has no total.
+
+### Glossary updates for your contracts
+
+Terms move on: a breaking change approves a new major, and a term can be deprecated. Bound
+columns keep their pinned major, so nothing changes in your contract on its own. Contractum does
+not send you a message either. Ask instead:
+
+```text
+GET /api/v1/contracts/contracts/{contract_id}/glossary-updates
+GET /api/v1/contracts/glossary-updates
+```
+
+```json
+{"contract_id": "019b...",
+ "updates": [{"term_id": "019b2c4d-7e8f-7a1b-9c2d-3e4f5a6b7c8d", "name": "Order Total",
+              "pinned_major": 1, "current_major": 2, "state": "superseded"},
+             {"term_id": "019b2c4d-8a9b-7a1b-9c2d-3e4f5a6b7c8d", "name": "Order Note",
+              "pinned_major": 1, "current_major": 1, "state": "deprecated"}]}
+```
+
+- The first call is for one contract and needs edit access to it: editors and admins of its
+  folder. Anyone else gets 404.
+- It reads the bindings of the contract's Latest version, or of its newest published version
+  when it has no Latest. `superseded` means the term has a newer major than the one pinned.
+  `deprecated` means the term was deprecated.
+- `name` is null for a term you may not read.
+- The second call feeds the Home page: the contracts in folders where you may edit contracts
+  that have at least one such term, in id order, as `{items, next_cursor}`. Each item carries
+  the contract, the version read and its `updates`. It answers an empty page when you may edit
+  nothing, and it has no total.
 
 ### Make binding mandatory
 

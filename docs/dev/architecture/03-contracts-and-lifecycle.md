@@ -571,6 +571,32 @@ does not.
 *Where in the code:* `contracts/src/dc_contracts/glossary/term_matches.py`,
 `shared/dc-odcs/src/dc_odcs/terms.py` (the binding rule) and `ui/src/features/glossary/picker/`.
 
+### Who sees where a term is used?
+
+The where-used index (`contract_term_binding`, written at publish) feeds four read routes. Each
+one trims rows in SQL to what the caller may read, pages by contract id and never counts, so no
+answer reveals the number of hidden contracts.
+
+- **Where used.** A term's usage page lists the live contracts in the caller's
+  `contract:read-published` scope whose published versions bind it. Each contract shows its
+  newest binding version with the bound columns and at most 20 older binding versions. A term the
+  caller may not read is the same 404 as an unknown one.
+- **Impact preview.** Before a decision, an approver pages through the Latest contracts in the
+  term's folder and below, 25 per page. A breaking proposal lists the columns bound to the current
+  major. A proposal that adds a name or synonym lists the unbound columns whose matching key
+  would newly match, with the binding switch's rule for reserved names. A worker thread matches
+  the stored documents. The session is closed first.
+- **Glossary updates.** Owners have no push channel. An editor pulls the terms bound by a
+  contract's Latest version that moved to a newer major or were deprecated, for one contract or
+  for every contract in its `contract:update` scope (the Home page).
+- **Meanings.** One call returns every binding of a published version with the term version
+  recorded at publish and the term's state today. The name and meaning appear only for terms the
+  caller may read. The call is recorded like a document read.
+
+*Where in the code:* `contracts/src/dc_contracts/glossary/usage.py`,
+`contracts/src/dc_contracts/glossary/impact_preview.py` and
+`contracts/src/dc_contracts/api/term_usage.py`.
+
 ### How are glossary candidates found?
 
 Auto-detection turns column names that published contracts share into glossary candidates. A

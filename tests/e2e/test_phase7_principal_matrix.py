@@ -2,13 +2,13 @@
 
 REQUIREMENTS API-04: "every operation ... is available through the versioned REST API to any
 authorized user, service principal, PAT or service account". ``api04_areas.json`` (next to this
-module) is the gap audit as data: the twelve API-04 areas, each with a representative read and,
-where the area writes, its representative writes, plus the interactive-only permission set. The e2e
-image carries no ``dc_*`` package, so the permissions and the interactive-only set come from that
-file; ``tests/repo/test_operation_exemptions.py`` proves the file matches ``dc_auth.roles`` and the
-merged OpenAPI document.
+module) is the gap audit as data: the twelve API-04 areas and the business glossary (Phase 20),
+each with a representative read and, where the area writes, its representative writes, plus the
+interactive-only permission set. The e2e image carries no ``dc_*`` package, so the permissions
+and the interactive-only set come from that file; ``tests/repo/test_operation_exemptions.py``
+proves the file matches ``dc_auth.roles`` and the merged OpenAPI document.
 
-Five principal types hold Org admin and Policy Manager at a per-run Organization:
+Five principal types hold Org admin, Policy Manager and Data Steward at a per-run Organization:
 
 * ``local_user``: a local user's access JWT (``via="jwt"``);
 * ``entra_user``: the Entra persona alice, admitted through the registered "Data Eng" group
@@ -29,11 +29,13 @@ an operation whose permission is interactive-only (D-79); everything else succee
 runner asserts that it exercised exactly the operations the file lists for it.
 
 Writes create their resources under per-run names inside the per-run Organization (folders,
-groups, grants, keys, contracts, versions, templates, rule sets, rules); when a refused principal
-needs an existing resource (a grant or key to revoke, a version to deprecate), the Global admin
-creates it and removes it afterwards. No rule set is made mandatory. The matrix never uses the Entra
-persona that the Phase 4 journey asserts is unregistered, makes grants only on the per-run folders,
-and never mutates the fake Graph.
+groups, grants, keys, contracts, versions, templates, rule sets, rules, glossary terms); when a
+refused principal needs an existing resource (a grant or key to revoke, a version to deprecate),
+the Global admin creates it and removes it afterwards. The Global admin also proposes every term
+a principal approves (four eyes) and approves every term a principal deprecates; a refused
+approval leaves that per-run proposal waiting. No rule set is made mandatory. The matrix never
+uses the Entra persona that the Phase 4 journey asserts is unregistered, makes grants only on the
+per-run folders, and never mutates the fake Graph.
 """
 
 from __future__ import annotations
@@ -71,6 +73,7 @@ FOLDERS = f"{IDENTITY}/folders"
 CONTRACTS_API = "/api/v1/contracts"
 CONTRACTS = f"{CONTRACTS_API}/contracts"
 VALIDATION = "/api/v1/validation"
+GLOSSARY = "/api/v1/glossary"
 AUDIT_EVENTS = "/api/v1/audit/events"
 YAML = "application/yaml"
 JSON = "application/json"
@@ -87,7 +90,7 @@ PRINCIPALS = (
 )
 READ_ONLY_PAT = "read_only_pat"
 NON_INTERACTIVE = frozenset({"pat", "service_account_key", "entra_service_principal"})
-ROLES_AT_ORG = ("org_admin", "policy_manager")
+ROLES_AT_ORG = ("org_admin", "policy_manager", "data_steward")
 # Short, slug-safe tags for per-principal resource names.
 TAGS = {
     "local_user": "lu",
@@ -253,6 +256,41 @@ async def _publish(
     )
 
 
+def _term(name: str, owner: str) -> dict[str, Any]:
+    """A glossary proposal with only the required fields; the owner is the matrix's local user."""
+    return {
+        "name": name,
+        "meaning": "A term of the Phase 7 principal matrix.",
+        "logical_type": "string",
+        "classification": "internal",
+        "pii": False,
+        "owner": {"type": "user", "id": owner},
+    }
+
+
+async def _proposed_term(
+    gateway: httpx.AsyncClient, headers: Headers, folder_id: str, name: str, owner: str
+) -> tuple[str, str]:
+    """Propose a term; returns (term id, version id of its proposal)."""
+    created = await gateway.post(
+        f"{GLOSSARY}/folders/{folder_id}/terms", json=_term(name, owner), headers=headers
+    )
+    assert created.status_code == 201, created.text
+    return str(created.json()["id"]), str(created.json()["proposal"]["id"])
+
+
+async def _approved_term(
+    gateway: httpx.AsyncClient, headers: Headers, folder_id: str, name: str, owner: str
+) -> tuple[str, str]:
+    """Propose and approve a term as the Global admin (its own approval, flagged)."""
+    term_id, version_id = await _proposed_term(gateway, headers, folder_id, name, owner)
+    approved = await gateway.post(
+        f"{GLOSSARY}/proposals/{version_id}/approve", json={}, headers=headers
+    )
+    assert approved.status_code == 200, approved.text
+    return term_id, version_id
+
+
 @dataclass
 class World:
     """The per-run Organization, its principals and the shared resources the reads address."""
@@ -279,6 +317,7 @@ class World:
     draft_id: str
     template_id: str
     rule_set_id: str
+    term_id: str
     data_eng_registration: str
     pipeline_registration: str
     event_id: str | None = None
@@ -424,6 +463,9 @@ async def world(
         headers={**admin, "If-Match": saved.headers["etag"]},
     )
     assert rules_published.status_code == 201, rules_published.text
+    term_id, _ = await _approved_term(
+        gateway, admin, team, f"Matrix Term {run}", local_user.principal_id
+    )
 
     return World(
         gateway=gateway,
@@ -448,6 +490,7 @@ async def world(
         draft_id=str(open_draft.json()["draft"]["id"]),
         template_id=template_id,
         rule_set_id=rule_set_id,
+        term_id=term_id,
         data_eng_registration=data_eng_registration,
         pipeline_registration=pipeline_registration,
     )
@@ -705,6 +748,39 @@ async def _audit(p: Probe) -> None:
     p.check("GET", f"{AUDIT_EVENTS}/{{event_id}}", got, 200)
 
 
+async def _glossary(p: Probe) -> None:
+    w = p.world
+    admin = await w.admin()
+    owner = w.local_user.principal_id
+    listed = await p.gateway.get(f"{GLOSSARY}/terms", params={"limit": 5}, headers=p.headers)
+    p.check("GET", f"{GLOSSARY}/terms", listed, 200)
+    got = await p.gateway.get(f"{GLOSSARY}/terms/{w.term_id}", headers=p.headers)
+    p.check("GET", f"{GLOSSARY}/terms/{{term_id}}", got, 200)
+    queue = await p.gateway.get(f"{GLOSSARY}/review-queue", headers=p.headers)
+    p.check("GET", f"{GLOSSARY}/review-queue", queue, 200)
+    proposed = await p.gateway.post(
+        f"{GLOSSARY}/folders/{w.team}/terms",
+        json=_term(f"Matrix proposed {w.run} {p.tag}", owner),
+        headers=p.headers,
+    )
+    p.check("POST", f"{GLOSSARY}/folders/{{folder_id}}/terms", proposed, 201)
+    # Four eyes: the Global admin proposes what the principal approves.
+    _, version_id = await _proposed_term(
+        p.gateway, admin, w.team, f"Matrix approved {w.run} {p.tag}", owner
+    )
+    approved = await p.gateway.post(
+        f"{GLOSSARY}/proposals/{version_id}/approve", json={}, headers=p.headers
+    )
+    p.check("POST", f"{GLOSSARY}/proposals/{{version_id}}/approve", approved, 200)
+    term_id, _ = await _approved_term(
+        p.gateway, admin, w.team, f"Matrix deprecated {w.run} {p.tag}", owner
+    )
+    deprecated = await p.gateway.post(
+        f"{GLOSSARY}/terms/{term_id}/deprecate", json={}, headers=p.headers
+    )
+    p.check("POST", f"{GLOSSARY}/terms/{{term_id}}/deprecate", deprecated, 200)
+
+
 RUNNERS: dict[str, Callable[[Probe], Awaitable[None]]] = {
     "folders": _folders,
     "groups": _groups,
@@ -718,12 +794,13 @@ RUNNERS: dict[str, Callable[[Probe], Awaitable[None]]] = {
     "rule sets": _rule_sets,
     "validation": _validation,
     "audit queries": _audit,
+    "glossary": _glossary,
 }
 
 
 def test_every_api04_area_has_a_runner_and_the_golden_interactive_set() -> None:
     assert set(RUNNERS) == set(AREAS)
-    assert len(AREAS) == 12
+    assert len(AREAS) == 13
     assert all(AREAS.values())
     assert {"service-account:manage-keys", "card:manage-secret"} <= INTERACTIVE_ONLY
     assert len(INTERACTIVE_ONLY) == 16

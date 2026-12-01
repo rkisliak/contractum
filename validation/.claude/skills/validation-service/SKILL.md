@@ -14,9 +14,10 @@ Use when adding anything to `validation/src/dc_validation/`.
    `dc_auth.about`: `GET /internal/v1/about`). Its lifespan hooks are `auth_lifespan` with
    `remote_authorizer_factory`, `settings_client_hook(auth_settings)` and `sandbox_hook(settings)`,
    and it owns an outbox model.
-   - The service owns `rule_set`, `rule_set_version` and `validation_run` (migrations 0002 to 0010;
+   - The service owns `rule_set`, `rule_set_version` and `validation_run` (migrations 0002 to 0011;
      0005 seeds `odcs-structural`, 0006 the semantic sets `odcs-consistency` and
-     `odcs-references`, 0009 the publication set `odcs-publication`, 0010 its version 2).
+     `odcs-references`, 0009 the publication set `odcs-publication`, 0010 its version 2, 0011 the
+     glossary set `odcs-glossary`).
    - The gateway forwards `/api/v1/validation/` to it. The internal routes (`/internal/v1/...`)
      are never routed. `api/rulesets.py` is the model for new routes.
 2. **Add a router** exactly as in the root `add-route` skill: a `PolicyRouter(prefix=
@@ -91,6 +92,12 @@ Use when adding anything to `validation/src/dc_validation/`.
    (`publish_counter`, draft content, `enforce_at = now() + DC_MANDATORY_WARN_DAYS`, one
    `ruleset.version_published` event), idempotent on fixed ids. Messages are static and guards make
    every rule error-free.
+   `ODCS_GLOSSARY_V1` (migration 0011, `odcs-glossary`, same warn grace) judges glossary bindings
+   from `refs.terms`: the errors `term-binding-resolves` and `bound-column-conforms` and the
+   warnings `term-binding-current` and `term-binding-proposed`. `unverifiable` never fails. The
+   target `$.schema[*]..properties[?@.authoritativeDefinitions]` evaluates only columns with
+   definitions, because every evaluation that reads `refs` converts the whole map. Its fixtures
+   cover ODCS 3.1 (allowed values in an `invalidValues` quality entry) and 3.2 (`enum`).
 10. **Compatibility and native findings.** A run request may carry a `baseline` and
    `stable_major_floor` (sent by contracts). `execute_run` parses the baseline like the document,
    diffs it with `dc_odcs.diff.compare` in a thread, and `compat.build_compatibility` builds the

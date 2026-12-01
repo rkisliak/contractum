@@ -57,8 +57,8 @@ the engine.
   - Reference facts: `DC_MAX_REFS_PER_KIND` (200 references resolved per kind, the rest
     `unverifiable`), `DC_PRINCIPAL_CACHE_TTL_S` (45; identity's definite answers per caller).
   - Governance: `DC_MANDATORY_WARN_DAYS` (14; `0` enforces at once; negative is refused at
-    start-up). `validation-migrate` reads it too, because migrations 0006, 0009 and 0010 stamp the
-    seeded sets' `enforce_at` with it, so set it on both or on neither.
+    start-up). `validation-migrate` reads it too, because migrations 0006, 0009, 0010 and 0011
+    stamp the seeded sets' `enforce_at` with it, so set it on both or on neither.
   - Sizes: `DC_MAX_DRAFT_BYTES`, `DC_MAX_DOCUMENT_BYTES`, `DC_MAX_FINDINGS`, `DC_MAX_ATTACHMENTS`,
     `DC_MAX_ADHOC_RULE_SETS`. Rule limits are the `dc_rules.ports.Limits` fields under the same
     names (`max_expression_bytes`, `max_target_chars`, `max_rules_per_set`, `max_compiled_bytes`,
@@ -68,12 +68,12 @@ the engine.
   grace period at runtime. It reads the stored `governance.mandatory_warn_days` with the caller's
   bearer (30 s cache, last good value, else `DC_MANDATORY_WARN_DAYS`) at the two runtime call
   sites: `PUT /rule-sets/{id}/mandatory` and publishing a version of a mandatory set
-  (`publish_rule_set(..., warn_days=)`). Migrations 0006, 0009 and 0010 keep reading the env value.
-  About reports the env default.
+  (`publish_rule_set(..., warn_days=)`). Migrations 0006, 0009, 0010 and 0011 keep reading the env
+  value. About reports the env default.
 - `src/dc_validation/models.py` (`RuleSet`, `RuleSetVersion`, `ValidationRun`, outbox model),
   `migrate.py`, `migrations/` (0001 baseline, 0002 rule sets, 0003 mandatory, 0004 validation runs,
   0005 platform seed, 0006 semantic platform sets, 0007 pause, 0008 folder purge guard, 0009
-  publication platform set, 0010 publication set version 2).
+  publication platform set, 0010 publication set version 2, 0011 glossary platform set).
 
 ### Sandbox and report
 
@@ -260,6 +260,22 @@ the engine.
     v1 and v2 both report (non-blocking `warn`); once v2 is enforced, v1 drops out and the error
     blocks.
   - Never edit the constants (hashes pinned in `test_seed_rules.py`).
+- Glossary platform set `odcs-glossary`, `seed.ODCS_GLOSSARY_V1` (migration
+  `0011_seed_glossary_rule_set`; cel-2, mandatory, platform scope, `enforce_at = now() +
+  DC_MANDATORY_WARN_DAYS`). Its four rules read `refs.terms` for each column with
+  `authoritativeDefinitions` at any depth (`$.schema[*]..properties[?@.authoritativeDefinitions]`):
+  - `term-binding-resolves` (error): a `not_found` fact.
+  - `bound-column-conforms` (error): for an `approved`, `superseded` or `deprecated` fact, the
+    column's `logicalType`, `logicalTypeOptions.format`, `unit` custom property and allowed values
+    (3.2 `enum`, else the first 3.1 `invalidValues` quality entry) equal the fact, and its
+    classification is not weaker (public < internal < confidential < restricted). A key the fact
+    leaves empty is not compared; a key the column leaves out while the fact sets it differs.
+  - `term-binding-current` (warning): `superseded` or `deprecated`. `term-binding-proposed`
+    (warning): `proposed`.
+  - `unverifiable` never fails. ROOT pause and reschedule apply as for the other platform sets and
+    are independent of the per-folder glossary switch. Never edit the constant (hash pinned in
+    `test_seed_rules.py`); `tests/integration/test_glossary_rule_set.py` proves warn, enforce,
+    pause and the warnings.
 
 ### Folder usage and purge
 

@@ -207,7 +207,7 @@ Where in the code: `shared/dc-rules/src/dc_rules/checks.py`,
 
 ### Which rule sets ship with the platform?
 
-Four rule sets ship with the platform. They have `platform` scope, and no folder holds them. No
+Five rule sets ship with the platform. They have `platform` scope, and no folder holds them. No
 permission can exist on them, and every authoring route answers 404 for them. Their rules change
 only through a new database migration. At Root, a caller with `ruleset:mandate` can still enforce a
 version early, move its `enforce_at` date or pause the whole set. See
@@ -219,6 +219,7 @@ version early, move its `enforce_at` date or pause the whole set. See
 | `odcs-consistency` (`cel-2`) | `logical-physical-coherent`, `partition-key-position`, `pii-needs-classification`, `pii-needs-retention` (warnings); `primary-key-required-unique`, `quality-element-resolves`, `relationship-target-resolves`, `sla-element-resolves` (errors) | Mandatory, starts in **warn** for `DC_MANDATORY_WARN_DAYS` |
 | `odcs-references` (`cel-2`) | `linked-contract-published`, `server-reference-exists` (errors); `team-exists`, `team-member-exists` (warnings) | Mandatory, starts in **warn** |
 | `odcs-publication` (`cel-2`) | Version 1: `published-status-active` (warning): at publish, the document's ODCS `status` is `active`. Version 2 adds `released-status-active` (error): a released version (no prerelease part) needs `status: active`; `published-status-active` then judges only prerelease (Preview) publishes | Mandatory; each version starts in **warn**. After version 2 is enforced, a released version without `status: active` is blocked |
+| `odcs-glossary` (`cel-2`) | `term-binding-resolves` (error): every binding resolves to a term version. `bound-column-conforms` (error): a column bound to a released term version restates its `logicalType`, format, unit and allowed values. Its classification is not weaker. `term-binding-current` (warning): deprecated term or older major. `term-binding-proposed` (warning): never-approved term. All read `refs.terms`; `unverifiable` never fails | Mandatory, starts in **warn** (migration 0011) |
 
 Every run also checks the official ODCS JSON Schema first (the `structural` part of the report).
 A schema violation always makes a contract unpublishable.
@@ -254,12 +255,13 @@ ancestors**. A rule set in a sibling branch, or below the contract's folder, is 
 
 ## How do mandatory rule sets flow down the tree?
 
-![Mandatory inheritance: the four platform sets apply to every contract, a set made mandatory at the Organization applies to both Projects and all Teams, a set at Project A applies only under Project A with version 1 enforced and version 2 in warn, Project B does not see it, and Team A2 adds an attached set](../../images/diagrams/04-validation-and-rules-4.png)
+![Mandatory inheritance: the five platform sets apply to every contract, a set made mandatory at the Organization applies to both Projects and all Teams, a set at Project A applies only under Project A with version 1 enforced and version 2 in warn, Project B does not see it, and Team A2 adds an attached set](../../images/diagrams/04-validation-and-rules-4.png)
 
 The picture shows one Root, one Organization, two Projects and three Teams.
 
 1. **Platform sets apply everywhere.** `odcs-structural` is enforced for every folder.
-   `odcs-consistency`, `odcs-references` and `odcs-publication` are in warn grace.
+   `odcs-consistency`, `odcs-references`, `odcs-publication` and `odcs-glossary` are in warn
+   grace.
 2. **A mandatory set at the Organization** (`org-naming`, enforced) applies to every Project and
    Team below it.
 3. **A mandatory set at Project A** (`pii-policy`) has version 1 enforced and version 2 in warn.
@@ -541,6 +543,13 @@ prerelease one gets the warning `published-status-active`.
 
 The seeded sets `odcs-consistency` (cross-field: keys, PII, type coherence, element references)
 and `odcs-references` (links, teams, members, servers) use these bindings.
+
+The seeded set `odcs-glossary` reads `refs.terms`. Its target,
+`$.schema[*]..properties[?@.authoritativeDefinitions]`, selects only the columns that carry
+definitions, at any depth. Each evaluation that reads `refs` converts the whole map, so a rule over
+`refs.terms` should not run on every column. Its ROOT pause is independent of the per-folder
+glossary switch: pausing the set does not change a folder's switch, and the switch does not pause
+the set.
 
 ### How are two versions compared on demand?
 

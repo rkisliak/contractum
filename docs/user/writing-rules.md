@@ -201,9 +201,10 @@ rules:
 ```
 
 The target reaches nested columns too, which is where the platform reads bindings from, and
-selects only columns with `authoritativeDefinitions`. Each evaluation that reads `refs` costs
-time, so do not evaluate columns that cannot have a binding. A fixture gives the facts in `refs.terms`, keyed by the same URL as the
-binding. A rule that reads only `refs.terms` needs no other `refs` map in its fixtures.
+selects only columns with `authoritativeDefinitions`. Reading `refs` costs time on every column a
+rule checks, so skip the columns that cannot have a binding. A fixture gives the facts in
+`refs.terms`, keyed by the same URL as the binding. A rule that reads only `refs.terms` needs no
+other `refs` map in its fixtures.
 
 ### No breaking changes at all
 

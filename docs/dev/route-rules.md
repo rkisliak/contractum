@@ -1863,8 +1863,8 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     Global admin).
   - No body.
   - The same audited write as `enforce-now`, for the seeded platform rule sets
-    (`odcs-consistency`, `odcs-references`, `odcs-publication`). They hold no folder, so the route
-    scoped to a folder cannot reach them.
+    (`odcs-consistency`, `odcs-references`, `odcs-publication`, `odcs-glossary`). They hold no
+    folder, so the route scoped to a folder cannot reach them.
   - Answers 200 with the version. An already enforced version is a 200 that changes nothing and
     writes no event.
   - 404 for any other folder, a rule set that is not a platform set or an unknown version (one
@@ -1889,7 +1889,8 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
   - Checked **at the folder in the path, which must be the ROOT folder** (a Global Policy Manager or
     Global admin).
   - The same body, rules and audited write as the folder-scoped `enforce-at`, for the platform rule
-    sets (`odcs-structural`, `odcs-consistency`, `odcs-references`, `odcs-publication`).
+    sets (`odcs-structural`, `odcs-consistency`, `odcs-references`, `odcs-publication`,
+    `odcs-glossary`).
   - Answers 200 with the version. A repeat is a 200 that changes nothing.
   - 404 for any other folder, a rule set that is not a platform set or an unknown version (one
     response).

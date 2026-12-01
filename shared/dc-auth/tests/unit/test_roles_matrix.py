@@ -277,6 +277,7 @@ def test_permission_registry_shape() -> None:
         "settings:read-public",
         "settings:read-runtime",
         "glossary:list",
+        "glossary:write",
     }
     assert {n for n, s in PERMISSIONS.items() if s.target == "root"} == {
         "user:create",
@@ -759,6 +760,7 @@ GLOSSARY_EDITORS = frozenset(
 def test_the_glossary_permissions_are_registered_with_their_shape() -> None:
     expected = {
         "glossary:list": ("principal", "read", None, False),
+        "glossary:write": ("principal", "write", None, False),
         "glossary:read-approved": ("folder", "read", "glossary:read-approved", False),
         "glossary:read": ("folder", "read", "glossary:read", False),
         "glossary:propose": ("folder", "write", "folder:read", False),
@@ -779,6 +781,13 @@ def test_the_glossary_permissions_are_registered_with_their_shape() -> None:
 
 def test_glossary_list_is_a_principal_level_gate_held_through_no_role() -> None:
     assert not roles_with("glossary:list")
+
+
+def test_glossary_write_is_a_principal_level_write_gate_held_through_no_role() -> None:
+    # The handler decides who may confirm a term or dismiss a notice; the gate only keeps a
+    # read-only personal access token out, because it is a write.
+    assert not roles_with("glossary:write")
+    assert "glossary:write" not in READ_GOLDEN
 
 
 def test_only_the_global_admin_approves_own_proposals_or_a_lower_classification() -> None:

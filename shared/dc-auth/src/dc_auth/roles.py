@@ -303,6 +303,11 @@ _SPECS: tuple[tuple[str, PermissionSpec], ...] = (
     # the Global admin holds those two, and the handler reads them from Decision.permissions.
     # Approval needs a person at the keyboard (interactive only), so no token or key approves.
     _spec("glossary:list", "principal", "read", visible_via=None),
+    # The gate of the caller's own glossary writes that no folder permission covers: confirming
+    # that a term is still valid (the handler then requires the term's owner, or
+    # glossary:approve at its folder) and dismissing a decision notice on one's own proposal.
+    # Principal-level and a write, like card:write, so a read-only PAT is refused.
+    _spec("glossary:write", "principal", "write", visible_via=None),
     _spec("glossary:read-approved", "folder", "read", visible_via="glossary:read-approved"),
     _spec("glossary:read", "folder", "read", visible_via="glossary:read"),
     _spec("glossary:propose", "folder", "write"),

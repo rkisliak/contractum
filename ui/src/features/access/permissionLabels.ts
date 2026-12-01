@@ -101,6 +101,7 @@ export const AREA_COPY: Record<AccessArea, AreaCopy> = {
     verbs: {
       view: "read",
       create: "propose",
+      edit: "confirm",
       publish: "approve",
       archive: "deprecate",
       administer: "curate",
@@ -367,6 +368,12 @@ const LABEL_TABLE: Record<AccessArea, AreaTable> = {
       "glossary:propose": [
         "Propose terms and changes",
         "Propose new glossary terms, and changes to approved terms, for review.",
+      ],
+    },
+    edit: {
+      "glossary:write": [
+        "Confirm terms you own and dismiss notices",
+        "Confirm that a term you own is still valid, and dismiss updates on your own proposals.",
       ],
     },
     publish: {

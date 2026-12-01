@@ -56,7 +56,7 @@ describe("glossary and data steward labels", () => {
   const glossaryIds = PERMISSION_IDS.filter((id) => id.startsWith("glossary:"));
 
   it("labels every glossary permission in the Glossary area", () => {
-    expect(glossaryIds).toHaveLength(10);
+    expect(glossaryIds).toHaveLength(11);
     for (const id of glossaryIds) {
       expect(PERMISSION_LABELS[id].area, id).toBe("glossary");
     }
@@ -201,7 +201,7 @@ describe("the label table content", () => {
       .update(canonical({ PERMISSION_LABELS, AREA_COPY }))
       .digest("hex");
     expect(digest).toBe(
-      "962ac9039c824ead7a1bbda41100dd183b77b242bb74e1fa53aa601f66a7921d",
+      "36aee7b031e7ba50b05e5eea581596280d86e46bccbe63e0e2dc6af7115b1348",
     );
   });
 });

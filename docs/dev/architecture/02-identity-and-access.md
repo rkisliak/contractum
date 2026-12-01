@@ -340,8 +340,12 @@ What the tables mean in practice:
   restricted. They are `folder:list`, `contract:list`, `template:list`, `group:list`, `entra:list`,
   `service-account:list`, `pat:list`, `pat:manage`, `me:read`, `me:update`, `principal:read-names`,
   `card:read`, `card:write`, `card:manage-secret`, `audit:list`, `settings:read-public`,
-  `settings:read-runtime` and `glossary:list`. The handler then trims the rows to what the caller can see. A caller with
-  no access gets an **empty page, not a 403**.
+  `settings:read-runtime`, `glossary:list` and `glossary:write`. The handler then trims the rows to what the caller
+  can see. A caller with no access gets an **empty page, not a 403**.
+- A principal-level permission of the write class (`pat:manage`, `me:update`, `card:write`,
+  `card:manage-secret`, `glossary:write`) is refused to a read-only personal access token. The
+  handler still decides who may act on the object. For example, `glossary:write` lets a caller
+  confirm that a term is still valid only as its owner or with `glossary:approve` at its folder.
 - Two **special permissions** have their own rules. `password:rotate` is allowed only for a local
   user signed in with a JWT. `authz:check` is allowed for any caller whose session is not
   restricted; it lets services call the PDP.

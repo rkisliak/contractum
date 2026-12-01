@@ -447,8 +447,8 @@ its second prefix, `/api/v1/glossary` (the routes below start with it, not with
   no longer reserves its name. Nothing deletes a term.
 - **One name per chain.** A folder chain is a folder with the folders above and below it. It
   never holds two approved terms with the same normalised name or synonym; sibling folders may
-  reuse one. `glossary/matcher.py` compares the `name` and `synonym` key rows of approved terms
-  over the whole chain at approval, under one advisory lock per key, so two approvals of one name
+  reuse one. At approval, `glossary/matcher.py` compares the `name` and `synonym` key rows of the
+  approved terms in the whole chain. One advisory lock per key makes two approvals of one name
   take turns. The 409 `term-name-taken` names the other term only when the approver may see it.
   Proposals are checked against the terms the proposer sees. `GET /similar` lists up to five
   visible near-duplicates by `pg_trgm` similarity for the form and the review page.

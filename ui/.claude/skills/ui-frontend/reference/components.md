@@ -158,6 +158,8 @@ unavailableReason? }[]`, optional `header`. `unavailableReason` keeps the item f
     breadcrumb and exactly one frame h1.
   - `Breadcrumb` takes `items: { label, to? }[]`; the last is the current page.
 - `Tabs` (Radix, in-page panels) and `TabNav` (route links, `aria-current` from the router).
+  A `TabNav` list that scrolls sideways (a phone) scrolls itself, never the page, so the current
+  tab is fully visible after every navigation.
 - `DataTable<T>`: `caption`, `captionHidden`, `columns: Column<T>[]` (with `cell`, `rowHeader`,
   `align`, optional `sortValue` for client sorting, optional `hideBelow: 768 | 1280` that drops a
   secondary column with `display: none` on its header and cells below that width), `rows`,

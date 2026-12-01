@@ -72,6 +72,23 @@ export function selectedOrganization(
   );
 }
 
+/** "Built-in", or the Organization's name with its icon. */
+function SourceBadge({
+  row,
+  organization,
+}: {
+  row: GlossaryAbbreviation;
+  organization: string;
+}) {
+  return row.source === "builtin" ? (
+    <Badge intent="neutral">{copy.builtIn}</Badge>
+  ) : (
+    <Badge intent="neutral" icon={Building2}>
+      {organization}
+    </Badge>
+  );
+}
+
 export function AbbreviationsPage({
   search,
   onSearchChange,
@@ -127,8 +144,11 @@ export function AbbreviationsPage({
     update({ q: value.trim() || undefined });
   }
 
+  // An Organization the caller reads terms of but cannot see in the folder list (a Team member
+  // sees the Organization's list, not its folder) reads as "Organization".
   const orgName = (id: string | null) =>
-    organizations.find((org) => org.id === id)?.display_name ?? "";
+    organizations.find((org) => org.id === id)?.display_name ??
+    copy.unknownOrganization;
 
   const columns: Column<GlossaryAbbreviation>[] = [
     {
@@ -137,18 +157,29 @@ export function AbbreviationsPage({
       rowHeader: true,
       cell: (row) => <span className={styles.abbr}>{row.abbr}</span>,
     },
-    { id: "expansion", header: copy.standsFor, cell: (row) => row.expansion },
+    {
+      id: "expansion",
+      header: copy.standsFor,
+      // Below 768px the source badge follows under the word, so the row fits the screen.
+      cell: (row) => (
+        <div className={styles.termCell}>
+          {row.expansion}
+          <span className={styles.phoneBadges}>
+            <SourceBadge
+              row={row}
+              organization={orgName(row.organization_id)}
+            />
+          </span>
+        </div>
+      ),
+    },
     {
       id: "source",
       header: copy.source,
-      cell: (row) =>
-        row.source === "builtin" ? (
-          <Badge intent="neutral">{copy.builtIn}</Badge>
-        ) : (
-          <Badge intent="neutral" icon={Building2}>
-            {orgName(row.organization_id)}
-          </Badge>
-        ),
+      hideBelow: 768,
+      cell: (row) => (
+        <SourceBadge row={row} organization={orgName(row.organization_id)} />
+      ),
     },
     {
       id: "addedBy",
@@ -250,6 +281,7 @@ export function AbbreviationsPage({
       <GlossaryListHeader
         documentTitle={glossaryCopy.tabs.abbreviations}
         description={description}
+        // The tab's own action replaces Propose term and Import terms; readers get none.
         actions={
           canCurate ? (
             <Button
@@ -262,7 +294,7 @@ export function AbbreviationsPage({
             >
               {copy.add}
             </Button>
-          ) : undefined
+          ) : null
         }
       />
       <div className={pageStyles.stack}>

@@ -312,7 +312,7 @@ tab opens with the new terms.
 
 The Glossary pages have tabs under the title. **Terms** and **Abbreviations** are always there.
 **Review overdue** appears when you may propose or approve terms, and **My proposals** when you may
-propose terms.
+propose terms. On a phone the tabs scroll sideways, and the current one is always in view.
 
 The proposals tab lists every term and change you proposed, newest first. Each row shows the term,
 **New term** or the version the change applies to, the kind of change, the scope, the state and the
@@ -352,7 +352,8 @@ who added it.
 
 - **Built-in** abbreviations, such as `qty` for quantity, apply everywhere. Nobody can change them.
 - Each organization can add its own. They apply only to the terms of that organization, and other
-  organizations never see them.
+  organizations never see them. If you work in a team and cannot open the organization's folder,
+  its rows show **Organization** as their source.
 
 When you can read more than one organization, pick one in **Organization**. The tab then shows the
 built-in list and the list of that organization. **Search abbreviations** finds a short form or the

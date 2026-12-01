@@ -144,10 +144,11 @@ describe("Abbreviations list", () => {
     const rows = within(await table())
       .getAllByRole("row")
       .slice(1);
+    // The source badge is in the Source column and, for phones, under the word (hidden here).
     expect(rows.map((row) => row.textContent)).toEqual([
-      "amtamountBuilt-in",
-      expect.stringMatching(/^rmtremittanceAcme/),
-      "qtyquantityBuilt-in",
+      "amtamountBuilt-inBuilt-in",
+      expect.stringMatching(/^rmtremittanceAcmeAcme/),
+      "qtyquantityBuilt-inBuilt-in",
     ]);
     const rmt = rows[1] as HTMLElement;
     expect(within(rmt).getByRole("rowheader")).toHaveTextContent("rmt");
@@ -238,10 +239,30 @@ describe("Abbreviations list", () => {
     ).toBeNull();
   });
 
-  it("shows the tab to a reader, who sees no import or propose action", async () => {
-    renderAbbreviations({ permissions: READER });
+  it("names an Organization the caller cannot see in the folder list as Organization", async () => {
+    renderAbbreviations({
+      folders: [rootFolder],
+      permissions: READER,
+      rows: [own("rmt", "remittance")],
+    });
+    const rows = within(await table())
+      .getAllByRole("row")
+      .slice(1);
+    expect(rows[0]).toHaveTextContent(/^rmtremittanceOrganization/);
+    expect(screen.queryByRole("combobox", { name: "Organization" })).toBeNull();
+  });
+
+  it("shows the tab to an editor without term actions or curation", async () => {
+    const { queryClient } = renderAbbreviations({
+      permissions: [...READER, "glossary:read", "glossary:propose"],
+    });
     const tabs = await screen.findByRole("navigation", {
       name: "Glossary sections",
+    });
+    await table();
+    // Every access answer is in, so an action the editor may use would show by now.
+    await waitFor(() => {
+      expect(queryClient.isFetching()).toBe(0);
     });
     expect(
       within(tabs).getByRole("link", { name: "Abbreviations" }),

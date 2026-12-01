@@ -397,6 +397,8 @@ export const glossaryCopy = {
     addedBy: "Added by",
     actions: "Actions",
     builtIn: "Built-in",
+    /** The source of a row whose Organization the caller cannot see in the folder list. */
+    unknownOrganization: "Organization",
     loadMore: "Load more abbreviations",
     loadingMore: "Loading more abbreviations…",
     emptyHeading: "No abbreviations match",

@@ -159,7 +159,10 @@ export function GlossaryListHeader({
   description?: string;
   /** The Scope filter's folder, preselected in the form "Propose term" opens. */
   proposeFolder?: string;
-  /** The tab's own header actions in place of Propose term and Import terms (Abbreviations). */
+  /**
+   * The tab's own header actions in place of Propose term and Import terms (Abbreviations); null
+   * for none.
+   */
   actions?: ReactNode;
 }) {
   const held = useHeldAccess();
@@ -188,7 +191,7 @@ export function GlossaryListHeader({
             ? [{ label: glossaryCopy.title, to: "/glossary/terms" }]
             : []),
         ]}
-        actions={actions ?? termActions}
+        actions={actions === undefined ? termActions : (actions ?? undefined)}
       />
       <TabNav
         label={glossaryCopy.tabs.label}

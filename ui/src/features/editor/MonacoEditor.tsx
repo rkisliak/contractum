@@ -2,6 +2,7 @@
 // pointerMap; `revealLine` moves the cursor to a finding and focuses the editor.
 import Editor, { DiffEditor, type OnMount } from "@monaco-editor/react";
 import { useEffect, useImperativeHandle, useMemo, useRef } from "react";
+import type { TextEdit } from "@/features/glossary/picker/columnEdit";
 import type { CodeEditorProps, DiffViewProps } from "./CodeEditor";
 import { editorTheme, monaco } from "./monacoSetup";
 import { useColorScheme } from "./useColorScheme";
@@ -37,6 +38,39 @@ export default function MonacoEditor({
       if (!editor) return;
       editor.revealLineInCenter(line);
       editor.setPosition({ lineNumber: line, column });
+      editor.focus();
+    },
+    cursorOffset() {
+      const editor = editorRef.current;
+      const model = editor?.getModel();
+      const position = editor?.getPosition();
+      if (!model || !position) return null;
+      return model.getOffsetAt(position);
+    },
+    applyEdit(edit: TextEdit) {
+      const editor = editorRef.current;
+      const model = editor?.getModel();
+      if (!editor || !model) return;
+      const start = model.getPositionAt(edit.offset);
+      const end = model.getPositionAt(edit.offset + edit.length);
+      // The stops on both sides make the edit one undo step of its own.
+      editor.pushUndoStop();
+      editor.executeEdits("dc-glossary", [
+        {
+          range: new monaco.Range(
+            start.lineNumber,
+            start.column,
+            end.lineNumber,
+            end.column,
+          ),
+          text: edit.text,
+          forceMoveMarkers: true,
+        },
+      ]);
+      editor.pushUndoStop();
+      const caret = model.getPositionAt(edit.offset + edit.text.length);
+      editor.setPosition(caret);
+      editor.revealPositionInCenter(caret);
       editor.focus();
     },
   }));

@@ -103,6 +103,12 @@ generated client.
   `MonacoEnvironment.getWorker` to the Vite `?worker` bundles (editor and JSON), so the editor is
   bundled and no CDN script loads (CSP `script-src 'self'`, `worker-src 'self' blob:`; checked by
   `e2e/contracts.spec.ts` under the CSP fixture).
+- `src/features/glossary/picker/` is the glossary picker's client-side engine: `documentModel.ts`
+  maps the ODCS schema to source ranges, `columnEdit.ts` turns "insert a term's column" and "bind
+  this column" into one byte-faithful `TextEdit` (it never re-serialises the buffer and refuses an
+  unsafe edit with a reason), and `termBindings.ts` is the `dc_odcs` binding rule, kept equal by a
+  byte copy of its golden corpus (`tests/repo/test_term_binding_corpus_sync.py`). The editor
+  applies an edit through `CodeEditorHandle.applyEdit` as one undo step.
 
 ## Reference notes
 

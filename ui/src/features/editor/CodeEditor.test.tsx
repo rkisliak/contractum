@@ -102,6 +102,61 @@ describe("CodeEditor (plain, under Vitest)", () => {
   });
 });
 
+describe("CodeEditor handle (plain, under Vitest)", () => {
+  it("reports the cursor offset and applies one edit with one onChange", () => {
+    const ref = createRef<CodeEditorHandle>();
+    const onChange = vi.fn();
+    function Host() {
+      const [value, setValue] = useState("a: 1\nc: 3\n");
+      return (
+        <CodeEditor
+          ref={ref}
+          label="Doc"
+          language="yaml"
+          value={value}
+          onChange={(next) => {
+            setValue(next);
+            onChange(next);
+          }}
+        />
+      );
+    }
+    render(<Host />);
+    const area = screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Doc",
+    });
+    act(() => {
+      area.setSelectionRange(5, 5);
+    });
+    expect(ref.current?.cursorOffset()).toBe(5);
+    act(() => ref.current?.applyEdit({ offset: 5, length: 0, text: "b: 2\n" }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith("a: 1\nb: 2\nc: 3\n");
+    expect(area).toHaveValue("a: 1\nb: 2\nc: 3\n");
+    expect(area).toHaveFocus();
+    expect(area.selectionStart).toBe(10);
+  });
+
+  it("does nothing once unmounted", () => {
+    const ref = createRef<CodeEditorHandle>();
+    const onChange = vi.fn();
+    const { unmount } = render(
+      <CodeEditor
+        ref={ref}
+        label="Doc"
+        language="yaml"
+        value="a"
+        onChange={onChange}
+      />,
+    );
+    const handle = ref.current;
+    unmount();
+    expect(handle?.cursorOffset()).toBeNull();
+    handle?.applyEdit({ offset: 0, length: 0, text: "x" });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
 describe("DiffView (plain, under Vitest)", () => {
   it("shows the before and after texts side by side", () => {
     render(<DiffView original="a: 1" modified="a: 2" language="yaml" />);

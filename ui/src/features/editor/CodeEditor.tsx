@@ -14,6 +14,10 @@ import {
   type Ref,
 } from "react";
 import { Skeleton } from "@/components/states";
+import {
+  applyTextEdit,
+  type TextEdit,
+} from "@/features/glossary/picker/columnEdit";
 import { cx } from "@/lib/cx";
 import styles from "./CodeEditor.module.css";
 import { useViewportFill } from "./useViewportFill";
@@ -31,6 +35,10 @@ export type EditorMarker = {
 
 export type CodeEditorHandle = {
   revealLine: (line: number, column?: number) => void;
+  /** The cursor's offset in the buffer, or null before the editor has mounted. */
+  cursorOffset: () => number | null;
+  /** Applies one text edit as one undo step and puts the cursor after the inserted text. */
+  applyEdit: (edit: TextEdit) => void;
 };
 
 export type CodeEditorProps = {
@@ -115,6 +123,20 @@ function PlainEditor({
         .reduce((sum, text) => sum + text.length + 1, 0);
       node.focus();
       node.setSelectionRange(offset, offset);
+    },
+    cursorOffset() {
+      return area.current?.selectionStart ?? null;
+    },
+    applyEdit(edit: TextEdit) {
+      const node = area.current;
+      if (!node) return;
+      const next = applyTextEdit(node.value, edit);
+      const caret = edit.offset + edit.text.length;
+      // Write the text first so the caret can be placed now; the controlled value then matches.
+      node.value = next;
+      node.focus();
+      node.setSelectionRange(caret, caret);
+      onChange?.(next);
     },
   }));
   return (

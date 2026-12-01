@@ -53,6 +53,14 @@ vi.mock("./monacoSetup", () => ({
     MarkerSeverity: { Error: 8, Warning: 4, Info: 2 },
     KeyMod: { CtrlCmd: 2048 },
     KeyCode: { KeyS: 49 },
+    Range: class {
+      constructor(
+        public startLineNumber: number,
+        public startColumn: number,
+        public endLineNumber: number,
+        public endColumn: number,
+      ) {}
+    },
     editor: {
       EditorOption: { ariaLabel: 8 },
       setModelMarkers: hoisted.setModelMarkers,
@@ -223,6 +231,72 @@ describe("MonacoEditor", () => {
     expect(() => {
       fake.save();
     }).not.toThrow();
+  });
+});
+
+describe("MonacoEditor handle edits", () => {
+  // A one-line model: offset n is column n + 1.
+  function editingEditor() {
+    const model = {
+      getOffsetAt: vi.fn((position: { column: number }) => position.column - 1),
+      getPositionAt: vi.fn((offset: number) => ({
+        lineNumber: 1,
+        column: offset + 1,
+      })),
+    };
+    const calls: string[] = [];
+    const editor = {
+      ...fakeEditor(model).editor,
+      getPosition: vi.fn(() => ({ lineNumber: 1, column: 4 })),
+      pushUndoStop: vi.fn(() => calls.push("stop")),
+      executeEdits: vi.fn(() => calls.push("edit")),
+      revealPositionInCenter: vi.fn(),
+    };
+    return { editor, calls };
+  }
+
+  it("reads the cursor offset from the model", () => {
+    const { editor } = editingEditor();
+    hoisted.mountWith = editor;
+    const ref = createRef<CodeEditorHandle>();
+    render(<MonacoEditor ref={ref} value="abc" language="yaml" label="Doc" />);
+    expect(ref.current?.cursorOffset()).toBe(3);
+  });
+
+  it("applies an edit between two undo stops and moves the cursor after it", () => {
+    const { editor, calls } = editingEditor();
+    hoisted.mountWith = editor;
+    const ref = createRef<CodeEditorHandle>();
+    render(<MonacoEditor ref={ref} value="abc" language="yaml" label="Doc" />);
+    act(() => ref.current?.applyEdit({ offset: 1, length: 1, text: "XYZ" }));
+    expect(calls).toEqual(["stop", "edit", "stop"]);
+    expect(editor.executeEdits).toHaveBeenCalledWith("dc-glossary", [
+      {
+        range: {
+          startLineNumber: 1,
+          startColumn: 2,
+          endLineNumber: 1,
+          endColumn: 3,
+        },
+        text: "XYZ",
+        forceMoveMarkers: true,
+      },
+    ]);
+    expect(editor.setPosition).toHaveBeenCalledWith({
+      lineNumber: 1,
+      column: 5,
+    });
+    expect(editor.revealPositionInCenter).toHaveBeenCalled();
+    expect(editor.focus).toHaveBeenCalled();
+  });
+
+  it("has no cursor and applies nothing before Monaco has mounted", () => {
+    const ref = createRef<CodeEditorHandle>();
+    render(<MonacoEditor ref={ref} value="" language="yaml" label="Doc" />);
+    expect(ref.current?.cursorOffset()).toBeNull();
+    expect(() =>
+      ref.current?.applyEdit({ offset: 0, length: 0, text: "x" }),
+    ).not.toThrow();
   });
 });
 

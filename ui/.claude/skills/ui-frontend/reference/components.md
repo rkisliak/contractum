@@ -91,7 +91,11 @@ Covered by `src/components/controls.test.tsx`.
     stays open). Blur closes, typing reopens, the clear button resets.
   - The popup is `position: fixed` from the input's box, in a portal into
     `useDialogContainer()` (the document body outside a dialog), so a Dialog's scrolling body
-    never clips it. It flips above the input when there is no room below.
+    never clips it. On a page, a field with no room for its list below moves up to the top of the
+    visible area once as the list opens (`scrollIntoView({ block: "start" })`, kept clear of the
+    sticky top bar by the page's `scroll-padding-top`), so the list drops down under it instead of
+    covering the fields above. In a Dialog or Drawer the list flips above the input when there is
+    no room below.
   - It is the one search control of `EntraDirectorySearch` and `PrincipalPicker`. Never put a
     radio list under a search box.
 

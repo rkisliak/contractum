@@ -29,6 +29,16 @@ const nativeFetch = globalThis.fetch.bind(globalThis);
 globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) =>
   nativeFetch(resolveAgainstPage(input), init);
 
+// jsdom has no Element.scrollIntoView; the Combobox raises a low field on the page with it. jsdom
+// lays nothing out, so a no-op is enough (tests spy on it to see the call).
+if (!("scrollIntoView" in Element.prototype)) {
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    configurable: true,
+    writable: true,
+    value: () => undefined,
+  });
+}
+
 // jsdom has no ResizeObserver; Radix popper surfaces (a focused tooltip's arrow) construct one.
 // Nothing here depends on measured sizes, so an inert implementation is enough.
 if (!("ResizeObserver" in globalThis)) {

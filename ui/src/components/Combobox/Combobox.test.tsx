@@ -358,4 +358,47 @@ describe("Combobox popup placement", () => {
       expect(popup?.style.width).toBe("300px");
     },
   );
+
+  it("raises a field low on the page to the top of the screen once as its list opens", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      rectAt(700, 736),
+    );
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    const actor = userEvent.setup();
+    render(<Host />);
+    await actor.type(box(), "ali");
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll).toHaveBeenCalledWith({ block: "start" });
+    // Typing on with the list open moves nothing again.
+    await actor.type(box(), "c");
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a low field in a Dialog where it is (its list flips instead)", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      rectAt(700, 736),
+    );
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    const actor = userEvent.setup();
+    render(
+      <Dialog open onOpenChange={() => undefined} title="Pick someone">
+        <Host />
+      </Dialog>,
+    );
+    await actor.type(box(), "ali");
+    expect(screen.getByRole("listbox")).toBeVisible();
+    expect(scroll).not.toHaveBeenCalledWith({ block: "start" });
+  });
+
+  it("leaves a field with room below where it is", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      rectAt(100, 136),
+    );
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    const actor = userEvent.setup();
+    render(<Host />);
+    await actor.type(box(), "ali");
+    expect(screen.getByRole("listbox")).toBeVisible();
+    expect(scroll).not.toHaveBeenCalled();
+  });
 });

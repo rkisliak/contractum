@@ -595,6 +595,13 @@ async function explicitStates(
     ctx.opened.add(await nameOfOverlay(leave));
     await a("term form leave confirm");
     await dismiss(page);
+    // Escape returns focus to "Discard proposal" at the end of the form, which scrolls there; at
+    // 390 the sticky top bar then sits over the scrolled fields (R10). The long name is the first
+    // field: measure the form from the top, as the layout audit does after its invalid submit.
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      document.getElementById("main-content")?.scrollTo(0, 0);
+    });
     await a("/glossary/terms/new long name typed", true);
     await page.getByLabel("Name", { exact: true }).fill("");
   });

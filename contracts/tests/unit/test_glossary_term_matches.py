@@ -8,15 +8,20 @@ from typing import Any
 import pytest
 from dc_contracts.api.glossary import GlossaryTermMatchesIn
 from dc_contracts.glossary.keys import term_key
+from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
 from dc_contracts.glossary.term_matches import (
     MAX_MATCH_COLUMN_CHARS,
     MAX_MATCH_COLUMNS,
     MAX_TERMS_PER_COLUMN,
+    BindingRef,
     KeyHit,
     MatchedTerm,
+    binding_spec,
     column_keys,
     group_matches,
+    unique_bindings,
 )
+from dc_odcs.terms import MAX_TERM_BINDINGS, MAX_TERM_MAJOR
 from pydantic import ValidationError
 
 pytestmark = pytest.mark.unit
@@ -133,3 +138,117 @@ def test_the_request_accepts_the_caps_exactly() -> None:
 def test_the_request_refuses_more_than_the_caps_and_unknown_keys(overrides: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         GlossaryTermMatchesIn.model_validate(_body(**overrides))
+
+
+def _binding(n: int = 1, major: Any = 1) -> dict[str, Any]:
+    return {"term_id": str(_id(n)), "major": major}
+
+
+def test_the_request_accepts_the_binding_caps_exactly() -> None:
+    bindings = [_binding(n) for n in range(MAX_TERM_BINDINGS)]
+    parsed = GlossaryTermMatchesIn.model_validate(_body(bindings=bindings))
+    assert len(parsed.bindings) == MAX_TERM_BINDINGS
+    top = GlossaryTermMatchesIn.model_validate(_body(bindings=[_binding(major=MAX_TERM_MAJOR)]))
+    assert top.bindings[0].major == MAX_TERM_MAJOR
+    assert GlossaryTermMatchesIn.model_validate(_body()).bindings == []
+
+
+@pytest.mark.parametrize(
+    "bindings",
+    [
+        [_binding(n) for n in range(MAX_TERM_BINDINGS + 1)],
+        [_binding(major=0)],
+        [_binding(major=MAX_TERM_MAJOR + 1)],
+        [_binding(major=True)],
+        [_binding(major="1")],
+        [_binding(major=1.5)],
+        [{"term_id": "nope", "major": 1}],
+        [{**_binding(), "minor": 0}],
+        [{"major": 1}],
+    ],
+)
+def test_the_request_refuses_bad_bindings(bindings: list[Any]) -> None:
+    with pytest.raises(ValidationError):
+        GlossaryTermMatchesIn.model_validate(_body(bindings=bindings))
+
+
+def test_duplicate_bindings_are_answered_once_in_order() -> None:
+    refs = [
+        BindingRef(_id(2), 1),
+        BindingRef(_id(1), 1),
+        BindingRef(_id(2), 1),
+        BindingRef(_id(2), 2),
+    ]
+    assert unique_bindings(refs) == [
+        BindingRef(_id(2), 1),
+        BindingRef(_id(1), 1),
+        BindingRef(_id(2), 2),
+    ]
+
+
+def _term(state: str = "approved") -> GlossaryTerm:
+    return GlossaryTerm(id=_id(7), name="Customer ID", state=state, folder_id=_id(70))
+
+
+def _version(major: int = 1, minor: int = 1, state: str = "approved") -> GlossaryTermVersion:
+    return GlossaryTermVersion(
+        term_id=_id(7),
+        major=major,
+        minor=minor,
+        state=state,
+        name="Customer ID",
+        meaning="The id of a customer.",
+        logical_type="string",
+        format="uuid",
+        classification="internal",
+        allowed_values=["a", "b"],
+        unit=None,
+    )
+
+
+def test_an_unknown_or_hidden_term_and_an_unapproved_major_say_only_not_available() -> None:
+    ref = BindingRef(_id(7), 3)
+    for spec in (
+        binding_spec(ref, None, None, in_chain=False),
+        binding_spec(ref, None, None, in_chain=True),
+        binding_spec(ref, _term(), None, in_chain=True),
+    ):
+        assert spec.status == "not_available"
+        assert (spec.term_id, spec.major) == (_id(7), 3)
+        assert spec.name is None and spec.state is None and spec.version is None
+        assert spec.meaning is None and spec.allowed_values is None
+
+
+def test_a_visible_term_outside_the_chain_names_itself_only() -> None:
+    spec = binding_spec(BindingRef(_id(7), 1), _term(), _version(), in_chain=False)
+    assert spec.status == "outside_chain"
+    assert spec.name == "Customer ID"
+    assert spec.state is None and spec.version is None and spec.meaning is None
+    assert spec.logical_type is None and spec.classification is None
+
+
+@pytest.mark.parametrize(
+    ("term_state", "version_state", "minor", "version"),
+    [
+        ("approved", "approved", 1, "1.1"),
+        ("approved", "superseded", 4, "1.4"),
+        ("deprecated", "approved", 0, "1.0"),
+        ("proposed", "proposed", 0, "1.0"),
+    ],
+)
+def test_a_resolved_binding_carries_the_pinned_spec(
+    term_state: str, version_state: str, minor: int, version: str
+) -> None:
+    spec = binding_spec(
+        BindingRef(_id(7), 1),
+        _term(term_state),
+        _version(minor=minor, state=version_state),
+        in_chain=True,
+    )
+    assert spec.status == "resolved"
+    assert spec.state == term_state
+    assert spec.version == version
+    assert (spec.name, spec.meaning) == ("Customer ID", "The id of a customer.")
+    assert (spec.logical_type, spec.format, spec.classification) == ("string", "uuid", "internal")
+    assert spec.allowed_values == ("a", "b")
+    assert spec.unit is None

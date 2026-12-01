@@ -23,7 +23,6 @@ import httpx
 import pytest
 from dc_contracts.glossary.events import (
     IMPORT_AGGREGATE,
-    IMPORT_TERM_IDS_KEY,
     REVIEW_CONFIRMED,
     TERM_AGGREGATE,
     TERM_DEPRECATED,
@@ -32,6 +31,7 @@ from dc_contracts.glossary.events import (
     VERSION_PROPOSED,
     VERSION_REJECTED,
 )
+from dc_contracts.glossary.history import IMPORT_TERM_IDS_KEY
 
 pytestmark = pytest.mark.integration
 

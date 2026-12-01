@@ -127,10 +127,10 @@ serves them back, byte for byte.
   - `term_history` backs `GET /terms/{term_id}/history` (`glossary:list`, then
     `recorded_refusal(request, "glossary:read", term.folder_id)` unless `can_read_proposals`). It
     reads contracts' own `outbox` rows (`aggregate_type` `glossary_term`, `aggregate_id` the term
-    id, plus `glossary_import` rows whose `after` lists the id under
-    `events.IMPORT_TERM_IDS_KEY`) and projects `after` through `HISTORY_FIELDS`, dropping any other
-    key and any value of an unexpected type. The outbox keeps rows after publishing, which is
-    what makes this possible; never prune it without moving the history elsewhere.
+    id, plus `glossary_import` rows whose `after` lists the id under `IMPORT_TERM_IDS_KEY`, which
+    the import must use for its event) and projects `after` through `HISTORY_FIELDS`, dropping
+    any other key and any value of an unexpected type. The outbox keeps rows after publishing,
+    which is what makes this possible; never prune it without moving the history elsewhere.
   - Migration 0021 adds the partial indexes `ix_outbox_glossary_term_history` and
     `ix_outbox_glossary_import_term_ids`. The aggregate types and the JSON key are SQL constants
     (`_inline`), never bound parameters, so a generic plan still picks those indexes

@@ -45,11 +45,14 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dc_contracts.glossary.events import IMPORT_AGGREGATE, IMPORT_TERM_IDS_KEY, TERM_AGGREGATE
+from dc_contracts.glossary.events import IMPORT_AGGREGATE, TERM_AGGREGATE
 from dc_contracts.glossary.models import GlossaryTermVersion
 from dc_contracts.glossary.service import RELEASED_VERSION_STATES, field_error
 from dc_contracts.models import OutboxEvent
 
+# The key of a glossary import event's ``after`` that lists the created term ids (as text); the
+# import writes its event with it, and a term's history finds that import by it.
+IMPORT_TERM_IDS_KEY = "term_ids"
 # The only keys of an event's ``after`` (and of its ``version`` snapshot) a history entry shows.
 HISTORY_FIELDS: tuple[str, ...] = (
     "major",

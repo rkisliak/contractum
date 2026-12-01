@@ -206,8 +206,8 @@ details. The details name the version, the kind of change, the fields that chang
 review date. They carry the same **Self-approved** and **Classification lowered** badges as the
 versions. The history never shows example values.
 
-You see the **History** tab when you may read proposals in the term's folder, for example as an
-editor, a data steward or an admin there. Readers do not see it.
+You see the **History** tab when you may read proposals in the term's folder. Editors, admins and
+the people who approve terms there see it. Readers do not.
 
 ### Which terms you see
 

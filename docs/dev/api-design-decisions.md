@@ -713,9 +713,9 @@ shape them.
   refuses an allow-list that names them.
 - **The list counts nothing.** `GET /api/v1/glossary/terms` applies the visibility rule in SQL,
   pages by keyset and answers no total. Its one summary, `letters`, comes from the same query as
-  the page, so it shows only first letters of terms the caller could list anyway. Search keys
-  (names, synonyms and their abbreviation spellings) are stored per term when it is proposed or
-  approved, so a query never looks up an Organization's abbreviation list.
+  the page, so it shows only first letters of terms the caller could list anyway. Each term
+  stores its search keys (name, synonyms and their abbreviation spellings) at proposal and at
+  approval, so a query never looks up an Organization's abbreviation list.
 
 Four eyes is data, not a role check. Approving one's own proposal needs `glossary:approve-own`,
 which only the Global admin holds. Such an approval is flagged on the version and in its event.

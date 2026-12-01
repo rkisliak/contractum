@@ -41,14 +41,17 @@ _TEXTS: dict[str, tuple[str, ...]] = {
     "mssql.names": (ms._NAMES_IN_SCHEMA, ms._NAMES_ANY_SCHEMA),
     "mssql.columns": (ms._COLUMNS,),
     "mssql.tables": (ms._TABLES,),
+    "mssql.catalog": (ms._CATALOG_IN_SCHEMA, ms._CATALOG_ANY_SCHEMA),
     "mssql.sample": (_MSSQL_SAMPLE,),
     "sf.tables": (sf._TABLES_IN_SCHEMA, sf._TABLES_IN_DATABASE),
     "sf.columns": (_SF_COLUMNS,),
     "sf.describe": (_SF_DESCRIBE,),
+    "sf.catalog": (sf.catalog_text("SHOP", "PUBLIC"), sf.catalog_text("SHOP", None)),
     "sf.sample": (_SF_SAMPLE,),
     "dbx.tables": (dbx.tables_text("main", True), dbx.tables_text("main", False)),
     "dbx.describe_json": (_DBX_DESCRIBE,),
     "dbx.columns": (dbx.columns_text("main"),),
+    "dbx.catalog": (dbx.catalog_text("main", True), dbx.catalog_text("main", False)),
     "dbx.sample": (_DBX_SAMPLE,),
 }
 
@@ -92,10 +95,13 @@ _GOLDEN: dict[str, set[str]] = {
         "Where",
     },
     "mssql.tables": (_CATALOG - {"Not"}) | {"Order", "Ordered"},
+    "mssql.catalog": (_CATALOG - {"Not"})
+    | {"Cast", "Order", "Ordered", "DataType", "DataTypeParam"},
     "mssql.sample": {"Column", "From", "Identifier", "Limit", "Literal", "Select", "Table"},
     "sf.tables": {"Show"},
     "sf.columns": {"Identifier", "Show", "Table"},
     "sf.describe": {"Describe", "Identifier", "Table"},
+    "sf.catalog": {"Identifier", "Show", "Table"},
     "sf.sample": {"Column", "From", "Identifier", "Limit", "Literal", "Select", "Table"},
     "dbx.tables": {
         "Column",
@@ -117,6 +123,19 @@ _GOLDEN: dict[str, set[str]] = {
         "EQ",
         "From",
         "Identifier",
+        "Order",
+        "Ordered",
+        "Placeholder",
+        "Select",
+        "Table",
+        "Where",
+    },
+    "dbx.catalog": {
+        "Column",
+        "EQ",
+        "From",
+        "Identifier",
+        "NEQ",
         "Order",
         "Ordered",
         "Placeholder",
@@ -320,12 +339,16 @@ def test_every_template_parses_to_its_golden_root_and_nodes(template_id: str) ->
         seen |= {type(node).__name__ for node in tree.walk()}
         gate.check(gate.Statement(template_id, template.dialect, text))
 
-    # A template allows exactly the nodes its own statements use: no spare room.
-    assert seen == _GOLDEN[template_id] == set(gate.allowed_nodes(template_id))
+    # A template allows exactly the nodes (and functions) its own statements use: no spare room.
+    allowed = set(gate.allowed_nodes(template_id)) | set(template.functions)
+    assert seen == _GOLDEN[template_id] == allowed
 
 
-def test_every_function_allow_list_is_empty() -> None:
-    assert {tid: t.functions for tid, t in gate.TEMPLATES.items() if t.functions} == {}
+def test_every_function_allow_list_is_empty_but_the_sql_server_catalog_cast() -> None:
+    # sys.extended_properties.value is a sql_variant the driver cannot read: the catalog export
+    # casts it to NVARCHAR, the one function any template may call.
+    functions = {tid: t.functions for tid, t in gate.TEMPLATES.items() if t.functions}
+    assert functions == {"mssql.catalog": frozenset({"Cast"})}
     assert all(template.command is None for template in gate.TEMPLATES.values())
 
 
@@ -335,6 +358,8 @@ def _cases(dialect: str) -> list[Any]:
         for template_id, template in sorted(gate.TEMPLATES.items())
         if template.dialect == dialect
         for function in _FUNCTIONS[dialect]
+        # The one allowed function: a planted cast passes mssql.catalog by design.
+        if not (template_id == "mssql.catalog" and function.id == "cast")
     ]
 
 
@@ -356,6 +381,10 @@ def test_a_function_in_any_template_is_refused(template_id: str, function: str) 
 @pytest.mark.parametrize("text", _BYPASSES)
 @pytest.mark.parametrize("template_id", sorted(_TEXTS))
 def test_every_verified_bypass_is_refused_before_execute(template_id: str, text: str) -> None:
+    if (template_id, text) == ("sf.catalog", 'SHOW COLUMNS IN SCHEMA "D"."S"'):
+        # The catalog export's own shape: a bypass for every other template, allowed here.
+        gate.check(gate.Statement(template_id, "snowflake", text))
+        return
     _refused(template_id, text, gate.TEMPLATES[template_id].dialect)
 
 
@@ -720,3 +749,34 @@ def test_the_catalog_export_statements_pass_the_gate() -> None:
         cursor = _Cursor()
         gate.execute_readonly(cursor, gate.Statement("pg.catalog", "postgres", text, params))
         assert cursor.sent == [(text, params or None)]
+
+
+def test_the_sql_server_catalog_allows_a_cast_and_no_other_function() -> None:
+    text = ms._CATALOG_IN_SCHEMA
+    gate.check(gate.Statement("mssql.catalog", "tsql", text, ("dbo",)))
+    for function in ("CONVERT(NVARCHAR(10), ep.value)", "OBJECT_ID('x')", "SUSER_NAME()"):
+        planted = text.replace("CAST(ep.value AS NVARCHAR(4000))", function, 1)
+        assert planted != text
+        assert "function" in str(_refused("mssql.catalog", planted, "tsql"))
+    # A cast still cannot carry a subquery that reads a table row.
+    sneaky = text.replace("ep.value", "(SELECT TOP 1 [email] FROM [dbo].[customers])", 1)
+    _refused("mssql.catalog", sneaky, "tsql")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'SHOW COLUMNS IN TABLE "SHOP"."PUBLIC"."ORDERS"',
+        "SHOW COLUMNS IN ACCOUNT",
+        "SHOW COLUMNS",
+        'SHOW TERSE COLUMNS IN SCHEMA "SHOP"."PUBLIC"',
+        'SHOW USERS IN SCHEMA "SHOP"."PUBLIC"',
+    ],
+)
+def test_a_snowflake_catalog_export_of_another_shape_is_refused(text: str) -> None:
+    _refused("sf.catalog", text, "snowflake")
+
+
+def test_a_databricks_catalog_export_without_a_bound_schema_is_refused() -> None:
+    text = dbx.catalog_text("main", True).replace(":schema", "'sales'", 1)
+    _refused("dbx.catalog", text, "databricks")

@@ -38,6 +38,7 @@ import pyarrow as pa
 
 from contractum.errors import SourceError, UsageError
 from contractum.sources.live import SourceDescriptor, TableRef, gate, typemap
+from contractum.sources.live.catalog import CatalogColumn
 from contractum.sources.live.limits import MAX_TIMEOUT
 from contractum.sources.live.redact import Redactor
 from contractum.sources.live.spec import SourceSpec
@@ -192,6 +193,24 @@ class SparkAdapter:
             )
         return pa.schema([_field(item) for item in fields])
 
+    def catalog_columns(self, schema: str | None) -> list[CatalogColumn]:
+        """The columns of every table of ``schema`` (the source's schema when not given) from
+        the session's catalog: each table's schema fields with their ``comment`` metadata. No SQL
+        text is sent and no table row is read."""
+        if schema is None and self._spec.schema is None:
+            raise UsageError(
+                "name the schema to export",
+                hint="pass --schema NAME or use databricks:///CATALOG/SCHEMA",
+            )
+        spark = self._session()
+        columns: list[CatalogColumn] = []
+        for table_schema, table, _ in sorted(self._listing(schema)):
+            document = spark.table(qualified(self._catalog, table_schema, table)).schema.jsonValue()
+            fields = document.get("fields") if isinstance(document, dict) else None
+            for item in fields if isinstance(fields, list) else ():
+                columns.append(_catalog_column(table_schema, table, item))
+        return columns
+
     def sample(self, ref: TableRef, fields: Sequence[pa.Field], rows: int) -> Iterator[pa.Table]:
         """The first ``rows`` rows of ``fields``, collected once and cast to the catalog types."""
         from contractum.sources.live.databricks import sample_text
@@ -298,6 +317,23 @@ def _field(item: object) -> pa.Field:
     nullable = item.get("nullable", True)
     return spark_mapping(item.get("type")).field(
         item["name"], nullable if isinstance(nullable, bool) else True, DIALECT
+    )
+
+
+def _catalog_column(schema: str, table: str, item: object) -> CatalogColumn:
+    """One Spark schema field as a catalog column: its type text and its ``comment`` metadata."""
+    field = _field(item)  # refuses a field without a name
+    document: dict[str, Any] = item if isinstance(item, dict) else {}
+    metadata = document.get("metadata")
+    comment = metadata.get("comment") if isinstance(metadata, dict) else None
+    text = spark_mapping(document.get("type")).native
+    return CatalogColumn(
+        schema,
+        table,
+        field.name,
+        text,
+        field.nullable,
+        comment if isinstance(comment, str) and comment else None,
     )
 
 

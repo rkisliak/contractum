@@ -552,7 +552,7 @@ contractum compare data/orders.parquet --contract payments.orders --json compare
 ## Export a catalog for the glossary
 
 `contractum catalog export` writes the column inventory of a live database to a local JSON file.
-A glossary steward uploads that file to seed candidate terms. The CLI never sends it anywhere:
+Upload that file to the glossary to seed candidate terms. The CLI never sends it anywhere:
 
 ```bash
 contractum catalog export postgresql://reader@db.example.com:5432/shop --schema sales -o sales-catalog.json

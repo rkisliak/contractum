@@ -889,3 +889,74 @@ def _cancel_when_the_column_read_starts(adapter: Any, monkeypatch: pytest.Monkey
         adapter.cancel()
 
     monkeypatch.setattr(adapter, "limit_statements", started)
+
+
+# --- catalog export -----------------------------------------------------------------------------
+
+_COMMENTED = (
+    FakeColumn(
+        "ID",
+        {"type": "FIXED", "precision": 38, "scale": 0, "nullable": False},
+        "NUMBER(38,0)",
+        False,
+        "Order key",
+    ),
+    FakeColumn(
+        "AMOUNT", {"type": "FIXED", "precision": 12, "scale": 2, "nullable": True}, "NUMBER(12,2)"
+    ),
+)
+
+
+def test_the_catalog_export_is_one_show_columns_in_the_schema_with_comments(
+    open_source: Callable[..., Opened],
+) -> None:
+    lines = FakeTable("SHOP", "PUBLIC", "LINES", _COMMENTED)
+    other = FakeTable("SHOP", "STAGING", "RAW", _COMMENTED)
+    source, conn, notices = open_source(
+        FakeTable("SHOP", "PUBLIC", "ORDERS", _COMMENTED), lines, other
+    )
+
+    columns = source.catalog(None)
+
+    assert conn.statements == ['SHOW COLUMNS IN SCHEMA "SHOP"."PUBLIC"']
+    assert [(c.schema, c.table, c.name, c.type, c.nullable, c.comment) for c in columns] == [
+        ("PUBLIC", "LINES", "ID", "NUMBER(38,0)", False, "Order key"),
+        ("PUBLIC", "LINES", "AMOUNT", "NUMBER(12,2)", True, None),
+        ("PUBLIC", "ORDERS", "ID", "NUMBER(38,0)", False, "Order key"),
+        ("PUBLIC", "ORDERS", "AMOUNT", "NUMBER(12,2)", True, None),
+    ]
+    assert notices == []  # no warehouse starts for a catalog read
+
+
+def test_a_catalog_export_without_a_schema_reads_the_whole_database(
+    open_source: Callable[..., Opened], key_file: Path
+) -> None:
+    other = FakeTable("SHOP", "STAGING", "RAW", _COMMENTED)
+    source, conn, _ = open_source(_ORDERS, other, url=_url(key_file, schema=""))
+
+    columns = source.catalog(None)
+
+    assert conn.statements == ['SHOW COLUMNS IN DATABASE "SHOP"']
+    assert {c.schema for c in columns} == {"PUBLIC", "STAGING"}
+
+
+def test_a_hostile_schema_is_quoted_and_never_alters_the_statement(
+    open_source: Callable[..., Opened],
+) -> None:
+    hostile = 'X"; DROP TABLE T; --'
+    source, conn, _ = open_source(FakeTable("SHOP", hostile, "=cmd|'/c calc'!A1", _COMMENTED))
+
+    columns = source.catalog(hostile)
+
+    assert conn.statements == ['SHOW COLUMNS IN SCHEMA "SHOP"."X""; DROP TABLE T; --"']
+    assert {c.table for c in columns} == {"=cmd|'/c calc'!A1"}
+
+
+def test_a_catalog_at_the_show_limit_is_refused_as_truncated(
+    open_source: Callable[..., Opened],
+) -> None:
+    source, _, _ = open_source(_ORDERS, show_rows=sf.SHOW_LIMIT)
+
+    with pytest.raises(SourceError) as caught:
+        source.catalog(None)
+    assert caught.value.code == "truncated-catalog"

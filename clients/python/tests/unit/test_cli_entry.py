@@ -317,6 +317,7 @@ def test_command_names_cover_the_documented_set() -> None:
             "test",
             "compare",
             "source",
+            "catalog",
         ]
     )
 

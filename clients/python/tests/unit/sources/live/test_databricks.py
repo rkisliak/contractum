@@ -791,3 +791,57 @@ class _ClosingCursor:
 
     def close(self) -> None:
         _ClosingCursor.closed = True
+
+
+# --- catalog export -----------------------------------------------------------------------------
+
+_COMMENTED = (
+    FakeColumn("id", {"name": "bigint"}, "bigint", "long", pa.int64(), False, "Order key"),
+    FakeColumn("note", {"name": "string"}, "string", "string", pa.string(), True, ""),
+)
+
+
+def test_the_catalog_export_reads_the_information_schema_with_comments(
+    open_source: Callable[..., Opened],
+) -> None:
+    lines = FakeTable("main", "sales", "lines", _COMMENTED)
+    other = FakeTable("main", "staging", "raw", _COMMENTED)
+    source, conn, notices = open_source(
+        FakeTable("main", "sales", "orders", _COMMENTED), lines, other
+    )
+
+    columns = source.catalog("Sales")
+
+    assert conn.statements == [(dbx.catalog_text("main", True), {"schema": "sales"})]
+    assert [(c.schema, c.table, c.name, c.type, c.nullable, c.comment) for c in columns] == [
+        ("sales", "lines", "id", "bigint", False, "Order key"),
+        ("sales", "lines", "note", "string", True, None),
+        ("sales", "orders", "id", "bigint", False, "Order key"),
+        ("sales", "orders", "note", "string", True, None),
+    ]
+
+
+def test_a_catalog_export_without_a_schema_skips_the_information_schema(
+    open_source: Callable[..., Opened],
+) -> None:
+    other = FakeTable("main", "staging", "raw", _COMMENTED)
+    url = f"databricks://{HOST}/main?http_path={HTTP_PATH}"
+    source, conn, _ = open_source(_ORDERS, other, url=url)
+
+    columns = source.catalog(None)
+
+    assert conn.statements == [(dbx.catalog_text("main", False), {"skip": "information_schema"})]
+    assert {c.schema for c in columns} == {"sales", "staging"}
+
+
+def test_a_hostile_schema_is_a_bound_parameter_and_a_hostile_name_plain_text(
+    open_source: Callable[..., Opened],
+) -> None:
+    hostile = "x`; drop table t; --"
+    source, conn, _ = open_source(FakeTable("main", hostile, "=cmd|'/c calc'!A1", _COMMENTED))
+
+    columns = source.catalog(hostile)
+
+    assert _sent(conn) == [dbx.catalog_text("main", True)]
+    assert hostile not in _sent(conn)[0]
+    assert {c.table for c in columns} == {"=cmd|'/c calc'!A1"}

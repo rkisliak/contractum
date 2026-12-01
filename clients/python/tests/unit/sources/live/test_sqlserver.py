@@ -437,8 +437,15 @@ class _Catalog:
         self.relations = list(relations)
         self.stall_after = stall_after
         self.readers: list[_Reader] = []
+        # sys.columns rows of a catalog export: schema, table, column, type, max_length in bytes,
+        # precision, scale, is_nullable and the MS_Description text (None without one).
+        self.export_rows: list[tuple[Any, ...]] = []
 
     def answer(self, text: str, params: tuple[Any, ...]) -> list[tuple[Any, ...]]:
+        if text == ms._CATALOG_IN_SCHEMA:
+            return [row for row in self.export_rows if row[0] == params[0]]
+        if text == ms._CATALOG_ANY_SCHEMA:
+            return list(self.export_rows)
         if text == ms._RESOLVE_IN_SCHEMA:
             name, schema = params
             return [_row(r) for r in self.relations if (r.name, r.schema) == (name, schema)]
@@ -875,3 +882,48 @@ def test_the_real_azure_identity_module_loads() -> None:
     require_driver("azure.identity")
 
     assert hasattr(ms._azure_identity(), "ClientSecretCredential")
+
+
+# --- catalog export -----------------------------------------------------------------------------
+
+_EXPORT_ROWS = [
+    ("dbo", "customers", "customer_id", "bigint", 8, 19, 0, False, "Customer key"),
+    ("dbo", "customers", "email", "nvarchar", 640, 0, 0, True, None),
+    ("dbo", "customers", "notes", "nvarchar", -1, 0, 0, True, None),
+    ("dbo", "customers", "balance", "decimal", 9, 12, 2, False, None),
+    ("dbo", "customers", "seen_at", "datetime2", 8, 27, 3, True, None),
+    ("sales", "orders]; DROP TABLE x; --", "=cmd|'/c calc'!A1", "varchar", 30, 0, 0, True, "x"),
+]
+
+
+def test_the_catalog_export_reads_sys_columns_with_comments(
+    open_source: Callable[..., tuple[Any, SpyConnection]],
+) -> None:
+    source, spy = open_source(_ORDERS)
+    spy.wrapped.catalog.export_rows = _EXPORT_ROWS
+
+    columns = source.catalog("dbo")
+
+    assert [(c.name, c.type, c.nullable, c.comment) for c in columns] == [
+        ("customer_id", "bigint", False, "Customer key"),
+        ("email", "nvarchar(320)", True, None),
+        ("notes", "nvarchar(max)", True, None),
+        ("balance", "decimal(12,2)", False, None),
+        ("seen_at", "datetime2(3)", True, None),
+    ]
+    sent = statements_of(spy)
+    assert sent == [ms._CATALOG_IN_SCHEMA]
+    assert spy.statements[0][1] == ("dbo",)
+
+
+def test_a_hostile_name_in_the_catalog_is_exported_as_plain_text(
+    open_source: Callable[..., tuple[Any, SpyConnection]],
+) -> None:
+    source, spy = open_source(_ORDERS)
+    spy.wrapped.catalog.export_rows = _EXPORT_ROWS
+
+    columns = source.catalog(None)
+
+    hostile = columns[-1]
+    assert (hostile.table, hostile.name) == ("orders]; DROP TABLE x; --", "=cmd|'/c calc'!A1")
+    assert statements_of(spy) == [ms._CATALOG_ANY_SCHEMA]

@@ -17,6 +17,7 @@ from contractum.cli import COMMANDS
 
 PROJECT = Path(__file__).resolve().parents[2]
 COMMAND_NAMES = [
+    "catalog",
     "compare",
     "config",
     "list",
@@ -75,9 +76,9 @@ def test_compare_is_the_function_even_after_its_module_was_imported() -> None:
     assert done.stdout.strip() == "function"
 
 
-def test_the_cli_lists_exactly_the_eleven_commands() -> None:
+def test_the_cli_lists_exactly_the_twelve_commands() -> None:
     assert sorted(COMMANDS) == COMMAND_NAMES
-    assert len(COMMAND_NAMES) == 11
+    assert len(COMMAND_NAMES) == 12
     assert cli.cli.list_commands(click.Context(cli.cli)) == COMMAND_NAMES
 
 

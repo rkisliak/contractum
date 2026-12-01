@@ -54,6 +54,7 @@ class FakeColumn:
     spark: Any
     arrow: pa.DataType
     nullable: bool = True
+    comment: str | None = None
 
 
 DOC_COLUMNS: tuple[FakeColumn, ...] = (
@@ -286,6 +287,21 @@ class FakeDatabricksCursor:
                 if (table.schema == params["schema"] if "schema" in params else True)
                 and table.schema != params.get("skip")
             ]
+        elif template_id == "dbx.catalog":
+            rows = [
+                {
+                    "table_schema": table.schema,
+                    "table_name": table.name,
+                    "column_name": column.name,
+                    "full_data_type": column.full_data_type,
+                    "is_nullable": "YES" if column.nullable else "NO",
+                    "comment": column.comment,
+                }
+                for table in sorted(tables, key=lambda table: (table.schema, table.name))
+                if (table.schema == params["schema"] if "schema" in params else True)
+                and table.schema != params.get("skip")
+                for column in table.columns
+            ]
         else:
             rows = [
                 {
@@ -341,6 +357,9 @@ def template_of(text: str) -> str:
         return "dbx.describe_json"
     table = tree.find(sqlglot.exp.Table)
     if table is not None and table.db == "information_schema":
+        markers = {node.name for node in tree.find_all(sqlglot.exp.Placeholder)}
+        if table.name == "columns" and "table" not in markers:
+            return "dbx.catalog"
         return {"tables": "dbx.tables", "columns": "dbx.columns"}[table.name]
     return "dbx.sample"
 
@@ -380,7 +399,7 @@ class FakeStructType:
             "type": "struct",
             "fields": [
                 {"name": column.name, "type": column.spark, "nullable": column.nullable}
-                | {"metadata": {}}
+                | {"metadata": {} if column.comment is None else {"comment": column.comment}}
                 for column in self._columns
             ],
         }

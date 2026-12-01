@@ -561,7 +561,8 @@ discoverable at the gateway. Each part is specified here:
   [Audit permissions](#audit-permissions), and
   [Audit visibility](#audit-visibility) (visibility, ordering, refusal when scope is unknown).
 - **Change events:** one for each business write. A publish that the gate refuses is recorded as
-  `contract.version.publish_refused` (see [The publish gate](#the-publish-gate)).
+  `contract.version.publish_refused` (see [The publish gate](#the-publish-gate)). Glossary events
+  carry no term content (see [Business glossary](#business-glossary)).
 - **API documentation:** `GET /api/v1/openapi.json` and `/api/v1/docs/` ([route
   rules](route-rules.md#service-versions-and-api-docs)) and [OpenAPI documents](#openapi-documents),
   which explains how each service document is generated, merged and checked.
@@ -689,6 +690,31 @@ and errors are in the [route rules](route-rules.md#audit). This section explains
   access tokens (read-only ones included) and service-account keys. Two typical calls:
   - `?aggregate_type=contract&aggregate_id=<id>&from=<t-7d>`: who touched this contract last week;
   - `?actor_id=sa:<uuid>&category=access`: what this pipeline read.
+
+## Business glossary
+
+The glossary routes live under the second contracts prefix, `/api/v1/glossary/`. Three decisions
+shape them.
+
+- **The version address is permanent.** `/api/v1/glossary/terms/{term_id}/versions/{major}` is
+  written into published contracts, whose bytes never change. So the address can never move or
+  change meaning. `{major}` resolves to the newest approved minor of that major; a breaking change
+  gets a new major, so a contract that keeps the address never sees one.
+  `{major}.{minor}` names one exact version. Only approved and superseded versions resolve.
+- **One read, one existence rule.** A single term or version read checks only that the caller is
+  signed in, then applies the visibility rule. A folder target cannot serve these reads: a Team
+  user holds nothing at a ROOT term's folder, yet may read the term. A hidden term answers the same
+  404 as an unknown id. Identity records the refusal under `glossary:read-approved`, or
+  `glossary:read` for a term that was never approved.
+- **Events never carry term content.** Each write records one event. Its snapshots carry ids,
+  states, version numbers, change types, the technical fields, the classification, the PII flag,
+  the owner, the content digest, the flags and the name. The meaning, examples, synonyms, allowed
+  values and decision reasons stay in the version row. `tests/repo/test_audit_no_secrets.py`
+  refuses an allow-list that names them.
+
+Four eyes is data, not a role check: approving one's own proposal needs `glossary:approve-own`,
+which only the Global admin holds, and such an approval is flagged on the version and in its
+event.
 
 ## Where contracts live
 

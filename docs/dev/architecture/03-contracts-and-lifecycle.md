@@ -2,7 +2,7 @@
 
 This page explains how the `contracts` service stores data contracts, moves them through their
 lifecycle and tells consuming teams about changes. Read it before you change ingest, publishing,
-fetching, templates or subscriber cards.
+fetching, templates, the business glossary or subscriber cards.
 
 The service stores ODCS documents in folders of any kind and keeps every version exactly as the
 author sent it. A contract moves from editable **drafts** to immutable **published versions**. One
@@ -13,9 +13,9 @@ team depends on, and the service warns those teams by webhook or email when the 
 
 ![Publish flow in nine numbered steps: the policy and If-Match check, unlocked reads, the validation run with the caller's token, the locks, the re-checks, the write with the rule pins, the version and outbox row in one transaction, the 201 answer, then the relay to NATS, audit and the notice consumer; the refusals of steps 3 and 5 publish nothing](../../images/diagrams/03-contracts-and-lifecycle-5.png)
 
-Every route on this page starts with the service prefix `/api/v1/contracts`. For example, a
-contract is at `/api/v1/contracts/contracts/{contract_id}`. The tables on this page leave out the
-prefix.
+Every route on this page starts with the service prefix `/api/v1/contracts`, except the business
+glossary, which has its own prefix. For example, a contract is at
+`/api/v1/contracts/contracts/{contract_id}`. The tables on this page leave out the prefix.
 
 Related pages:
 
@@ -406,6 +406,42 @@ offers to the teams below it.
   ingest gate and size cap.
 
 *Where in the code:* `contracts/src/dc_contracts/templates.py`, `api/templates.py`.
+
+## What is a business glossary term?
+
+A **glossary term** is an agreed business word, such as "Customer ID", with its meaning and the
+technical spec a contract column should follow. The `contracts` service holds the glossary under
+its second prefix, `/api/v1/glossary` (the routes below start with it, not with
+`/api/v1/contracts`).
+
+- **Aggregate.** `glossary_term` is the mutable head: folder, state, review date and two pointers,
+  the approved head (`current_version_id`) and the newest version of any state
+  (`latest_version_id`). `glossary_term_version` holds the content; a database trigger refuses any
+  change to it after insert, and approved rows are never deleted.
+- **States.** A term starts `proposed`. Approval makes it `approved`. Later it can be `deprecated`,
+  and a never-approved proposal can be `rejected` or `withdrawn`. A version is `proposed`,
+  `approved`, `superseded`, `rejected` or `withdrawn`.
+- **Versions.** The first approved version is always 1.0. `/terms/{term_id}/versions/{major}`
+  returns the newest approved minor of that major, and `{major}.{minor}` returns exactly that
+  version. Contracts keep this address, so it never changes.
+- **Four eyes.** `POST /folders/{folder_id}/terms` proposes and
+  `POST /proposals/{version_id}/approve` approves. The approver is a Data Steward of the folder or
+  above, or a Global admin; only the Global admin may approve its own proposal, and that approval
+  is flagged. The approval locks the term row first, so two approvers take turns.
+- **Folder scope.** The folder decides who sees a term and whose stewards approve it: ROOT is
+  company-wide, an Organization, Project or Team is local. `folder_id`, `ancestor_ids` and
+  `organization_id` come from identity's folder facts.
+- **Ancestor visibility.** `GET /terms/{term_id}` and the version read show an approved term to
+  callers whose scope covers its folder, and to callers in any folder below it. The folders above a
+  scope come from identity's folder tree (`accessible_folders_with_ancestors`), never from grants,
+  so a block-inheritance flag cannot hide a company-wide term. Proposals are visible only where
+  the caller may read them. Anything hidden is the uniform 404.
+
+Each write records one outbox event (`glossary_term.proposed`, `glossary_term.version_approved`)
+without the meaning, examples, synonyms or allowed values.
+
+*Where in the code:* `contracts/src/dc_contracts/glossary/` (`service.py`, `visibility.py`,
+`models.py`, `events.py`) and `api/glossary.py`.
 
 ## How do consuming teams learn about changes?
 

@@ -288,6 +288,67 @@ The answer holds a [validation report](#validation-reports) in its `report` fiel
 report a version was published with, call
 `GET /api/v1/contracts/contracts/{contract_id}/versions/{ref}/validation-report`.
 
+## Use the business glossary
+
+The business glossary holds agreed business terms, such as "Customer ID", with their meaning and
+technical spec. A term lives in a folder: ROOT holds company-wide terms, and an Organization,
+Project or Team holds its own. The routes start with `/api/v1/glossary`.
+
+Propose a term in a folder:
+
+```text
+POST /api/v1/glossary/folders/{folder_id}/terms
+```
+
+```json
+{
+  "name": "Customer ID",
+  "meaning": "The identifier a customer keeps in every system.",
+  "synonyms": ["Client ID"],
+  "examples": ["C-000123"],
+  "logical_type": "string",
+  "classification": "internal",
+  "pii": false,
+  "owner": {"type": "user", "id": "local:6f1c8d2e-4a7b-4c1e-9d3f-2b5a8e7c1f04"}
+}
+```
+
+- Editors, admins and Data Stewards of the folder may propose. The name, meaning, logical type,
+  classification, PII flag and owner are required. Format, allowed values and unit are optional.
+- The owner is a user (`local:<uuid>` or `entra:<tenant>:<object>`) or a group (`local_group` or
+  `entra_group` with its id). Your own `principal_id` from `GET /api/v1/identity/me` always works.
+- The answer is 201. The term is `proposed`, and its `proposal` is version 1.0.
+
+Approve a proposal, with an optional review date:
+
+```text
+POST /api/v1/glossary/proposals/{version_id}/approve
+{"review_by": "2027-12-01"}
+```
+
+- A Data Steward of the folder, or of a folder above it, approves. So does a Global admin. Both need
+  an interactive sign-in.
+- Nobody approves their own proposal (403 `self-approval-refused`), except a Global admin. That
+  approval is marked `self_approved` on the version and in the audit trail.
+- The first approved version is 1.0. Without `review_by`, the term is due for review 12 months
+  after the approval.
+
+Read a term and its versions:
+
+```text
+GET /api/v1/glossary/terms/{term_id}
+GET /api/v1/glossary/terms/{term_id}/versions/1
+GET /api/v1/glossary/terms/{term_id}/versions/1.0
+```
+
+- You see the approved terms of your folders and of every folder above them. A Team sees the terms
+  of its Project, its Organization and ROOT. A term you may not see answers 404, like a term that
+  does not exist.
+- `/versions/<major>` returns the newest approved minor version of that major, and
+  `/versions/<major>.<minor>` returns exactly that version. This address never changes: keep the
+  `stable_url` of an answer to link to a term.
+- Proposals are visible only to people who may propose or approve in the folder.
+
 ## Read the audit trail
 
 `GET /api/v1/audit/events` shows who changed, read or was refused what, and when. For example,
@@ -583,6 +644,23 @@ mail test returns the same codes as its `outcome`. Each code and what to check i
 | `urn:dc:problem:webhook-not-configured` | 409 | Set a webhook URL before asking for a webhook secret. |
 | `urn:dc:problem:version-deprecated` | 409 | A deprecated version cannot be newly pinned. Existing pins stay. |
 | `urn:dc:problem:subscription-ended` | 409 | The subscription has ended and cannot be moved. |
+
+#### Business glossary
+
+| Type | Status | Meaning |
+| --- | --- | --- |
+| `urn:dc:problem:term-name-taken` | 409 | An approved term in the same folder chain already uses this name or synonym. |
+| `urn:dc:problem:term-has-pending-proposal` | 409 | The term already has an open proposal. Wait for its decision or withdraw it. |
+| `urn:dc:problem:term-proposal-decided` | 409 | Someone already approved, rejected or withdrew this proposal. |
+| `urn:dc:problem:term-not-approved` | 409 | This action needs an approved term. |
+| `urn:dc:problem:term-deprecated` | 409 | A deprecated term cannot change. |
+| `urn:dc:problem:change-type-too-low` | 422 | The chosen change type is lower than the change needs. A breaking change cannot be a minor one. |
+| `urn:dc:problem:self-approval-refused` | 403 | You cannot approve your own proposal. Another data steward must approve it. |
+| `urn:dc:problem:classification-downgrade-refused` | 403 | Only a Global admin may approve a lower classification or the removal of the PII flag. |
+| `urn:dc:problem:proposal-not-yours` | 403 | Only the person who made a proposal may withdraw it. |
+| `urn:dc:problem:import-invalid` | 422 | The import file has errors, so nothing was imported. See the row errors. |
+| `urn:dc:problem:import-unreadable` | 422 | The import file cannot be read: not valid CSV or JSON, or a missing, unknown or repeated column. |
+| `urn:dc:problem:abbreviation-exists` | 409 | The Organization's abbreviation list already has this abbreviation. |
 
 ## Validation reports
 

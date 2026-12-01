@@ -36,6 +36,33 @@ serves them back, byte for byte.
   contract's published version links to it.
 - Database `contracts` (role `contracts`), version table `alembic_version_contracts`.
 
+### Business glossary
+
+- The `dc_contracts.glossary` package and the second router, `api/glossary.py`
+  (`PolicyRouter(prefix="/api/v1/glossary", tags=["glossary"])`, registered in `main.py`; the
+  walker test declares the prefix in `extra_prefixes`).
+- Routes: propose `POST /folders/{folder_id}/terms` (`glossary:propose` at the path folder), approve
+  `POST /proposals/{version_id}/approve` (`glossary:approve` at `proposal_folder`, interactive
+  only), and the single reads `GET /terms/{term_id}` and `GET /terms/{term_id}/versions/{ref}`
+  (`glossary:list`, then `visibility.is_term_visible`; a hidden term raises
+  `recorded_refusal(request, visibility.decisive_permission(term), term.folder_id)`).
+- `glossary/service.py`: `propose_term`, `approve_proposal` (lock the term with `locked_term`,
+  re-read the version, 409 `term-proposal-decided`, then 403 `self-approval-refused` unless
+  `glossary:approve-own` is in `Decision.permissions`, which flags `self_approved`), the review date
+  (`review_date`, 12 months by default), `resolve_version_ref` and `stable_url`.
+  - The owner is checked by `check_owner`: the caller itself, or a typed id
+    `RemoteAuthorizer.known_principals` confirms; else 422 at `/body/owner`, 503 on an outage.
+- `glossary/visibility.py`: `load_term_scopes` asks `accessible_folders_with_ancestors` for
+  `glossary:read-approved` and `accessible_folders` for `glossary:read`. Approved and deprecated
+  terms are visible in the read-approved scope and in its ancestors; other states only in the read
+  scope.
+- `/terms/{term_id}/versions/{major}` is written into published contracts: never change what it
+  resolves to (the newest approved or superseded minor of that major).
+- Tables (migration 0020): `glossary_term`, `glossary_term_version` (content immutable by trigger),
+  `glossary_term_key`, `glossary_abbreviation`, `glossary_notice_dismissal`. Actions are the
+  constants in `glossary/events.py`; events never carry the meaning, examples, synonyms, allowed
+  values or reasons.
+
 ### Drafts, versions and the publish gate
 
 - Drafts with revisions (`If-Match`/ETag), publishing a draft in place as an immutable version, the
@@ -267,6 +294,8 @@ lint-imports` enforces it.
   contract gets the same 404 as an unreadable one).
 - `src/dc_contracts/api/templates.py` and `templates.py`: template routes and domain service
   (draft, publish, deprecate, availability, `build_from_template`).
+- `src/dc_contracts/api/glossary.py` and `glossary/`: the glossary routes, service, visibility rule,
+  models and audit action names (see Business glossary).
 - `src/dc_contracts/ingest.py` (capped body read, parse and structural report off the event loop),
   `repo.py`, `search.py` (`scope_clause`), `convert.py` (YAML/JSON conversion on `Accept`),
   `models.py`, `settings.py` (`DC_MAX_DOCUMENT_BYTES`, default 1048576).
@@ -361,6 +390,9 @@ lint-imports` enforces it.
 - Unit (no Docker): `uv run pytest -m unit contracts`
 - Integration (needs Docker): `uv run pytest -m integration contracts`
 - Route policy walker: `contracts/tests/unit/test_route_policies.py`.
+- Glossary: `contracts/tests/integration/test_glossary_tracer.py` (propose, approve, ancestor
+  visibility, four eyes, events) and `contracts/tests/unit/test_glossary_dto.py`; through the
+  gateway, `bash scripts/e2e.sh tests/e2e/test_gateway.py -k glossary`.
 - Notification settings: `contracts/tests/unit/test_runtime_settings.py`,
   `contracts/tests/unit/test_email_golden.py` and the integration module
   `contracts/tests/integration/test_settings_runtime.py`.

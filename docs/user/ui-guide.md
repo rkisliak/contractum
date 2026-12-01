@@ -281,11 +281,11 @@ must not be taken in the folder chain.
 
 ### Follow your proposals
 
-The Glossary pages have tabs under the title. **Terms** is always there. **My proposals** appears
-when you may propose terms, and **Review overdue** when you may propose or approve terms. With
-**Terms** alone, no tabs are shown.
+The Glossary pages have tabs under the title. **Terms** is always there, and with **Terms** alone no
+tabs are shown. **Review overdue** appears when you may propose or approve terms, and **My
+proposals** when you may propose terms.
 
-**My proposals** lists every term and change you proposed, newest first. Each row shows the term,
+The proposals tab lists every term and change you proposed, newest first. Each row shows the term,
 **New term** or the version the change applies to, the kind of change, the scope, the state and the
 date of the last update. The state is **Proposed**, **Approved**, **Rejected** or **Withdrawn**. A
 rejected proposal shows the reason under its state, in full.
@@ -316,12 +316,13 @@ needs a change instead, open the row menu and select **Propose change**.
 ### Your glossary tasks on Home
 
 When something in the glossary needs you, **Home** shows **Your glossary tasks** above your account
-summary. It holds only the cards that have something to show, and it is not shown at all when none
-has:
+summary. It holds only the cards that have something to show. With nothing to show, the section is
+left out:
 
-- **Updates on your proposals** lists the decisions on your proposals from the last 30 days, for
-  example "Customer ID 1.1 was approved by Ada Lovelace on 30 Nov 2026." or a rejection with its
-  reason. **Open proposal** shows the decision. Select the cross next to an update to dismiss it.
+- **Updates on your proposals** lists the decisions on your proposals from the last 30 days. An
+  update reads, for example, "Customer ID 1.1 was approved by Ada Lovelace on 30 Nov 2026." A
+  rejection gives its reason. **Open proposal** shows the decision. Select the cross next to an
+  update to dismiss it.
 - **Terms waiting for your review** lists up to five proposals you may approve, with the kind of
   change, the scope and how long each has waited. **Open review queue** shows them all, with their
   number, up to **99+**.

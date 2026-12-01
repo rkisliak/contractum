@@ -1189,6 +1189,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/glossary/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List glossary candidates
+         * @description Candidates with at least one column you may see, oldest first. ``q`` matches a visible
+         *     column name or its normalised key.
+         */
+        get: operations["list_glossary_candidates_api_v1_glossary_candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/candidates/{candidate_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a glossary candidate
+         * @description A candidate with the columns you may see; unknown and hidden candidates answer 404.
+         */
+        get: operations["get_glossary_candidate_api_v1_glossary_candidates__candidate_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/glossary/folders/{folder_id}/imports": {
         parameters: {
             query?: never;
@@ -5039,6 +5080,104 @@ export interface components {
             unit: string | null;
             /** Version */
             version: string | null;
+        };
+        /**
+         * GlossaryCandidateEvidenceOut
+         * @description One observed column: where it was seen, its names and types, never a data value.
+         */
+        GlossaryCandidateEvidenceOut: {
+            /** Column Name */
+            column_name: string;
+            /** Contract Id */
+            contract_id: string | null;
+            /** Description */
+            description: string | null;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Logical Type */
+            logical_type: string | null;
+            /** Physical Type */
+            physical_type: string | null;
+            /** Pointer */
+            pointer: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "contract" | "upload";
+            /** Table Name */
+            table_name: string | null;
+            /** Version Id */
+            version_id: string | null;
+        };
+        /**
+         * GlossaryCandidateItemOut
+         * @description One candidate as the caller sees it: label and type from visible evidence only.
+         */
+        GlossaryCandidateItemOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Logical Type */
+            logical_type: string | null;
+            /**
+             * Partition Folder Id
+             * Format: uuid
+             */
+            partition_folder_id: string;
+            /** Sample Keys */
+            sample_keys: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "dismissed" | "promoted" | "merged";
+        };
+        /**
+         * GlossaryCandidateListOut
+         * @description One keyset page of candidates. There is no count or total.
+         */
+        GlossaryCandidateListOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryCandidateItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryCandidateOut
+         * @description A candidate with at most 50 of the evidence rows the caller may see.
+         */
+        GlossaryCandidateOut: {
+            /** Evidence */
+            evidence: components["schemas"]["GlossaryCandidateEvidenceOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Logical Type */
+            logical_type: string | null;
+            /**
+             * Partition Folder Id
+             * Format: uuid
+             */
+            partition_folder_id: string;
+            /** Sample Keys */
+            sample_keys: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "dismissed" | "promoted" | "merged";
         };
         /**
          * GlossaryChangeCheckOut
@@ -14592,6 +14731,171 @@ export interface operations {
                 };
             };
             /** @description Invalid query, limit or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_candidates_api_v1_glossary_candidates_get: {
+        parameters: {
+            query?: {
+                state?: "open" | "dismissed" | "promoted" | "merged";
+                partition_folder_id?: string | null;
+                q?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidateListOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid state, limit, query or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_glossary_candidate_api_v1_glossary_candidates__candidate_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidateOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Candidate not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;

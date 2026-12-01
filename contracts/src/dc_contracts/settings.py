@@ -137,6 +137,16 @@ class ContractsSettings(CoreSettings):
     glossary_import_max_bytes: int = 1048576
     glossary_import_max_rows: int = 500
 
+    # Glossary auto-detection (DETC-01): one replica scans the Latest published versions for
+    # column names every DC_GLOSSARY_DETECT_INTERVAL_S; DC_GLOSSARY_DETECT_BATCH_VERSIONS caps the
+    # versions read per pass and DC_GLOSSARY_DETECT_MAX_KEYS the distinct keys clustered per
+    # Organization per pass; DC_GLOSSARY_DETECT_ENABLED false keeps the loop off (tests drive
+    # ``scan_once`` and ``detect_once`` by hand).
+    glossary_detect_enabled: bool = True
+    glossary_detect_interval_s: int = 900
+    glossary_detect_batch_versions: int = 100
+    glossary_detect_max_keys: int = 20000
+
     @field_validator(
         "max_document_bytes",
         "max_drafts_per_contract",
@@ -153,6 +163,9 @@ class ContractsSettings(CoreSettings):
         "impact_request_max_bytes",
         "glossary_import_max_bytes",
         "glossary_import_max_rows",
+        "glossary_detect_interval_s",
+        "glossary_detect_batch_versions",
+        "glossary_detect_max_keys",
     )
     @classmethod
     def _positive(cls, value: int, info: ValidationInfo) -> int:

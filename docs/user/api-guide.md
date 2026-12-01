@@ -965,6 +965,28 @@ The column then gets the `info` finding `glossary-binding-optout` instead of a w
 block. The publish event counts the marked columns. The findings are listed under
 [Validation reports](#validation-reports).
 
+### Glossary candidates
+
+Contractum looks for column names that several published contracts share and lists them as
+glossary candidates. A candidate is a suggestion for a new term. It never becomes a term, and it
+never binds a column, until a steward acts on it.
+
+- A background job reads the Latest published version of each contract. It reads only each
+  column's name, `logicalType`, `physicalType` and description, never examples or other values.
+- Columns are grouped per Organization. Columns at ROOT form their own group.
+- A group becomes a candidate when at least two contracts have it.
+
+You see a candidate only when at least one of its columns is in a folder where you may read
+published contracts. Its label, type and columns come only from the columns you may see.
+
+- `GET /api/v1/glossary/candidates` lists the candidates you may see, oldest first. Filters:
+  `state` (`open` by default, or `dismissed`, `promoted`, `merged`), `partition_folder_id` (the
+  Organization), `q` (part of a column name), `limit` (1 to 100, default 50) and `cursor`. The
+  answer is `{items, next_cursor}`, with no count or total.
+- `GET /api/v1/glossary/candidates/{candidate_id}` returns one candidate with up to 50 of the
+  columns you may see: the folder, the contract and version, the table, the column name, the
+  types and the description. A candidate you may not see answers 404, like an unknown id.
+
 ## Read the audit trail
 
 `GET /api/v1/audit/events` shows who changed, read or was refused what, and when. For example,

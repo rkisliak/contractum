@@ -1,0 +1,119 @@
+"""The detector's pure parts: what it reads from a document, and the type families."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from dc_contracts.glossary.candidates import TYPE_FAMILIES, type_family
+from dc_contracts.glossary.detector import extract_columns
+
+pytestmark = pytest.mark.unit
+
+
+class _Tripwire(dict[str, Any]):
+    """A property mapping that fails the test when a forbidden key is read."""
+
+    FORBIDDEN = frozenset({"examples", "quality", "customProperties", "authoritativeDefinitions"})
+
+    def get(self, key: str, default: Any = None) -> Any:
+        assert key not in self.FORBIDDEN, key
+        return super().get(key, default)
+
+    def __getitem__(self, key: str) -> Any:
+        assert key not in self.FORBIDDEN, key
+        return super().__getitem__(key)
+
+
+def test_extract_columns_reads_names_types_and_descriptions_only() -> None:
+    prop = _Tripwire(
+        name="customer_email",
+        logicalType="string",
+        physicalType="varchar(320)",
+        description="Where we write to the customer.",
+        examples=["someone@example.com"],
+        quality=[{"rule": "nullCheck"}],
+    )
+    document = {"schema": [{"name": "customers", "properties": [prop]}]}
+    [column] = extract_columns(document)
+    assert column.name == "customer_email"
+    assert column.key == "customer email"
+    assert column.table_name == "customers"
+    assert column.pointer == "/schema/0/properties/0"
+    assert (column.logical_type, column.physical_type) == ("string", "varchar(320)")
+    assert column.description == "Where we write to the customer."
+    assert "someone@example.com" not in repr(column)
+    assert column.type_family == "string"
+
+
+def test_nested_properties_are_found_and_unnamed_ones_skipped() -> None:
+    document = {
+        "schema": [
+            {
+                "name": "orders",
+                "properties": [
+                    {"name": "address", "logicalType": "object", "properties": [{"name": "Zip"}]},
+                    {"logicalType": "string"},
+                    {"name": "   "},
+                    {"name": "x" * 600},
+                ],
+            },
+            {"name": "lines", "properties": [{"name": "OrderID", "physicalType": "bigint"}]},
+        ]
+    }
+    columns = extract_columns(document)
+    assert [(c.table_name, c.name, c.key) for c in columns] == [
+        ("orders", "address", "address"),
+        ("orders", "Zip", "zip"),
+        ("lines", "OrderID", "order id"),
+    ]
+    assert columns[2].type_family == "integer"
+
+
+def test_descriptions_are_cut_at_1000_characters() -> None:
+    document = {"schema": [{"name": "t", "properties": [{"name": "a", "description": "d" * 5000}]}]}
+    [column] = extract_columns(document)
+    assert column.description == "d" * 1000
+
+
+def test_any_shape_is_accepted() -> None:
+    assert extract_columns(None) == []
+    assert extract_columns({"schema": "nope"}) == []
+    assert (
+        extract_columns({"schema": [None, {"properties": [{"name": "a"}]}]})[0].table_name is None
+    )
+
+
+@pytest.mark.parametrize(
+    ("logical", "physical", "family"),
+    [
+        ("string", "bigint", "string"),
+        ("Integer", None, "integer"),
+        (None, "VARCHAR(20)", "string"),
+        (None, "text", "string"),
+        (None, "char(2)", "string"),
+        (None, "int", "integer"),
+        (None, "bigint", "integer"),
+        (None, "smallint", "integer"),
+        (None, "numeric(10,2)", "number"),
+        (None, "decimal", "number"),
+        (None, "float8", "number"),
+        (None, "double precision", "number"),
+        (None, "real", "number"),
+        (None, "bool", "boolean"),
+        (None, "date", "date"),
+        (None, "timestamp with time zone", "timestamp"),
+        (None, "datetime2", "timestamp"),
+        (None, "time", "time"),
+        (None, "jsonb", "object"),
+        (None, "VARIANT", "object"),
+        (None, "array<string>", "array"),
+        (None, "text[]", "array"),
+        (None, "geometry", "unknown"),
+        ("nonsense", None, "unknown"),
+        (None, None, "unknown"),
+    ],
+)
+def test_type_family(logical: str | None, physical: str | None, family: str) -> None:
+    assert type_family(logical, physical) == family
+    assert family in TYPE_FAMILIES

@@ -1566,6 +1566,19 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     shared mode, and an approval reads it under the term's own lock. So a list change and a term
     write never miss each other.
 
+- `GET /api/v1/glossary/candidates` and `GET /api/v1/glossary/candidates/{candidate_id}`
+  - Principal-level `glossary:list`, then the caller's `contract:read-published` and
+    `glossary:curate` scopes, read once per request. An identity outage is 503, never an
+    unfiltered answer.
+  - A candidate is listed only with at least one visible evidence row: contract evidence in the
+    published-read scope, uploaded evidence in the curate scope. The label (the most common
+    visible spelling), the inferred type and the evidence come from visible rows only.
+  - The list is a keyset page by id with a strict `g:` cursor (a changed cursor is 422) and
+    filters `state`, `partition_folder_id`, `q` (NUL is 422) and `limit` (1 to 100). It carries
+    no count or total.
+  - The detail returns at most 50 visible evidence rows. A hidden and an unknown candidate are
+    the same 404.
+
 ## Subscriber card routes
 
 - `POST /api/v1/contracts/folders/{folder_id}/cards`

@@ -88,6 +88,8 @@ OpenAPI document at `/api/v1/openapi.json`.
 | Method | Path | Summary | Permission | Sign-in |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/v1/glossary/abbreviations` | List the abbreviations search and matching expand | `glossary:list` | yes |
+| `GET` | `/api/v1/glossary/candidates` | List glossary candidates | `glossary:list` | yes |
+| `GET` | `/api/v1/glossary/candidates/{candidate_id}` | Get a glossary candidate | `glossary:list` | yes |
 | `POST` | `/api/v1/glossary/folders/{folder_id}/imports` | Import glossary terms from a CSV or JSON file | `glossary:curate` | yes |
 | `POST` | `/api/v1/glossary/folders/{folder_id}/terms` | Propose a glossary term | `glossary:propose` | yes |
 | `GET` | `/api/v1/glossary/my-proposals` | List your glossary proposals | `glossary:list` | yes |

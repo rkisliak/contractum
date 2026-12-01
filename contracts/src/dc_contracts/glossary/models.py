@@ -343,6 +343,183 @@ class GlossaryNoticeDismissal(ContractsBase, AuditColumnsMixin):
     )
 
 
+# --- auto-detection (migration 0026) ------------------------------------------------------------
+
+CANDIDATE_STATES = ("open", "dismissed", "promoted", "merged")
+EVIDENCE_SOURCES = ("contract", "upload")
+MAX_EVIDENCE_DESCRIPTION_CHARS = 1000
+
+
+class GlossaryCandidate(ContractsBase, AuditColumnsMixin):
+    """A candidate term in one partition (an Organization folder, or the ROOT folder).
+
+    The detector creates it without an event (derived data, like the sunset scheduler); steward
+    decisions are audited by their own routes. The snapshot never names the meaning texts.
+    """
+
+    __tablename__ = "glossary_candidate"
+    __audit_event_required__: ClassVar[bool] = False
+    __audit_fields__: ClassVar[tuple[str, ...]] = (
+        "id",
+        "partition_folder_id",
+        "state",
+        "merged_into_id",
+        "term_id",
+        "decided_by",
+        "decided_at",
+    )
+    __table_args__ = (
+        CheckConstraint(_sql_in("state", CANDIDATE_STATES), name="state_known"),
+        CheckConstraint(
+            "meaning_name IS NULL OR length(meaning_name) BETWEEN 1 AND 200",
+            name="meaning_name_length",
+        ),
+        CheckConstraint(
+            "meaning_definition IS NULL OR length(meaning_definition) BETWEEN 1 AND 2000",
+            name="meaning_definition_length",
+        ),
+        CheckConstraint(
+            "dismiss_reason IS NULL OR length(dismiss_reason) <= 1000",
+            name="dismiss_reason_length",
+        ),
+        Index("ix_glossary_candidate_partition", "partition_folder_id", "state", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    partition_folder_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    state: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'open'"))
+    merged_into_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("glossary_candidate.id"), nullable=True
+    )
+    term_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("glossary_term.id"), nullable=True
+    )
+    meaning_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    meaning_definition: Mapped[str | None] = mapped_column(Text, nullable=True)
+    meaning_logical_type: Mapped[str | None] = mapped_column(Text, nullable=True)
+    dismiss_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class GlossaryCandidateKey(ContractsBase):
+    """Which candidate owns a (partition, key, type family); a rescan files under that owner."""
+
+    __tablename__ = "glossary_candidate_key"
+    __table_args__ = (
+        UniqueConstraint(
+            "partition_folder_id",
+            "key",
+            "type_family",
+            name="uq_glossary_candidate_key_partition_folder_id_key_type_family",
+        ),
+        Index("ix_glossary_candidate_key_candidate_id", "candidate_id"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    partition_folder_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    key: Mapped[str] = mapped_column(Text, nullable=False)
+    type_family: Mapped[str] = mapped_column(Text, nullable=False)
+    candidate_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("glossary_candidate.id"), nullable=False
+    )
+
+
+class GlossaryCandidateUpload(ContractsBase):
+    """One uploaded candidate source (a column inventory): who, where, hash and row count."""
+
+    __tablename__ = "glossary_candidate_upload"
+    __table_args__ = (
+        CheckConstraint("rows >= 0", name="rows_not_negative"),
+        Index("ix_glossary_candidate_upload_folder_id", "folder_id"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    folder_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    partition_folder_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    uploaded_by: Mapped[str] = mapped_column(Text, nullable=False)
+    content_sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    rows: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class GlossaryCandidateEvidence(ContractsBase):
+    """One observed column: names, types and a bounded description, never a data value.
+
+    Contract and version ids carry no foreign key: the detector and the folder purge prune these
+    derived rows. ``folder_ancestor_ids`` is root-first and includes the folder (``scope_clause``).
+    """
+
+    __tablename__ = "glossary_candidate_evidence"
+    __table_args__ = (
+        CheckConstraint(_sql_in("source", EVIDENCE_SOURCES), name="source_known"),
+        CheckConstraint(
+            "(source = 'contract') = (contract_id IS NOT NULL AND version_id IS NOT NULL)"
+            " AND (source = 'upload') = (upload_id IS NOT NULL)",
+            name="source_ids",
+        ),
+        CheckConstraint(
+            "description IS NULL OR length(description) <= 1000", name="description_length"
+        ),
+        Index("ix_glossary_candidate_evidence_key", "partition_folder_id", "key", "type_family"),
+        Index("ix_glossary_candidate_evidence_contract_id", "contract_id"),
+        Index("ix_glossary_candidate_evidence_upload_id", "upload_id"),
+        Index(
+            "ix_glossary_candidate_evidence_folder_ancestor_ids",
+            "folder_ancestor_ids",
+            postgresql_using="gin",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    partition_folder_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    key: Mapped[str] = mapped_column(Text, nullable=False)
+    type_family: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    folder_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    folder_ancestor_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(PG_UUID(as_uuid=True)), nullable=False
+    )
+    contract_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    version_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    upload_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("glossary_candidate_upload.id"), nullable=True
+    )
+    table_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pointer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    column_name: Mapped[str] = mapped_column(Text, nullable=False)
+    logical_type: Mapped[str | None] = mapped_column(Text, nullable=True)
+    physical_type: Mapped[str | None] = mapped_column(Text, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class GlossaryDetectScan(ContractsBase):
+    """The detector's watermark: the Latest version it last scanned, per contract."""
+
+    __tablename__ = "glossary_detect_scan"
+
+    contract_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    version_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    scanned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class GlossaryDetectPartition(ContractsBase):
+    """A partition whose evidence changed since it was last clustered (``dirty``)."""
+
+    __tablename__ = "glossary_detect_partition"
+
+    partition_folder_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    dirty: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    clustered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 # Every glossary model. ``migrations/env.py`` imports this, so ``migrate check`` sees the tables.
 GLOSSARY_MODELS: tuple[type[ContractsBase], ...] = (
     GlossaryTerm,
@@ -350,4 +527,10 @@ GLOSSARY_MODELS: tuple[type[ContractsBase], ...] = (
     GlossaryTermKey,
     GlossaryAbbreviation,
     GlossaryNoticeDismissal,
+    GlossaryCandidate,
+    GlossaryCandidateKey,
+    GlossaryCandidateUpload,
+    GlossaryCandidateEvidence,
+    GlossaryDetectScan,
+    GlossaryDetectPartition,
 )

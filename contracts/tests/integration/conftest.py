@@ -949,6 +949,8 @@ def make_stack(
             settings_overrides.setdefault("notify_worker_enabled", False)
             # Tests drive ``app.state.sunset_scheduler.scan_once()`` by hand too.
             settings_overrides.setdefault("sunset_scheduler_enabled", False)
+            # And ``app.state.candidate_detector.pass_once()``.
+            settings_overrides.setdefault("glossary_detect_enabled", False)
             contracts_settings = ContractsSettings(
                 database_url=second_db_url,  # type: ignore[arg-type]
                 **settings_overrides,

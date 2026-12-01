@@ -1176,7 +1176,7 @@ mail test returns the same codes as its `outcome`. Each code and what to check i
 | `urn:dc:problem:baseline-changed` | 409 | The previous version or a linked contract changed during the publish. Nothing was published. Retry. |
 | `urn:dc:problem:glossary-changed` | 409 | A glossary term the document binds was approved or deprecated during the publish. Nothing was published. Retry. |
 | `urn:dc:problem:glossary-unavailable` | 503 | The glossary terms the document binds could not be checked. Nothing was published. Retry later. |
-| `urn:dc:problem:glossary-facts-too-large` | 422 | The glossary terms the document binds carry too much data for one check, for example many terms with long allowed-value lists. Bind fewer terms or split the contract. |
+| `urn:dc:problem:glossary-facts-too-large` | 422 | The glossary terms the document binds carry too much data for one check, for example terms with long allowed-value lists. Bind fewer terms or split the contract. |
 | `urn:dc:problem:validation-report-not-recorded` | 404 | This version was published before validation reports were stored. |
 | `urn:dc:problem:rule-set-not-attachable` | 422 | The rule set is not a published rule set visible at this folder. |
 

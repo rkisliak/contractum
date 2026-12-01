@@ -1,0 +1,30 @@
+stateDiagram-v2
+    direction TB
+    state "A term" as Term {
+        direction TB
+        state "proposed" as TP
+        state "approved" as TA
+        state "rejected" as TR
+        state "withdrawn" as TW
+        state "deprecated" as TD
+        [*] --> TP: proposed
+        TP --> TA: approved as 1.0
+        TP --> TR: rejected
+        TP --> TW: withdrawn
+        TR --> TP: again
+        TW --> TP: again
+        TA --> TD: deprecated
+    }
+    state "A version" as Version {
+        direction TB
+        state "proposed" as VP
+        state "approved" as VA
+        state "superseded" as VS
+        state "rejected" as VR
+        state "withdrawn" as VW
+        [*] --> VP: proposed
+        VP --> VA: approved
+        VP --> VR: rejected
+        VP --> VW: withdrawn
+        VA --> VS: a newer one<br/>is approved
+    }

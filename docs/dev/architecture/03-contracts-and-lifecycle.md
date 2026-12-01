@@ -414,6 +414,8 @@ technical spec a contract column should follow. The `contracts` service holds th
 its second prefix, `/api/v1/glossary` (the routes below start with it, not with
 `/api/v1/contracts`).
 
+![State diagram in two parts. A term starts proposed, becomes approved as version 1.0 or ends rejected or withdrawn, can be proposed again from those two, and an approved term can only be deprecated. A version starts proposed and ends approved, rejected or withdrawn; an approved version becomes superseded when a newer one is approved](../../images/diagrams/03-contracts-and-lifecycle-7.png)
+
 - **Tables.** `glossary_term` is the mutable head: folder, state, review date and two pointers,
   the approved head (`current_version_id`) and the newest version of any state
   (`latest_version_id`). `glossary_term_version` holds the content; a database trigger refuses any
@@ -424,10 +426,22 @@ its second prefix, `/api/v1/glossary` (the routes below start with it, not with
 - **Versions.** The first approved version is always 1.0. `/terms/{term_id}/versions/{major}`
   returns the newest approved minor of that major, and `{major}.{minor}` returns exactly that
   version. Contracts keep this address, so it never changes.
+
+An approval runs the four-eyes checks before it writes anything, and writes the version and its
+audit event in one transaction:
+
+![Flowchart: an editor, admin or Data Steward proposes a term or a change, which waits in the review queue. A Data Steward of the folder or above, or a Global admin, approves. A token or key, an own proposal or a lower classification gets 403 unless the rules allow it; a name already taken in the folder chain gets 409. Otherwise one transaction approves the version, supersedes the older one and writes the outbox row that the relay sends through NATS to audit, and the stable address returns the new version](../../images/diagrams/03-contracts-and-lifecycle-8.png)
+
 - **Four eyes.** `POST /folders/{folder_id}/terms` proposes and
   `POST /proposals/{version_id}/approve` approves. The approver is a Data Steward of the folder or
   above, or a Global admin; only the Global admin may approve its own proposal, and that approval
-  is flagged. The approval locks the term row first, so two approvers take turns.
+  is flagged. `glossary:approve` is interactive-only: a personal access token or a service account
+  key gets 403 `interactive-session-required`. The approval locks the term row first, so two
+  approvers take turns.
+- **Review queue.** `GET /review-queue` lists the pending proposals the caller may decide, oldest
+  first, in keyset pages with no total. An approver never sees their own proposals, except the
+  Global admin, whose own are flagged. `GET /review-queue/summary` counts the same rows and stops
+  at 100, for the count beside the menu entry.
 - **Changes.** An approved term changes only through `POST /terms/{term_id}/proposals`, a new
   version that needs approval. `glossary/compat.py` classifies it against the current approved
   version from one rule table: technical and governance fields are breaking, meaning and ownership
@@ -468,15 +482,38 @@ its second prefix, `/api/v1/glossary` (the routes below start with it, not with
   that new proposals and approvals of those terms respect. A query of three or more characters
   is compared with those keys by `pg_trgm` word similarity, and with the meaning by English text
   search. A shorter query matches the start of a name.
+- **Abbreviations.** Each Organization has its own list of short forms on top of the built-in
+  list. `GET /abbreviations` shows the lists of the Organizations whose terms the caller reads.
+  `POST /organizations/{organization_id}/abbreviations` and the matching `DELETE` need
+  `glossary:curate` at that Organization.
+- **Review dates.** Approval sets `review_by` to the date the approver picks, or 12 months ahead.
+  An overdue term stays usable. `GET /overdue` lists overdue terms for their owners and for the
+  approvers of their folders. `POST /terms/{term_id}/confirm` moves the date without a new version.
+  `GET /my-proposals` and `GET /notices` show proposers their own proposals and the decisions on them.
+- **Import.** `POST /folders/{folder_id}/imports` reads a CSV or JSON file of terms
+  (`glossary/importer.py`). It is a dry run unless `dry_run=false`. Every row problem comes back
+  as `{row, field, problem}` with a fixed text that never repeats the submitted value. A clean file
+  becomes proposals in one transaction with one `glossary_import.completed` event. Any error means
+  nothing is written. Owner names resolve through identity's found-only principal lookup.
+  `DC_GLOSSARY_IMPORT_MAX_BYTES` and `DC_GLOSSARY_IMPORT_MAX_ROWS` cap the file.
+- **History.** `GET /terms/{term_id}/history` reads the service's own outbox rows for the term and
+  the imports that created it, not the audit service (`glossary/history.py`). Each row passes an
+  allow-list of fields, so the History tab shows who changed the term and when to anyone with
+  `glossary:read`, without `audit:query`.
+- **Folder delete.** A proposed, approved or deprecated term blocks the delete of its folder
+  (`glossary_terms` in the folder usage). Rejected and withdrawn terms that were never approved,
+  and an Organization's abbreviation list, are leftovers that the purge removes. See
+  [Folder deletion](../api-design-decisions.md#folder-deletion).
 
 Each write records one outbox event (`glossary_term.proposed`, `glossary_term.version_proposed`,
 `glossary_term.version_approved`, `glossary_term.version_rejected`,
-`glossary_term.proposal_withdrawn`, `glossary_term.deprecated`) without the meaning, examples,
-synonyms, allowed values or a rejection reason.
+`glossary_term.proposal_withdrawn`, `glossary_term.deprecated`, `glossary_term.review_confirmed`,
+`glossary_import.completed`, `glossary_abbreviation.added`, `glossary_abbreviation.removed`)
+without the meaning, examples, synonyms, allowed values or a rejection reason.
 
 *Where in the code:* `contracts/src/dc_contracts/glossary/` (`service.py`, `compat.py`,
-`visibility.py`, `search.py`, `keys.py`, `abbreviations.py`, `matcher.py`, `models.py`,
-`events.py`) and
+`visibility.py`, `search.py`, `keys.py`, `abbreviations.py`, `matcher.py`, `queue.py`,
+`personal.py`, `history.py`, `importer.py`, `models.py`, `events.py`) and
 `api/glossary.py`.
 
 ## How do consuming teams learn about changes?

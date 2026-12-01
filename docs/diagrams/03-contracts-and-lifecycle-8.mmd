@@ -1,0 +1,30 @@
+flowchart TB
+    subgraph propose ["Propose"]
+        direction LR
+        P["Editor, admin or<br/>Data Steward proposes<br/>a term or a change"]:::client
+        V[("glossary_term_version<br/>state proposed")]:::datastore
+        Q["Review queue<br/>GET /review-queue"]:::service
+        P --> V --> Q
+    end
+    A["Data Steward of the folder or above,<br/>or Global admin, approves<br/>POST /proposals/{version_id}/approve"]:::client
+    CH["Do the four-eyes checks pass?<br/>signed in interactively<br/>own proposal: Global admin only, flagged<br/>lower classification: Global admin only"]:::decision
+    X1["403 interactive-session-required,<br/>self-approval-refused or<br/>classification-downgrade-refused"]:::refusal
+    C["Lock the term, check the change type<br/>and the name in the folder chain,<br/>number the version"]:::service
+    X2["409 term-name-taken"]:::refusal
+    W[("One transaction<br/>version approved,<br/>older one superseded,<br/>outbox row version_approved")]:::datastore
+    subgraph events ["Audit trail"]
+        direction TB
+        R["outbox relay"]:::worker
+        N["NATS stream AUDIT<br/>audit.contracts.&gt;"]:::bus
+        AU["audit service<br/>stores the event once"]:::service
+        R --> N --> AU
+    end
+    S["Stable address<br/>GET /terms/{term_id}/versions/{major}<br/>newest approved minor"]:::allow
+    propose --> A
+    A --> CH
+    CH -- "yes" --> C
+    CH -. "no" .-> X1
+    C -. "name taken" .-> X2
+    C --> W
+    W --> events
+    W --> S

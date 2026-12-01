@@ -449,7 +449,7 @@ GET /api/v1/glossary/terms/{term_id}/versions/1.0
 - Proposals are visible only to people who may propose or approve in the folder. For them, the
   term also carries `pending_proposal` while a change waits, for example
   `{"version_id": "...", "version": "1.2", "proposed_by": "local:...", "proposed_at": "..."}`.
-  For everyone else it is `null`.
+  Everyone else gets `null`.
 - `related` lists the related terms you can see, as `{id, name, state}`. A related term may be
   `deprecated` by now. A related term you cannot see is left out.
 

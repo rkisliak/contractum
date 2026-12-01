@@ -749,8 +749,8 @@ allow-list: who, when, the action, the version, the change type, the flags and t
 names. Any other key is dropped, even if a future event carries one. This works because the
 outbox keeps every row after the relay publishes it; the relay only stamps `published_at`. If the
 outbox is ever pruned, the history must move to rows of its own first. Two partial indexes keep
-the read off a full outbox scan. The SQL names the aggregate types as constants, so a prepared
-statement on a generic plan still uses them.
+the read off a full outbox scan. The SQL writes the event kinds it filters on as constants, so a
+prepared statement on a generic plan still uses them.
 
 ## Where contracts live
 

@@ -13,7 +13,7 @@ from typing import Any, Final
 
 from dc_odcs.diff import table
 from dc_odcs.diff.bounds import BOUND_KEYWORDS, compare_groups
-from dc_odcs.diff.model import Change, capped_value, value_allowed
+from dc_odcs.diff.model import BINDING_ATTRIBUTE, Change, capped_value, value_allowed
 from dc_odcs.diff.normalise import (
     SCALAR_SETS,
     CollectionSpec,
@@ -90,7 +90,8 @@ class _Sink:
         ptr_after: str | None,
     ) -> None:
         rule = table.classify_attribute(frame.kind, attribute, direction, before, after)
-        keep = value_allowed(frame.kind, attribute)
+        # binding values come only from ``diff.bindings``; the definitions hold author URLs
+        keep = attribute != BINDING_ATTRIBUTE and value_allowed(frame.kind, attribute)
         self.add(
             Change(
                 rule.code,

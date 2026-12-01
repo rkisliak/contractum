@@ -158,6 +158,7 @@ def test_properties_are_paired_by_name_not_by_position() -> None:
 
 
 def test_several_bindings_pair_pin_moves_first_then_rebinds_then_leftovers() -> None:
+    # leftovers are ordered by term id, so the rows are deterministic
     term_c = "11111111-2222-4333-8444-555555555555"
     before = contract(prop("amount", url(TERM_A, 1), url(TERM_B, 1), url(term_c, 1)))
     after = contract(prop("amount", url(TERM_A, 2)))
@@ -165,8 +166,8 @@ def test_several_bindings_pair_pin_moves_first_then_rebinds_then_leftovers() -> 
     got = [(c.code, c.before, c.after) for c in binding_changes(before, after)]
     assert got == [
         ("term-pin-moved", f"{TERM_A}/1", f"{TERM_A}/2"),
-        ("term-binding-removed", f"{TERM_B}/1", None),
         ("term-binding-removed", f"{term_c}/1", None),
+        ("term-binding-removed", f"{TERM_B}/1", None),
     ]
 
 

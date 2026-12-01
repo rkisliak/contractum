@@ -162,8 +162,14 @@ Identity depends on `dc-odcs` only for the depth-capped `load_json` of the setti
   (`folder:delete`) deletes an empty one, never ROOT: `DELETE /api/v1/identity/folders/{id}` and
   `GET .../deletion-check`.
   - Only live things block: subfolders, owned groups, service accounts and Entra registrations
-    here; live contracts, templates, live cards and mandatory rule sets in the other services.
-    Soft-deleted contracts, archived cards and unused rule sets are purged with the folder.
+    here; live contracts, templates, live cards, glossary terms (`glossary_terms`: proposed,
+    approved or deprecated) and mandatory rule sets in the other services. Soft-deleted contracts,
+    archived cards, never-approved terms (`glossary_terms_withdrawn`: only ever rejected or
+    withdrawn) and unused rule sets are purged with the folder.
+  - `_CONTRACTS_USAGE_KEYS` and `_CONTRACTS_PURGE_KEYS` are strict: an answer without a key is a
+    503. A new key on the contracts side therefore needs identity and contracts upgraded together,
+    in one Helm release. `BLOCKER_KINDS` and `PURGE_KINDS` match the `Literal` kinds of
+    `api/folders.py` and the labels in `ui/src/features/folders/copy.ts`.
   - `folder_usage.py`: `FolderUsagePort`, `HttpFolderUsage` (the caller's own bearer to
     contracts' and validation's internal `.../folders/{id}/usage` and `.../purge` routes) and
     `folder_usage_hook` (`app.state.folder_usage`; tests inject a fake through

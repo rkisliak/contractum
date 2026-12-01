@@ -733,9 +733,11 @@ Rejecting follows the same rule, so nobody else's review is skipped; the propose
 instead. A steward may reject a lowered classification, because a rejection changes nothing that
 contracts keep.
 
-A term is never deleted. Published contracts may hold its address, so an approved term can only
-be deprecated, and a deprecated term keeps answering. Deprecation frees the name, so a new term
-can take it over; the optional successor points readers to that term.
+No route deletes a term, and an approved term is never deleted. Published contracts may hold its
+address, so an approved term can only be deprecated, and a deprecated term keeps answering. A term
+that was only ever rejected or withdrawn goes only with its folder (see
+[Folder deletion](#folder-deletion)). Deprecation frees the name, so a new term can take it over;
+the optional successor points readers to that term.
 
 A name conflict tells no more than the caller may see. One folder chain holds one approved term
 per name, so approval must check folders the approver cannot read. The 409 `term-name-taken`

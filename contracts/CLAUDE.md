@@ -427,13 +427,18 @@ serves them back, byte for byte.
 - `folder_purge.py` and `api/folder_usage.py`: identity calls
   `GET /internal/v1/contracts/folders/{folder_id}/usage` and `POST .../purge` with the caller's
   forwarded bearer (`folder:delete`, Global admin only; internal, never in OpenAPI).
-- Usage is counts only: live contracts, templates and live cards block a folder delete;
-  soft-deleted contracts and archived cards are leftovers.
+- Usage is counts only: live contracts, templates, live cards and glossary terms that are
+  proposed, approved or deprecated (`glossary_terms`) block a folder delete; soft-deleted
+  contracts, archived cards and terms that were only ever rejected or withdrawn
+  (`glossary_terms_withdrawn`) are leftovers.
 - The purge removes the leftovers and their history in one transaction under the
-  transaction-local `dc.folder_purge` setting that migration 0017 teaches the version and pin
-  delete triggers (honoured only for soft-deleted contracts and for ended pins of archived cards
-  or deleted contracts). It refuses with 409 while a blocker is left and writes one counts-only
-  `folder.purged` event.
+  transaction-local `dc.folder_purge` setting that migrations 0017 and 0020 teach the version, pin
+  and glossary delete triggers (honoured only for soft-deleted contracts, for ended pins of
+  archived cards or deleted contracts, and for terms with no approved or superseded version). For
+  terms it deletes dismissals, keys, versions, then the term. It refuses with 409 while a blocker
+  is left and writes one counts-only `folder.purged` event with `glossary_terms_withdrawn`.
+- Identity checks every usage and purge key strictly and answers 503 when one is missing, so a
+  new key ships with the identity change in the same release.
 
 ## What it must never import
 

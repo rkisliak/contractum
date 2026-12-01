@@ -314,7 +314,15 @@ describe("ODCS column preview", () => {
     expect(yaml()).not.toContain("enum:");
 
     await user.click(within(card).getByRole("button", { name: "Copy YAML" }));
-    expect(await navigator.clipboard.readText()).toBe(yaml());
+    const copied = await navigator.clipboard.readText();
+    // One block per YAML line: the copied text is the shown lines with their line breaks.
+    expect(
+      copied
+        .split("\n")
+        .map((line) => line.trimStart())
+        .join(""),
+    ).toBe(yaml());
+    expect(copied).toContain("    - metric: invalidValues\n");
     expect(
       within(card).getByRole("button", { name: "YAML copied" }),
     ).toBeVisible();
@@ -343,7 +351,8 @@ describe("term history", () => {
       version_state: "proposed",
       change_type: "breaking",
       classification_lowered: true,
-      review_by: null,
+      // A proposal leaves the review date alone: the date it carries is not shown.
+      review_by: "2027-12-01",
     }),
     termHistoryFixture({
       id: "h-1",
@@ -398,6 +407,36 @@ describe("term history", () => {
     expect(requests).toEqual([]);
   });
 
+  it("never asks for capabilities in a folder above the caller's reach", async () => {
+    const asked: (string | null)[] = [];
+    renderApp("/glossary/terms/term-1/history", {
+      // The term sits at Acme, which this caller cannot see (it reads approved terms from below).
+      folders: [rootFolder],
+      permissions: STEWARD,
+      handlers: [
+        http.get("*/api/v1/glossary/terms/:id", () =>
+          HttpResponse.json(termFixture()),
+        ),
+        http.get("*/api/v1/identity/me/capabilities", ({ request }) => {
+          asked.push(new URL(request.url).searchParams.get("folder_id"));
+          return HttpResponse.json({
+            folder_id: null,
+            roles: [],
+            permissions: STEWARD,
+            inheritance_blocked: false,
+            grantable_roles: [],
+          });
+        }),
+      ],
+    });
+    expect(
+      await screen.findByText("Not available at your access level"),
+    ).toBeVisible();
+    const tabs = screen.getByRole("navigation", { name: "Term sections" });
+    expect(within(tabs).queryByRole("link", { name: "History" })).toBeNull();
+    expect(asked).not.toContain("acme-id");
+  });
+
   it("shows NotAvailable on a direct link for a reader", async () => {
     const { requests } = renderHistory(
       READER,
@@ -438,6 +477,7 @@ describe("term history", () => {
     expect(within(proposed).getByText("Breaking change")).toBeVisible();
     expect(within(proposed).getByText("Classification lowered")).toBeVisible();
     expect(within(proposed).queryByText("Self-approved")).toBeNull();
+    expect(within(proposed).queryByText(/Review by/)).toBeNull();
     expect(
       within(deprecated).getByRole("link", { name: "Open the replacing term" }),
     ).toHaveAttribute("href", "/glossary/terms/term-7");

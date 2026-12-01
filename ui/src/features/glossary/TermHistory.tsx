@@ -10,7 +10,6 @@ import { DataTable, type Column } from "@/components/DataTable";
 import { PrincipalName } from "@/components/PrincipalName";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { EmptyState, NotAvailable, Skeleton } from "@/components/states";
-import { useCapabilities } from "@/features/access/useCapabilities";
 import { formatDateTime } from "@/features/folders/FolderOverview";
 import { problemOf } from "@/lib/unexpected";
 import { useTerm, useTermHistory } from "./api";
@@ -20,10 +19,17 @@ import {
   historyActionLabel,
   termFieldLabel,
 } from "./copy";
+import { useTermFolderCapabilities } from "./TermPage";
 import { ChangeBadge, DecisionFlags } from "./TermVersions";
 import styles from "./TermPage.module.css";
 
 const copy = glossaryCopy.history;
+
+// The events that set the review date; every other event only carries the date it left alone.
+const SETS_REVIEW_DATE = new Set([
+  "glossary_term.version_approved",
+  "glossary_term.review_confirmed",
+]);
 
 function Details({ item }: { item: GlossaryTermHistoryItem }) {
   const fields = item.changed_fields.map(termFieldLabel);
@@ -46,7 +52,7 @@ function Details({ item }: { item: GlossaryTermHistoryItem }) {
         selfApproved={item.self_approved}
         classificationLowered={item.classification_lowered}
       />
-      {item.review_by !== null ? (
+      {item.review_by !== null && SETS_REVIEW_DATE.has(item.action) ? (
         <span>{glossaryCopy.term.reviewByFact(formatDay(item.review_by))}</span>
       ) : null}
       {item.replaced_by_term_id !== null ? (
@@ -64,9 +70,7 @@ function Details({ item }: { item: GlossaryTermHistoryItem }) {
 
 export function TermHistory({ termId }: { termId: string }) {
   const term = useTerm(termId);
-  const caps = useCapabilities(term.data?.folder_id ?? null, {
-    enabled: term.data !== undefined,
-  });
+  const caps = useTermFolderCapabilities(term.data?.folder_id);
   const allowed = caps.can("glossary:read");
   const history = useTermHistory(termId, allowed);
 

@@ -16,6 +16,7 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { Skeleton } from "@/components/states";
 import { TabNav } from "@/components/Tabs";
 import { useCapabilities } from "@/features/access/useCapabilities";
+import { useFolderList } from "@/features/folders/api";
 import { isNotFound, problemOf } from "@/lib/unexpected";
 import { useTerm } from "./api";
 import { formatDay, glossaryCopy, todayIso } from "./copy";
@@ -31,6 +32,27 @@ export function isOverdue(reviewBy: string | null, today = todayIso()) {
   return reviewBy !== null && reviewBy < today;
 }
 
+/**
+ * The caller's capabilities in the term's folder, asked only when the caller can see that folder.
+ * A term from a folder above the caller's own (readable through approved terms) sits in a folder
+ * the capability check answers 404 for, and no role there gives the caller glossary:read: every
+ * role that holds it also reads the folder.
+ */
+export function useTermFolderCapabilities(folderId: string | undefined) {
+  const folders = useFolderList();
+  const visible =
+    folderId !== undefined &&
+    (folders.data?.folders.some((folder) => folder.id === folderId) ?? false);
+  const caps = useCapabilities(visible ? folderId : null, { enabled: visible });
+  return {
+    can: (permission: string) => visible && caps.can(permission),
+    isPending:
+      folderId === undefined ||
+      folders.isPending ||
+      (visible && caps.isPending),
+  };
+}
+
 export function TermPage({
   termId,
   children,
@@ -39,9 +61,7 @@ export function TermPage({
   children?: ReactNode;
 }) {
   const term = useTerm(termId);
-  const caps = useCapabilities(term.data?.folder_id ?? null, {
-    enabled: term.data !== undefined,
-  });
+  const caps = useTermFolderCapabilities(term.data?.folder_id);
   if (term.isError)
     return isNotFound(term.error) ? (
       <NotFound
@@ -109,12 +129,13 @@ function FactRow({ term }: { term: GlossaryTerm }) {
     <p className={styles.facts}>
       {facts.map((fact, index) => (
         <span key={`${String(index)}-${fact}`} className={styles.fact}>
-          {index > 0 ? (
+          {fact}
+          {/* The dot ends a fact, so a wrapped row never starts with one. */}
+          {index < facts.length - 1 ? (
             <span className={styles.separator} aria-hidden="true">
               ·
             </span>
           ) : null}
-          {fact}
         </span>
       ))}
     </p>

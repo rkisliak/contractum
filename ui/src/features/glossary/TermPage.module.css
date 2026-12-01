@@ -221,3 +221,16 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* Badges a phone shows inside the Version cell (their columns leave below 768px). */
+.phoneOnly {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .phoneOnly {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-1);
+  }
+}

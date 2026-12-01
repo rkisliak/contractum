@@ -193,7 +193,9 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   h1 under Home > Glossary with `TermBadges`, the fact row "Owner · Scope · Review by", notices
   only when they apply (a waiting change with "Open proposal" to the Versions comparison, Review
   overdue for an approved term, Deprecated), and a `TabNav` Overview, Versions, History (History
-  only with `glossary:read` in the term's folder). 404 renders `NotFound` with "Back to the
+  only with `glossary:read` in the term's folder). `useTermFolderCapabilities` asks
+  `/me/capabilities` for that folder only when it is in the caller's folder list: a term read from
+  a folder above the caller's own would answer 404, and no role there gives `glossary:read`. 404 renders `NotFound` with "Back to the
   glossary". Folder pages have no Terms tab: scope is a filter.
 - `TermOverview` (index route): Meaning (Lead 70ch, synonyms, "Examples (made-up values)"),
   Technical spec, Governance (classification with its meaning, PII, owner, scope, review by,
@@ -207,15 +209,18 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   `mustBe: 0` on 3.1.0, `synonyms` objects on 3.2.0 only, the unit as a custom property (`vendor`
   on 3.2.0), and the glossary `authoritativeDefinitions` link (`UNSAVED_TERM_ID` and major 1
   before the term exists). Never the physical type or name, never PII. `odcsPropertyYaml` writes
-  one `properties` item with the column-name comment; `OdcsColumnPreview` shows it in a `pre`.
+  one `properties` item with the column-name comment; `OdcsColumnPreview` shows it in a `pre`,
+  one block per YAML line with a hanging indent, so a long meaning wraps under its key.
 - `TermVersions` (`versions`, `?from=&to=` version ids): Version (rejected and withdrawn read
-  "Based on x.y", the reason on line 2), Change, State, Proposed by (from 1280px), Decided by
-  with `DecisionFlags` (from 768px), Date. The compare bar renders with two or more versions and
-  writes the URL on "Compare versions"; `TermDiff` compares two version rows (changed fields in
-  form order, list values marked Added or Removed, a table from 768px, Before and After blocks
+  "Based on x.y", the reason on line 2), Change and State (from 768px), Proposed by (from
+  1280px), Decided by with `DecisionFlags` (from 768px) and Date; below 768px the State, Change
+  and flag badges follow in the Version cell. The compare bar renders with two or more versions
+  and writes the URL on "Compare versions"; `TermDiff` compares two version rows (changed fields
+  in form order, list values marked Added or Removed, a table from 768px, Before and After blocks
   below).
-- `TermHistory` (`history`): When, Who, Action, Details from the allow-listed history; a caller
-  without `glossary:read` gets `NotAvailable` and no request.
+- `TermHistory` (`history`): When, Who, Action, Details from the allow-listed history (the review
+  date only on approvals and confirmations, which set it); a caller without `glossary:read` gets
+  `NotAvailable` and no request.
 
 ## Subscriber cards
 

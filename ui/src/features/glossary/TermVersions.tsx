@@ -117,17 +117,28 @@ export function TermVersions({
               {copy.reason(row.decision_reason)}
             </span>
           ) : null}
+          {/* Below 768px the State, Change and Decided by columns leave; their badges follow here. */}
+          <span className={styles.phoneOnly}>
+            <TermBadges state={row.state} />
+            <ChangeBadge change={row.change_type} />
+            <DecisionFlags
+              selfApproved={row.self_approved}
+              classificationLowered={row.classification_lowered}
+            />
+          </span>
         </span>
       ),
     },
     {
       id: "change",
       header: copy.change,
+      hideBelow: 768,
       cell: (row) => <ChangeBadge change={row.change_type} />,
     },
     {
       id: "state",
       header: copy.state,
+      hideBelow: 768,
       cell: (row) => <TermBadges state={row.state} />,
     },
     {

@@ -283,15 +283,32 @@ describe("Versions tab", () => {
     expect(within(rejected).getByRole("rowheader")).toHaveTextContent(
       "Based on 1.1Reason: Public is too open for a customer number.",
     );
-    expect(within(rejected).getByText("Breaking change")).toBeVisible();
-    expect(within(rejected).getByText("Rejected")).toBeVisible();
-    expect(within(rejected).getByText("Classification lowered")).toBeVisible();
-    expect(within(minor).getByRole("rowheader")).toHaveTextContent(/^1\.1$/);
-    expect(within(minor).getByText("Minor change")).toBeVisible();
-    expect(within(minor).getByText("Self-approved")).toBeVisible();
-    expect(within(first).getByText("New term")).toBeVisible();
-    expect(within(first).getByText("Superseded")).toBeVisible();
+    // At this width the Change and Decided by columns show each badge once; the phone copy in
+    // the Version cell is hidden.
+    const shownOnce = (row: HTMLElement, text: string) => {
+      const visible = within(row)
+        .getAllByText(text)
+        .filter((node) => getComputedStyle(node).display !== "none")
+        .filter((node) => !node.closest("[class*=phoneOnly]"));
+      expect(visible, text).toHaveLength(1);
+    };
+    shownOnce(rejected, "Breaking change");
+    shownOnce(rejected, "Rejected");
+    shownOnce(rejected, "Classification lowered");
+    expect(
+      within(minor).getByRole("rowheader").querySelector("span > span"),
+    ).toHaveTextContent(/^1\.1$/);
+    shownOnce(minor, "Minor change");
+    shownOnce(minor, "Self-approved");
+    shownOnce(first, "New term");
+    shownOnce(first, "Superseded");
     expect(within(first).queryByText("Self-approved")).toBeNull();
+    // The phone copy exists and stays hidden at this width.
+    const phone = within(minor)
+      .getAllByText("Minor change")
+      .find((node) => node.closest("[class*=phoneOnly]"));
+    expect(phone).toBeDefined();
+    expect(phone).not.toBeVisible();
   });
 
   it("leaves out the compare bar with one version", async () => {

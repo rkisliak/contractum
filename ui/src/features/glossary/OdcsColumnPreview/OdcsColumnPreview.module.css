@@ -1,5 +1,6 @@
-/* OdcsColumnPreview: the version switch and Copy YAML on one row, then the YAML. Tokens only. The
-   YAML wraps (pre-wrap) so a long meaning never makes the card scroll sideways on a phone. */
+/* OdcsColumnPreview: the version switch and Copy YAML on one row, then the YAML. Tokens only. Each
+   YAML line is a block at its own indentation with a hanging indent, so a long meaning wraps under
+   its key instead of at the left edge, and the card never scrolls sideways on a phone. */
 .preview {
   display: grid;
   gap: var(--spacing-4);
@@ -26,6 +27,18 @@
   line-height: var(--line-height-code);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.code {
+  display: grid;
+  font: inherit;
+}
+
+/* --indent is the line's leading spaces (set per line); continuation lines sit two columns in. */
+.line {
+  display: block;
+  padding-inline-start: calc((var(--indent, 0) + 2) * 1ch);
+  text-indent: -2ch;
 }
 
 .helper {

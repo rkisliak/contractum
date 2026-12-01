@@ -2,7 +2,9 @@
 
 This guide is for data engineers and pipeline owners who fetch published Contractum contracts and
 test their own data against them. It covers the command line, Python, pytest and CI. The client is
-read-only: it never writes to Contractum.
+read-only: it never writes to Contractum. The SDK and CLI do not read glossary terms: look a term
+up in the [web UI](ui-guide.md#glossary) or through the
+[glossary API](api-guide.md#use-the-business-glossary).
 
 The package is `contractum`, licensed under the Apache License 2.0 (see `clients/python/LICENSE`).
 The Contractum server keeps its own license. For every command and option, see the generated

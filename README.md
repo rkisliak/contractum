@@ -27,6 +27,9 @@ Contractum is one central place where data-engineering teams write, version and 
   also tests your own data against a contract.
 - **Subscribers** hear about contract changes by webhook or email. Administrators set up outgoing
   mail in the web app, through an SMTP server or Microsoft Graph.
+- **A business glossary** keeps agreed business terms, with their meaning and technical spec, in the
+  folder tree. A second person with the `data_steward` role, or a Global admin, approves every term
+  version, and each version stays at a stable address. See [the glossary in the UI guide](docs/user/ui-guide.md#glossary).
 - **Every change and every access refusal** is audited, and so is each read of a contract document.
 
 Sign-in works with Microsoft Entra ID or local accounts. Each person sees only the folders, contracts
@@ -64,7 +67,8 @@ and actions their roles allow.
   it uses changes.
 - [API guide](docs/user/api-guide.md): sign-in, URLs, errors, paging and versions for direct API calls.
 - [Writing rules](docs/user/writing-rules.md): rule sets for Policy Managers.
-- [UI guide](docs/user/ui-guide.md): a tour of the web UI screens by role.
+- [UI guide](docs/user/ui-guide.md): a tour of the web UI screens by role, the business glossary
+  included.
 
 ### Administrators
 

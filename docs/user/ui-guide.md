@@ -197,7 +197,8 @@ To compare two versions:
 The comparison lists only the fields that changed. In a list, such as the synonyms, each value only
 one version has is marked **Added** or **Removed**. The page address keeps both versions, so you
 can send the comparison to a colleague. **Open proposal** on a waiting change opens the same
-comparison, or its review page if you may approve it. With only one version there is nothing to compare, so the compare bar is not shown.
+comparison, or its review page if you may approve it. With only one version there is nothing to
+compare, so the compare bar is not shown.
 
 ### See who changed a term
 
@@ -272,16 +273,17 @@ approves it.
 ## Glossary approvers: the review queue
 
 The admin of an organization, project or team, or a Global admin, gives the **Data steward** role
-at a folder, on the folder's **Access** tab. The role approves and rejects the glossary terms proposed in that folder
-and below. It also reads every contract there. A Global admin approves everywhere.
+at a folder, on the folder's **Access** tab. The role approves and rejects the glossary terms
+proposed in that folder and below. It also reads every contract there. A Global admin approves
+everywhere.
 
 ### See what waits for you
 
 If you may approve terms anywhere, the navigation panel shows **Review queue** under **Glossary**.
-A count beside it gives the number of proposals waiting for you, up to **99+**. With nothing to review, it
-shows no count. When the navigation panel is closed, a dot on the **Glossary** icon in the rail
-says that proposals are waiting. The count refreshes every minute and when you come back to the
-window.
+A count beside it gives the number of proposals waiting for you, up to **99+**. With nothing to
+review, it shows no count. When the navigation panel is closed, a dot on the **Glossary** icon in
+the rail says that proposals are waiting. The count refreshes every minute and when you come back
+to the window.
 
 **Review queue** lists the waiting proposals, oldest first. Each row shows:
 
@@ -302,8 +304,8 @@ apply:
 
 - **You proposed this change**: a Global admin may approve their own proposal, and the approval is
   flagged in the audit log.
-- **This lowers the classification** names the old and new level, and the personal data flag when
-  it is turned off. Only a Global admin can approve such a change, and the approval is always
+- **This lowers the classification** names the old and new level, and the personal data flag if
+  the change turns it off. Only a Global admin can approve such a change, and the approval is always
   flagged. Anyone else who reviews it sees **Approve version** turned off, with the reason on hover
   or focus, and can still reject it.
 - On your own proposal, if you are not a Global admin, a notice says another approver must decide
@@ -327,6 +329,11 @@ Select **Approve version** to open the approval:
 
 Select **Reject proposal** to reject it. The reason is required, up to 1,000 characters, and the
 proposer reads it, so say what to change. After either decision you return to the queue.
+
+If the dialog says someone already decided the proposal, select **Reload proposal** to see the
+result. Approving and rejecting need an interactive sign-in to the web app: an access token or an
+API key cannot decide a proposal. The server checks every decision again, so a button the page
+shows never lets you do more than your role allows.
 
 ## Editors: write and publish contracts
 
@@ -423,7 +430,8 @@ everything.
   service account, and your own effective access. Organization and Team folders also have a switch
   that blocks inherited access. It never stops mandatory rule sets. The role list includes
   **Data steward**: someone who reviews and approves glossary terms in the folder and below, and
-  reads every contract there.
+  reads every contract there. [Glossary approvers](#glossary-approvers-the-review-queue) describes their
+  review queue.
 - **Users**: local users (create one with an initial password) and registered Entra users.
 - **Groups**: local groups and registered Entra groups, with their members.
 - **Service accounts**: accounts for pipelines, with up to two active keys each, so you can rotate a

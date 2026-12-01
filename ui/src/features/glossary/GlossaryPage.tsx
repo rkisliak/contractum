@@ -1,7 +1,7 @@
 // /glossary/terms: the terms the caller may see, as a search-first dictionary table. One toolbar
 // row (`role="search"`): Search terms (300 ms debounce, at most 200 characters), State,
 // Classification, PII, Scope and Owner, and "Clear filters" only while something differs from the
-// default. Below it the table. Every control writes its typed search param and
+// default. Below it the A-Z strip, then the table. Every control writes its typed search param and
 // keeps the others, so a view can be bookmarked and shared. Below 768px the five filters move into
 // a "Filters" drawer beside the search box. Scope is a filter here, never a folder tree.
 import { SlidersHorizontal } from "lucide-react";
@@ -17,6 +17,7 @@ import {
   type PickedPrincipal,
 } from "@/features/admin/PrincipalPicker";
 import { FolderSelect } from "@/features/folders/FolderSelect";
+import { AlphabetFilter } from "./AlphabetFilter";
 import { useTermList } from "./api";
 import {
   CLASSIFICATIONS,
@@ -338,6 +339,7 @@ export function GlossaryPage({
             </div>
           </form>
         </div>
+        <AlphabetFilter search={search} letters={list.firstPage?.letters} />
         <TermTable
           list={list}
           filtered={filtered}

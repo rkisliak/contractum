@@ -642,6 +642,23 @@ const pairs: Pair[] = [
     dark: 5.62,
     use: "active nav item and current tree row",
   },
+  {
+    // Disabled text is exempt from SC 1.4.3; the letters still meet 4.5:1 so they stay readable.
+    fg: "body-subtle",
+    bg: "surface-page",
+    needs: 4.5,
+    light: 4.63,
+    dark: 7.93,
+    use: "disabled A-Z letters of the Glossary on the page canvas",
+  },
+  {
+    fg: "white",
+    bg: "brand",
+    needs: 4.5,
+    light: 8.82,
+    dark: 5.25,
+    use: "selected A-Z letter of the Glossary",
+  },
 ];
 
 describe("Measured contrast, WCAG 2.2, both themes", () => {

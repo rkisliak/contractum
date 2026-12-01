@@ -117,21 +117,26 @@ ones. It never shows a total.
 
 To narrow the list, use the filters next to the search box:
 
-- **State**: **Approved** by default. Choose **Deprecated** or **Any state** to see more. If you can
-  read proposals, you can also choose **Proposed** or **Rejected**.
-- **Classification**: one of the four levels, from **Public** to **Restricted**.
-- **PII**: **PII only** or **No PII**.
-- **Scope**: the folder a term belongs to. **Company-wide** means the terms at Root.
-- **Owner**: type at least two letters of a person or group name, then pick one.
+- **State** shows approved terms by default. Choose **Deprecated** or **Any state** to see more.
+  If you can read proposals, you can also choose **Proposed** or **Rejected**.
+- **Classification** picks one of the four levels, from **Public** to **Restricted**.
+- **PII** shows **PII only** or **No PII**.
+- **Scope** picks the folder a term belongs to. **Company-wide** means the terms at Root.
+- **Owner** finds a person or group: type at least two letters of the name, then pick one.
+
+Under the filters, the A-Z strip narrows the list to terms whose name starts with one letter.
+**All** removes the letter, and **#** stands for names that start with a digit or another sign. A
+letter with no term you can see under the current filters is grey and cannot be selected. The
+letter combines with your search and the filters.
 
 The filters apply at once, and **Clear filters** resets them. They are part of the page address, so
 you can bookmark a filtered list or send its link to a colleague. On a phone, select **Filters**
 to open them, then **Show results**.
 
-Each term carries badges with a word and an icon, so they never rely on colour alone: its state, its
-classification, **PII** when the term holds personal data, and **Review overdue** when its owner
-has not confirmed it by its review date. On a narrow screen the type and scope columns are left
-out, and on a phone the classification badges move under the term name.
+Each term carries badges with a word and an icon, so they never rely on color alone. They show the
+state and the classification. **PII** marks a term that holds personal data. **Review overdue**
+means the owner has not confirmed the term by its review date. On a narrow screen the type and
+scope columns are left out, and on a phone the classification badges move under the term name.
 
 The term page shows the term name as its title and the full meaning under **Meaning**.
 

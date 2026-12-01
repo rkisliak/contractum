@@ -406,6 +406,9 @@ class GlossaryCandidateKey(ContractsBase):
     """Which candidate owns a (partition, key, type family); a rescan files under that owner."""
 
     __tablename__ = "glossary_candidate_key"
+    # Derived data the detector rebuilds from published contracts: no event, nothing to snapshot.
+    __audit_event_required__: ClassVar[bool] = False
+    __audit_fields__: ClassVar[tuple[str, ...]] = ()
     __table_args__ = (
         UniqueConstraint(
             "partition_folder_id",
@@ -429,6 +432,15 @@ class GlossaryCandidateUpload(ContractsBase):
     """One uploaded candidate source (a column inventory): who, where, hash and row count."""
 
     __tablename__ = "glossary_candidate_upload"
+    # The upload's event snapshot: metadata only, never a column name, type or comment.
+    __audit_fields__: ClassVar[tuple[str, ...]] = (
+        "id",
+        "folder_id",
+        "partition_folder_id",
+        "uploaded_by",
+        "content_sha256",
+        "rows",
+    )
     __table_args__ = (
         CheckConstraint("rows >= 0", name="rows_not_negative"),
         Index("ix_glossary_candidate_upload_folder_id", "folder_id"),
@@ -453,6 +465,9 @@ class GlossaryCandidateEvidence(ContractsBase):
     """
 
     __tablename__ = "glossary_candidate_evidence"
+    # Derived data the detector rebuilds from published contracts: no event, nothing to snapshot.
+    __audit_event_required__: ClassVar[bool] = False
+    __audit_fields__: ClassVar[tuple[str, ...]] = ()
     __table_args__ = (
         CheckConstraint(_sql_in("source", EVIDENCE_SOURCES), name="source_known"),
         CheckConstraint(
@@ -499,6 +514,9 @@ class GlossaryDetectScan(ContractsBase):
     """The detector's watermark: the Latest version it last scanned, per contract."""
 
     __tablename__ = "glossary_detect_scan"
+    # Derived data the detector rebuilds from published contracts: no event, nothing to snapshot.
+    __audit_event_required__: ClassVar[bool] = False
+    __audit_fields__: ClassVar[tuple[str, ...]] = ()
 
     contract_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     version_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
@@ -511,6 +529,9 @@ class GlossaryDetectPartition(ContractsBase):
     """A partition whose evidence changed since it was last clustered (``dirty``)."""
 
     __tablename__ = "glossary_detect_partition"
+    # Derived data the detector rebuilds from published contracts: no event, nothing to snapshot.
+    __audit_event_required__: ClassVar[bool] = False
+    __audit_fields__: ClassVar[tuple[str, ...]] = ()
 
     partition_folder_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     dirty: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))

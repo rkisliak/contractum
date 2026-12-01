@@ -77,6 +77,12 @@ GLOSSARY_TABLES = frozenset(
         "glossary_term_key",
         "glossary_abbreviation",
         "glossary_notice_dismissal",
+        "glossary_candidate",
+        "glossary_candidate_key",
+        "glossary_candidate_upload",
+        "glossary_candidate_evidence",
+        "glossary_detect_scan",
+        "glossary_detect_partition",
     }
 )
 

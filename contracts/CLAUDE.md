@@ -47,7 +47,16 @@ serves them back, byte for byte.
   (`glossary:list`, then `visibility.is_term_visible`; a hidden term raises
   `recorded_refusal(request, visibility.decisive_permission(term), term.folder_id)`).
 - Change proposals `POST /terms/{term_id}/proposals` and the no-write
-  `POST /terms/{term_id}/change-check` (both `glossary:propose` at `term_folder`).
+  `POST /terms/{term_id}/change-check` (both `glossary:propose` at `term_folder`). The proposal
+  route also proposes a rejected or withdrawn never-approved term again (`propose_again`, same
+  term id, a new-term version 1.0, event `proposed`); the change check answers 409
+  `term-not-approved` for it.
+- Decisions: reject `POST /proposals/{version_id}/reject` (`glossary:approve` at
+  `proposal_folder`, interactive only, body `{reason}` 1-1000 characters), withdraw
+  `POST /proposals/{version_id}/withdraw` (`glossary:propose` at `proposal_folder`, proposer only,
+  else 403 `proposal-not-yours`) and deprecate `POST /terms/{term_id}/deprecate`
+  (`glossary:deprecate` at `term_folder`, optional `replaced_by_term_id`). There is no delete
+  route.
 - `glossary/compat.py`: the term's own change classifier, apart from `dc_odcs.diff`. `RULES` maps
   every content column of `GlossaryTermVersion` to `minor` or `breaking` (a completeness test in
   `tests/unit/test_glossary_compat.py` fails on a column without a rule); `classify(base,
@@ -63,6 +72,17 @@ serves them back, byte for byte.
   `change-type-too-low`; the final number follows the current approved version, which becomes
   superseded), the review date (`review_date`, 12 months by default), `resolve_version_ref` and
   `stable_url`.
+  - Every decision starts with `locked_proposal` (term lock, version re-read, 409
+    `term-proposal-decided`). `reject_proposal` applies the four-eyes rule (403
+    `self-approval-refused` without `glossary:approve-own`) but not the downgrade rule, and stores
+    the reason in `decision_reason` only (never in the event). `withdraw_proposal` records no
+    decider. A never-approved term follows its proposal to `rejected` or `withdrawn`; an approved
+    term stays approved and its pending slot is free.
+  - `deprecate_term` locks the term and the successor in id order; a deprecated term is a no-op
+    with no event; not approved is 409 `term-not-approved`, a pending proposal 409
+    `term-has-pending-proposal`; the successor must be another approved term the caller sees
+    (`is_term_visible` with scopes read before the lock), else one 422 at
+    `/body/replaced_by_term_id`. A deprecated term keeps resolving and no longer reserves its name.
   - The owner is checked by `check_owner`: the caller itself, or a typed id
     `RemoteAuthorizer.known_principals` confirms; else 422 at `/body/owner`, 503 on an outage.
 - `glossary/visibility.py`: `load_term_scopes` asks `accessible_folders_with_ancestors` for
@@ -416,7 +436,8 @@ lint-imports` enforces it.
 - Route policy walker: `contracts/tests/unit/test_route_policies.py`.
 - Glossary: `contracts/tests/integration/test_glossary_tracer.py` (propose, approve, ancestor
   visibility, four eyes, events), `test_glossary_change.py` (change proposals, numbering, the
-  change check, one pending proposal, downgrade authority), `test_glossary_search.py` (matching,
+  change check, one pending proposal, downgrade authority), `test_glossary_lifecycle.py` (reject,
+  withdraw, propose again, deprecate, no delete), `test_glossary_search.py` (matching,
   filters, letters, cursors), `test_glossary_visibility_property.py` (list and single reads equal
   the access oracle), `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_compat.py` and
   `test_glossary_cursor.py`; through the gateway, `bash scripts/e2e.sh tests/e2e/test_gateway.py

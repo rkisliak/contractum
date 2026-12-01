@@ -1238,6 +1238,44 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     version 1.0. A change gets the number after the current approved version: `x.y+1` for minor,
     `x+1.0` for breaking. The current version becomes `superseded`. Audit
     `glossary_term.version_approved`.
+- `POST /api/v1/glossary/proposals/{version_id}/reject`
+  - The same policy as approve. Data Stewards and the Global admin reject, with an interactive
+    sign-in only. A token or key gets 403 `interactive-session-required`.
+  - JSON body `{reason}`: 1 to 1000 characters after trimming, line breaks allowed, no other
+    control character. A missing, empty or longer reason is 422 at `/body/reason`.
+  - Rejecting one's own proposal is 403 `self-approval-refused`, unless the caller holds
+    `glossary:approve-own`. A lowered classification does not stop a rejection.
+  - The term row is locked first, then the version is read again. A proposal that is no longer
+    pending is 409 `term-proposal-decided`. An archived folder is 409 `folder-archived`.
+  - The version becomes `rejected` with `decided_by`, `decided_at` and the reason. A
+    never-approved term becomes `rejected`; an approved term stays `approved`, and its pending
+    slot is free again. Audit `glossary_term.version_rejected`, without the reason.
+- `POST /api/v1/glossary/proposals/{version_id}/withdraw`
+  - Checked at the term's folder (`glossary:propose`). A caller who cannot propose there gets
+    the uniform 404.
+  - No body. Only the proposer may withdraw: anyone else, the Global admin included, gets 403
+    `proposal-not-yours`.
+  - The same lock and 409 `term-proposal-decided` as approve. An archived folder is 409
+    `folder-archived`.
+  - The version becomes `withdrawn`, with no decider. A never-approved term becomes `withdrawn`;
+    an approved term stays `approved` and takes a new proposal. Audit
+    `glossary_term.proposal_withdrawn`.
+- `POST /api/v1/glossary/terms/{term_id}/deprecate`
+  - Checked at the term's folder (`glossary:deprecate`), held by Data Stewards and the Global
+    admin. An editor gets 403, a reader and an unknown term the uniform 404.
+  - Optional body `{replaced_by_term_id}`. The successor must be another approved term the
+    caller can see. An unknown, hidden, unapproved or same term is one 422 at
+    `/body/replaced_by_term_id`, so a hidden term looks like a missing one. The caller's scopes
+    are read before any lock.
+  - The term row (and the successor's) is locked in id order. A deprecated term answers 200 and
+    changes nothing, with no event. A term that is not approved is 409 `term-not-approved`; one
+    with a pending proposal is 409 `term-has-pending-proposal`. An archived folder is 409
+    `folder-archived`.
+  - The term becomes `deprecated` with `deprecated_at`, `deprecated_by` and the successor. It is
+    terminal and never deleted: `GET /terms/{term_id}` and the stable address keep answering. It
+    no longer reserves its name or synonyms. Audit `glossary_term.deprecated`, whose `after`
+    carries `replaced_by_term_id`.
+- No route deletes a term: `DELETE /api/v1/glossary/terms/{term_id}` is 405.
 - `POST /api/v1/glossary/terms/{term_id}/proposals`
   - Checked at the term's folder (`glossary:propose`). A reader of the folder gets 403, anyone
     else and an unknown term the uniform 404.
@@ -1245,8 +1283,9 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     part of it: a term never moves.
   - The term row is locked first. A deprecated term is 409 `term-deprecated`. A term with a
     pending proposal, including a new term's first one, is 409 `term-has-pending-proposal`. The
-    partial unique index on pending versions answers the same 409. Any other term that is not
-    approved is 409 `term-not-approved`.
+    partial unique index on pending versions answers the same 409. A rejected or withdrawn term
+    that was never approved is proposed again: see below. Any other term that is not approved is
+    409 `term-not-approved`.
   - The server classifies the change against the current approved version. Breaking: logical
     type, format, unit, classification, PII, and an allowed value added or removed. Minor: name,
     meaning, synonyms, examples, related terms and owner. Lists compare as sets. Content equal to
@@ -1256,8 +1295,13 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
   - 201 with `Location: /api/v1/glossary/terms/{term_id}`. The term stays `approved`; its
     `proposal` carries the provisional number, `computed_change` and `reason_codes`. Audit
     `glossary_term.version_proposed`, whose `after` lists `changed_fields` by name only.
+  - Proposing again: for a rejected or withdrawn term that was never approved, the body is a new
+    proposal on the same term id. The term is `proposed` again, the version is a new-term
+    proposal with the provisional number 1.0 and no classification, and search finds the new
+    name. Audit `glossary_term.proposed`, whose `before` shows the old state.
 - `POST /api/v1/glossary/terms/{term_id}/change-check`
-  - The same policy, body and state checks as a change proposal, without the owner check.
+  - The same policy, body and state checks as a change proposal, without the owner check. A
+    rejected or withdrawn term is 409 `term-not-approved`: proposing it again is not a change.
   - Answers `{change, reason_codes, classification_lowered, provisional_version}`. No row, no
     lock and no event.
 - `GET /api/v1/glossary/terms`

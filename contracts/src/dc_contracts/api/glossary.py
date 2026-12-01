@@ -1,9 +1,11 @@
 """Business glossary routes: ``/api/v1/glossary`` (the second public prefix contracts owns).
 
 Writes check their permission at a folder: ``glossary:propose`` at the path folder or at the
-term's folder (change proposals and the no-write change check) and ``glossary:approve``
-(interactive only) at the proposal's folder, so a caller who may not read the folder gets the same
-404 as for an unknown id. Single reads by id pass the principal-level ``glossary:list`` gate and
+term's folder (change proposals, proposing a rejected or withdrawn term again, and the no-write
+change check), ``glossary:approve`` (interactive only) at the proposal's folder to approve or
+reject, ``glossary:propose`` there to withdraw one's own proposal, and ``glossary:deprecate`` at
+the term's folder, so a caller who may not read the folder gets the same 404 as for an unknown
+id. No route deletes a term. Single reads by id pass the principal-level ``glossary:list`` gate and
 then the visibility rule of ``dc_contracts.glossary.visibility``: a hidden term answers the 404 of
 an unknown one, recorded as a refusal by identity.
 
@@ -28,6 +30,7 @@ from dc_core.policy import PolicyRouter
 from dc_core.problems import ProblemError
 from fastapi import Depends, Path, Query, Request, Response
 from pydantic import (
+    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -55,16 +58,19 @@ from dc_contracts.glossary.service import (
     TermContent,
     approve_proposal,
     check_owner,
+    deprecate_term,
     load_version,
     not_found,
     plan_change,
     proposal_folder,
     propose_change,
     propose_term,
+    reject_proposal,
     resolve_version_ref,
     stable_url,
     term_folder,
     utc_today,
+    withdraw_proposal,
 )
 from dc_contracts.glossary.visibility import (
     can_read_proposals,
@@ -85,6 +91,7 @@ ALLOWED_VALUE_MAX_CHARS = 200
 FORMAT_MAX_CHARS = 64
 UNIT_MAX_CHARS = 32
 OWNER_ID_MAX_CHARS = 200
+REJECT_REASON_MAX_CHARS = 1000
 # "<major>.<minor>" with two 9-digit numbers is 19 characters; longer refs are never valid.
 VERSION_REF_MAX_CHARS = 19
 
@@ -125,6 +132,20 @@ def _iso_text_only(value: object) -> object:
 
 
 IsoDate = Annotated[date, BeforeValidator(_iso_text_only)]
+
+
+def _no_control_characters(value: str) -> str:
+    """A reason is plain text: line breaks are kept, other control characters are refused."""
+    if any(ord(char) < 32 and char != "\n" or ord(char) == 127 for char in value):
+        raise ValueError("must not contain control characters other than line breaks")
+    return value
+
+
+RejectReason = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=REJECT_REASON_MAX_CHARS),
+    AfterValidator(_no_control_characters),
+]
 
 
 class GlossaryOwnerIn(BaseModel):
@@ -176,6 +197,24 @@ class GlossaryApproveIn(BaseModel):
 
     review_by: IsoDate | None = None
     change_type: ChangeType | None = None
+
+
+class GlossaryRejectIn(BaseModel):
+    """Why the proposal is rejected (1 to 1000 characters). The proposer sees it on the version;
+    the audit event never carries it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: RejectReason
+
+
+class GlossaryDeprecateIn(BaseModel):
+    """Optional successor: another approved term you can see, shown to readers of the deprecated
+    term."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    replaced_by_term_id: uuid.UUID | None = None
 
 
 class GlossaryChangeCheckOut(BaseModel):
@@ -468,6 +507,118 @@ async def approve_glossary_proposal(
     return _term_out(term, version, None)
 
 
+@router.post(
+    "/proposals/{version_id}/reject",
+    summary="Reject a glossary term proposal",
+    response_model=GlossaryTermOut,
+    dependencies=[require("glossary:approve", target=proposal_folder)],
+    responses={
+        403: {
+            "description": "Not a data steward here, an access token instead of a sign-in, or "
+            "the caller's own proposal"
+        },
+        404: {"description": "Proposal not found, or not visible to the caller"},
+        409: {"description": "The proposal was already decided, or the folder is archived"},
+        422: {"description": "The reason is missing, empty or longer than 1000 characters"},
+    },
+)
+async def reject_glossary_proposal(
+    version_id: uuid.UUID,
+    body: GlossaryRejectIn,
+    request: Request,
+    uow: UnitOfWorkDep,
+) -> GlossaryTermOut:
+    """Reject a pending proposal with a reason the proposer sees. A never-approved term becomes
+    rejected and can be proposed again; an approved term keeps its approved version."""
+    decision = current_decision(request)
+    if decision.folder is not None and decision.folder.archived:
+        raise _archived()
+    term, _ = await reject_proposal(
+        uow,
+        version_id,
+        actor_id=uow.actor.id,
+        may_decide_own="glossary:approve-own" in decision.permissions,
+        reason=body.reason,
+    )
+    current = await load_version(uow.session, term.current_version_id)
+    await uow.commit()
+    return _term_out(term, current, None)
+
+
+@router.post(
+    "/proposals/{version_id}/withdraw",
+    summary="Withdraw your own glossary term proposal",
+    response_model=GlossaryTermOut,
+    dependencies=[require("glossary:propose", target=proposal_folder)],
+    responses={
+        403: {
+            "description": "The caller may read the folder but not propose there, or the "
+            "proposal is someone else's"
+        },
+        404: {"description": "Proposal not found, or not visible to the caller"},
+        409: {"description": "The proposal was already decided, or the folder is archived"},
+    },
+)
+async def withdraw_glossary_proposal(
+    version_id: uuid.UUID,
+    request: Request,
+    uow: UnitOfWorkDep,
+) -> GlossaryTermOut:
+    """Take back your own pending proposal (a new term or a change). A never-approved term
+    becomes withdrawn and can be proposed again; a change frees the term for a new proposal."""
+    decision = current_decision(request)
+    if decision.folder is not None and decision.folder.archived:
+        raise _archived()
+    term, _ = await withdraw_proposal(uow, version_id, actor_id=uow.actor.id)
+    current = await load_version(uow.session, term.current_version_id)
+    await uow.commit()
+    return _term_out(term, current, None)
+
+
+@router.post(
+    "/terms/{term_id}/deprecate",
+    summary="Deprecate a glossary term",
+    response_model=GlossaryTermOut,
+    dependencies=[require("glossary:deprecate", target=term_folder)],
+    responses={
+        403: {"description": "The caller may read the term's folder but not deprecate there"},
+        404: {"description": "Term not found, or not visible to the caller"},
+        409: {
+            "description": "The term is not approved or has an open proposal, or the folder is "
+            "archived"
+        },
+        422: {"description": "The successor is not another approved term you can see"},
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def deprecate_glossary_term(
+    term_id: uuid.UUID,
+    request: Request,
+    uow: UnitOfWorkDep,
+    body: GlossaryDeprecateIn | None = None,
+) -> GlossaryTermOut:
+    """Deprecate an approved term for good, optionally naming its successor. It keeps answering
+    at its address, frees its name and synonyms, and is never deleted. Deprecating a deprecated
+    term changes nothing."""
+    decision = current_decision(request)
+    if decision.folder is not None and decision.folder.archived:
+        raise _archived()
+    replaced_by = body.replaced_by_term_id if body is not None else None
+    # The caller's scopes are read before any lock, so no identity call happens under it.
+    scopes = await load_term_scopes(request) if replaced_by is not None else None
+    term, changed = await deprecate_term(
+        uow,
+        term_id,
+        actor_id=uow.actor.id,
+        replaced_by=replaced_by,
+        is_visible=lambda successor: scopes is not None and is_term_visible(successor, scopes),
+    )
+    current = await load_version(uow.session, term.current_version_id)
+    if changed:
+        await uow.commit()
+    return _term_out(term, current, None)
+
+
 _CHANGE_RESPONSES: dict[int | str, dict[str, object]] = {
     403: {"description": "The caller may read the term's folder but not propose there"},
     404: {"description": "Term not found, or not visible to the caller"},
@@ -481,7 +632,7 @@ _CHANGE_RESPONSES: dict[int | str, dict[str, object]] = {
 
 @router.post(
     "/terms/{term_id}/proposals",
-    summary="Propose a change to a glossary term",
+    summary="Propose a change to a glossary term, or propose it again",
     status_code=201,
     response_model=GlossaryTermOut,
     dependencies=[require("glossary:propose", target=term_folder)],
@@ -501,7 +652,8 @@ async def propose_glossary_change(
     response: Response,
     uow: UnitOfWorkDep,
 ) -> GlossaryTermOut:
-    """Propose a new version of an approved term; the server classifies it minor or breaking."""
+    """Propose a new version of an approved term; the server classifies it minor or breaking. A
+    rejected or withdrawn term that was never approved is proposed again here, as a new term."""
     facts = current_decision(request).folder
     if facts is not None and facts.archived:
         raise _archived()

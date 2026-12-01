@@ -415,7 +415,8 @@ async def test_change_proposals_need_an_approved_term_and_the_proposer_rights(
                 409,
                 "term-has-pending-proposal",
             )
-        # A rejected never-approved term is not approved.
+        # A rejected never-approved term takes no change check; a proposal proposes it again as
+        # a new term (test_glossary_lifecycle.py covers that path through the reject route).
         sql(
             stack.contracts_db_url,
             "UPDATE glossary_term_version SET state = 'rejected' WHERE term_id = %s",
@@ -427,10 +428,14 @@ async def test_change_proposals_need_an_approved_term_and_the_proposer_rights(
             pending_id,
         )
         assert_problem(
-            await post(stack, f"/terms/{pending_id}/proposals", editor, change),
+            await post(stack, f"/terms/{pending_id}/change-check", editor, change),
             409,
             "term-not-approved",
         )
+        again = await post(stack, f"/terms/{pending_id}/proposals", editor, change)
+        assert again.status_code == 201, again.text
+        assert again.json()["state"] == "proposed"
+        assert again.json()["proposal"]["change_type"] == "new"
         # A deprecated term cannot change.
         sql(
             stack.contracts_db_url,
@@ -448,7 +453,8 @@ async def test_change_proposals_need_an_approved_term_and_the_proposer_rights(
             "UPDATE glossary_term SET state = 'approved' WHERE id = %s",
             term_id,
         )
-        assert len(outbox(stack, sql)) == events_before + 1  # only the "Cart" proposal
+        # Only the "Cart" proposal and its proposal again.
+        assert len(outbox(stack, sql)) == events_before + 2
 
         # An archived folder is read-only.
         archived = await stack.identity.post(

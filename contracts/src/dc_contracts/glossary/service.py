@@ -14,6 +14,12 @@ the current approved version. A proposal that lowers the classification (a lower
 to no) is flagged, and only a holder of ``glossary:approve-downgrade`` (the Global admin) approves
 it.
 
+A pending proposal ends in one decision: approved, rejected with a reason by an approver (the
+reason stays on the version row, never in the event), or withdrawn by its proposer. A rejected or
+withdrawn never-approved term can be proposed again on the same term id. An approved term is never
+deleted: it can only be deprecated (terminal), optionally naming an approved successor; it keeps
+answering at its stable address and no longer reserves its name or synonyms.
+
 ``/api/v1/glossary/terms/<id>/versions/<major>`` is the stable address later written into
 contracts: ``<major>`` resolves to the newest approved or superseded minor of that major, and
 ``<major>.<minor>`` to exactly that version. Nothing else resolves.
@@ -32,7 +38,7 @@ import hashlib
 import json
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Protocol, runtime_checkable
@@ -58,10 +64,13 @@ from dc_contracts.glossary.compat import (
     next_number,
 )
 from dc_contracts.glossary.events import (
+    PROPOSAL_WITHDRAWN,
     TERM_AGGREGATE,
+    TERM_DEPRECATED,
     TERM_PROPOSED,
     VERSION_APPROVED,
     VERSION_PROPOSED,
+    VERSION_REJECTED,
 )
 from dc_contracts.glossary.keys import rebuild_term_keys
 from dc_contracts.glossary.models import (
@@ -239,28 +248,14 @@ async def propose_term(
     )
     session.add(term)
     await session.flush()
-    version = GlossaryTermVersion(
-        term_id=term.id,
-        name=content.name,
-        meaning=content.meaning,
-        logical_type=content.logical_type,
-        format=content.format,
-        unit=content.unit,
-        classification=content.classification,
-        pii=content.pii,
-        owner_type=content.owner_type,
-        owner_id=content.owner_id,
-        synonyms=list(content.synonyms),
-        examples=list(content.examples),
-        allowed_values=list(content.allowed_values),
-        related_term_ids=list(content.related_term_ids),
+    version = _new_version(
+        term.id,
+        content,
+        actor_id=actor_id,
         major=1,
         minor=0,
-        state="proposed",
-        content_sha256=content.digest(),
         change_type="new",
         computed_change="new",
-        proposed_by=actor_id,
     )
     session.add(version)
     await session.flush()
@@ -342,8 +337,10 @@ async def plan_change(
 
     A deprecated term is 409 ``term-deprecated``; a term with a pending proposal (a never-approved
     one included) is 409 ``term-has-pending-proposal``; any other term that is not approved is 409
-    ``term-not-approved``. Content equal to the current approved version is a 422: a proposal
-    must change something. Writes nothing, so the change check uses it as it is.
+    ``term-not-approved`` (a rejected or withdrawn never-approved term is proposed again through
+    ``propose_again`` instead, never classified). Content equal to the current approved version
+    is a 422: a proposal must change something. Writes nothing, so the change check uses it as
+    it is.
     """
     name_key_of(content.name)
     if term.state == "deprecated":
@@ -361,23 +358,12 @@ async def plan_change(
     return ChangePlan(base=base, classification=classification, major=major, minor=minor)
 
 
-async def propose_change(
-    uow: UnitOfWork, term_id: uuid.UUID, content: TermContent, *, actor_id: str
-) -> tuple[GlossaryTerm, GlossaryTermVersion, GlossaryTermVersion]:
-    """Propose a change to an approved term; one ``version_proposed`` event.
-
-    Locks the term first, so the one-pending-proposal check and the insert cannot interleave with
-    another proposer (the partial unique index is the backstop, mapped to the same 409). Returns
-    the term, its current approved version and the new proposal. The event names the changed
-    fields, never their values.
-    """
-    session = uow.session
-    term = await locked_term(session, term_id)
-    plan = await plan_change(session, term, content)
-    verdict = plan.classification
-    before = term_snapshot(term)
-    version = GlossaryTermVersion(
-        term_id=term.id,
+def _new_version(
+    term_id: uuid.UUID, content: TermContent, *, actor_id: str, **decision: Any
+) -> GlossaryTermVersion:
+    """A pending version row with ``content``; ``decision`` sets the number and change columns."""
+    return GlossaryTermVersion(
+        term_id=term_id,
         name=content.name,
         meaning=content.meaning,
         logical_type=content.logical_type,
@@ -391,19 +377,18 @@ async def propose_change(
         examples=list(content.examples),
         allowed_values=list(content.allowed_values),
         related_term_ids=list(content.related_term_ids),
-        major=plan.major,
-        minor=plan.minor,
         state="proposed",
-        base_version_id=plan.base.id,
         content_sha256=content.digest(),
-        change_type=verdict.change,
-        computed_change=verdict.change,
-        reason_codes=list(verdict.reason_codes),
-        classification_lowered=verdict.lowered,
         proposed_by=actor_id,
+        **decision,
     )
-    session.add(version)
-    # No SAVEPOINT (see repo.create_contract): a mapped 409 aborts the unit of work.
+
+
+async def _flush_proposal(session: AsyncSession) -> None:
+    """Flush a new proposal; the pending-proposal index answers 409 like the locked check.
+
+    No SAVEPOINT (see repo.create_contract): a mapped 409 aborts the unit of work.
+    """
     try:
         await session.flush()
     except IntegrityError as exc:
@@ -411,6 +396,88 @@ async def propose_change(
         if mapped is not None:
             raise mapped from exc
         raise
+
+
+def can_propose_again(term: GlossaryTerm) -> bool:
+    """A never-approved term whose proposal was rejected or withdrawn takes a new proposal."""
+    return term.state in ("rejected", "withdrawn") and term.current_version_id is None
+
+
+async def propose_again(
+    uow: UnitOfWork, term: GlossaryTerm, content: TermContent, *, actor_id: str
+) -> GlossaryTermVersion:
+    """Propose a rejected or withdrawn never-approved term again, on the same term id.
+
+    The caller holds the term lock. The new version is a new-term proposal (provisional 1.0); the
+    term is ``proposed`` again and found by the new proposal's name and synonyms. One
+    ``proposed`` event, with the term's state before.
+    """
+    session = uow.session
+    name_key = name_key_of(content.name)
+    before = term_snapshot(term)
+    version = _new_version(
+        term.id,
+        content,
+        actor_id=actor_id,
+        major=1,
+        minor=0,
+        change_type="new",
+        computed_change="new",
+    )
+    session.add(version)
+    await _flush_proposal(session)
+    term.state = "proposed"
+    term.latest_version_id = version.id
+    term.name = content.name
+    term.name_key = name_key
+    term.initial = name_initial(content.name)
+    await session.flush()
+    await rebuild_term_keys(session, term)
+    await session.refresh(term)
+    await session.refresh(version)
+    uow.audit(
+        TERM_PROPOSED,
+        TERM_AGGREGATE,
+        term.id,
+        before=before,
+        after={**term_snapshot(term), "version": version_snapshot(version)},
+        scope_path=term.ancestor_ids,
+    )
+    return version
+
+
+async def propose_change(
+    uow: UnitOfWork, term_id: uuid.UUID, content: TermContent, *, actor_id: str
+) -> tuple[GlossaryTerm, GlossaryTermVersion | None, GlossaryTermVersion]:
+    """Propose a change to an approved term, or propose a never-approved term again.
+
+    Locks the term first, so the one-pending-proposal check and the insert cannot interleave with
+    another proposer (the partial unique index is the backstop, mapped to the same 409). Returns
+    the term, its current approved version (None for a term proposed again) and the new proposal.
+    A change records one ``version_proposed`` event naming the changed fields, never their values;
+    a term proposed again records ``proposed`` (``propose_again``).
+    """
+    session = uow.session
+    term = await locked_term(session, term_id)
+    if can_propose_again(term):
+        return term, None, await propose_again(uow, term, content, actor_id=actor_id)
+    plan = await plan_change(session, term, content)
+    verdict = plan.classification
+    before = term_snapshot(term)
+    version = _new_version(
+        term.id,
+        content,
+        actor_id=actor_id,
+        major=plan.major,
+        minor=plan.minor,
+        base_version_id=plan.base.id,
+        change_type=verdict.change,
+        computed_change=verdict.change,
+        reason_codes=list(verdict.reason_codes),
+        classification_lowered=verdict.lowered,
+    )
+    session.add(version)
+    await _flush_proposal(session)
     term.latest_version_id = version.id
     await session.flush()
     await session.refresh(term)
@@ -504,6 +571,35 @@ def chosen_change(version: GlossaryTermVersion, change_type: ChangeType | None) 
     return change_type
 
 
+async def locked_proposal(
+    session: AsyncSession, version_id: uuid.UUID
+) -> tuple[GlossaryTerm, GlossaryTermVersion]:
+    """The term (locked first) and its pending version, re-read under the lock.
+
+    Every decision (approve, reject, withdraw) starts here, so two decisions on one proposal
+    serialise on the term row and the second one sees the first: 409 ``term-proposal-decided``.
+    """
+    term_id = (
+        await session.execute(
+            select(GlossaryTermVersion.term_id).where(GlossaryTermVersion.id == version_id)
+        )
+    ).scalar_one_or_none()
+    if term_id is None:
+        raise not_found()
+    term = await locked_term(session, term_id)
+    version = (
+        await session.execute(
+            select(GlossaryTermVersion)
+            .where(GlossaryTermVersion.id == version_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    if version.state != "proposed":
+        raise proposal_decided()
+    return term, version
+
+
 async def approve_proposal(
     uow: UnitOfWork,
     version_id: uuid.UUID,
@@ -526,24 +622,7 @@ async def approve_proposal(
     superseded.
     """
     session = uow.session
-    term_id = (
-        await session.execute(
-            select(GlossaryTermVersion.term_id).where(GlossaryTermVersion.id == version_id)
-        )
-    ).scalar_one_or_none()
-    if term_id is None:
-        raise not_found()
-    term = await locked_term(session, term_id)
-    version = (
-        await session.execute(
-            select(GlossaryTermVersion)
-            .where(GlossaryTermVersion.id == version_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one()
-    if version.state != "proposed":
-        raise proposal_decided()
+    term, version = await locked_proposal(session, version_id)
     self_approved = version.proposed_by == actor_id
     if self_approved and not may_approve_own:
         raise self_approval_refused()
@@ -591,6 +670,183 @@ async def approve_proposal(
         scope_path=term.ancestor_ids,
     )
     return term, version
+
+
+def self_rejection_refused() -> ProblemError:
+    return ProblemError(
+        403,
+        "self-approval-refused",
+        "Forbidden",
+        "You cannot reject your own proposal. Withdraw it, or ask another data steward.",
+    )
+
+
+def proposal_not_yours() -> ProblemError:
+    return ProblemError(
+        403,
+        "proposal-not-yours",
+        "Forbidden",
+        "Only the person who made a proposal may withdraw it.",
+    )
+
+
+async def _end_proposal(
+    uow: UnitOfWork,
+    term: GlossaryTerm,
+    version: GlossaryTermVersion,
+    state: str,
+    action: str,
+    **decision: Any,
+) -> None:
+    """Move a pending version to ``state`` and record ``action``.
+
+    A never-approved term follows its only proposal (rejected or withdrawn) and can be proposed
+    again; an approved term stays approved and its pending slot is free again.
+    """
+    session = uow.session
+    before = term_snapshot(term)
+    version.state = state
+    for column, value in decision.items():
+        setattr(version, column, value)
+    if term.current_version_id is None:
+        term.state = state
+    await session.flush()
+    await session.refresh(term)
+    await session.refresh(version)
+    uow.audit(
+        action,
+        TERM_AGGREGATE,
+        term.id,
+        before=before,
+        after={**term_snapshot(term), "version": version_snapshot(version)},
+        scope_path=term.ancestor_ids,
+    )
+
+
+async def reject_proposal(
+    uow: UnitOfWork,
+    version_id: uuid.UUID,
+    *,
+    actor_id: str,
+    may_decide_own: bool,
+    reason: str,
+) -> tuple[GlossaryTerm, GlossaryTermVersion]:
+    """Reject a pending proposal with a reason; one ``version_rejected`` event.
+
+    The same lock and order as ``approve_proposal``: 409 when the proposal is no longer pending,
+    then the four-eyes rule (403 ``self-approval-refused`` unless ``may_decide_own``). A lowered
+    classification does not stop a rejection. The reason is stored on the version row for the
+    proposer; the event never carries it.
+    """
+    term, version = await locked_proposal(uow.session, version_id)
+    if version.proposed_by == actor_id and not may_decide_own:
+        raise self_rejection_refused()
+    await _end_proposal(
+        uow,
+        term,
+        version,
+        "rejected",
+        VERSION_REJECTED,
+        decided_by=actor_id,
+        decided_at=func.now(),
+        decision_reason=reason,
+    )
+    return term, version
+
+
+async def withdraw_proposal(
+    uow: UnitOfWork, version_id: uuid.UUID, *, actor_id: str
+) -> tuple[GlossaryTerm, GlossaryTermVersion]:
+    """The proposer takes back a pending proposal; one ``proposal_withdrawn`` event.
+
+    409 when the proposal is no longer pending; anyone but its proposer gets 403
+    ``proposal-not-yours``. A withdrawal records no decider.
+    """
+    term, version = await locked_proposal(uow.session, version_id)
+    if version.proposed_by != actor_id:
+        raise proposal_not_yours()
+    await _end_proposal(uow, term, version, "withdrawn", PROPOSAL_WITHDRAWN)
+    return term, version
+
+
+async def _locked_terms(
+    session: AsyncSession, term_ids: set[uuid.UUID]
+) -> dict[uuid.UUID, GlossaryTerm]:
+    """Lock several term rows in id order (one order for every writer, so no deadlock)."""
+    rows = (
+        await session.execute(
+            select(GlossaryTerm)
+            .where(GlossaryTerm.id.in_(term_ids))
+            .order_by(GlossaryTerm.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalars()
+    return {row.id: row for row in rows}
+
+
+def successor_refused() -> ProblemError:
+    return field_error(
+        "/body/replaced_by_term_id", "The successor must be another approved term you can see."
+    )
+
+
+async def deprecate_term(
+    uow: UnitOfWork,
+    term_id: uuid.UUID,
+    *,
+    actor_id: str,
+    replaced_by: uuid.UUID | None,
+    is_visible: Callable[[GlossaryTerm], bool],
+) -> tuple[GlossaryTerm, bool]:
+    """Deprecate an approved term (terminal); ``bool`` is True when it was newly deprecated.
+
+    Locks the term (and the named successor, both in id order). An already deprecated term is a
+    no-op with no event. A term that is not approved is 409 ``term-not-approved``, one with a
+    pending proposal 409 ``term-has-pending-proposal``. The successor must be another approved
+    term ``is_visible`` accepts; an unknown, hidden, unapproved or same term is one 422 on
+    ``/body/replaced_by_term_id``, so the answer never tells a hidden term from a missing one.
+
+    A deprecated term keeps resolving at its stable address and stays readable, but it no longer
+    reserves its name or synonyms: the name check counts approved terms only.
+    """
+    session = uow.session
+    wanted = {term_id} if replaced_by is None else {term_id, replaced_by}
+    locked = await _locked_terms(session, wanted)
+    term = locked.get(term_id)
+    if term is None:
+        raise not_found()
+    if term.state == "deprecated":
+        return term, False
+    if term.state != "approved":
+        raise term_not_approved()
+    if await has_pending_proposal(session, term.id):
+        raise term_has_pending_proposal()
+    if replaced_by is not None:
+        successor = locked.get(replaced_by)
+        if (
+            replaced_by == term.id
+            or successor is None
+            or successor.state != "approved"
+            or not is_visible(successor)
+        ):
+            raise successor_refused()
+    before = term_snapshot(term)
+    term.state = "deprecated"
+    term.deprecated_at = func.now()
+    term.deprecated_by = actor_id
+    term.replaced_by_term_id = replaced_by
+    await session.flush()
+    await session.refresh(term)
+    uow.audit(
+        TERM_DEPRECATED,
+        TERM_AGGREGATE,
+        term.id,
+        before=before,
+        after=term_snapshot(term),
+        scope_path=term.ancestor_ids,
+    )
+    return term, True
 
 
 def parse_version_ref(ref: str) -> tuple[int, int | None] | None:

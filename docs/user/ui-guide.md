@@ -21,7 +21,8 @@ The UI follows your system theme (light or dark) and works on a phone.
 - The navigation panel on the left holds the **Search contracts** box and the areas you can use.
   On a narrow screen, open it with the menu button in the top bar.
 - **Home** shows your account, your roles in each folder, your groups and the sign-in method, plus
-  links to the main areas.
+  links to the main areas. When you have glossary work, **Your glossary tasks** comes first: see
+  [Your glossary tasks on Home](#your-glossary-tasks-on-home).
 - **Subscriptions** lists the [subscriber cards](subscriptions.md) you can see. A card records which
   contracts a team depends on, so the team hears about a change before it lands.
 
@@ -172,6 +173,23 @@ the synonyms are left out. The column name is a suggestion made from the term na
 author picks the real one. The link under `authoritativeDefinitions` points to the term version, so
 a contract keeps it. Select **Copy YAML** to copy the column.
 
+### Act on a term
+
+**More actions**, the button with three dots next to the term name, holds what you can do with the
+term. It shows only the actions you may use:
+
+- **Confirm still valid** moves the review date of an approved term 12 months on, without a new
+  version. The owner, a member of the owner group, an approver of the term's folder and a Global
+  admin see it. The **Review overdue since** notice offers the same button.
+- **Copy term link** copies the stable address of the term, which ends in the major version, for
+  example `/api/v1/glossary/terms/<id>/versions/2`. The address keeps answering with the newest
+  minor version of that major, so you can put it in documentation or a contract.
+- **Withdraw proposal** takes back the change you proposed while it waits for review.
+- **Deprecate term** retires an approved term for good. You see it when you may deprecate terms in
+  the term's folder. The dialog asks first, because you cannot undo it. Contracts that already use
+  the term keep resolving and show a warning, and no one can use it for new columns. A deprecated
+  term is never deleted.
+
 ### Compare term versions
 
 The **Versions** tab lists the versions of a term, newest first. Each row shows the version, the
@@ -287,13 +305,31 @@ A row with nothing left to do has no menu.
 Every approved term has a review date. When it passes, the term shows **Review overdue**, but it
 stays usable. **Review overdue** lists the terms you own, yourself or through a group, and the
 terms in folders where you approve terms, most overdue first. Each row shows the scope, the owner,
-the review date and how many days it is overdue.
+the review date and the number of days since it passed.
 
 To keep a term that is still right, select **Confirm still valid** in its row. The dialog says
 that no new version is created and names the next review date, 12 months from today. Select
 **Confirm still valid** to move the date, or **Keep current date** to leave it. The term's owner, a
 member of the owner group, an approver of its folder and a Global admin may confirm it. If the term
 needs a change instead, open the row menu and select **Propose change**.
+
+### Your glossary tasks on Home
+
+When something in the glossary needs you, **Home** shows **Your glossary tasks** above your account
+summary. It holds only the cards that have something to show, and it is not shown at all when none
+has:
+
+- **Updates on your proposals** lists the decisions on your proposals from the last 30 days, for
+  example "Customer ID 1.1 was approved by Ada Lovelace on 30 Nov 2026." or a rejection with its
+  reason. **Open proposal** shows the decision. Select the cross next to an update to dismiss it.
+- **Terms waiting for your review** lists up to five proposals you may approve, with the kind of
+  change, the scope and how long each has waited. **Open review queue** shows them all, with their
+  number, up to **99+**.
+- **Terms overdue for review** lists up to five terms you own or approve whose review date has
+  passed, each with **Confirm still valid**. **See all overdue terms** opens **Review overdue**.
+
+Glossary updates appear in the app only. Contractum sends no e-mail about them. **Quick links** on
+**Home** also link to the **Glossary** when you can read terms.
 
 ### Which terms you see
 

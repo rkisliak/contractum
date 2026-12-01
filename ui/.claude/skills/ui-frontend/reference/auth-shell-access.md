@@ -156,9 +156,20 @@ activeFor? }`, with `access` the `HeldAccess` from `useHeldAccess`. `activeFor` 
 
 ## Home
 
-- `src/features/home/HomePage.tsx`: "Welcome, {name}", the account card, the full-width
-  "Your access" card (`EffectiveAccess` over `/me` plus the capabilities at each folder holding a
-  grant) and quick links.
+- `src/features/home/HomePage.tsx`: "Welcome, {name}", the glossary tasks, the account card, the
+  full-width "Your access" card (`EffectiveAccess` over `/me` plus the capabilities at each folder
+  holding a grant) and quick links ("Glossary" for holders of `glossary:read-approved` or
+  `glossary:read`).
+- `GlossaryHomeTasks` (`src/features/glossary/`) sits directly under the `PageHeader`: the section
+  "Your glossary tasks" renders only the cards with rows (or a failed request's `ProblemAlert`),
+  and nothing at all when none has. "Updates on your proposals" (`useNotices`, proposers, one page
+  of 5; each row "Open proposal" and an IconButton "Dismiss update for {name}" through
+  `useDismissNotice`, which removes the row at once and puts it back on failure; "See all
+  proposals" while there are more) spans the width. "Terms waiting for your review"
+  (`useReviewQueue`, approvers, up to 5; "Open review queue ({n})" from the summary, `countLabel`
+  caps at 99+) and "Terms overdue for review" (`useOverdueHome`, proposers and approvers, up to 5,
+  each with "Confirm still valid") share a row from 1024px when both show. Each request runs only
+  for the access that could fill its card; `renderApp` answers the three lists empty by default.
 - Folder switcher: the role lines stay the full list. Inside "See details", a caller with grants
   on two or more folders gets a "Show access at" `SelectField` (Root first, then readable paths;
   default the folder of the first role line). The matrix, the "No access:" line and the technical

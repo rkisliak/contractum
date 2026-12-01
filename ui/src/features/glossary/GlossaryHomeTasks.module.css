@@ -1,0 +1,99 @@
+/* Home's "Your glossary tasks": the section, its cards and their rows. Tokens only; phase type
+ * sizes 14 and 16, weights 400 and 500 (the 600 headings come from the Home section title and Card). */
+.section {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+/* The same heading as the page's "Quick links" section. */
+.title {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-heading);
+}
+
+/* The review and overdue cards: one column, side by side from 1024px when both show. Cards in
+ * one row share one height. */
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-6);
+  align-items: stretch;
+}
+
+@media (min-width: 1024px) {
+  .two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cardBody {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+.rows {
+  display: grid;
+  gap: var(--spacing-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A task row: the term and its facts, then its badge or action at the end. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2) var(--spacing-4);
+  min-width: 0;
+}
+
+.rowMain {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--spacing-2);
+  min-width: 0;
+  color: var(--color-body-subtle);
+  overflow-wrap: anywhere;
+}
+
+/* An update: the sentence, then "Open proposal" and the dismiss button at the end. */
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2) var(--spacing-4);
+  min-width: 0;
+}
+
+.noticeText {
+  flex: 1 1 20rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-body);
+  overflow-wrap: anywhere;
+}
+
+.noticeActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}

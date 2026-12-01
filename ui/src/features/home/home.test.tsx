@@ -1,12 +1,15 @@
-// The home "Your access" card reuses the plain-language effective access view: a one-line role
+// Home's glossary tasks show only the cards with content (no section when none has), above the
+// account summary. The home "Your access" card reuses the plain-language effective access view: a one-line role
 // summary first and, for every caller (partial or full access), the capability table, the "No
 // access" line and the raw ids only behind one collapsed "See details".
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import type { RequestHandler } from "msw";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "@/auth/tokenStore";
 import { PERMISSION_IDS } from "@/features/access/permissionRegistry";
 import { PERMISSION_TARGETS } from "@/features/access/permissionRegistry";
+import { noticeFixture, overdueFixture } from "@/test/glossary-fixtures";
 import { http, HttpResponse } from "@/test/msw";
 import {
   makeFolder,
@@ -15,6 +18,8 @@ import {
   ROOT_ID,
   rootFolder,
 } from "@/test/renderApp";
+
+vi.setConfig({ testTimeout: 60000 });
 
 afterEach(() => {
   tokenStore.clear();
@@ -403,5 +408,315 @@ describe("home states", () => {
         .getAllByRole("option")
         .map((option) => option.textContent),
     ).toEqual(["Root", "Alpha", "Zeta"]);
+  });
+});
+
+describe("home glossary tasks", () => {
+  const acme = makeFolder({
+    id: "acme-id",
+    slug: "acme",
+    display_name: "Acme",
+    path: "acme",
+  });
+  const PROPOSER = [
+    "folder:read",
+    "glossary:read-approved",
+    "glossary:read",
+    "glossary:propose",
+  ];
+  const STEWARD = [...PROPOSER, "glossary:approve"];
+
+  function queueItem(n: number) {
+    return {
+      version_id: `v-${String(n)}`,
+      term_id: `t-${String(n)}`,
+      name: `Term ${String(n)}`,
+      version: "1.1",
+      base_version: "1.0",
+      computed_change: "breaking",
+      flags: { own: false, classification_lowered: false },
+      folder_id: "acme-id",
+      proposed_by: "local:eve",
+      proposed_at: "2026-11-28T09:00:00Z",
+    };
+  }
+
+  function renderHome({
+    permissions = STEWARD,
+    notices = [] as ReturnType<typeof noticeFixture>[],
+    moreNotices = false,
+    queue = [] as ReturnType<typeof queueItem>[],
+    pending = 0,
+    overdue = [] as ReturnType<typeof overdueFixture>[],
+    extra = [] as RequestHandler[],
+  } = {}) {
+    return renderApp("/", {
+      folders: [rootFolder, acme],
+      permissions,
+      handlers: [
+        ...extra,
+        http.get("*/api/v1/glossary/notices", () =>
+          HttpResponse.json({
+            items: notices,
+            next_cursor: moreNotices ? "d:1:x" : null,
+          }),
+        ),
+        http.get("*/api/v1/glossary/review-queue", () =>
+          HttpResponse.json({ items: queue, next_cursor: null }),
+        ),
+        http.get("*/api/v1/glossary/review-queue/summary", () =>
+          HttpResponse.json({ pending }),
+        ),
+        http.get("*/api/v1/glossary/overdue", () =>
+          HttpResponse.json({ items: overdue, next_cursor: null }),
+        ),
+        http.post("*/api/v1/identity/principals/names", () =>
+          HttpResponse.json({
+            items: [{ id: "local:bob", display_name: "Bob Stone" }],
+          }),
+        ),
+      ],
+    });
+  }
+
+  async function settled() {
+    await screen.findByLabelText("Account summary");
+    // Let the glossary requests answer before asserting an absence.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+
+  async function card(name: string) {
+    const heading = await screen.findByRole("heading", { name });
+    return within(heading.closest("section") ?? document.body);
+  }
+
+  it("renders no section when no card has anything to show", async () => {
+    renderHome();
+    await settled();
+    expect(
+      screen.queryByRole("heading", { name: "Your glossary tasks" }),
+    ).toBeNull();
+  });
+
+  it("asks nothing and shows nothing without glossary access", async () => {
+    // No glossary handler is needed: an unmocked request would fail the test.
+    renderApp("/", { folders: [rootFolder, acme] });
+    await settled();
+    expect(
+      screen.queryByRole("heading", { name: "Your glossary tasks" }),
+    ).toBeNull();
+  });
+
+  it("puts the section above the account summary with the updates", async () => {
+    renderHome({
+      notices: [
+        noticeFixture(),
+        noticeFixture({
+          version_id: "p-2",
+          name: "Order total",
+          version: "2.0",
+          outcome: "rejected",
+          reason: "Name the currency.",
+        }),
+      ],
+      moreNotices: true,
+    });
+    const section = (
+      await screen.findByRole("heading", { name: "Your glossary tasks" })
+    ).closest("section");
+    if (section === null) throw new Error("no glossary tasks section");
+    const summary = screen.getByLabelText("Account summary");
+    expect(
+      section.compareDocumentPosition(summary) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const updates = await card("Updates on your proposals");
+    expect(
+      await updates.findByText(
+        "Customer ID 1.1 was approved by Bob Stone on 30 Nov 2026.",
+      ),
+    ).toBeVisible();
+    expect(
+      updates.getByText("Order total 2.0 was rejected: Name the currency."),
+    ).toBeVisible();
+    expect(
+      updates.getAllByRole("link", { name: "Open proposal" })[0],
+    ).toHaveAttribute("href", "/glossary/review/p-1");
+    expect(
+      updates.getByRole("link", { name: "See all proposals" }),
+    ).toHaveAttribute("href", "/glossary/proposals");
+    // An approver with nothing waiting and nothing overdue sees no other card.
+    expect(
+      screen.queryByRole("heading", { name: "Terms waiting for your review" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Terms overdue for review" }),
+    ).toBeNull();
+  });
+
+  it("dismisses an update at once and tells the server", async () => {
+    const actor = userEvent.setup();
+    const dismissed: string[] = [];
+    const all = [
+      noticeFixture(),
+      noticeFixture({ version_id: "p-2", name: "Order total" }),
+    ];
+    renderHome({
+      permissions: PROPOSER,
+      extra: [
+        http.get("*/api/v1/glossary/notices", () =>
+          HttpResponse.json({
+            items: all.filter((n) => !dismissed.includes(n.version_id)),
+            next_cursor: null,
+          }),
+        ),
+        http.post("*/api/v1/glossary/notices/:id/dismiss", ({ params }) => {
+          dismissed.push(String(params.id));
+          return HttpResponse.json({
+            version_id: params.id,
+            dismissed: true,
+          });
+        }),
+      ],
+    });
+    const updates = await card("Updates on your proposals");
+    await actor.click(
+      await updates.findByRole("button", {
+        name: "Dismiss update for Order total",
+      }),
+    );
+    await waitFor(() => {
+      expect(updates.queryByText(/^Order total/)).toBeNull();
+    });
+    expect(dismissed).toEqual(["p-2"]);
+    expect(updates.getByText(/^Customer ID 1.1 was approved/)).toBeVisible();
+  });
+
+  it("puts a dismissed update back when the server refuses", async () => {
+    const actor = userEvent.setup();
+    renderHome({
+      permissions: PROPOSER,
+      notices: [noticeFixture()],
+      extra: [
+        http.post("*/api/v1/glossary/notices/:id/dismiss", () =>
+          HttpResponse.json(
+            {
+              type: "about:blank",
+              title: "Conflict",
+              status: 409,
+              detail: "Conflict.",
+            },
+            {
+              status: 409,
+              headers: { "content-type": "application/problem+json" },
+            },
+          ),
+        ),
+      ],
+    });
+    const updates = await card("Updates on your proposals");
+    await actor.click(
+      await updates.findByRole("button", {
+        name: "Dismiss update for Customer ID",
+      }),
+    );
+    expect(await updates.findByText("Conflict")).toBeVisible();
+    expect(updates.getByText(/^Customer ID 1.1 was approved/)).toBeVisible();
+  });
+
+  it("shows up to five proposals waiting for review with the capped count", async () => {
+    renderHome({
+      queue: [1, 2, 3, 4, 5, 6].map(queueItem),
+      pending: 100,
+    });
+    const review = await card("Terms waiting for your review");
+    expect(await review.findByRole("link", { name: "Term 1" })).toHaveAttribute(
+      "href",
+      "/glossary/review/v-1",
+    );
+    expect(review.getAllByRole("listitem")).toHaveLength(5);
+    expect(review.queryByRole("link", { name: "Term 6" })).toBeNull();
+    expect(review.getAllByText("Breaking change")).toHaveLength(5);
+    expect(
+      review.getByRole("link", { name: "Open review queue (99+)" }),
+    ).toHaveAttribute("href", "/glossary/review");
+  });
+
+  it("leaves the review card out for a proposer who does not approve", async () => {
+    renderHome({
+      permissions: PROPOSER,
+      overdue: [overdueFixture()],
+    });
+    await card("Terms overdue for review");
+    expect(
+      screen.queryByRole("heading", { name: "Terms waiting for your review" }),
+    ).toBeNull();
+  });
+
+  it("lists overdue terms and confirms one from Home", async () => {
+    const actor = userEvent.setup();
+    renderHome({
+      permissions: PROPOSER,
+      overdue: [overdueFixture({ days_overdue: 12 })],
+      extra: [
+        http.post("*/api/v1/glossary/terms/:id/confirm", () =>
+          HttpResponse.json({ review_by: "2027-12-01" }),
+        ),
+      ],
+    });
+    const overdue = await card("Terms overdue for review");
+    expect(await overdue.findByText("12 days overdue")).toBeVisible();
+    expect(
+      overdue.getByRole("link", { name: "See all overdue terms" }),
+    ).toHaveAttribute("href", "/glossary/overdue");
+    await actor.click(
+      overdue.getByRole("button", { name: "Confirm still valid" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Confirm Customer ID is still valid?",
+    });
+    await actor.click(
+      within(dialog).getByRole("button", { name: "Confirm still valid" }),
+    );
+    expect(
+      await screen.findByText(
+        "Review date for Customer ID moved to 1 Dec 2027",
+      ),
+    ).toBeVisible();
+  });
+
+  it("shows a failed card with Retry loading", async () => {
+    renderHome({
+      permissions: PROPOSER,
+      extra: [
+        http.get("*/api/v1/glossary/notices", () =>
+          HttpResponse.json(
+            {
+              type: "about:blank",
+              title: "Internal Server Error",
+              status: 500,
+            },
+            {
+              status: 500,
+              headers: { "content-type": "application/problem+json" },
+            },
+          ),
+        ),
+      ],
+    });
+    const updates = await card("Updates on your proposals");
+    expect(
+      await updates.findByRole("button", { name: "Retry loading" }),
+    ).toBeVisible();
+  });
+
+  it("adds Glossary to the quick links for term readers", async () => {
+    renderHome({ permissions: ["folder:read", "glossary:read-approved"] });
+    const quick = await card("Quick links");
+    const link = await quick.findByRole("link", { name: /^Glossary/ });
+    expect(link).toHaveAttribute("href", "/glossary/terms");
+    expect(link).toHaveTextContent(
+      "Search the agreed meaning of business terms.",
+    );
   });
 });

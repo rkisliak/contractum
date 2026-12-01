@@ -301,6 +301,14 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   version is created. The next review date becomes {date}." (`inTwelveMonths`), "Confirm still
   valid" and "Keep current date"; it stays open on failure and toasts the date the server stored.
   The term page, the Overdue list and Home share it.
+- `TermActions` on the `TermPage` header, after "Propose change": an IconButton `Menu` "More
+  actions" (`Ellipsis`) with Confirm still valid (approved term; `ownsTerm`: the owner user or a
+  member of the owner group from `useMe`, or `glossary:approve` in the folder), Copy term link
+  (`stable_url` made absolute; a refused clipboard shows the link in a dismissable notice),
+  Withdraw proposal (danger, when `pendingOf(term)` was proposed by the caller) and Deprecate term
+  (danger, `glossary:deprecate`, approved only; ConfirmDialog "Deprecate {name}?", "Keep term",
+  `useDeprecateTerm`). Unusable items are hidden and an empty menu is not rendered. The overdue
+  notice offers "Confirm still valid" to the same callers.
 
 ## Subscriber cards
 

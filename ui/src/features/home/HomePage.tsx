@@ -1,8 +1,10 @@
-// Signed-in home (UI-SPEC 7.5): "Welcome, {name}", the account card, the access card (the
-// caller's role assignments from /me) and quick links into the main areas the caller can use. The
+// Signed-in home (UI-SPEC 7.5): "Welcome, {name}", the glossary tasks (only cards with something to
+// show, and no section when none has), the account card, the access card (the caller's role
+// assignments from /me) and quick links into the main areas the caller can use. The
 // "Global permissions" stat counts only ROOT-granted permissions, never the baseline ones every
 // signed-in principal holds.
 import {
+  BookOpenText,
   ChevronRight,
   FileText,
   FolderTree,
@@ -38,6 +40,8 @@ import {
 } from "@/features/access/useHeldAccess";
 import { useMe } from "@/features/access/useMe";
 import { useFolderList } from "@/features/folders/api";
+import { GlossaryHomeTasks } from "@/features/glossary/GlossaryHomeTasks";
+import { glossaryCopy } from "@/features/glossary/copy";
 import { problemOf } from "@/lib/unexpected";
 import { principalTypeLabel } from "@/features/admin/principal";
 import styles from "./HomePage.module.css";
@@ -68,6 +72,7 @@ export function HomePage() {
         documentTitle="Home"
         description="Your account, your folder access and the main areas of the platform."
       />
+      <GlossaryHomeTasks />
       <StatGrid label="Account summary">
         <Stat
           icon={FolderTree}
@@ -157,6 +162,14 @@ export function HomePage() {
               icon={FileText}
               label="New contract"
               hint="Open a folder, then create a contract there."
+            />
+          ) : null}
+          {held && holdsAny(held, "glossary:read-approved", "glossary:read") ? (
+            <QuickLink
+              to="/glossary/terms"
+              icon={BookOpenText}
+              label={glossaryCopy.home.quickLink}
+              hint={glossaryCopy.home.quickHint}
             />
           ) : null}
           {held && holdsAny(held, "ruleset:read", "ruleset:read-published") ? (

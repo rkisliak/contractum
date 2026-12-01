@@ -3,15 +3,17 @@
 // PII, Review overdue) and one fact row "Owner {name} · {Scope} · Review by {date}". Notices sit
 // above the tabs only when they apply: a waiting change (its "Open proposal" goes to the review
 // page for an approver, else to the Versions comparison), an overdue review, a deprecated term.
-// "Propose change" opens the term form for an approved term, for proposers in its folder.
+// "Propose change" opens the term form for an approved term, for proposers in its folder; "More
+// actions" holds Confirm still valid, Copy term link, Withdraw proposal and Deprecate term for the
+// callers who may use them (TermActions). The overdue notice offers "Confirm still valid" too.
 // History is a tab only for holders of glossary:read in the term's folder (the API answers no one
 // else). A hidden or unknown term is the one NotFound page, so the page never tells whether a term
 // exists. Term text renders as plain text.
 import { Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { GlossaryTerm } from "@/api/types";
 import { Alert } from "@/components/Alert";
-import { ButtonLink } from "@/components/Button";
+import { Button, ButtonLink } from "@/components/Button";
 import { NotFound } from "@/components/NotFound";
 import { PageHeader } from "@/components/PageHeader";
 import { usePrincipalLabel } from "@/components/PrincipalName";
@@ -19,11 +21,14 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { Skeleton } from "@/components/states";
 import { TabNav } from "@/components/Tabs";
 import { useCapabilities } from "@/features/access/useCapabilities";
+import { useMe } from "@/features/access/useMe";
 import { useFolderList } from "@/features/folders/api";
 import { isNotFound, problemOf } from "@/lib/unexpected";
 import { useTerm } from "./api";
+import { ConfirmValidDialog } from "./ConfirmValidDialog";
 import { formatDay, glossaryCopy, todayIso } from "./copy";
 import { useOwnerLabel } from "./owner";
+import { ownsTerm, TermActions } from "./TermActions";
 import { TermBadges } from "./TermBadges";
 import { shownVersion, useScopeLabel } from "./TermOverview";
 import styles from "./TermPage.module.css";
@@ -65,6 +70,9 @@ export function TermPage({
 }) {
   const term = useTerm(termId);
   const caps = useTermFolderCapabilities(term.data?.folder_id);
+  const me = useMe();
+  // The stable link the clipboard refused, shown for copying by hand.
+  const [linkToCopy, setLinkToCopy] = useState<string | null>(null);
   if (term.isError)
     return isNotFound(term.error) ? (
       <NotFound
@@ -112,23 +120,37 @@ export function TermPage({
         }
         description={<FactRow term={data} />}
         actions={
-          data.state === "approved" && caps.can("glossary:propose") ? (
-            <ButtonLink
-              variant="primary"
-              size="small"
-              icon={Plus}
-              to="/glossary/terms/$termId/edit"
-              params={{ termId: data.id }}
-            >
-              {glossaryCopy.form.proposeChange}
-            </ButtonLink>
-          ) : undefined
+          <>
+            {data.state === "approved" && caps.can("glossary:propose") ? (
+              <ButtonLink
+                variant="primary"
+                size="small"
+                icon={Plus}
+                to="/glossary/terms/$termId/edit"
+                params={{ termId: data.id }}
+              >
+                {glossaryCopy.form.proposeChange}
+              </ButtonLink>
+            ) : null}
+            <TermActions
+              term={data}
+              can={caps.can}
+              onCopyFailed={setLinkToCopy}
+            />
+          </>
         }
       />
       <Notices
         term={data}
         overdue={overdue}
         canApprove={caps.can("glossary:approve")}
+        canConfirm={
+          ownsTerm(me.data, version?.owner) || caps.can("glossary:approve")
+        }
+        linkToCopy={linkToCopy}
+        onLinkShown={() => {
+          setLinkToCopy(null);
+        }}
       />
       <TabNav label={copy.tabsLabel} items={tabs} />
       {children}
@@ -166,27 +188,66 @@ function Notices({
   term,
   overdue,
   canApprove,
+  canConfirm,
+  linkToCopy,
+  onLinkShown,
 }: {
   term: GlossaryTerm;
   overdue: boolean;
   canApprove: boolean;
+  /** The caller may confirm the term still valid (owner, data steward, Global admin). */
+  canConfirm: boolean;
+  linkToCopy: string | null;
+  onLinkShown: () => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
   const pending = term.pending_proposal ?? null;
   // A waiting change to an approved term; a new term's own proposal is its Proposed state.
   const change = pending !== null && term.current_version !== null;
   const showOverdue = overdue && term.state === "approved";
   const deprecated = term.state === "deprecated";
-  if (!change && !showOverdue && !deprecated) return null;
+  if (!change && !showOverdue && !deprecated && linkToCopy === null)
+    return null;
   return (
     <div className={styles.notices}>
+      {linkToCopy !== null ? (
+        <Alert
+          intent="warning"
+          title={glossaryCopy.actions.copyFailedTitle}
+          onDismiss={onLinkShown}
+        >
+          <p className={styles.copyLink}>{linkToCopy}</p>
+        </Alert>
+      ) : null}
       {change ? <PendingNotice term={term} canApprove={canApprove} /> : null}
       {showOverdue && term.review_by ? (
         <Alert
           intent="warning"
           title={copy.overdueTitle(formatDay(term.review_by))}
+          action={
+            canConfirm ? (
+              <Button
+                variant="outline-neutral"
+                size="small"
+                onClick={() => {
+                  setConfirming(true);
+                }}
+              >
+                {glossaryCopy.confirm.action}
+              </Button>
+            ) : undefined
+          }
         >
           {copy.overdueBody}
         </Alert>
+      ) : null}
+      {canConfirm && showOverdue ? (
+        <ConfirmValidDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          termId={term.id}
+          name={term.name}
+        />
       ) : null}
       {deprecated ? (
         <Alert intent="neutral" title={copy.deprecatedTitle}>

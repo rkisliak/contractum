@@ -226,6 +226,11 @@ export const OVERLAYS: Record<string, RegExp[]> = {
   ],
   // The overdue rows' menu (Propose change), on rows layout.spec.ts answers in the browser.
   "features/glossary/OverduePage.tsx": [/^menu Actions for .+/],
+  // The term page's More actions and its deprecate confirmation (the demo term, approved).
+  "features/glossary/TermActions.tsx": [
+    /^menu More actions$/,
+    /^Deprecate .+\?$/,
+  ],
   // The leave confirmation of the term form, opened by hand in layout.spec.ts and volume.spec.ts
   // (the crawl never edits a form): a typed name, then "Discard proposal".
   "features/glossary/TermForm.tsx": [/^Leave without submitting\?$/],

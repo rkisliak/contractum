@@ -249,3 +249,10 @@
     gap: var(--spacing-1);
   }
 }
+
+/* The stable term link to copy by hand when the clipboard refused it. */
+.copyLink {
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

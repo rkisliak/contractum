@@ -217,8 +217,15 @@ async def test_lower_folders_read_ancestor_terms_and_siblings_get_the_recorded_4
         owner = await admin_id(stack)
 
         org_term = await propose(stack, chain.org, stack.admin_token, term_body("Order", owner))
-        team_term = await propose(stack, chain.team, stack.admin_token, term_body("Basket", owner))
-        pending = await propose(stack, chain.team, stack.admin_token, term_body("Cart", owner))
+        team_term = await propose(
+            stack,
+            chain.team,
+            stack.admin_token,
+            term_body("Basket", owner, synonyms=["Basket Key"]),
+        )
+        pending = await propose(
+            stack, chain.team, stack.admin_token, term_body("Cart", owner, synonyms=["Cart Key"])
+        )
         for created in (org_term, team_term, pending):
             assert created.status_code == 201, created.text
         for created in (org_term, team_term):
@@ -321,7 +328,12 @@ async def test_four_eyes_a_steward_never_approves_their_own_proposal_a_global_ad
 
         # The Global admin may approve its own proposal; the row and the event carry the flag.
         admin = await admin_id(stack)
-        mine = await propose(stack, chain.team, stack.admin_token, term_body("Ledger", admin))
+        mine = await propose(
+            stack,
+            chain.team,
+            stack.admin_token,
+            term_body("Ledger", admin, synonyms=["Ledger Key"]),
+        )
         assert mine.status_code == 201, mine.text
         flagged = await approve(stack, mine.json()["proposal"]["id"], stack.admin_token)
         assert flagged.status_code == 200, flagged.text

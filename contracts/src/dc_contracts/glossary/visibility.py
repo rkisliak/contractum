@@ -18,7 +18,7 @@ rule as SQL (``visible_terms_clause``), so a page is trimmed by the database, ne
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from dc_auth.authorizer import AncestorAuthorizer, AuthorizerUnavailable, FolderScope
@@ -76,16 +76,24 @@ def can_read_proposals(term: GlossaryTerm, scopes: TermScopes) -> bool:
     return scopes.read.covers(term.folder_id, term.ancestor_ids)
 
 
+def sees_published_in(
+    folder_id: uuid.UUID, ancestor_ids: Sequence[uuid.UUID], scopes: TermScopes
+) -> bool:
+    """Whether an approved or deprecated term in this folder is visible to the caller."""
+    return (
+        scopes.read.covers(folder_id, ancestor_ids)
+        or scopes.read_approved.covers(folder_id, ancestor_ids)
+        or folder_id in scopes.ancestors
+    )
+
+
 def is_term_visible(term: GlossaryTerm, scopes: TermScopes) -> bool:
     """The visibility rule of the module docstring."""
     if can_read_proposals(term, scopes):
         return True
     if term.state not in PUBLISHED_TERM_STATES:
         return False
-    return (
-        scopes.read_approved.covers(term.folder_id, term.ancestor_ids)
-        or term.folder_id in scopes.ancestors
-    )
+    return sees_published_in(term.folder_id, term.ancestor_ids, scopes)
 
 
 def decisive_permission(term: GlossaryTerm) -> str:

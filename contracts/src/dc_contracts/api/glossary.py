@@ -55,16 +55,21 @@ from dc_contracts.glossary.search import (
 )
 from dc_contracts.glossary.service import (
     RELEASED_VERSION_STATES,
+    NameTakenError,
     TermContent,
     approve_proposal,
     check_owner,
     deprecate_term,
+    first_visible,
     load_version,
+    name_taken,
     not_found,
     plan_change,
+    precheck_change,
     proposal_folder,
     propose_change,
     propose_term,
+    refuse_visible_name_conflict,
     reject_proposal,
     resolve_version_ref,
     stable_url,
@@ -434,7 +439,10 @@ async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
     dependencies=[require("glossary:propose", target=_path_folder_id)],
     responses={
         404: {"description": "Folder not found, or not visible to the caller"},
-        409: {"description": "Folder is archived"},
+        409: {
+            "description": "Folder is archived, or an approved term you can see in the same "
+            "folder chain already uses the name or a synonym"
+        },
         422: {
             "description": "A field is missing or invalid, or the owner is not a known user or "
             "group"
@@ -457,7 +465,16 @@ async def propose_glossary_term(
     principal = request.state.principal
     owner = PrincipalRef(type=body.owner.type, id=body.owner.id)
     await check_owner(request.app.state.authorizer_factory(request), principal, owner)
-    term, version = await propose_term(uow, facts, _content(body, owner), actor_id=uow.actor.id)
+    content = _content(body, owner)
+    await refuse_visible_name_conflict(
+        uow.session,
+        folder_id=facts.id,
+        ancestor_ids=facts.ancestor_ids,
+        content=content,
+        exclude_term_id=None,
+        load_scopes=lambda: load_term_scopes(request),
+    )
+    term, version = await propose_term(uow, facts, content, actor_id=uow.actor.id)
     # Commit before answering: the client only sees 201 once the rows and the event are durable.
     await uow.commit()
     response.headers["Location"] = f"/api/v1/glossary/terms/{term.id}"
@@ -475,11 +492,15 @@ async def propose_glossary_term(
             "caller's own proposal, or a lower classification without Global admin rights"
         },
         404: {"description": "Proposal not found, or not visible to the caller"},
-        409: {"description": "The proposal was already decided, or the folder is archived"},
+        409: {
+            "description": "The proposal was already decided, the folder is archived, or an "
+            "approved term in the same folder chain already uses the name or a synonym"
+        },
         422: {
             "description": "The review date is in the past, or the change type is lower than "
             "the change needs"
         },
+        503: {"description": "Authorization is temporarily unavailable"},
     },
 )
 async def approve_glossary_proposal(
@@ -493,16 +514,22 @@ async def approve_glossary_proposal(
     decision = current_decision(request)
     if decision.folder is not None and decision.folder.archived:
         raise _archived()
-    term, version = await approve_proposal(
-        uow,
-        version_id,
-        actor_id=uow.actor.id,
-        may_approve_own="glossary:approve-own" in decision.permissions,
-        may_approve_downgrade="glossary:approve-downgrade" in decision.permissions,
-        change_type=body.change_type if body is not None else None,
-        review_by=body.review_by if body is not None else None,
-        today=utc_today(),
-    )
+    try:
+        term, version = await approve_proposal(
+            uow,
+            version_id,
+            actor_id=uow.actor.id,
+            may_approve_own="glossary:approve-own" in decision.permissions,
+            may_approve_downgrade="glossary:approve-downgrade" in decision.permissions,
+            change_type=body.change_type if body is not None else None,
+            review_by=body.review_by if body is not None else None,
+            today=utc_today(),
+        )
+    except NameTakenError as taken:
+        # Release the term and key locks before asking identity what the approver may see.
+        await uow.session.rollback()
+        scopes = await load_term_scopes(request)
+        raise name_taken(first_visible(taken.conflicts, scopes)) from None
     await uow.commit()
     return _term_out(term, version, None)
 
@@ -638,6 +665,11 @@ _CHANGE_RESPONSES: dict[int | str, dict[str, object]] = {
     dependencies=[require("glossary:propose", target=term_folder)],
     responses={
         **_CHANGE_RESPONSES,
+        409: {
+            "description": "The term already has an open proposal, is deprecated or is not "
+            "approved, the folder is archived, or an approved term you can see in the same "
+            "folder chain already uses the name or a synonym"
+        },
         422: {
             "description": "A field is missing or invalid, the content changes nothing, or the "
             "owner is not a known user or group"
@@ -655,14 +687,26 @@ async def propose_glossary_change(
     """Propose a new version of an approved term; the server classifies it minor or breaking. A
     rejected or withdrawn term that was never approved is proposed again here, as a new term."""
     facts = current_decision(request).folder
-    if facts is not None and facts.archived:
+    if facts is None:
+        raise not_found()
+    if facts.archived:
         raise _archived()
     principal = request.state.principal
     owner = PrincipalRef(type=body.owner.type, id=body.owner.id)
     await check_owner(request.app.state.authorizer_factory(request), principal, owner)
-    term, current, version = await propose_change(
-        uow, term_id, _content(body, owner), actor_id=uow.actor.id
+    content = _content(body, owner)
+    # The term's state answers first; then a rename or a new synonym is checked like a new name
+    # (the term never conflicts with itself). Both run before the term lock.
+    await precheck_change(uow.session, term_id, content)
+    await refuse_visible_name_conflict(
+        uow.session,
+        folder_id=facts.id,
+        ancestor_ids=facts.ancestor_ids,
+        content=content,
+        exclude_term_id=term_id,
+        load_scopes=lambda: load_term_scopes(request),
     )
+    term, current, version = await propose_change(uow, term_id, content, actor_id=uow.actor.id)
     await uow.commit()
     response.headers["Location"] = f"/api/v1/glossary/terms/{term.id}"
     return _term_out(term, current, version)

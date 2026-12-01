@@ -20,6 +20,13 @@ withdrawn never-approved term can be proposed again on the same term id. An appr
 deleted: it can only be deprecated (terminal), optionally naming an approved successor; it keeps
 answering at its stable address and no longer reserves its name or synonyms.
 
+One folder chain (a folder, every folder above it and every folder below it) never holds two
+approved terms with the same normalised name or synonym (``glossary.matcher``); sibling folders may
+reuse a name. Approval checks the whole chain, whatever the approver may see, under a lock per
+name key; the 409 ``term-name-taken`` names the conflicting term only when the approver may see
+it. A proposal, a change (a rename included) and a term proposed again are checked against the
+approved terms the proposer may see, so a hidden conflict is reported only at approval.
+
 ``/api/v1/glossary/terms/<id>/versions/<major>`` is the stable address later written into
 contracts: ``<major>`` resolves to the newest approved or superseded minor of that major, and
 ``<major>.<minor>`` to exactly that version. Nothing else resolves.
@@ -38,7 +45,7 @@ import hashlib
 import json
 import re
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Protocol, runtime_checkable
@@ -73,12 +80,18 @@ from dc_contracts.glossary.events import (
     VERSION_REJECTED,
 )
 from dc_contracts.glossary.keys import rebuild_term_keys
+from dc_contracts.glossary.matcher import (
+    ConflictingTerm,
+    chain_conflicts,
+    lock_name_keys,
+    meaning_keys,
+)
 from dc_contracts.glossary.models import (
     UNIQUE_PENDING_PROPOSAL_INDEX,
     GlossaryTerm,
     GlossaryTermVersion,
 )
-from dc_contracts.glossary.visibility import unavailable
+from dc_contracts.glossary.visibility import TermScopes, sees_published_in, unavailable
 
 API_PREFIX = "/api/v1/glossary"
 # Default time until a term's next review (months after the approval).
@@ -225,6 +238,84 @@ def name_key_of(name: str) -> str:
     if not key:
         raise field_error("/body/name", "The name must contain a letter or a number.")
     return key
+
+
+NAME_TAKEN_ADVICE = "Choose another name, or propose a change to that term."
+
+
+def name_taken(conflict: ConflictingTerm | None) -> ProblemError:
+    """409 ``term-name-taken``: named when the caller may see the conflict, generic otherwise.
+
+    Status, slug and title never change, and the submitted name is never echoed. A named answer
+    adds the conflicting term's id, name and folder in ``conflicting_term``.
+    """
+    if conflict is None:
+        return ProblemError(
+            409,
+            "term-name-taken",
+            "Conflict",
+            "An approved term in the same folder chain already uses this name or one of these "
+            f"synonyms. {NAME_TAKEN_ADVICE}",
+        )
+    return ProblemError(
+        409,
+        "term-name-taken",
+        "Conflict",
+        f'The approved term "{conflict.name}" in the same folder chain already uses this name or '
+        f"one of these synonyms. {NAME_TAKEN_ADVICE}",
+        conflicting_term={
+            "id": str(conflict.id),
+            "name": conflict.name,
+            "folder_id": str(conflict.folder_id),
+        },
+    )
+
+
+class NameTakenError(Exception):
+    """Approval found approved terms in the chain holding one of the keys.
+
+    Raised under the term lock; the route rolls the unit back (releasing the lock) and only then
+    asks identity which conflict the approver may see, to word the 409 (``name_taken``).
+    """
+
+    def __init__(self, conflicts: Sequence[ConflictingTerm]) -> None:
+        super().__init__("term-name-taken")
+        self.conflicts = tuple(conflicts)
+
+
+def first_visible(
+    conflicts: Sequence[ConflictingTerm], scopes: TermScopes
+) -> ConflictingTerm | None:
+    """The first conflicting term the caller may see (conflicts are approved terms)."""
+    for conflict in conflicts:
+        if sees_published_in(conflict.folder_id, conflict.ancestor_ids, scopes):
+            return conflict
+    return None
+
+
+async def refuse_visible_name_conflict(
+    session: AsyncSession,
+    *,
+    folder_id: uuid.UUID,
+    ancestor_ids: Sequence[uuid.UUID],
+    content: TermContent,
+    exclude_term_id: uuid.UUID | None,
+    load_scopes: Callable[[], Awaitable[TermScopes]],
+) -> None:
+    """The proposal-time name check: the named 409 for a conflict the proposer may see.
+
+    Runs before any lock. Identity is asked for the proposer's scopes only when the chain holds a
+    conflict; a conflict the proposer may not see is left to the approval, which refuses it.
+    """
+    keys = meaning_keys(content.name, content.synonyms)
+    conflicts = await chain_conflicts(
+        session, folder_id, ancestor_ids, keys, exclude_term_id=exclude_term_id
+    )
+    if not conflicts:
+        return
+    visible = first_visible(conflicts, await load_scopes())
+    if visible is not None:
+        raise name_taken(visible)
 
 
 async def propose_term(
@@ -446,6 +537,21 @@ async def propose_again(
     return version
 
 
+async def precheck_change(session: AsyncSession, term_id: uuid.UUID, content: TermContent) -> None:
+    """The state checks of ``propose_change``, read without a lock, so they answer first.
+
+    A term proposed again needs none; any other term runs ``plan_change`` (deprecated, pending,
+    not approved, no change). ``propose_change`` repeats them under the term lock.
+    """
+    term = (
+        await session.execute(select(GlossaryTerm).where(GlossaryTerm.id == term_id))
+    ).scalar_one_or_none()
+    if term is None:
+        raise not_found()
+    if not can_propose_again(term):
+        await plan_change(session, term, content)
+
+
 async def propose_change(
     uow: UnitOfWork, term_id: uuid.UUID, content: TermContent, *, actor_id: str
 ) -> tuple[GlossaryTerm, GlossaryTermVersion | None, GlossaryTermVersion]:
@@ -616,7 +722,9 @@ async def approve_proposal(
     Order: lock the term, re-read the version under the lock (409 when it is no longer pending),
     the four-eyes rule (403 unless ``may_approve_own``, which flags the approval), the downgrade
     rule (a ``classification_lowered`` proposal needs ``may_approve_downgrade``, else 403), the
-    change type (never below the server's floor, else 422), the review date, then the write. The
+    change type (never below the server's floor, else 422), the review date, the name check over
+    the whole folder chain (``NameTakenError``, worded by the route as 409 ``term-name-taken``),
+    then the write. The
     first approval makes the version 1.0 and the term approved; a change proposal gets the number
     after the current approved version (``x.y+1`` minor, ``x+1.0`` breaking), which becomes
     superseded.
@@ -630,6 +738,15 @@ async def approve_proposal(
         raise classification_downgrade_refused()
     change = chosen_change(version, change_type)
     next_review = review_date(review_by, today)
+    # One chain holds one approved term per name or synonym. The key locks make two approvals
+    # that share a key run one after the other, so the second one sees the first one's rows.
+    keys = meaning_keys(version.name, version.synonyms)
+    await lock_name_keys(session, keys)
+    conflicts = await chain_conflicts(
+        session, term.folder_id, term.ancestor_ids, keys, exclude_term_id=term.id
+    )
+    if conflicts:
+        raise NameTakenError(conflicts)
 
     before = term_snapshot(term)
     previous_id = term.current_version_id

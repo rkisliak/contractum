@@ -333,6 +333,8 @@ POST /api/v1/glossary/proposals/{version_id}/approve
   approval is marked `self_approved` on the version and in the audit trail.
 - The first approved version is 1.0. Without `review_by`, the term is due for review 12 months
   after the approval.
+- An approved term with the same name or synonym in the same folder chain refuses the approval
+  with 409 `term-name-taken`. See [One name per folder chain](#one-name-per-folder-chain).
 - For a change, `change_type` takes `minor` or `breaking`. Without it, the server's verdict
   applies. The approver may raise a minor change to breaking, but never lower a breaking change
   (422 `change-type-too-low`). A new term takes no `change_type`.
@@ -471,6 +473,31 @@ GET /api/v1/glossary/terms?letter=C&classification=confidential&pii=true
 - Pages hold up to `limit` terms (default 50, at most 100). Pass `next_cursor` as `cursor` for the
   next page; a changed cursor is 422. The answer has no total, and nothing counts terms you
   cannot see.
+
+### One name per folder chain
+
+A folder chain is a folder with every folder above it and every folder below it. Two approved
+terms in one chain never share a name or a synonym:
+
+- Names compare without case, spaces, `_` or `-`. "Customer ID" and `customer_id` are the same
+  name.
+- A synonym counts like a name, both ways. Abbreviation spellings, such as "Cust ID", do not
+  count.
+- Sibling folders may reuse a name. Two Projects of one Organization may each define "Campaign".
+- A deprecated term frees its name and synonyms.
+
+Approval checks the whole chain, including folders you cannot see. A conflict is 409
+`term-name-taken`. When you may see the other term, the answer names it:
+
+```json
+{"type": "urn:dc:problem:term-name-taken", "status": 409,
+ "conflicting_term": {"id": "019b2c4d-7e8f-7a1b-9c2d-3e4f5a6b7c8d", "name": "Customer ID",
+                      "folder_id": "019b2c4d-0000-7a1b-9c2d-3e4f5a6b7c8d"}}
+```
+
+When you may not see it, the detail only says that an approved term in the chain uses the name.
+Proposing a term, a change or a rejected term again gets the same 409 at once for an approved
+term you can see. A conflict you cannot see is refused at approval.
 
 ## Read the audit trail
 

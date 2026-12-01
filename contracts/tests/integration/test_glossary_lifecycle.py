@@ -405,9 +405,18 @@ async def test_an_approved_term_is_only_deprecated_and_keeps_its_address(
             stack, chain.team, editor, steward, term_body("Old ID", editor_id)
         )
         new = await approved_term(
-            stack, chain.team, editor, steward, term_body("New ID", editor_id)
+            stack,
+            chain.team,
+            editor,
+            steward,
+            term_body("New ID", editor_id, synonyms=[f"{SYNONYM} new"]),
         )
-        pending = await proposed_term(stack, chain.team, editor, term_body("Draft ID", editor_id))
+        pending = await proposed_term(
+            stack,
+            chain.team,
+            editor,
+            term_body("Draft ID", editor_id, synonyms=[f"{SYNONYM} draft"]),
+        )
         far_steward, far_steward_id = stack.token("far-steward")
         stack.grant_sql(far_steward_id, "data_steward", elsewhere.org)
         hidden = await approved_term(
@@ -503,7 +512,11 @@ async def test_an_approved_term_is_only_deprecated_and_keeps_its_address(
             await post(stack, f"/terms/{new['id']}/deprecate", stack.admin_token)
         ).status_code == (200)
         third = await approved_term(
-            stack, chain.team, editor, steward, term_body("Third", editor_id)
+            stack,
+            chain.team,
+            editor,
+            steward,
+            term_body("Third", editor_id, synonyms=[f"{SYNONYM} third"]),
         )
         assert_field_error(
             await post(

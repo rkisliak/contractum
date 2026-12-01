@@ -1215,6 +1215,11 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
   - The owner is the caller or a typed id that identity confirms. Any other owner is 422 at
     `/body/owner`; an identity outage is 503.
   - An archived folder is 409 `folder-archived`.
+  - Name check against the approved terms the caller can see in the folder chain (the folder, the
+    folders above it and the folders below it): a normalised name or synonym equal to their name
+    or a synonym is 409 `term-name-taken`, naming that term. Identity is asked for the caller's
+    scopes only when the chain holds a conflict. A conflict the caller cannot see passes here;
+    approval refuses it.
   - 201 with `Location: /api/v1/glossary/terms/{term_id}`. The term is `proposed` with a
     provisional version 1.0. Audit `glossary_term.proposed`.
 - `POST /api/v1/glossary/proposals/{version_id}/approve`
@@ -1234,6 +1239,15 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     event.
   - A proposal that is no longer pending is 409 `term-proposal-decided`. An archived folder is 409
     `folder-archived`.
+  - Name check over the whole folder chain, whatever the approver can see. The version's name and
+    synonyms are compared with the names and synonyms of every approved term in the chain, the
+    term itself aside. Abbreviation spellings never count, and a deprecated term reserves nothing.
+    One transaction advisory lock per normalised key, taken in sorted order, makes two approvals
+    that share a key take turns.
+  - A conflict is 409 `term-name-taken`. The unit is rolled back before identity is asked for the
+    approver's scopes. Only when the approver can see the conflicting term does the answer name it
+    in `detail` and in `conflicting_term` (`{id, name, folder_id}`). Otherwise the detail is a
+    fixed text and nothing else differs.
   - The term row is locked first, so two approvers take turns. The first approval makes the
     version 1.0. A change gets the number after the current approved version: `x.y+1` for minor,
     `x+1.0` for breaking. The current version becomes `superseded`. Audit
@@ -1292,6 +1306,9 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     the approved version is 422 at `/body`.
   - A lower classification, or PII from yes to no, sets `classification_lowered`.
   - The owner is checked as for a new term. An archived folder is 409 `folder-archived`.
+  - The state checks run once without a lock, so they answer before the name check. Then the name
+    and synonyms are checked like a new term's, the term itself aside, so a rename gets the same
+    409 `term-name-taken`. Approval checks the whole chain again.
   - 201 with `Location: /api/v1/glossary/terms/{term_id}`. The term stays `approved`; its
     `proposal` carries the provisional number, `computed_change` and `reason_codes`. Audit
     `glossary_term.version_proposed`, whose `after` lists `changed_fields` by name only.

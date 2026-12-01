@@ -322,7 +322,10 @@ async def test_a_change_is_classified_and_numbered_from_the_current_approved_ver
 
         # A new term has no change type to choose.
         fresh = await post(
-            stack, f"/folders/{chain.team}/terms", editor, term_body("Order", editor_id)
+            stack,
+            f"/folders/{chain.team}/terms",
+            editor,
+            term_body("Order", editor_id, synonyms=["Order Key"]),
         )
         assert fresh.status_code == 201, fresh.text
         no_type = assert_problem(
@@ -405,7 +408,10 @@ async def test_change_proposals_need_an_approved_term_and_the_proposer_rights(
 
         # A never-approved term with its pending proposal: one pending proposal per term.
         pending = await post(
-            stack, f"/folders/{chain.team}/terms", editor, term_body("Cart", editor_id)
+            stack,
+            f"/folders/{chain.team}/terms",
+            editor,
+            term_body("Cart", editor_id, synonyms=["Cart Key"]),
         )
         assert pending.status_code == 201, pending.text
         pending_id = pending.json()["id"]
@@ -432,7 +438,8 @@ async def test_change_proposals_need_an_approved_term_and_the_proposer_rights(
             409,
             "term-not-approved",
         )
-        again = await post(stack, f"/terms/{pending_id}/proposals", editor, change)
+        cart_again = term_body("Cart", editor_id, synonyms=["Cart Key"], meaning=CHANGED_MEANING)
+        again = await post(stack, f"/terms/{pending_id}/proposals", editor, cart_again)
         assert again.status_code == 201, again.text
         assert again.json()["state"] == "proposed"
         assert again.json()["proposal"]["change_type"] == "new"

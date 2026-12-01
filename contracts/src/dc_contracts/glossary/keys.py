@@ -28,7 +28,8 @@ from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermKey, Glossary
 MAX_KEY_CHARS = 256
 
 
-def _key(text: str) -> str:
+def term_key(text: str) -> str:
+    """The key of one name or synonym: ``normalise_name`` cut to :data:`MAX_KEY_CHARS`."""
     return normalise_name(text)[:MAX_KEY_CHARS].rstrip()
 
 
@@ -63,7 +64,7 @@ def build_term_keys(
             )
 
     sources = [("name", version.name), *(("synonym", s) for s in version.synonyms)]
-    base_keys = [(kind, _key(text), text) for kind, text in sources]
+    base_keys = [(kind, term_key(text), text) for kind, text in sources]
     for kind, key, display in base_keys:
         add(kind, key, display)
     for _, key, _ in base_keys:

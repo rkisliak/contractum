@@ -16,6 +16,9 @@ import type {
   GlossaryAbbreviationIn,
   GlossaryAbbreviationList,
   GlossaryApproveBody,
+  GlossaryCandidate,
+  GlossaryCandidateItem,
+  GlossaryCandidateList,
   GlossaryChangeCheck,
   GlossaryImport,
   GlossaryMyProposalItem,
@@ -47,6 +50,16 @@ type ListQuery = NonNullable<
 /** The list filters the screens send; the hook adds the page size and the cursor. */
 export type TermListParams = Omit<ListQuery, "limit" | "cursor">;
 
+type CandidateQuery = NonNullable<
+  paths["/api/v1/glossary/candidates"]["get"]["parameters"]["query"]
+>;
+
+/** The candidate filters the queue sends: the state and, when set, the search text. */
+export type CandidateListParams = {
+  state: NonNullable<CandidateQuery["state"]>;
+  q?: string;
+};
+
 export const glossaryKeys = {
   all: ["glossary"] as const,
   list: (params: TermListParams) =>
@@ -74,6 +87,9 @@ export const glossaryKeys = {
   termMatches: (body: TermMatchesBody | null) =>
     ["glossary", "term-matches", body] as const,
   suggestions: (q: string) => ["glossary", "suggestions", q] as const,
+  candidates: (params: CandidateListParams) =>
+    ["glossary", "candidates", "list", params] as const,
+  candidate: (id: string) => ["glossary", "candidates", "detail", id] as const,
 };
 
 export const TERM_PAGE_SIZE = 50;
@@ -83,6 +99,7 @@ export const HISTORY_PAGE_SIZE = 50;
 export const REVIEW_PAGE_SIZE = 50;
 export const PERSONAL_PAGE_SIZE = 50;
 export const ABBREVIATION_PAGE_SIZE = 50;
+export const CANDIDATE_PAGE_SIZE = 50;
 /** Home shows at most this many rows per glossary task card. */
 export const HOME_ROWS = 5;
 /** The nav count pill asks again this often (and when the window regains focus). */
@@ -849,4 +866,48 @@ export function useTermSuggestionFetcher(): (
       }),
     [api, queryClient],
   );
+}
+
+/**
+ * The glossary candidates the caller may see in one state, in keyset pages ("Show more
+ * candidates") with no total. The server lists a candidate only through evidence the caller may
+ * read.
+ */
+export function useCandidateList(filters: CandidateListParams) {
+  const api = useApi();
+  return useCursorList<GlossaryCandidateItem, GlossaryCandidateList>({
+    queryKey: glossaryKeys.candidates(filters),
+    fetchPage: async (cursor) => {
+      const { data } = await api.GET("/api/v1/glossary/candidates", {
+        params: {
+          query: {
+            state: filters.state,
+            ...(filters.q === undefined ? {} : { q: filters.q }),
+            limit: CANDIDATE_PAGE_SIZE,
+            ...(cursor === null ? {} : { cursor }),
+          },
+        },
+      });
+      if (data === undefined)
+        throw new Error("GET /glossary/candidates had no body");
+      return data;
+    },
+  });
+}
+
+/** One candidate with the evidence the caller may read; unknown and hidden are both a 404. */
+export function useCandidate(id: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: glossaryKeys.candidate(id),
+    queryFn: async (): Promise<GlossaryCandidate> => {
+      const { data } = await api.GET(
+        "/api/v1/glossary/candidates/{candidate_id}",
+        { params: { path: { candidate_id: id } } },
+      );
+      if (data === undefined)
+        throw new Error("GET /glossary/candidates/{id} had no body");
+      return data;
+    },
+  });
 }

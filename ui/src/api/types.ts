@@ -133,3 +133,7 @@ export type GlossaryImportWarning = Schemas["GlossaryImportWarningOut"];
 export type GlossaryAbbreviation = Schemas["GlossaryAbbreviationOut"];
 export type GlossaryAbbreviationList = Schemas["GlossaryAbbreviationListOut"];
 export type GlossaryAbbreviationIn = Schemas["GlossaryAbbreviationIn"];
+export type GlossaryCandidateList = Schemas["GlossaryCandidateListOut"];
+export type GlossaryCandidateItem = Schemas["GlossaryCandidateItemOut"];
+export type GlossaryCandidate = Schemas["GlossaryCandidateOut"];
+export type GlossaryCandidateEvidence = Schemas["GlossaryCandidateEvidenceOut"];

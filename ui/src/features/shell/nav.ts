@@ -17,6 +17,7 @@ import {
   Bell,
   ScrollText,
   Settings,
+  Sparkles,
   UserCog,
   Users,
   UsersRound,
@@ -135,6 +136,15 @@ export const NAV_SECTIONS: NavSection[] = [
         visible: anyOf("glossary:approve"),
         useCount: () => useReviewQueueSummary().data,
         countUnit: glossaryCopy.review.navUnit,
+      },
+      {
+        id: "glossary-candidates",
+        label: glossaryCopy.candidates.navLabel,
+        to: "/glossary/candidates",
+        icon: Sparkles,
+        // Stewards who curate the glossary somewhere; the API trims every candidate to the
+        // evidence the caller may read. The detail pages sit below `to`, so no activeFor.
+        visible: anyOf("glossary:curate"),
       },
     ],
   },

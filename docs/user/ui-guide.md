@@ -398,6 +398,33 @@ cannot see opens the same "does not exist" page as a term that does not exist.
 Terms are not listed on folder pages. The folder of a term only decides who can see it and who
 approves it.
 
+### Candidate terms
+
+A candidate term is a column name that keeps coming back across contracts. Contractum finds
+candidates for data stewards, the people who curate the glossary. A candidate is never an active
+term. Nothing binds to it and nobody approves it until a steward promotes it to a proposal.
+
+Contractum looks at the column names and types of published contracts and of uploaded table lists.
+It never reads data values. Columns with the same meaning, such as `customer_id` and `cust_id`,
+form one candidate when their names are alike after short forms are expanded and their types fit
+together. A candidate needs at least two sources. Generic names such as `id` or `name` never form a
+candidate.
+
+**Glossary** > **Candidates** in the menu opens the list. It shows only when you curate the
+glossary somewhere. Each row shows the candidate's name, its inferred type, up to five of the column
+names behind it and its state. Pick **Open**, **Dismissed**, **Promoted** or **Merged** to change
+the list, and use **Search candidates** to find a name. **Show more candidates** loads the next
+page. The list shows no total.
+
+Select a candidate to open its evidence page. **About this candidate** shows the inferred type, the
+organization and the matching keys. **Evidence** lists each column behind the candidate with its
+type, its description and its folder. **Open contract** opens the Latest version of the contract
+the column comes from. An upload row shows the name of its table.
+
+You see only the evidence you are allowed to read: columns of contracts you can read, and uploads
+in folders where you curate the glossary. A candidate with no evidence you can read is not listed,
+and its page reads "does not exist".
+
 ## Glossary approvers: the review queue
 
 The admin of an organization, project or team, or a Global admin, gives the **Data steward** role

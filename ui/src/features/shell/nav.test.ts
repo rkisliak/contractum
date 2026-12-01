@@ -34,6 +34,7 @@ describe("navigation registry", () => {
       "templates",
       "glossary-terms",
       "glossary-review",
+      "glossary-candidates",
       "rule-sets",
       "dry-run",
       "drift",
@@ -227,6 +228,38 @@ describe("navigation registry", () => {
     expect(isCurrent(review, "/glossary/review")).toBe(true);
     expect(isCurrent(review, "/glossary/review/v-1")).toBe(true);
     expect(isCurrent(review, "/glossary/terms")).toBe(false);
+  });
+
+  it("shows Candidates only where the caller curates the glossary", () => {
+    const curator = visibleSections(
+      heldAccess(editor, [
+        ["folder:read", "glossary:read-approved", "glossary:curate"],
+      ]),
+    ).find((section) => section.id === "glossary");
+    expect(curator?.entries.map((entry) => [entry.label, entry.to])).toEqual([
+      ["Terms", "/glossary/terms"],
+      ["Candidates", "/glossary/candidates"],
+    ]);
+    // An approver, a proposer and a reader without curate never see it.
+    for (const caps of [
+      [...editorCaps, "glossary:approve", "glossary:read"],
+      [...editorCaps, "glossary:propose"],
+      editorCaps,
+    ])
+      expect(
+        entryIds(visibleSections(heldAccess(editor, [caps]))),
+      ).not.toContain("glossary-candidates");
+  });
+
+  it("marks Candidates current on the queue and the evidence pages only", () => {
+    const candidates = NAV_SECTIONS.flatMap((section) => section.entries).find(
+      (entry) => entry.id === "glossary-candidates",
+    );
+    if (candidates === undefined) throw new Error("no Candidates entry");
+    expect(isCurrent(candidates, "/glossary/candidates")).toBe(true);
+    expect(isCurrent(candidates, "/glossary/candidates/c-1")).toBe(true);
+    expect(isCurrent(candidates, "/glossary/terms")).toBe(false);
+    expect(isCurrent(candidates, "/glossary/review")).toBe(false);
   });
 
   it("shows no count at 0 or while unknown, the number up to 99 and 99+ above", () => {

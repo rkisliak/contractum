@@ -127,6 +127,16 @@ export const ROUTES: Record<string, (d: Demo) => (string | null)[]> = {
   "glossary/review/index": () => ["/glossary/review"],
   // The demo change to "Order total" waiting for review (a breaking change with a diff).
   "glossary/review/$versionId": (d) => [`/glossary/review/${d.proposal}`],
+  // The candidates queue in each state view and with a search; the stack seeds no candidate yet,
+  // so the evidence route is measured on its NotFound page (an id no candidate has).
+  "glossary/candidates/index": () => [
+    "/glossary/candidates",
+    "/glossary/candidates?state=dismissed",
+    "/glossary/candidates?q=zz-no-such-candidate",
+  ],
+  "glossary/candidates/$candidateId": () => [
+    "/glossary/candidates/00000000-0000-7000-8000-000000000000",
+  ],
   "governance/dry-run": (d) => [
     "/governance/dry-run",
     `/governance/dry-run?rule_set_id=${d.ruleSet.id}&version=1&folder_id=${d.acme.id}`,
@@ -425,6 +435,14 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
   "glossary/review/index": () => ["/glossary/review"],
   // A new term with the longest name, meaning and values, waiting for review.
   "glossary/review/$versionId": (v) => [`/glossary/review/${v.longProposal}`],
+  // The longest search text; no candidate is seeded, so the evidence route is its NotFound page.
+  "glossary/candidates/index": () => [
+    "/glossary/candidates",
+    `/glossary/candidates?q=${"q".repeat(200)}`,
+  ],
+  "glossary/candidates/$candidateId": () => [
+    "/glossary/candidates/00000000-0000-7000-8000-000000000000",
+  ],
   "governance/dry-run": (v) => [
     "/governance/dry-run",
     `/governance/dry-run?rule_set_id=${v.ruleSet20.id}&version=20&folder_id=${v.longTeam.id}`,

@@ -87,11 +87,14 @@ OpenAPI document at `/api/v1/openapi.json`.
 
 | Method | Path | Summary | Permission | Sign-in |
 | --- | --- | --- | --- | --- |
+| `GET` | `/api/v1/glossary/abbreviations` | List the abbreviations search and matching expand | `glossary:list` | yes |
 | `POST` | `/api/v1/glossary/folders/{folder_id}/imports` | Import glossary terms from a CSV or JSON file | `glossary:curate` | yes |
 | `POST` | `/api/v1/glossary/folders/{folder_id}/terms` | Propose a glossary term | `glossary:propose` | yes |
 | `GET` | `/api/v1/glossary/my-proposals` | List your glossary proposals | `glossary:list` | yes |
 | `GET` | `/api/v1/glossary/notices` | List the recent decisions on your glossary proposals | `glossary:list` | yes |
 | `POST` | `/api/v1/glossary/notices/{version_id}/dismiss` | Dismiss a notice about your glossary proposal | `glossary:write` | yes |
+| `POST` | `/api/v1/glossary/organizations/{organization_id}/abbreviations` | Add an abbreviation to an Organization's list | `glossary:curate` | yes |
+| `DELETE` | `/api/v1/glossary/organizations/{organization_id}/abbreviations/{abbreviation_id}` | Remove an abbreviation from an Organization's list | `glossary:curate` | yes |
 | `GET` | `/api/v1/glossary/overdue` | List the glossary terms you own or steward that are overdue for review | `glossary:list` | yes |
 | `GET` | `/api/v1/glossary/proposals/{version_id}` | Get a glossary proposal for review | `glossary:list` | yes |
 | `POST` | `/api/v1/glossary/proposals/{version_id}/approve` | Approve a glossary term proposal | `glossary:approve` | yes |

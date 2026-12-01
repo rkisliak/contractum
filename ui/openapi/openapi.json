@@ -3471,6 +3471,139 @@
         "title": "FixtureCtx",
         "type": "object"
       },
+      "GlossaryAbbreviationIn": {
+        "additionalProperties": false,
+        "description": "A short form for the Organization's list: ``abbr`` as it appears in column names\n(lowercase letters and digits, 1 to 12) and the one word it stands for (stored normalised,\nso \"Settlements\" becomes \"settlement\").",
+        "properties": {
+          "abbr": {
+            "maxLength": 12,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]{1,12}$",
+            "title": "Abbr",
+            "type": "string"
+          },
+          "expansion": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Expansion",
+            "type": "string"
+          }
+        },
+        "required": [
+          "abbr",
+          "expansion"
+        ],
+        "title": "GlossaryAbbreviationIn",
+        "type": "object"
+      },
+      "GlossaryAbbreviationListOut": {
+        "description": "One page of abbreviations by short form. No total.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GlossaryAbbreviationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "GlossaryAbbreviationListOut",
+        "type": "object"
+      },
+      "GlossaryAbbreviationOut": {
+        "description": "One short form search and matching expand. A built-in row (``source`` ``builtin``) has no\nid, Organization, author or date and cannot be removed; an Organization row applies to that\nOrganization's terms only.",
+        "properties": {
+          "abbr": {
+            "title": "Abbr",
+            "type": "string"
+          },
+          "added_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added At"
+          },
+          "added_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By"
+          },
+          "expansion": {
+            "title": "Expansion",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "source": {
+            "enum": [
+              "builtin",
+              "organization"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "abbr",
+          "expansion",
+          "source",
+          "organization_id",
+          "added_by",
+          "added_at"
+        ],
+        "title": "GlossaryAbbreviationOut",
+        "type": "object"
+      },
       "GlossaryApproveIn": {
         "additionalProperties": false,
         "description": "Optional approval choices. ``review_by`` defaults to 12 months after today (UTC).\n``change_type`` defaults to the server's verdict for a change proposal; it may raise a minor\nchange to breaking, never lower a breaking one. A new term takes none.",
@@ -20781,6 +20914,162 @@
         ]
       }
     },
+    "/api/v1/glossary/abbreviations": {
+      "get": {
+        "description": "The built-in abbreviations and the lists of the Organizations whose terms you may read, by\nabbreviation, in keyset pages. Another Organization's list is never shown: an Organization\nyou cannot read lists like one without a list.",
+        "operationId": "list_glossary_abbreviations_api_v1_glossary_abbreviations_get",
+        "parameters": [
+          {
+            "description": "Keep the built-in rows and this Organization's rows only",
+            "in": "query",
+            "name": "organization_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep the built-in rows and this Organization's rows only",
+              "title": "Organization Id"
+            }
+          },
+          {
+            "description": "Part of the abbreviation or of the word it stands for",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of the abbreviation or of the word it stands for",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryAbbreviationListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The caller may see the resource but not perform the operation"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid query, limit or cursor"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Authorization is temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the abbreviations search and matching expand",
+        "tags": [
+          "glossary"
+        ]
+      }
+    },
     "/api/v1/glossary/folders/{folder_id}/imports": {
       "post": {
         "description": "Check a CSV or JSON file of terms, or import every row of it as a proposal in this folder.\nAll or nothing: a file with any row error imports nothing.",
@@ -21431,6 +21720,267 @@
           }
         ],
         "summary": "Dismiss a notice about your glossary proposal",
+        "tags": [
+          "glossary"
+        ]
+      }
+    },
+    "/api/v1/glossary/organizations/{organization_id}/abbreviations": {
+      "post": {
+        "description": "Add a short form to the Organization's list. Search and matching of the Organization's\nterms read it from the next request on; other Organizations never do.",
+        "operationId": "add_glossary_abbreviation_api_v1_glossary_organizations__organization_id__abbreviations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GlossaryAbbreviationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryAbbreviationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The caller can read the folder but may not curate its glossary"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not an Organization folder, or not visible to the caller"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The abbreviation is in the built-in list or the Organization's list already (abbreviation-exists), or the folder is archived"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The abbreviation or the word it stands for is invalid"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A dependency (such as the authorization service) is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Add an abbreviation to an Organization's list",
+        "tags": [
+          "glossary"
+        ]
+      }
+    },
+    "/api/v1/glossary/organizations/{organization_id}/abbreviations/{abbreviation_id}": {
+      "delete": {
+        "description": "Remove a short form from the Organization's list. Built-in abbreviations cannot be\nremoved.",
+        "operationId": "remove_glossary_abbreviation_api_v1_glossary_organizations__organization_id__abbreviations__abbreviation_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "abbreviation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Abbreviation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The caller can read the folder but may not curate its glossary"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not an Organization folder, not visible to the caller, or no such abbreviation in its list"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Folder is archived"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A dependency (such as the authorization service) is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Remove an abbreviation from an Organization's list",
         "tags": [
           "glossary"
         ]

@@ -1167,6 +1167,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/glossary/abbreviations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the abbreviations search and matching expand
+         * @description The built-in abbreviations and the lists of the Organizations whose terms you may read, by
+         *     abbreviation, in keyset pages. Another Organization's list is never shown: an Organization
+         *     you cannot read lists like one without a list.
+         */
+        get: operations["list_glossary_abbreviations_api_v1_glossary_abbreviations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/glossary/folders/{folder_id}/imports": {
         parameters: {
             query?: never;
@@ -1267,6 +1289,48 @@ export interface paths {
          */
         post: operations["dismiss_glossary_notice_api_v1_glossary_notices__version_id__dismiss_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/organizations/{organization_id}/abbreviations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an abbreviation to an Organization's list
+         * @description Add a short form to the Organization's list. Search and matching of the Organization's
+         *     terms read it from the next request on; other Organizations never do.
+         */
+        post: operations["add_glossary_abbreviation_api_v1_glossary_organizations__organization_id__abbreviations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/organizations/{organization_id}/abbreviations/{abbreviation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an abbreviation from an Organization's list
+         * @description Remove a short form from the Organization's list. Built-in abbreviations cannot be
+         *     removed.
+         */
+        delete: operations["remove_glossary_abbreviation_api_v1_glossary_organizations__organization_id__abbreviations__abbreviation_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4808,6 +4872,53 @@ export interface components {
             operation?: ("save" | "publish") | null;
             /** Organization Id */
             organization_id?: string | null;
+        };
+        /**
+         * GlossaryAbbreviationIn
+         * @description A short form for the Organization's list: ``abbr`` as it appears in column names
+         *     (lowercase letters and digits, 1 to 12) and the one word it stands for (stored normalised,
+         *     so "Settlements" becomes "settlement").
+         */
+        GlossaryAbbreviationIn: {
+            /** Abbr */
+            abbr: string;
+            /** Expansion */
+            expansion: string;
+        };
+        /**
+         * GlossaryAbbreviationListOut
+         * @description One page of abbreviations by short form. No total.
+         */
+        GlossaryAbbreviationListOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryAbbreviationOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryAbbreviationOut
+         * @description One short form search and matching expand. A built-in row (``source`` ``builtin``) has no
+         *     id, Organization, author or date and cannot be removed; an Organization row applies to that
+         *     Organization's terms only.
+         */
+        GlossaryAbbreviationOut: {
+            /** Abbr */
+            abbr: string;
+            /** Added At */
+            added_at: string | null;
+            /** Added By */
+            added_by: string | null;
+            /** Expansion */
+            expansion: string;
+            /** Id */
+            id: string | null;
+            /** Organization Id */
+            organization_id: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "builtin" | "organization";
         };
         /**
          * GlossaryApproveIn
@@ -14112,6 +14223,87 @@ export interface operations {
             };
         };
     };
+    list_glossary_abbreviations_api_v1_glossary_abbreviations_get: {
+        parameters: {
+            query?: {
+                /** @description Keep the built-in rows and this Organization's rows only */
+                organization_id?: string | null;
+                /** @description Part of the abbreviation or of the word it stands for */
+                q?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryAbbreviationListOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid query, limit or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     import_glossary_terms_api_v1_glossary_folders__folder_id__imports_post: {
         parameters: {
             query?: {
@@ -14549,6 +14741,206 @@ export interface operations {
             };
             /** @description Not a decided proposal of yours */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_glossary_abbreviation_api_v1_glossary_organizations__organization_id__abbreviations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryAbbreviationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryAbbreviationOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller can read the folder but may not curate its glossary */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not an Organization folder, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The abbreviation is in the built-in list or the Organization's list already (abbreviation-exists), or the folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The abbreviation or the word it stands for is invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_glossary_abbreviation_api_v1_glossary_organizations__organization_id__abbreviations__abbreviation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+                abbreviation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller can read the folder but may not curate its glossary */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not an Organization folder, not visible to the caller, or no such abbreviation in its list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder is archived */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

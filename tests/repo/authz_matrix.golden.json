@@ -51,6 +51,32 @@
   "target": "principal",
   "targets": "none"
  },
+ "add_glossary_abbreviation_api_v1_glossary_organizations__organization_id__abbreviations_post": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "POST",
+  "no_grant": "404/404/404",
+  "path": "/api/v1/glossary/organizations/{organization_id}/abbreviations",
+  "permission": "glossary:curate",
+  "restricted_global_admin": "403/403/403",
+  "roles": {
+   "consumer": "404/404/404",
+   "data_steward": "200/200/200",
+   "global_admin": "200/200/200",
+   "global_reader": "404/404/404",
+   "notifier": "404/404/404",
+   "org_admin": "403/403/404",
+   "org_reader": "404/404/404",
+   "policy_manager": "404/404/404",
+   "project_admin": "404/403/404",
+   "project_editor": "404/403/404",
+   "team_admin": "404/403/404",
+   "team_editor": "404/403/404",
+   "team_reader": "404/404/404"
+  },
+  "target": "folder",
+  "targets": "org_a/team_a/team_b"
+ },
  "add_member_route_api_v1_identity_groups__group_id__members_post": {
   "allow_restricted": false,
   "anonymous": "401",
@@ -2660,6 +2686,32 @@
   "target": "principal",
   "targets": "none"
  },
+ "list_glossary_abbreviations_api_v1_glossary_abbreviations_get": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "GET",
+  "no_grant": "200",
+  "path": "/api/v1/glossary/abbreviations",
+  "permission": "glossary:list",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "200",
+   "data_steward": "200",
+   "global_admin": "200",
+   "global_reader": "200",
+   "notifier": "200",
+   "org_admin": "200",
+   "org_reader": "200",
+   "policy_manager": "200",
+   "project_admin": "200",
+   "project_editor": "200",
+   "team_admin": "200",
+   "team_editor": "200",
+   "team_reader": "200"
+  },
+  "target": "principal",
+  "targets": "none"
+ },
  "list_glossary_notices_api_v1_glossary_notices_get": {
   "allow_restricted": false,
   "anonymous": "401",
@@ -3977,6 +4029,32 @@
    "team_admin": "404/200/404",
    "team_editor": "404/200/404",
    "team_reader": "404/403/404"
+  },
+  "target": "folder",
+  "targets": "org_a/team_a/team_b"
+ },
+ "remove_glossary_abbreviation_api_v1_glossary_organizations__organization_id__abbreviations__abbreviation_id__delete": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "DELETE",
+  "no_grant": "404/404/404",
+  "path": "/api/v1/glossary/organizations/{organization_id}/abbreviations/{abbreviation_id}",
+  "permission": "glossary:curate",
+  "restricted_global_admin": "403/403/403",
+  "roles": {
+   "consumer": "404/404/404",
+   "data_steward": "200/200/200",
+   "global_admin": "200/200/200",
+   "global_reader": "404/404/404",
+   "notifier": "404/404/404",
+   "org_admin": "403/403/404",
+   "org_reader": "404/404/404",
+   "policy_manager": "404/404/404",
+   "project_admin": "404/403/404",
+   "project_editor": "404/403/404",
+   "team_admin": "404/403/404",
+   "team_editor": "404/403/404",
+   "team_reader": "404/404/404"
   },
   "target": "folder",
   "targets": "org_a/team_a/team_b"

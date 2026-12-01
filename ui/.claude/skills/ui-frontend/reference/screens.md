@@ -194,8 +194,9 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   place shows. There is no "No PII" badge.
 - `TermPage` (`/glossary/terms/$termId`) is the layout route of the term tabs: the name as the
   h1 under Home > Glossary with `TermBadges`, the fact row "Owner · Scope · Review by", notices
-  only when they apply (a waiting change with "Open proposal" to the Versions comparison, Review
-  overdue for an approved term, Deprecated), and a `TabNav` Overview, Versions, History (History
+  only when they apply (a waiting change with "Open proposal" to the review page for a holder
+  of `glossary:approve` in the folder, else to the Versions comparison, Review overdue for an
+  approved term, Deprecated), and a `TabNav` Overview, Versions, History (History
   only with `glossary:read` in the term's folder). `useTermFolderCapabilities` asks
   `/me/capabilities` for that folder only when it is in the caller's folder list: a term read from
   a folder above the caller's own would answer 404, and no role there gives `glossary:read`. 404 renders `NotFound` with "Back to the
@@ -249,6 +250,31 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
 - `TermHistory` (`history`): When, Who, Action, Details from the allow-listed history (the review
   date only on approvals and confirmations, which set it); a caller without `glossary:read` gets
   `NotAvailable` and no request.
+- `ReviewQueuePage` (`/glossary/review`, `useReviewQueue`, "Load more proposals", no total):
+  Proposal (name link to the review page, line 2 "New term" or "Change to version x.y"), Change
+  (empty for a new term), Flags (`ProposalFlags`: "Your proposal", "Classification lowered"; an
+  empty cell otherwise), Scope, Proposed by and Waiting since (`waitedFor`, the full date as
+  `title`); below 768px Proposal and Waiting since, the badges in the Proposal cell. Empty state
+  "Nothing to review".
+- `ReviewPage` (`/glossary/review/$versionId`, `useProposal`): "Review {name}" with the change,
+  flag and state badges. The actions follow the detail's hints only: "Approve version" ("Approve
+  and flag" when `flags.own` or `flags.classification_lowered`) with `can_approve`, "Reject
+  proposal" with `can_reject`; `approve_blocked_reason` "downgrade" shows Approve with
+  `aria-disabled` (focusable, so its Tooltip and `aria-describedby` reason show), "own" a neutral
+  notice and no actions. A decided proposal shows "This proposal was {approved|rejected} by
+  {name} on {date}." and the reason. The body is a `2fr 1fr` grid from 1024px (cells stretch, the
+  last card grows): Changes (`TermDiff` base vs proposal) or Proposed term, beside Proposal
+  (`computedChangeText`) and Similar terms (`NearDuplicates bare`, left out when empty). 404 is
+  `NotFound`.
+- `ApproveDialog` (Dialog 512, "Approve {name} {x.y}"): Change type through the shared
+  `ChoiceFieldset` (`layout="split"`, minor disabled when the server classed breaking, with
+  `breakingNote`), none for a new term; Review by (`inTwelveMonths`, not in the past); the flag
+  notice; `useApproveProposal`. `RejectDialog` (Dialog 512, "Reject {name} {x.y}"): a required
+  reason (max 1,000) focused on open through `Dialog initialFocus`; `useRejectProposal`. Both stay
+  open on failure: `decision.tsx` maps `interactive-session-required`, `term-proposal-decided`
+  ("Reload proposal"), `self-approval-refused` and `classification-downgrade-refused` to the fixed
+  copy, anything else to `ProblemAlert`; success toasts and returns to the queue. Every decision
+  invalidates the `glossary` keys (queue, count, proposal, term).
 
 ## Subscriber cards
 

@@ -112,7 +112,7 @@ function MeaningCard({ version }: { version: GlossaryTermVersion }) {
 }
 
 /** A labelled row of value chips (synonyms in the normal font, examples in monospace). */
-function Values({
+export function Values({
   label,
   values,
   mono = false,
@@ -129,7 +129,7 @@ function Values({
   );
 }
 
-function Chips({
+export function Chips({
   values,
   mono = false,
 }: {
@@ -149,7 +149,8 @@ function Chips({
   );
 }
 
-function Facts({ rows }: { rows: [string, ReactNode][] }) {
+/** Facts as a description list, each label above its value. */
+export function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (
     <dl className={styles.factList}>
       {rows.map(([label, value]) => (

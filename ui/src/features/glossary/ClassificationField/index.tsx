@@ -2,7 +2,9 @@
 // in one row where the group is wide enough (else 2 x 2), each with its one-line meaning.
 // PiiField: "Yes" and "No" side by side. Both are a fieldset with a legend, native radios that
 // share one name (so the arrow keys move between options), and no default: the proposer chooses
-// on purpose. An error marks the group and is read with it.
+// on purpose. An error marks the group and is read with it. ChoiceFieldset is shared with the
+// Approve dialog's Change type, where an option can be disabled (a minor change the server classed
+// as breaking) and the helper says why.
 import { CircleAlert } from "lucide-react";
 import { cx } from "@/lib/cx";
 import {
@@ -14,9 +16,14 @@ import {
 } from "../copy";
 import styles from "./ClassificationField.module.css";
 
-type Option = { value: string; label: string; meaning?: string };
+export type ChoiceOption = {
+  value: string;
+  label: string;
+  meaning?: string;
+  disabled?: boolean;
+};
 
-function ChoiceFieldset({
+export function ChoiceFieldset({
   id,
   legend,
   helper,
@@ -31,10 +38,11 @@ function ChoiceFieldset({
   legend: string;
   helper?: string;
   error?: string;
-  options: Option[];
+  options: ChoiceOption[];
   value: string;
   onChange: (value: string) => void;
-  layout: "levels" | "pair";
+  /** "levels": four classification cards; "pair": Yes and No; "split": two long labels. */
+  layout: "levels" | "pair" | "split";
 }) {
   const helperId = helper ? `${id}-helper` : undefined;
   const errorId = error ? `${id}-error` : undefined;
@@ -53,7 +61,11 @@ function ChoiceFieldset({
         {options.map((option) => (
           <label
             key={option.value}
-            className={cx(styles.option, error && styles.optionInvalid)}
+            className={cx(
+              styles.option,
+              error && styles.optionInvalid,
+              option.disabled && styles.optionDisabled,
+            )}
           >
             <span className={styles.optionTitle}>
               <input
@@ -62,6 +74,7 @@ function ChoiceFieldset({
                 name={id}
                 value={option.value}
                 checked={value === option.value}
+                disabled={option.disabled}
                 onChange={() => {
                   onChange(option.value);
                 }}

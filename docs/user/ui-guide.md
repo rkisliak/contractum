@@ -149,7 +149,7 @@ folder and the review date, for example "Owner Ada Lovelace · acme · Review by
 A notice above the tabs appears only when it applies:
 
 - **A change to this term is waiting for review** names the proposed version, who proposed it and
-  when.
+  when. **Open proposal** shows it.
 - **Review overdue since** a date means the owner has not confirmed the term in time. The term stays
   usable.
 - **This term is deprecated** means contracts that already use it keep working, but you should not
@@ -197,7 +197,7 @@ To compare two versions:
 The comparison lists only the fields that changed. In a list, such as the synonyms, each value only
 one version has is marked **Added** or **Removed**. The page address keeps both versions, so you
 can send the comparison to a colleague. **Open proposal** on a waiting change opens the same
-comparison. With only one version there is nothing to compare, so the compare bar is not shown.
+comparison, or its review page if you may approve it. With only one version there is nothing to compare, so the compare bar is not shown.
 
 ### See who changed a term
 
@@ -278,21 +278,55 @@ and below. It also reads every contract there. A Global admin approves everywher
 ### See what waits for you
 
 If you may approve terms anywhere, the navigation panel shows **Review queue** under **Glossary**.
-A count beside it says how many proposals wait for you, up to **99+**. With nothing to review, it
+A count beside it gives the number of proposals waiting for you, up to **99+**. With nothing to review, it
 shows no count. When the navigation panel is closed, a dot on the **Glossary** icon in the rail
 says that proposals are waiting. The count refreshes every minute and when you come back to the
 window.
 
 **Review queue** lists the waiting proposals, oldest first. Each row shows:
 
-- **Proposal**: the term name, then **New term** or the version the change applies to.
-- **Change**: **Breaking change** or **Minor change**.
-- **Flags**: **Your proposal** on a Global admin's own proposal, and **Classification lowered** when
-  the change lowers the classification or turns off the personal data flag.
-- **Scope**, **Proposed by** and **Waiting since**. Point at the waiting time to see the full date.
+- The term name, then **New term** or the version the change applies to.
+- The kind of change, **Breaking change** or **Minor change**.
+- The flags, if any. **Your proposal** marks a Global admin's own proposal. **Classification
+  lowered** marks a change that lowers the classification or turns off the personal data flag.
+- The scope, who proposed it and how long it has waited. Point at the waiting time to see the full
+  date.
 
 On a phone the list keeps the proposal and the waiting time, with the badges under the name.
 You never see your own proposals in the queue unless you are a Global admin.
+
+### Review a proposal
+
+Select a term name in the queue to open its review page. Warnings come first, and only when they
+apply:
+
+- **You proposed this change**: a Global admin may approve their own proposal, and the approval is
+  flagged in the audit log.
+- **This lowers the classification** names the old and new level, and the personal data flag when
+  it is turned off. Only a Global admin can approve such a change, and the approval is always
+  flagged. Anyone else who reviews it sees **Approve version** turned off, with the reason on hover
+  or focus, and can still reject it.
+- On your own proposal, if you are not a Global admin, a notice says another approver must decide
+  it, and the page shows no buttons.
+
+The **Changes** card compares the proposal with the approved version, field by field. A new term
+shows its values in the **Proposed term** card instead. The **Proposal** card names who proposed it,
+when, its scope and the kind of change the server computed, with the reason, such as "Breaking: the
+unit changed". **Similar terms** lists visible terms with a similar name or synonym; each link opens
+in a new tab, so you keep your place. A proposal that is already decided shows who approved or
+rejected it and when, instead of the buttons.
+
+### Approve or reject
+
+Select **Approve version** to open the approval:
+
+- **Change type** starts at the kind of change the server computed. You can raise a minor change to
+  breaking, never lower a breaking one. A new term has no change type: it becomes version 1.0.
+- **Review by** is the date the owner must confirm the term again, 12 months from today by default.
+- When the approval is flagged, the dialog says so and the button reads **Approve and flag**.
+
+Select **Reject proposal** to reject it. The reason is required, up to 1,000 characters, and the
+proposer reads it, so say what to change. After either decision you return to the queue.
 
 ## Editors: write and publish contracts
 

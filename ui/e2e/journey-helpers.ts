@@ -419,6 +419,8 @@ export type Demo = {
   term: { id: string; name: string };
   /** Its versions 1.0 (from) and 1.1 (to), for the Versions compare. */
   termVersions: { from: string; to: string } | null;
+  /** The change to "Order total" waiting for review (its version id), for the review page. */
+  proposal: string;
   card: { id: string; name: string } | null;
   userId: string;
   groupId: string | null;
@@ -467,6 +469,16 @@ export async function findDemo(api: Api): Promise<Demo> {
     `glossary/terms/${term.id}/versions`,
   );
   const [newest, previous] = termVersions.items;
+  const reviewTerms = await api.get<Page_<{ id: string; name: string }>>(
+    `glossary/terms?folder_id=${acme.id}&q=${encodeURIComponent("Order total")}`,
+  );
+  const reviewTerm = reviewTerms.items.find((t) => t.name === "Order total");
+  if (!reviewTerm) throw new Error("demo glossary term Order total is missing");
+  const reviewDetail = await api.get<{
+    pending_proposal: { version_id: string } | null;
+  }>(`glossary/terms/${reviewTerm.id}`);
+  const proposal = reviewDetail.pending_proposal?.version_id;
+  if (!proposal) throw new Error("demo proposal for Order total is missing");
   const fraud = byPath("acme/payments/fraud");
   const cards = await api.get<Page_<{ id: string; name: string }>>(
     `contracts/folders/${fraud.id}/cards`,
@@ -494,6 +506,7 @@ export async function findDemo(api: Api): Promise<Demo> {
     term,
     termVersions:
       newest && previous ? { from: previous.id, to: newest.id } : null,
+    proposal,
     card: cards.items[0] ?? null,
     userId:
       users.items.find((u) => u.username === "admin")?.id ??

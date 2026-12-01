@@ -113,6 +113,8 @@ export const ROUTES: Record<string, (d: Demo) => (string | null)[]> = {
     `/glossary/terms/${d.term.id}/history`,
   ],
   "glossary/review/index": () => ["/glossary/review"],
+  // The demo change to "Order total" waiting for review (a breaking change with a diff).
+  "glossary/review/$versionId": (d) => [`/glossary/review/${d.proposal}`],
   "governance/dry-run": (d) => [
     "/governance/dry-run",
     `/governance/dry-run?rule_set_id=${d.ruleSet.id}&version=1&folder_id=${d.acme.id}`,
@@ -205,6 +207,9 @@ export const OVERLAYS: Record<string, RegExp[]> = {
   ],
   "features/folders/RenameFolderDialog.tsx": [/^Rename /],
   // The phone toolbar's Filters button (the crawl opens it at 390; the button is hidden at 1440).
+  // The review page's decisions (the crawl opens both and never submits).
+  "features/glossary/ApproveDialog.tsx": [/^Approve .+/],
+  "features/glossary/RejectDialog.tsx": [/^Reject .+/],
   "features/glossary/GlossaryPage.tsx": [/^Filters$/],
   // The leave confirmation of the term form, opened by hand in layout.spec.ts and volume.spec.ts
   // (the crawl never edits a form): a typed name, then "Discard proposal".
@@ -367,6 +372,8 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
     `/glossary/terms/${v.longTerm.id}/history`,
   ],
   "glossary/review/index": () => ["/glossary/review"],
+  // A new term with the longest name, meaning and values, waiting for review.
+  "glossary/review/$versionId": (v) => [`/glossary/review/${v.longProposal}`],
   "governance/dry-run": (v) => [
     "/governance/dry-run",
     `/governance/dry-run?rule_set_id=${v.ruleSet20.id}&version=20&folder_id=${v.longTeam.id}`,

@@ -54,6 +54,7 @@ import { Route as AppFoldersFolderIdFoldersRouteImport } from './routes/_app/fol
 import { Route as AppFoldersFolderIdRuleSetsRouteImport } from './routes/_app/folders/$folderId/rule-sets'
 import { Route as AppFoldersFolderIdTemplatesRouteImport } from './routes/_app/folders/$folderId/templates'
 import { Route as AppGlossaryReviewIndexRouteImport } from './routes/_app/glossary/review/index'
+import { Route as AppGlossaryReviewVersionIdRouteImport } from './routes/_app/glossary/review/$versionId'
 import { Route as AppGlossaryTermsIndexRouteImport } from './routes/_app/glossary/terms/index'
 import { Route as AppGlossaryTermsTermIdRouteImport } from './routes/_app/glossary/terms/$termId'
 import { Route as AppGlossaryTermsNewRouteImport } from './routes/_app/glossary/terms/new'
@@ -305,6 +306,12 @@ const AppGlossaryReviewIndexRoute = AppGlossaryReviewIndexRouteImport.update({
   path: '/glossary/review/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppGlossaryReviewVersionIdRoute =
+  AppGlossaryReviewVersionIdRouteImport.update({
+    id: '/glossary/review/$versionId',
+    path: '/glossary/review/$versionId',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppGlossaryTermsIndexRoute = AppGlossaryTermsIndexRouteImport.update({
   id: '/glossary/terms/',
   path: '/glossary/terms/',
@@ -423,6 +430,7 @@ export interface FileRoutesByFullPath {
   '/folders/$folderId/folders': typeof AppFoldersFolderIdFoldersRoute
   '/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
+  '/glossary/review/$versionId': typeof AppGlossaryReviewVersionIdRoute
   '/glossary/terms/$termId': typeof AppGlossaryTermsTermIdRouteWithChildren
   '/glossary/terms/new': typeof AppGlossaryTermsNewRoute
   '/admin/entra/': typeof AppAdminEntraIndexRoute
@@ -481,6 +489,7 @@ export interface FileRoutesByTo {
   '/folders/$folderId/folders': typeof AppFoldersFolderIdFoldersRoute
   '/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
+  '/glossary/review/$versionId': typeof AppGlossaryReviewVersionIdRoute
   '/glossary/terms/new': typeof AppGlossaryTermsNewRoute
   '/admin/entra': typeof AppAdminEntraIndexRoute
   '/admin/groups': typeof AppAdminGroupsIndexRoute
@@ -542,6 +551,7 @@ export interface FileRoutesById {
   '/_app/folders/$folderId/folders': typeof AppFoldersFolderIdFoldersRoute
   '/_app/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/_app/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
+  '/_app/glossary/review/$versionId': typeof AppGlossaryReviewVersionIdRoute
   '/_app/glossary/terms/$termId': typeof AppGlossaryTermsTermIdRouteWithChildren
   '/_app/glossary/terms/new': typeof AppGlossaryTermsNewRoute
   '/_app/admin/entra/': typeof AppAdminEntraIndexRoute
@@ -604,6 +614,7 @@ export interface FileRouteTypes {
     | '/folders/$folderId/folders'
     | '/folders/$folderId/rule-sets'
     | '/folders/$folderId/templates'
+    | '/glossary/review/$versionId'
     | '/glossary/terms/$termId'
     | '/glossary/terms/new'
     | '/admin/entra/'
@@ -662,6 +673,7 @@ export interface FileRouteTypes {
     | '/folders/$folderId/folders'
     | '/folders/$folderId/rule-sets'
     | '/folders/$folderId/templates'
+    | '/glossary/review/$versionId'
     | '/glossary/terms/new'
     | '/admin/entra'
     | '/admin/groups'
@@ -722,6 +734,7 @@ export interface FileRouteTypes {
     | '/_app/folders/$folderId/folders'
     | '/_app/folders/$folderId/rule-sets'
     | '/_app/folders/$folderId/templates'
+    | '/_app/glossary/review/$versionId'
     | '/_app/glossary/terms/$termId'
     | '/_app/glossary/terms/new'
     | '/_app/admin/entra/'
@@ -1071,6 +1084,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGlossaryReviewIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/glossary/review/$versionId': {
+      id: '/_app/glossary/review/$versionId'
+      path: '/glossary/review/$versionId'
+      fullPath: '/glossary/review/$versionId'
+      preLoaderRoute: typeof AppGlossaryReviewVersionIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/glossary/terms/': {
       id: '/_app/glossary/terms/'
       path: '/glossary/terms'
@@ -1273,6 +1293,7 @@ interface AppRouteChildren {
   AppAdminGroupsGroupIdRoute: typeof AppAdminGroupsGroupIdRoute
   AppAdminServiceAccountsServiceAccountIdRoute: typeof AppAdminServiceAccountsServiceAccountIdRoute
   AppAdminUsersUserIdRoute: typeof AppAdminUsersUserIdRoute
+  AppGlossaryReviewVersionIdRoute: typeof AppGlossaryReviewVersionIdRoute
   AppGlossaryTermsTermIdRoute: typeof AppGlossaryTermsTermIdRouteWithChildren
   AppGlossaryTermsNewRoute: typeof AppGlossaryTermsNewRoute
   AppAdminEntraIndexRoute: typeof AppAdminEntraIndexRoute
@@ -1312,6 +1333,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAdminServiceAccountsServiceAccountIdRoute:
     AppAdminServiceAccountsServiceAccountIdRoute,
   AppAdminUsersUserIdRoute: AppAdminUsersUserIdRoute,
+  AppGlossaryReviewVersionIdRoute: AppGlossaryReviewVersionIdRoute,
   AppGlossaryTermsTermIdRoute: AppGlossaryTermsTermIdRouteWithChildren,
   AppGlossaryTermsNewRoute: AppGlossaryTermsNewRoute,
   AppAdminEntraIndexRoute: AppAdminEntraIndexRoute,

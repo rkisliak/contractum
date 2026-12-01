@@ -276,6 +276,9 @@ export type Volume = {
   /** An approved glossary term with a 120-character name (the limit) and a 2,000-character
    * meaning (the limit), at the first Organization. */
   longTerm: Named;
+  /** A new term waiting for review with a 120-character name, a 2,000-character meaning and the
+   * longest lists, at the first Organization: its review page id (a version id). */
+  longProposal: string;
 };
 
 // ---------- folders ----------
@@ -1439,6 +1442,7 @@ export async function ensureVolumeData(
   const longIdContract = await ensureLongIdContract(api, ledger, longTeam);
   const longTemplate = await ensureTemplates(api, ledger, folders);
   const longTerm = await ensureLongTerm(api, ledger, org1);
+  const longProposal = await ensureLongProposal(api, ledger, org1);
   const card20 = await ensureCards(
     api,
     ledger,
@@ -1511,6 +1515,7 @@ export async function ensureVolumeData(
       ruleSet20: twenty,
       longTemplate,
       longTerm,
+      longProposal,
     },
     ledger,
   };
@@ -1569,6 +1574,50 @@ async function ensureLongTerm(
   await api.post(`glossary/proposals/${proposalId}/approve`, { json: {} });
   bump(ledger.created, "terms");
   return term;
+}
+
+// ---------- the long glossary proposal ----------
+
+const LONG_PROPOSAL_PREFIX = "vol-term-02-";
+
+/** A new term left proposed (never approved here), so the review page has a long proposal. */
+async function ensureLongProposal(
+  api: Client,
+  ledger: Ledger,
+  org: Folder,
+): Promise<string> {
+  const listed = await api.all<TermRow>(
+    `glossary/terms?folder_id=${org.id}&state=any`,
+  );
+  const found = listed.find((t) => t.name.startsWith(LONG_PROPOSAL_PREFIX));
+  if (found?.state === "proposed") {
+    const read = await api.get<{ proposal: { id: string } | null }>(
+      `glossary/terms/${found.id}`,
+    );
+    if (read.proposal) {
+      bump(ledger.existing, "terms");
+      return read.proposal.id;
+    }
+  }
+  if (found)
+    throw new Error(`volume seed: the long proposal is ${found.state}`);
+  const me = await api.get<{ principal_id: string }>("identity/me");
+  const created = await api.post(`glossary/folders/${org.id}/terms`, {
+    json: {
+      name: longToken(LONG_PROPOSAL_PREFIX, TERM_NAME_MAX),
+      meaning: longText(TERM_MEANING_MAX),
+      synonyms: [longToken("vol-proposal-synonym-", TERM_NAME_MAX)],
+      examples: [longToken("vol-example-", 200)],
+      allowed_values: [longToken("vol-allowed-", 200)],
+      logical_type: "string",
+      unit: "kg",
+      classification: "restricted",
+      pii: true,
+      owner: { type: "user", id: me.principal_id },
+    },
+  });
+  bump(ledger.created, "terms");
+  return (created.body as { proposal: { id: string } }).proposal.id;
 }
 
 // ---------- the long-id contract (kept from the tracer) ----------
@@ -1729,6 +1778,20 @@ export async function findVolume(api: Client): Promise<Volume> {
     terms.find((t) => t.name.startsWith(LONG_TERM_PREFIX)),
     "the long glossary term",
   );
+  const proposed = await api.all<Named>(
+    `glossary/terms?folder_id=${need(orgs[0], "an organization").id}&state=proposed`,
+  );
+  const longProposalTerm = need(
+    proposed.find((t) => t.name.startsWith(LONG_PROPOSAL_PREFIX)),
+    "the long glossary proposal",
+  );
+  const longProposalRead = await api.get<{ proposal: { id: string } | null }>(
+    `glossary/terms/${longProposalTerm.id}`,
+  );
+  const longProposal = need(
+    longProposalRead.proposal ?? undefined,
+    "the long proposal's version",
+  ).id;
   const cards = await api.all<Named>(
     `contracts/folders/${need(teams[5], "a team").id}/cards`,
   );
@@ -1767,5 +1830,6 @@ export async function findVolume(api: Client): Promise<Volume> {
     ruleSet20: { id: ruleSet20.id, name: ruleSet20.name },
     longTemplate,
     longTerm,
+    longProposal,
   };
 }

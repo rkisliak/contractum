@@ -402,11 +402,15 @@ describe("Versions tab", () => {
     ).toBeVisible();
   });
 
-  it("opens a waiting change from the term page as a comparison", async () => {
+  it("opens a waiting change from the term page as a comparison for a non-approver", async () => {
     const user = userEvent.setup();
     const { router } = renderApp("/glossary/terms/term-1", {
       folders,
-      permissions: STEWARD,
+      // Proposal readers who cannot approve (an editor's glossary:read); approvers open the
+      // review page instead (termPage.test.tsx).
+      permissions: STEWARD.filter(
+        (permission) => permission !== "glossary:approve",
+      ),
       handlers: [
         http.get("*/api/v1/glossary/terms/:id", () =>
           HttpResponse.json(

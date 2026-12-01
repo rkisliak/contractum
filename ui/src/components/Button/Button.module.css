@@ -212,10 +212,14 @@
 /*
  * Disabled: disabled fill, body-subtle label (>= 3:1, fundamentals over fg-disabled), default
  * medium border, not-allowed cursor, no shadow. More specific than the variant hover rules.
+ * `aria-disabled` looks the same: a button that stays focusable so its tooltip can say why.
  */
 .button:disabled,
 .button:disabled:hover,
-.button:disabled:active {
+.button:disabled:active,
+.button[aria-disabled="true"],
+.button[aria-disabled="true"]:hover,
+.button[aria-disabled="true"]:active {
   border-color: var(--color-border-default-medium);
   background: var(--color-disabled);
   box-shadow: var(--shadow-none);

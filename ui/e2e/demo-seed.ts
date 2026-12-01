@@ -5,9 +5,10 @@
 //   Acme > Payments > Ledger and Fraud (folders)
 //   Ledger: contract "Orders" (urn:acme:ledger:orders) 1.0.0 and 1.1.0 published, a 1.2.0 draft
 //   Acme: rule set acme-baseline (three rules as in the hand-made demo, version 1 published,
-//         mandatory, so it warns first), the published template "Acme batch table" and the
+//         mandatory, so it warns first), the published template "Acme batch table", the
 //         approved glossary term "Customer ID" (synonym "Client"; version 1.1 adds
-//         "Customer number")
+//         "Customer number") and the approved term "Order total" with a breaking change waiting
+//         for review (the unit EUR), which the review queue and review page show
 //   Fraud: card demo-analytics-team pinned to Orders 1.0.0
 //   Identities: local user demo-alice in the Acme group acme-data-engineers, the Acme service
 //   account acme-pipeline, and the fake directory's Entra user Alice and service principal
@@ -285,6 +286,78 @@ async function ensureTermChange(api: Client, termId: string): Promise<void> {
   await api.post(`glossary/proposals/${proposalId}/approve`, { json: {} });
 }
 
+export const DEMO_REVIEW_TERM = "Order total";
+
+const ORDER_TOTAL_CONTENT = {
+  name: DEMO_REVIEW_TERM,
+  meaning: "The amount a customer pays for one order, taxes included.",
+  synonyms: ["Order amount"],
+  examples: ["120.50"],
+  logical_type: "number",
+  classification: "internal",
+  pii: false,
+} as const;
+
+type ReviewTermDetail = {
+  current_version: {
+    unit: string | null;
+    owner: { type: string; id: string };
+  } | null;
+  pending_proposal: { version_id: string } | null;
+};
+
+/**
+ * The approved term "Order total" at Acme with one change waiting for review, so the review queue
+ * and the review page have a proposal on every run. The change sets the unit EUR (breaking); if a
+ * run approved it, the next proposal takes the unit away again, so a change always waits.
+ */
+async function ensureReviewProposal(
+  api: Client,
+  acmeId: string,
+): Promise<void> {
+  const terms = await api.all<TermRow>(
+    `glossary/terms?folder_id=${acmeId}&state=any`,
+  );
+  const found = terms.find((t) => t.name === DEMO_REVIEW_TERM);
+  let termId = found?.id;
+  if (found?.state !== "approved") {
+    let proposalId: string | undefined;
+    if (found) {
+      const term = await api.get<{ proposal: { id: string } | null }>(
+        `glossary/terms/${found.id}`,
+      );
+      proposalId = term.proposal?.id;
+    } else {
+      const me = await api.get<{ principal_id: string }>("identity/me");
+      const created = await api.post(`glossary/folders/${acmeId}/terms`, {
+        json: {
+          ...ORDER_TOTAL_CONTENT,
+          owner: { type: "user", id: me.principal_id },
+        },
+      });
+      const body = created.body as { id: string; proposal: { id: string } };
+      termId = body.id;
+      proposalId = body.proposal.id;
+    }
+    if (proposalId === undefined)
+      throw new Error(
+        `demo seed: term ${DEMO_REVIEW_TERM} is ${found?.state ?? "?"}`,
+      );
+    await api.post(`glossary/proposals/${proposalId}/approve`, { json: {} });
+  }
+  if (termId === undefined) throw new Error("demo seed: no review term id");
+  const term = await api.get<ReviewTermDetail>(`glossary/terms/${termId}`);
+  const current = term.current_version;
+  if (current === null || term.pending_proposal) return;
+  await api.post(`glossary/terms/${termId}/proposals`, {
+    json: {
+      ...ORDER_TOTAL_CONTENT,
+      ...(current.unit === "EUR" ? {} : { unit: "EUR" }),
+      owner: current.owner,
+    },
+  });
+}
+
 async function ensureCard(
   api: Client,
   fraudId: string,
@@ -386,6 +459,7 @@ export async function ensureDemoData(
   const ordersId = await ensureOrders(api, ledger.id);
   await ensureTemplate(api, acme.id);
   await ensureTerm(api, acme.id);
+  await ensureReviewProposal(api, acme.id);
   await ensureCard(api, fraud.id, ordersId);
   // Last: once mandatory, the set warns on every later publish under Acme.
   await ensureRuleSet(api, acme.id);

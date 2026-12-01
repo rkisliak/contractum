@@ -21,7 +21,8 @@ Read this before you write or change a UI test. The commands are in `ui/CLAUDE.m
   `renderApp(path, { me, folders, permissions, handlers })`, plus `makeMe`, `makeFolder` and
   `rootFolder`. Screen tests use it instead of building their own router.
   - It also answers `/auth/policy`, the full `/settings/public`, the six identity principal lists
-    (empty pages) and `GET /groups/:id/members` by default.
+    (empty pages), `GET /groups/:id/members` and the Review queue count (`{ pending: 0 }`) by
+    default.
   - `config: { entraEnabled: true }` switches Entra on.
 - Under Vitest, `userEvent.setup()` replaces `navigator.clipboard`, so install a clipboard stub
   after it. With fake timers, use `fireEvent` inside `act` (Testing Library only waits on real
@@ -53,7 +54,10 @@ Read this before you write or change a UI test. The commands are in `ui/CLAUDE.m
   demo dataset the journeys read is missing, so the suite also runs on a cold stack. Each step
   looks before it creates. Add new demo records there, never by hand on a live stack. The
   dataset: Acme > Payments > Ledger and Fraud, Orders 1.0.0 and 1.1.0 plus a 1.2.0 draft, the
-  three-rule `acme-baseline` set, the "Acme batch table" template, the demo-analytics-team card,
+  three-rule `acme-baseline` set, the "Acme batch table" template, the glossary terms "Customer
+  ID" (1.0 and 1.1) and "Order total" with a breaking change waiting for review (`Demo.proposal`,
+  the review page's version id; an approved one is followed by a new proposal on the next run),
+  the demo-analytics-team card,
   demo-alice, the acme-data-engineers group, the acme-pipeline service account, and the Entra
   Alice and "Demo pipeline" registrations.
 - `e2e/fixtures.ts`: journeys import `test`, `expect`, `expectNoSeriousA11yViolations` and

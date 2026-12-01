@@ -80,7 +80,9 @@
   element a `#fragment` names inside `main`, else the `[data-page-heading]` h1, else `main`, plus
   a polite title announcement.
 - At 1024px and up, the slate icon `Rail` (`nav` "Sections", tokens `--color-rail-*`): one icon
-  per registry section (the current one a brand tile plus a light edge bar); at the bottom
+  per registry section (the current one a brand tile plus a light edge bar; a section holding an
+  entry with a count above 0 carries a 12px danger dot with a white ring, and its name and tooltip
+  add the count, "Glossary. Review queue, 3 waiting"); at the bottom
   "Versions" (`VersionsDialog`), the account avatar, API docs and the panel toggle.
   - The avatar opens `AccountMenu variant="rail"` (tooltip = display name) to the right: the
     name, "Role · Folder", the sign-in method, then "Account settings", "Access tokens",
@@ -108,6 +110,12 @@ activeFor? }`, with `access` the `HeldAccess` from `useHeldAccess`. `activeFor` 
   edit entries there; never hand-write sidebar markup.
 - Glossary > Terms is shown with `glossary:read-approved` or `glossary:read` (every folder reader
   holds the first); `glossary:list` is a baseline permission and never shows it.
+- Glossary > Review queue (`Inbox`) is shown with `glossary:approve` anywhere. An entry may carry
+  `useCount` (a hook, called only while the entry is visible, one component per entry so the hook
+  order never changes) and `countName`: the `Sidebar` shows the count as a pill (14/500
+  fg-brand-strong on brand-softer, min 20 x 20px, not rendered at 0 or while unknown, "99+" above
+  99, `countLabel`) and names the link "Review queue, 3 waiting". The Review queue count is
+  `useReviewQueueSummary` (refetch every 60 s and on focus, invalidated with every glossary key).
 - `visible` only hides. Gate on `holdsAny(access, ...)` with the permission the area's first
   request needs, never on a baseline principal permission (`audit:list`, `group:list`,
   `entra:list`, `service-account:list` and so on: every signed-in principal holds those).

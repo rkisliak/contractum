@@ -40,6 +40,18 @@
   grid-template-columns: repeat(2, minmax(0, 10rem));
 }
 
+/* Two options with long labels (the Approve dialog's change types): one per row in a narrow
+ * group, side by side from 28rem. */
+.split {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container (min-width: 28rem) {
+  .split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* One row only where each card fits its meaning in a few lines (the form column is narrower than
  * the viewport); two by two otherwise. */
 @container (min-width: 44rem) {
@@ -122,4 +134,19 @@
   .option {
     min-height: 2.75rem;
   }
+}
+
+/* An option that cannot be chosen (a minor change the server classed as breaking): the disabled
+ * fill and the body-subtle label of every disabled control, no hover change. */
+.optionDisabled,
+.optionDisabled:hover {
+  border-color: var(--color-border-default-medium);
+  background: var(--color-disabled);
+  box-shadow: var(--shadow-none);
+  cursor: not-allowed;
+}
+
+.optionDisabled .optionTitle,
+.optionDisabled .meaning {
+  color: var(--color-body-subtle);
 }

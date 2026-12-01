@@ -132,6 +132,28 @@ describe("term page notices", () => {
         "Version 1.1 proposed by Eve Park on 1 Dec 2026.",
       ),
     ).toBeVisible();
+    // An approver opens the proposal on its review page.
+    expect(
+      await screen.findByRole("link", { name: "Open proposal" }),
+    ).toHaveAttribute("href", "/glossary/review/v-2");
+  });
+
+  it("opens a waiting change in the Versions comparison for a non-approver", async () => {
+    renderTerm(
+      termFixture({
+        pending_proposal: {
+          version_id: "v-2",
+          version: "1.1",
+          proposed_by: "local:eve",
+          proposed_at: "2026-12-01T09:00:00Z",
+        },
+      }),
+      { permissions: [...READER, "glossary:read", "glossary:propose"] },
+    );
+    const link = await screen.findByRole("link", { name: "Open proposal" });
+    expect(link.getAttribute("href")).toMatch(
+      /^\/glossary\/terms\/term-1\/versions\?from=v-1&to=v-2$/,
+    );
   });
 
   it("does not call a new term's own proposal a waiting change", async () => {

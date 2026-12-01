@@ -9,7 +9,7 @@ import * as RadixDialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { IconButton } from "@/components/Button";
 import { Tooltip } from "@/components/Tooltip";
 import { cx } from "@/lib/cx";
@@ -58,6 +58,11 @@ export type DialogProps = {
    * gets a tooltip with the same text, because the icon alone does not say what it does.
    */
   closeLabel?: string;
+  /**
+   * The control that takes focus when the dialog opens (a required reason, for example). Default:
+   * the first focusable element, or the panel when the close button has a tooltip.
+   */
+  initialFocus?: RefObject<HTMLElement | null>;
 };
 
 export function Dialog({
@@ -72,6 +77,7 @@ export function Dialog({
   dismissible = true,
   closeIcon = X,
   closeLabel,
+  initialFocus,
 }: DialogProps) {
   const [contentNode, setContentNode] = useState<HTMLDivElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -91,6 +97,11 @@ export function Dialog({
               document.activeElement instanceof HTMLElement
                 ? document.activeElement
                 : null;
+            if (initialFocus?.current) {
+              event.preventDefault();
+              initialFocus.current.focus();
+              return;
+            }
             // A close button with a tooltip is the first focusable element: auto focus on it
             // would pop the tooltip at once, and the first Esc would only dismiss the tooltip.
             // Focus the panel instead (still trapped); Tab reaches the close button next.

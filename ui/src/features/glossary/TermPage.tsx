@@ -1,7 +1,8 @@
 // /glossary/terms/$termId: the term page frame around its tabs (Overview, Versions, History). The
 // header names the term under Home > Glossary with its badges (state, version, classification,
 // PII, Review overdue) and one fact row "Owner {name} · {Scope} · Review by {date}". Notices sit
-// above the tabs only when they apply: a waiting change, an overdue review, a deprecated term.
+// above the tabs only when they apply: a waiting change (its "Open proposal" goes to the review
+// page for an approver, else to the Versions comparison), an overdue review, a deprecated term.
 // "Propose change" opens the term form for an approved term, for proposers in its folder.
 // History is a tab only for holders of glossary:read in the term's folder (the API answers no one
 // else). A hidden or unknown term is the one NotFound page, so the page never tells whether a term
@@ -124,7 +125,11 @@ export function TermPage({
           ) : undefined
         }
       />
-      <Notices term={data} overdue={overdue} />
+      <Notices
+        term={data}
+        overdue={overdue}
+        canApprove={caps.can("glossary:approve")}
+      />
       <TabNav label={copy.tabsLabel} items={tabs} />
       {children}
     </>
@@ -157,7 +162,15 @@ function FactRow({ term }: { term: GlossaryTerm }) {
   );
 }
 
-function Notices({ term, overdue }: { term: GlossaryTerm; overdue: boolean }) {
+function Notices({
+  term,
+  overdue,
+  canApprove,
+}: {
+  term: GlossaryTerm;
+  overdue: boolean;
+  canApprove: boolean;
+}) {
   const pending = term.pending_proposal ?? null;
   // A waiting change to an approved term; a new term's own proposal is its Proposed state.
   const change = pending !== null && term.current_version !== null;
@@ -166,7 +179,7 @@ function Notices({ term, overdue }: { term: GlossaryTerm; overdue: boolean }) {
   if (!change && !showOverdue && !deprecated) return null;
   return (
     <div className={styles.notices}>
-      {change ? <PendingNotice term={term} /> : null}
+      {change ? <PendingNotice term={term} canApprove={canApprove} /> : null}
       {showOverdue && term.review_by ? (
         <Alert
           intent="warning"
@@ -184,7 +197,13 @@ function Notices({ term, overdue }: { term: GlossaryTerm; overdue: boolean }) {
   );
 }
 
-function PendingNotice({ term }: { term: GlossaryTerm }) {
+function PendingNotice({
+  term,
+  canApprove,
+}: {
+  term: GlossaryTerm;
+  canApprove: boolean;
+}) {
   const pending = term.pending_proposal;
   const proposer = usePrincipalLabel(pending?.proposed_by);
   if (!pending) return null;
@@ -193,16 +212,28 @@ function PendingNotice({ term }: { term: GlossaryTerm }) {
       intent="info"
       title={copy.pendingTitle}
       action={
-        // The proposal against the approved version, field by field, in Versions.
-        <ButtonLink
-          variant="outline-neutral"
-          size="small"
-          to="/glossary/terms/$termId/versions"
-          params={{ termId: term.id }}
-          search={{ from: term.current_version?.id, to: pending.version_id }}
-        >
-          {copy.openProposal}
-        </ButtonLink>
+        canApprove ? (
+          // An approver reviews it on its review page.
+          <ButtonLink
+            variant="outline-neutral"
+            size="small"
+            to="/glossary/review/$versionId"
+            params={{ versionId: pending.version_id }}
+          >
+            {copy.openProposal}
+          </ButtonLink>
+        ) : (
+          // Everyone else reads it against the approved version, field by field, in Versions.
+          <ButtonLink
+            variant="outline-neutral"
+            size="small"
+            to="/glossary/terms/$termId/versions"
+            params={{ termId: term.id }}
+            search={{ from: term.current_version?.id, to: pending.version_id }}
+          >
+            {copy.openProposal}
+          </ButtonLink>
+        )
       }
     >
       {copy.pendingBody(

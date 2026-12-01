@@ -1225,6 +1225,36 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     here; approval refuses it.
   - 201 with `Location: /api/v1/glossary/terms/{term_id}`. The term is `proposed` with a
     provisional version 1.0. Audit `glossary_term.proposed`.
+- `POST /api/v1/glossary/folders/{folder_id}/imports?dry_run=true|false`
+  - Checked at the path folder (`glossary:curate`): Data Stewards and the Global admin. A reader
+    or editor of the folder gets 403, anyone else the uniform 404. An archived folder is 409
+    `folder-archived`.
+  - Raw body, `text/csv` or `application/json` (parameters such as `charset` are ignored); any
+    other type is 415. The body is read after the policy check with a cap of
+    `DC_GLOSSARY_IMPORT_MAX_BYTES` (1048576), 413 above it. More than
+    `DC_GLOSSARY_IMPORT_MAX_ROWS` terms (500) is 413 `payload-too-large`.
+  - The file must be strict UTF-8 (a byte order mark is allowed) without a NUL. CSV needs a header
+    row naming only the import columns, each once, with `name`, `meaning`, `logical_type`,
+    `classification`, `pii` and `owner` present; a CSV cell is limited to 21124 characters. JSON is
+    an array, parsed by `dc_odcs.loader.load_json` (duplicate keys, `NaN` and nesting deeper than
+    128 refused). Anything else is 422 `import-unreadable`; an unknown column is named by its
+    position only.
+  - Each row has the limits of the propose route. A row problem is `{row, field, problem}` with a
+    fixed text that never repeats a value. Owners (username, e-mail or group name) resolve through
+    identity's found-only lookup, in one batched call; unknown and ambiguous names get the same
+    error, and an identity outage is 503. Related terms (names or ids) must each be one approved
+    term the caller sees. A name or synonym an approved term the caller sees in the folder chain
+    holds is an error; a hidden one is left to the approval. Two rows with one normalised name are
+    both errors. Visible terms that resemble the name are warnings `{row, similar_term_id,
+    similar_name, folder_id}`.
+  - `dry_run=true` (the default) answers 200 and writes nothing. `dry_run=false` with any row error
+    is 422 `import-invalid` with the errors in `row_errors`, and writes nothing.
+  - Otherwise one transaction inserts every row as a `proposed` term (version 1.0, `proposed_by`
+    the caller, `import_id` on the version) and answers 201 with `imported`, `import_id` and
+    `term_ids`. One audit event `glossary_import.completed` (aggregate `glossary_import`, the
+    import id) carries `folder_id`, `count`, at most 200 `term_ids` and `content_sha256` of the
+    checked rows, never a name or a meaning. There is no per-term event; each term's history shows
+    the import.
 - `POST /api/v1/glossary/proposals/{version_id}/approve`
   - Checked at the term's folder. Data Stewards and the Global admin may approve, with an
     interactive sign-in only. A token or key gets 403 `interactive-session-required`, an editor

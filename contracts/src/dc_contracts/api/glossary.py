@@ -45,6 +45,7 @@ principal-level ``glossary:write`` gate, which a read-only token does not hold.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
@@ -53,6 +54,7 @@ from dc_auth.authorizer import AuthorizerUnavailable, GranteeAuthorizer, Outcome
 from dc_auth.authz_wire import PrincipalRef
 from dc_auth.deps import UnitOfWorkDep, current_decision, recorded_refusal, require
 from dc_core.app import read_session
+from dc_core.body import read_body_capped
 from dc_core.policy import PolicyRouter
 from dc_core.problems import ProblemError
 from fastapi import Depends, Path, Query, Request, Response
@@ -85,6 +87,16 @@ from dc_contracts.glossary.fields import (
     Meaning,
     TermName,
     UnitText,
+)
+from dc_contracts.glossary.importer import (
+    MEDIA_TYPES,
+    ImportCaps,
+    ImportPlan,
+    ImportResult,
+    apply_import,
+    media_type_of,
+    parse_import,
+    plan_import,
 )
 from dc_contracts.glossary.matcher import NearDuplicate, NearDuplicateReason, similar_terms
 from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
@@ -135,6 +147,7 @@ from dc_contracts.glossary.visibility import (
     load_term_scopes,
     unavailable,
 )
+from dc_contracts.settings import ContractsSettings
 
 router = PolicyRouter(prefix="/api/v1/glossary", tags=["glossary"])
 
@@ -616,6 +629,40 @@ class GlossaryNoticeDismissOut(BaseModel):
 
     version_id: uuid.UUID
     dismissed: bool
+
+
+class GlossaryImportRowErrorOut(BaseModel):
+    """One problem of one row of the file. ``row`` counts the terms from 1 in file order (the
+    header and blank lines are not counted); ``field`` is the column, or null for the whole row.
+    ``problem`` is a fixed text that never repeats a value from the file."""
+
+    row: int
+    field: str | None
+    problem: str
+
+
+class GlossaryImportWarningOut(BaseModel):
+    """A term you can see that resembles the row's name. A warning never blocks the import."""
+
+    row: int
+    similar_term_id: uuid.UUID
+    similar_name: str
+    folder_id: uuid.UUID
+
+
+class GlossaryImportOut(BaseModel):
+    """The check of an import file and, for a real import, what it created. A dry run writes
+    nothing: ``imported`` is 0 and ``import_id`` null. ``ready`` counts the rows without errors.
+    Every imported term is a proposal that waits for approval."""
+
+    dry_run: bool
+    rows: int
+    ready: int
+    imported: int
+    import_id: uuid.UUID | None
+    term_ids: list[uuid.UUID]
+    errors: list[GlossaryImportRowErrorOut]
+    warnings: list[GlossaryImportWarningOut]
 
 
 def _list_item(hit: TermHit, today: date) -> GlossaryTermListItemOut:
@@ -1755,3 +1802,115 @@ async def dismiss_glossary_notice(
     await personal.dismiss_notice(uow.session, version_id, actor_id=uow.actor.id)
     await uow.commit()
     return GlossaryNoticeDismissOut(version_id=version_id, dismissed=True)
+
+
+def _import_errors(plan: ImportPlan) -> list[GlossaryImportRowErrorOut]:
+    return [
+        GlossaryImportRowErrorOut(row=e.row, field=e.field, problem=e.problem) for e in plan.errors
+    ]
+
+
+def _import_out(plan: ImportPlan, result: ImportResult | None) -> GlossaryImportOut:
+    return GlossaryImportOut(
+        dry_run=result is None,
+        rows=plan.row_count,
+        ready=plan.ready,
+        imported=0 if result is None else len(result.term_ids),
+        import_id=None if result is None else result.import_id,
+        term_ids=[] if result is None else list(result.term_ids),
+        errors=_import_errors(plan),
+        warnings=[
+            GlossaryImportWarningOut(
+                row=w.row,
+                similar_term_id=w.similar_term_id,
+                similar_name=w.similar_name,
+                folder_id=w.folder_id,
+            )
+            for w in plan.warnings
+        ],
+    )
+
+
+_IMPORT_FILE = {"schema": {"type": "string", "format": "binary"}}
+_IMPORT_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {media_type: _IMPORT_FILE for media_type in MEDIA_TYPES},
+    }
+}
+
+
+@router.post(
+    "/folders/{folder_id}/imports",
+    summary="Import glossary terms from a CSV or JSON file",
+    status_code=201,
+    response_model=GlossaryImportOut,
+    dependencies=[require("glossary:curate", target=_path_folder_id)],
+    openapi_extra=_IMPORT_BODY,
+    responses={
+        200: {"description": "Dry run: every row checked, nothing written"},
+        403: {"description": "The caller can read the folder but may not curate its glossary"},
+        404: {"description": "Folder not found, or not visible to the caller"},
+        409: {"description": "Folder is archived"},
+        413: {
+            "description": "The file is above the byte cap, or holds more terms than the row cap"
+        },
+        415: {"description": "Content-Type is not text/csv or application/json"},
+        422: {
+            "description": "The file cannot be read (import-unreadable), or the real import found "
+            "row errors and imported nothing (import-invalid)"
+        },
+    },
+)
+async def import_glossary_terms(
+    folder_id: uuid.UUID,
+    request: Request,
+    response: Response,
+    uow: UnitOfWorkDep,
+    dry_run: Annotated[
+        bool,
+        Query(
+            description="true (the default) checks the file and writes nothing; false imports "
+            "every row as a proposal, only when the check finds no errors"
+        ),
+    ] = True,
+) -> GlossaryImportOut:
+    """Check a CSV or JSON file of terms, or import every row of it as a proposal in this folder.
+    All or nothing: a file with any row error imports nothing."""
+    facts = current_decision(request).folder
+    if facts is None:
+        raise not_found()
+    if facts.archived:
+        raise _archived()
+    media_type = media_type_of(request.headers.get("content-type"))
+    settings: ContractsSettings = request.app.state.settings
+    limit = settings.glossary_import_max_bytes
+    raw = await read_body_capped(request, limit, detail=f"The file exceeds the {limit}-byte limit.")
+    caps = ImportCaps(max_rows=settings.glossary_import_max_rows)
+    # CPU-bound (csv, JSON and row checks): off the event loop.
+    parsed = await asyncio.to_thread(parse_import, raw, media_type, caps)
+    plan = await plan_import(
+        uow.session,
+        parsed,
+        folder_id=facts.id,
+        ancestor_ids=facts.ancestor_ids,
+        directory=request.app.state.authorizer_factory(request),
+        principal=request.state.principal,
+        load_scopes=_Scopes(request),
+    )
+    if dry_run:
+        response.status_code = 200
+        return _import_out(plan, None)
+    if plan.errors:
+        raise ProblemError(
+            422,
+            "import-invalid",
+            "Unprocessable Content",
+            "The import file has errors, so nothing was imported. Fix the rows and check the "
+            "file again.",
+            row_errors=[e.model_dump() for e in _import_errors(plan)],
+        )
+    result = await apply_import(uow, facts, plan, actor_id=uow.actor.id)
+    # Commit before answering: the client only sees 201 once the terms and the event are durable.
+    await uow.commit()
+    return _import_out(plan, result)

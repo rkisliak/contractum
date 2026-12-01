@@ -190,19 +190,19 @@ def test_row_errors_use_fixed_texts_and_never_echo_a_value() -> None:
     planted = PLANTED
     document: list[Any] = [
         json_row(name=f"{planted}\t"),  # 1: name rule
-        json_row(meaning=planted * 200),  # 2: too long
-        json_row(logical_type=planted),  # 3
-        json_row(classification=planted, pii=planted),  # 4
-        json_row(synonyms=[planted, planted]),  # 5: repeated
-        json_row(examples=[planted] * 11),  # 6: too many
-        json_row(allowed_values=[planted, planted]),  # 7
-        json_row(format=planted * 10, unit=planted * 5),  # 8
-        json_row(owner=planted * 30),  # 9
-        json_row(related_terms=[planted] * 21),  # 10
-        {k: v for k, v in json_row().items() if k not in ("meaning", "owner")},  # 11
-        json_row(**{planted: "x"}),  # 12: unknown key
+        json_row(name="T2", meaning=planted * 200),  # 2: too long
+        json_row(name="T3", logical_type=planted),  # 3
+        json_row(name="T4", classification=planted, pii=planted),  # 4
+        json_row(name="T5", synonyms=[planted, planted]),  # 5: repeated
+        json_row(name="T6", examples=[planted] * 11),  # 6: too many
+        json_row(name="T7", allowed_values=[planted, planted]),  # 7
+        json_row(name="T8", format=planted * 10, unit=planted * 5),  # 8
+        json_row(name="T9", owner=planted * 30),  # 9
+        json_row(name="T10", related_terms=[planted] * 21),  # 10
+        {k: v for k, v in json_row(name="T11").items() if k not in ("meaning", "owner")},  # 11
+        json_row(name="T12", **{planted: "x"}),  # 12: unknown key
         planted,  # 13: not an object
-        json_row(meaning=f"{planted}\u0000"),  # 14: NUL
+        json_row(name="T14", meaning=f"{planted}\u0000"),  # 14: NUL
         json_row(name="---"),  # 15: no letter or digit
         json_row(name="Basket", synonyms=planted),  # 16: a list given as text
         json_row(name="Order"),  # 17: valid
@@ -262,6 +262,14 @@ def test_two_rows_with_one_normalised_name_are_both_errors() -> None:
     )
     assert errors_of(parsed) == [(1, "name", DUPLICATE_NAME), (3, "name", DUPLICATE_NAME)]
     assert [row.data.name for row in parsed.rows] == ["Order"]
+    # A row with another problem still counts for the duplicate check.
+    mixed = json_parse([json_row(name="Refund", logical_type="text"), json_row(name="refund")])
+    assert errors_of(mixed) == [
+        (1, "name", DUPLICATE_NAME),
+        (1, "logical_type", FIELD_PROBLEMS["logical_type"]),
+        (2, "name", DUPLICATE_NAME),
+    ]
+    assert mixed.rows == ()
 
 
 def test_the_content_hash_follows_the_checked_rows() -> None:

@@ -375,15 +375,19 @@ async def visible_related_terms(
     ]
 
 
-async def propose_term(
-    uow: UnitOfWork, facts: FolderFacts, content: TermContent, *, actor_id: str
+async def insert_proposed_term(
+    session: AsyncSession,
+    facts: FolderFacts,
+    content: TermContent,
+    *,
+    actor_id: str,
+    import_id: uuid.UUID | None = None,
 ) -> tuple[GlossaryTerm, GlossaryTermVersion]:
-    """Insert a new term with its first proposal (1.0, provisional); one ``proposed`` event.
+    """Insert a new term with its first proposal (1.0, provisional) and its search keys.
 
-    The caller authorised ``glossary:propose`` at the folder, refused an archived folder and
-    checked the owner first.
+    Records no event: ``propose_term`` adds the term's own, a bulk import one summary event for
+    all its terms (``import_id`` marks each version).
     """
-    session = uow.session
     name_key = name_key_of(content.name)
     term = GlossaryTerm(
         folder_id=facts.id,
@@ -404,6 +408,7 @@ async def propose_term(
         minor=0,
         change_type="new",
         computed_change="new",
+        import_id=import_id,
     )
     session.add(version)
     await session.flush()
@@ -411,6 +416,19 @@ async def propose_term(
     await session.flush()
     # A never-approved term is found by its proposal's name and synonyms.
     await rebuild_term_keys(session, term)
+    return term, version
+
+
+async def propose_term(
+    uow: UnitOfWork, facts: FolderFacts, content: TermContent, *, actor_id: str
+) -> tuple[GlossaryTerm, GlossaryTermVersion]:
+    """Insert a new term with its first proposal (1.0, provisional); one ``proposed`` event.
+
+    The caller authorised ``glossary:propose`` at the folder, refused an archived folder and
+    checked the owner first.
+    """
+    session = uow.session
+    term, version = await insert_proposed_term(session, facts, content, actor_id=actor_id)
     await session.refresh(term)
     await session.refresh(version)
     uow.audit(

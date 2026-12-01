@@ -24,13 +24,18 @@ import csv
 import hashlib
 import io
 import json
+import uuid
 from collections import defaultdict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated, Any, Protocol, runtime_checkable
 
-from dc_auth.authz_wire import MAX_LOOKUP_NAME_LENGTH
+import uuid_utils.compat as uuid_compat
+from dc_auth.authorizer import AuthorizerUnavailable, FolderFacts
+from dc_auth.authz_wire import MAX_LOOKUP_NAME_LENGTH, PrincipalRef
+from dc_auth.principal import Principal
 from dc_core.problems import ProblemError
+from dc_core.uow import UnitOfWork
 from dc_odcs.loader import load_json
 from pydantic import (
     BaseModel,
@@ -41,7 +46,10 @@ from pydantic import (
     ValidationError,
     field_validator,
 )
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from dc_contracts.glossary.events import IMPORT_AGGREGATE, IMPORT_COMPLETED
 from dc_contracts.glossary.fields import (
     ALLOWED_VALUE_MAX_CHARS,
     MAX_ALLOWED_VALUES,
@@ -58,7 +66,23 @@ from dc_contracts.glossary.fields import (
     TermName,
     UnitText,
 )
+from dc_contracts.glossary.history import IMPORT_TERM_IDS_KEY
 from dc_contracts.glossary.keys import term_key
+from dc_contracts.glossary.matcher import (
+    MEANING_KINDS,
+    ConflictingTerm,
+    chain_clause,
+    meaning_keys,
+    similar_terms,
+)
+from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermKey
+from dc_contracts.glossary.service import (
+    RELATED_TERM_REFUSED,
+    TermContent,
+    first_visible,
+    insert_proposed_term,
+)
+from dc_contracts.glossary.visibility import TermScopes, is_term_visible, unavailable
 
 IMPORT_COLUMNS: tuple[str, ...] = (
     "name",
@@ -411,12 +435,16 @@ def parse_import(body: bytes, media_type: str, caps: ImportCaps) -> ParsedImport
     text = _decode(body)
     rows: list[ParsedRow] = []
     errors: list[RowError] = []
+    names: list[tuple[int, str]] = []
     row_count = 0
     for row, record, extra in _records(text, media_type, caps):
         row_count = row
         if not isinstance(record, dict):
             errors.append(RowError(row, None, ROW_NOT_OBJECT))
             continue
+        name = record.get("name")
+        if isinstance(name, str):
+            names.append((row, name))
         checked, problems = _check_record(
             row, record if media_type == CSV_MEDIA_TYPE else _json_record(record)
         )
@@ -427,25 +455,316 @@ def parse_import(body: bytes, media_type: str, caps: ImportCaps) -> ParsedImport
             rows.append(ParsedRow(row, checked))
     if row_count == 0:
         raise ImportUnreadable(NO_TERMS)
-    rows, name_errors = _check_names(rows)
-    errors.extend(name_errors)
+    errors.extend(_check_names(rows, names))
+    refused = {error.row for error in errors}
+    rows = [parsed for parsed in rows if parsed.row not in refused]
     return ParsedImport(rows=tuple(rows), errors=sort_errors(errors), row_count=row_count)
 
 
-def _check_names(rows: Sequence[ParsedRow]) -> tuple[list[ParsedRow], list[RowError]]:
-    """A name needs a letter or digit, and two rows of one file never share a normalised name."""
-    errors: list[RowError] = []
-    by_key: defaultdict[str, list[ParsedRow]] = defaultdict(list)
-    for parsed in rows:
-        key = term_key(parsed.data.name)
-        if not key:
-            errors.append(RowError(parsed.row, "name", NAME_NO_LETTER))
-        else:
-            by_key[key].append(parsed)
-    duplicated = {p.row for group in by_key.values() if len(group) > 1 for p in group}
+def _check_names(rows: Sequence[ParsedRow], names: Sequence[tuple[int, str]]) -> list[RowError]:
+    """A name needs a letter or digit, and two rows of one file never share a normalised name.
+
+    The duplicate check reads every row's name text, also of rows with other problems, so both
+    rows of a pair are reported.
+    """
+    errors = [
+        RowError(parsed.row, "name", NAME_NO_LETTER)
+        for parsed in rows
+        if not term_key(parsed.data.name)
+    ]
+    by_key: defaultdict[str, list[int]] = defaultdict(list)
+    for row, name in names:
+        key = term_key(name)
+        if key:
+            by_key[key].append(row)
+    duplicated = {row for group in by_key.values() if len(group) > 1 for row in group}
     errors.extend(RowError(row, "name", DUPLICATE_NAME) for row in sorted(duplicated))
-    refused = {error.row for error in errors}
-    return [parsed for parsed in rows if parsed.row not in refused], errors
+    return errors
+
+
+# ---- the check against the glossary ----------------------------------------------------------
+
+# The import event lists at most this many created term ids (the rest get no import history row).
+MAX_EVENT_TERM_IDS = 200
+
+
+@runtime_checkable
+class OwnerLookup(Protocol):
+    """What the owner check needs from the authorizer (``RemoteAuthorizer.lookup_principals``)."""
+
+    async def lookup_principals(
+        self, principal: Principal, names: Sequence[str]
+    ) -> Mapping[str, PrincipalRef]: ...
+
+
+@dataclass(frozen=True)
+class RowWarning:
+    """A visible term that resembles the row's name (a near-duplicate, not an error)."""
+
+    row: int
+    similar_term_id: uuid.UUID
+    similar_name: str
+    folder_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class PlannedRow:
+    row: int
+    content: TermContent
+
+
+@dataclass(frozen=True)
+class ImportPlan:
+    """The rows ready to import, every row problem and the near-duplicate warnings."""
+
+    row_count: int
+    rows: tuple[PlannedRow, ...]
+    errors: tuple[RowError, ...]
+    warnings: tuple[RowWarning, ...]
+    content_sha256: str
+
+    @property
+    def ready(self) -> int:
+        return len(self.rows)
+
+
+@dataclass(frozen=True)
+class ImportResult:
+    import_id: uuid.UUID
+    term_ids: tuple[uuid.UUID, ...]
+
+
+async def _resolve_owners(
+    directory: object, principal: Principal, rows: Sequence[ParsedRow]
+) -> Mapping[str, PrincipalRef]:
+    """The typed id of each owner name that matches exactly one active principal (D-14).
+
+    Every distinct name goes to identity's found-only lookup (in chunks of its cap). An unknown and
+    an ambiguous name are both simply absent, so they get one fixed row error. An identity outage
+    is 503: an owner is never stored from a guess.
+    """
+    names = list(dict.fromkeys(parsed.data.owner for parsed in rows))
+    if not names:
+        return {}
+    if not isinstance(directory, OwnerLookup):
+        raise unavailable()
+    try:
+        return await directory.lookup_principals(principal, names)
+    except AuthorizerUnavailable as exc:
+        raise unavailable() from exc
+
+
+def _uuid_or_none(text: str) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(text)
+    except ValueError:
+        return None
+
+
+async def _related_candidates(
+    session: AsyncSession,
+    rows: Sequence[ParsedRow],
+    folder_id: uuid.UUID,
+    ancestor_ids: Sequence[uuid.UUID],
+) -> tuple[dict[uuid.UUID, GlossaryTerm], dict[str, list[GlossaryTerm]]]:
+    """Terms named by id, and approved terms of the folder chain by normalised name."""
+    refs = {ref for parsed in rows for ref in parsed.data.related_terms}
+    ids = {ident for ident in map(_uuid_or_none, refs) if ident is not None}
+    keys = {term_key(ref) for ref in refs if _uuid_or_none(ref) is None} - {""}
+    by_id: dict[uuid.UUID, GlossaryTerm] = {}
+    if ids:
+        found = await session.execute(select(GlossaryTerm).where(GlossaryTerm.id.in_(ids)))
+        by_id = {term.id: term for term in found.scalars()}
+    by_key: defaultdict[str, list[GlossaryTerm]] = defaultdict(list)
+    if keys:
+        named = await session.execute(
+            select(GlossaryTermKey.key, GlossaryTerm)
+            .join(GlossaryTerm, GlossaryTerm.id == GlossaryTermKey.term_id)
+            .where(
+                GlossaryTermKey.kind == "name",
+                GlossaryTermKey.key.in_(keys),
+                GlossaryTerm.state == "approved",
+                chain_clause(folder_id, ancestor_ids),
+            )
+        )
+        for key, term in named:
+            by_key[key].append(term)
+    return by_id, by_key
+
+
+def _resolve_related(
+    refs: Sequence[str],
+    by_id: Mapping[uuid.UUID, GlossaryTerm],
+    by_key: Mapping[str, Sequence[GlossaryTerm]],
+    scopes: TermScopes,
+) -> tuple[uuid.UUID, ...] | None:
+    """The related term ids, or None when any reference is not one approved term the caller sees.
+
+    An id names that term; a name names the approved term of the folder chain with that name, which
+    must be exactly one the caller can see. Unknown, hidden, unapproved and ambiguous are alike.
+    """
+    resolved: list[uuid.UUID] = []
+    for ref in refs:
+        ident = _uuid_or_none(ref)
+        if ident is not None:
+            term = by_id.get(ident)
+            candidates = [term] if term is not None and term.state == "approved" else []
+        else:
+            candidates = list(by_key.get(term_key(ref), ()))
+        visible = [term for term in candidates if is_term_visible(term, scopes)]
+        if len(visible) != 1 or visible[0].id in resolved:
+            return None
+        resolved.append(visible[0].id)
+    return tuple(resolved)
+
+
+async def _chain_conflicts_by_key(
+    session: AsyncSession,
+    folder_id: uuid.UUID,
+    ancestor_ids: Sequence[uuid.UUID],
+    keys: set[str],
+) -> dict[str, list[ConflictingTerm]]:
+    """Approved terms of the chain holding each key as a name or synonym, in one query."""
+    if not keys:
+        return {}
+    rows = await session.execute(
+        select(
+            GlossaryTermKey.key,
+            GlossaryTerm.id,
+            GlossaryTerm.name,
+            GlossaryTerm.folder_id,
+            GlossaryTerm.ancestor_ids,
+        )
+        .join(GlossaryTerm, GlossaryTerm.id == GlossaryTermKey.term_id)
+        .where(
+            GlossaryTermKey.kind.in_(MEANING_KINDS),
+            GlossaryTermKey.key.in_(keys),
+            GlossaryTerm.state == "approved",
+            chain_clause(folder_id, ancestor_ids),
+        )
+        .order_by(GlossaryTerm.id)
+    )
+    found: defaultdict[str, list[ConflictingTerm]] = defaultdict(list)
+    for row in rows:
+        found[row.key].append(
+            ConflictingTerm(
+                id=row.id,
+                name=row.name,
+                folder_id=row.folder_id,
+                ancestor_ids=tuple(row.ancestor_ids),
+            )
+        )
+    return found
+
+
+async def plan_import(
+    session: AsyncSession,
+    parsed: ParsedImport,
+    *,
+    folder_id: uuid.UUID,
+    ancestor_ids: Sequence[uuid.UUID],
+    directory: object,
+    principal: Principal,
+    load_scopes: Callable[[], Awaitable[TermScopes]],
+) -> ImportPlan:
+    """Check the parsed rows against identity and the glossary; writes nothing.
+
+    Owners resolve in one batched lookup (unknown or ambiguous: a row error on ``owner``). Related
+    terms must each be one approved term the caller sees (``related_terms``). A name or synonym an
+    approved term the caller sees in the folder chain already holds is a row error on ``name``; a
+    hidden one is left to the approval, like a proposal through the API. Terms the caller sees that
+    resemble the name are warnings (an exact approved match is the error instead).
+    """
+    errors = list(parsed.errors)
+    owners = await _resolve_owners(directory, principal, parsed.rows)
+    scopes = await load_scopes()
+    by_id, by_key = await _related_candidates(session, parsed.rows, folder_id, ancestor_ids)
+    keys_of = {p.row: meaning_keys(p.data.name, p.data.synonyms) for p in parsed.rows}
+    conflicts = await _chain_conflicts_by_key(
+        session, folder_id, ancestor_ids, {key for keys in keys_of.values() for key in keys}
+    )
+    planned: list[PlannedRow] = []
+    warnings: list[RowWarning] = []
+    for parsed_row in parsed.rows:
+        row, data = parsed_row.row, parsed_row.data
+        row_errors: list[RowError] = []
+        held = [term for key in keys_of[row] for term in conflicts.get(key, ())]
+        if first_visible(held, scopes) is not None:
+            row_errors.append(RowError(row, "name", NAME_TAKEN))
+        owner = owners.get(data.owner)
+        if owner is None:
+            row_errors.append(RowError(row, "owner", OWNER_UNKNOWN))
+        related = _resolve_related(data.related_terms, by_id, by_key, scopes)
+        if related is None:
+            row_errors.append(RowError(row, "related_terms", RELATED_TERM_REFUSED))
+        hits = await similar_terms(session, scopes, data.name, folder_id, ancestor_ids)
+        warnings.extend(
+            RowWarning(row, hit.term_id, hit.name, hit.folder_id)
+            for hit in hits
+            if not hit.blocking
+        )
+        errors.extend(row_errors)
+        if row_errors or owner is None or related is None:
+            continue
+        planned.append(PlannedRow(row, _content(data, owner, related)))
+    return ImportPlan(
+        row_count=parsed.row_count,
+        rows=tuple(planned),
+        errors=sort_errors(errors),
+        warnings=tuple(warnings),
+        content_sha256=parsed.content_sha256,
+    )
+
+
+def _content(data: ImportRow, owner: PrincipalRef, related: tuple[uuid.UUID, ...]) -> TermContent:
+    return TermContent(
+        name=data.name,
+        meaning=data.meaning,
+        logical_type=data.logical_type,
+        classification=data.classification,
+        pii=data.pii,
+        owner_type=owner.type,
+        owner_id=owner.id,
+        format=data.format,
+        unit=data.unit,
+        synonyms=data.synonyms,
+        examples=data.examples,
+        allowed_values=data.allowed_values,
+        related_term_ids=related,
+    )
+
+
+async def apply_import(
+    uow: UnitOfWork, facts: FolderFacts, plan: ImportPlan, *, actor_id: str
+) -> ImportResult:
+    """Propose every planned row in the caller's unit of work, then record one summary event.
+
+    The caller refused a plan with any error. Each term lands ``proposed`` with version 1.0 and
+    the import id on its version; the one ``glossary_import.completed`` event carries the folder,
+    the count, at most :data:`MAX_EVENT_TERM_IDS` term ids and the content hash, never a name or
+    a meaning.
+    """
+    import_id = uuid_compat.uuid7()
+    term_ids: list[uuid.UUID] = []
+    for planned in plan.rows:
+        term, _version = await insert_proposed_term(
+            uow.session, facts, planned.content, actor_id=actor_id, import_id=import_id
+        )
+        term_ids.append(term.id)
+    uow.audit(
+        IMPORT_COMPLETED,
+        IMPORT_AGGREGATE,
+        import_id,
+        before=None,
+        after={
+            "folder_id": str(facts.id),
+            "count": len(term_ids),
+            IMPORT_TERM_IDS_KEY: [str(term_id) for term_id in term_ids[:MAX_EVENT_TERM_IDS]],
+            "content_sha256": plan.content_sha256,
+        },
+        scope_path=facts.ancestor_ids,
+    )
+    return ImportResult(import_id=import_id, term_ids=tuple(term_ids))
 
 
 __all__ = [
@@ -455,17 +774,25 @@ __all__ = [
     "IMPORT_COLUMNS",
     "JSON_MEDIA_TYPE",
     "LIST_COLUMNS",
+    "MAX_EVENT_TERM_IDS",
     "MEDIA_TYPES",
     "REQUIRED_COLUMNS",
     "ImportCaps",
     "ImportMediaTypeRefused",
+    "ImportPlan",
+    "ImportResult",
     "ImportRow",
     "ImportTooManyRows",
     "ImportUnreadable",
+    "OwnerLookup",
     "ParsedImport",
     "ParsedRow",
+    "PlannedRow",
     "RowError",
+    "RowWarning",
+    "apply_import",
     "media_type_of",
     "parse_import",
+    "plan_import",
     "sort_errors",
 ]

@@ -7,12 +7,16 @@ must give a pass or a fail, never an error.
 
 from __future__ import annotations
 
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from dc_rules.checks import EMPTY_REFS, assemble_check, check_units, static_problems
+from dc_rules.functions import FUNCTIONS
 from dc_rules.model import RuleDef, RuleSetContent, content_sha256
 from dc_rules.ports import Limits
 from dc_rules.protocol import EvalUnit
@@ -20,6 +24,8 @@ from dc_validation.rulesets import fixture_changes
 from dc_validation.sandbox import Sandbox
 from dc_validation.seed import (
     ODCS_CONSISTENCY_V1,
+    ODCS_GLOSSARY_NAME,
+    ODCS_GLOSSARY_V1,
     ODCS_PUBLICATION_V1,
     ODCS_PUBLICATION_V2,
     ODCS_REFERENCES_V1,
@@ -260,6 +266,7 @@ SEEDED_SETS: dict[str, RuleSetContent] = {
     "odcs-references": ODCS_REFERENCES_V1,
     "odcs-publication": ODCS_PUBLICATION_V1,
     "odcs-publication v2": ODCS_PUBLICATION_V2,
+    "odcs-glossary": ODCS_GLOSSARY_V1,
 }
 
 
@@ -593,3 +600,289 @@ async def test_the_publication_v2_rules_never_error_under_any_ctx_operation(
     else:
         # Exactly one of the two judges a publish whose status is not active: never both.
         assert list(got.values()).count("fail") <= 1, got
+
+
+# -- odcs-glossary (Phase 22, D-R6; BIND-06, BIND-07) --------------------------------------------
+
+# The hash migration 0011 stores. Never edited: a change is a new constant and a new migration.
+GLOSSARY_V1_SHA256 = "bcb59342d53d4f827f983e03669525db82a2c3373c95d6644a9b408dde6ad5d0"
+SIZE_URL = (
+    "https://contractum.example.invalid/api/v1/glossary/terms/"
+    "0198c001-0000-7000-8000-000000000001/versions/1"
+)
+
+
+def test_the_glossary_set_is_pinned_cel2_with_sorted_keys_and_its_severities() -> None:
+    assert ODCS_GLOSSARY_NAME == "odcs-glossary"
+    assert content_sha256(ODCS_GLOSSARY_V1) == GLOSSARY_V1_SHA256
+    assert ODCS_GLOSSARY_V1.dsl_version == "cel-2"
+    assert {r.key: r.severity for r in ODCS_GLOSSARY_V1.rules} == {
+        "bound-column-conforms": "error",
+        "term-binding-current": "warning",
+        "term-binding-proposed": "warning",
+        "term-binding-resolves": "error",
+    }
+    keys = [rule.key for rule in ODCS_GLOSSARY_V1.rules]
+    assert keys == sorted(keys)
+    for rule in ODCS_GLOSSARY_V1.rules:
+        assert rule.target == "$.schema[*]..properties[?@.authoritativeDefinitions]", rule.key
+        assert "refs.terms" in rule.condition, rule.key
+
+
+def test_every_glossary_rule_has_pass_and_fail_fixtures_on_odcs_3_1_and_3_2() -> None:
+    for rule in ODCS_GLOSSARY_V1.rules:
+        for kind, fixtures in (("pass", rule.fixtures.pass_), ("fail", rule.fixtures.fail)):
+            versions = {
+                fixture.document["apiVersion"]
+                for fixture in fixtures
+                if isinstance(fixture.document, dict)
+            }
+            assert versions == {"v3.1.0", "v3.2.0"}, (rule.key, kind)
+            assert all(f.refs is not None and "terms" in f.refs for f in fixtures), rule.key
+
+
+def test_glossary_rules_call_only_existing_dc_functions_and_read_only_this_refs_and_ctx() -> None:
+    known = {function.name for function in FUNCTIONS}
+    for rule in ODCS_GLOSSARY_V1.rules:
+        called = set(re.findall(r"\bdc\.[a-z_]+", rule.condition))
+        assert called <= known, (rule.key, called - known)
+        # contract, previous and changes are document-sized or change-sized bindings: the rules
+        # judge the matched property against its own facts only.
+        assert re.search(r"\b(contract|previous|changes)\b", rule.condition) is None, rule.key
+        assert "{{" not in rule.message and "$" not in rule.message, rule.key
+
+
+async def glossary_outcomes(document: Any, **facts: Any) -> dict[str, str]:
+    """Every odcs-glossary rule on ``document`` with ``refs.terms`` set to ``facts`` by URL."""
+    terms = {SIZE_URL: facts["size"]} if "size" in facts else {}
+    return await semantic_outcomes(ODCS_GLOSSARY_V1, document, {**EMPTY_REFS, "terms": terms})
+
+
+def size_column(**extra: Any) -> dict[str, Any]:
+    column: dict[str, Any] = {
+        "name": "parcel_size",
+        "logicalType": "string",
+        "classification": "internal",
+        "enum": [{"value": "S"}, {"value": "M"}, {"value": "L"}],
+        "customProperties": [{"property": "unit", "value": "cm"}],
+        "authoritativeDefinitions": [{"type": "glossary", "url": SIZE_URL}],
+    }
+    column.update(extra)
+    return {key: value for key, value in column.items() if value is not None}
+
+
+def size_fact(state: str = "approved", **fields: Any) -> dict[str, Any]:
+    fact: dict[str, Any] = {
+        "state": state,
+        "term_id": "0198c001-0000-7000-8000-000000000001",
+        "major": 1,
+        "version": "1.0",
+        "logical_type": "string",
+        "format": None,
+        "unit": "cm",
+        "classification": "internal",
+        "pii": False,
+        "allowed_values": ["S", "M", "L"],
+    }
+    fact.update(fields)
+    return fact
+
+
+def doc_with(column: dict[str, Any], api_version: str = "v3.2.0") -> dict[str, Any]:
+    return {"apiVersion": api_version, "schema": [{"name": "orders", "properties": [column]}]}
+
+
+# column overrides, fact, expected (resolves, current, proposed, conforms)
+GLOSSARY_MATRIX: dict[str, tuple[dict[str, Any], dict[str, Any], tuple[str, str, str, str]]] = {
+    "approved and conforming": ({}, size_fact(), ("pass", "pass", "pass", "pass")),
+    "logicalType differs": (
+        {"logicalType": "integer"},
+        size_fact(),
+        ("pass", "pass", "pass", "fail"),
+    ),
+    "logicalType missing": ({"logicalType": None}, size_fact(), ("pass", "pass", "pass", "fail")),
+    "format missing while the term has one": (
+        {},
+        size_fact(format="email"),
+        ("pass", "pass", "pass", "fail"),
+    ),
+    "format equal": (
+        {"logicalTypeOptions": {"format": "email"}},
+        size_fact(format="email"),
+        ("pass", "pass", "pass", "pass"),
+    ),
+    "unit missing": ({"customProperties": None}, size_fact(), ("pass", "pass", "pass", "fail")),
+    "two units, one differs": (
+        {"customProperties": [{"property": "unit", "value": "cm"}, {"property": "unit"}]},
+        size_fact(),
+        ("pass", "pass", "pass", "fail"),
+    ),
+    "allowed values missing": ({"enum": None}, size_fact(), ("pass", "pass", "pass", "fail")),
+    "allowed values of another type": (
+        {"enum": [{"value": "S"}, {"value": "M"}, {"value": 3}]},
+        size_fact(),
+        ("pass", "pass", "pass", "fail"),
+    ),
+    "classification missing": (
+        {"classification": None},
+        size_fact(),
+        ("pass", "pass", "pass", "fail"),
+    ),
+    "classification unknown": (
+        {"classification": "secret"},
+        size_fact(),
+        ("pass", "pass", "pass", "fail"),
+    ),
+    "classification stronger": (
+        {"classification": "CONFIDENTIAL"},
+        size_fact(),
+        ("pass", "pass", "pass", "pass"),
+    ),
+    "empty term keys are not compared": (
+        {"logicalType": None, "classification": None, "enum": None, "customProperties": None},
+        size_fact(logical_type=None, unit="", classification=None, allowed_values=[]),
+        ("pass", "pass", "pass", "pass"),
+    ),
+    "superseded and differing": (
+        {"logicalType": "number"},
+        size_fact("superseded"),
+        ("pass", "fail", "pass", "fail"),
+    ),
+    "deprecated and conforming": ({}, size_fact("deprecated"), ("pass", "fail", "pass", "pass")),
+    "proposed is never compared": (
+        {"logicalType": "number"},
+        {"state": "proposed", "major": 1},
+        ("pass", "pass", "fail", "pass"),
+    ),
+    "not found": ({}, {"state": "not_found", "major": 1}, ("fail", "pass", "pass", "pass")),
+    "unverifiable never fails": (
+        {"logicalType": "number", "classification": "public"},
+        {"state": "unverifiable"},
+        ("pass", "pass", "pass", "pass"),
+    ),
+}
+
+
+@pytest.mark.parametrize("api_version", ["v3.1.0", "v3.2.0"])
+@pytest.mark.parametrize(
+    ("column", "fact", "expected"), GLOSSARY_MATRIX.values(), ids=GLOSSARY_MATRIX.keys()
+)
+async def test_each_glossary_rule_judges_its_own_fact_states_and_column_keys(
+    api_version: str,
+    column: dict[str, Any],
+    fact: dict[str, Any],
+    expected: tuple[str, str, str, str],
+) -> None:
+    overrides = dict(column)
+    if api_version == "v3.1.0" and "enum" not in overrides:
+        # ODCS 3.1 has no enum: the picker writes the allowed values as a quality entry.
+        overrides["enum"] = None
+        overrides["quality"] = [
+            {"metric": "invalidValues", "arguments": {"validValues": ["L", "M", "S"]}}
+        ]
+    got = await glossary_outcomes(doc_with(size_column(**overrides), api_version), size=fact)
+
+    assert (
+        got["term-binding-resolves"],
+        got["term-binding-current"],
+        got["term-binding-proposed"],
+        got["bound-column-conforms"],
+    ) == expected
+
+
+async def test_a_binding_without_a_fact_and_a_non_term_url_are_never_judged() -> None:
+    other = {"name": "id", "authoritativeDefinitions": [{"url": "https://wiki.example/x"}]}
+    document = {"schema": [{"name": "orders", "properties": [size_column(), other]}]}
+
+    assert set((await glossary_outcomes(document)).values()) == {"pass"}
+
+
+GLOSSARY_ODD_FACTS: dict[str, Any] = {
+    "fact is a string": "not_found",
+    "fact without state": {"logical_type": "string"},
+    "state of the wrong type": {"state": 1},
+    "spec fields of every wrong type": {
+        "state": "approved",
+        "logical_type": 5,
+        "format": ["x"],
+        "unit": {"a": 1},
+        "classification": 3,
+        "allowed_values": "S",
+    },
+    "unknown classification": {"state": "approved", "classification": "top-secret"},
+    "allowed values of mixed types": {"state": "approved", "allowed_values": [1, None, {"a": 1}]},
+}
+
+
+@pytest.mark.parametrize("fact", GLOSSARY_ODD_FACTS.values(), ids=GLOSSARY_ODD_FACTS.keys())
+async def test_no_glossary_rule_errors_on_a_fact_of_an_unexpected_shape(fact: Any) -> None:
+    got = await glossary_outcomes(doc_with(size_column()), size=fact)
+
+    assert all(outcome in ("pass", "fail") for outcome in got.values()), got
+
+
+GLOSSARY_ODD_DOCUMENTS: dict[str, Any] = {
+    **SEMANTIC_ODD_DOCUMENTS,
+    "definitions of every wrong kind": odd_object(
+        authoritativeDefinitions=[1, None, "x", {"url": 5}, {"url": None}, {"url": SIZE_URL}]
+    ),
+    "definitions is an object": odd_object(authoritativeDefinitions={"url": SIZE_URL}),
+    "bound column with every key of the wrong type": odd_object(
+        authoritativeDefinitions=[{"url": SIZE_URL}],
+        logicalType=["string"],
+        logicalTypeOptions="email",
+        customProperties=[1, None, {"property": "unit"}, {"property": 5, "value": "cm"}],
+        enum=[1, None, {"value": None}, ["S"]],
+        quality=[1, None, {"metric": "invalidValues", "arguments": {"validValues": "S"}}],
+        classification=4,
+    ),
+    "bound column with enum and quality of the wrong container type": odd_object(
+        authoritativeDefinitions=[{"url": SIZE_URL}],
+        enum={"value": "S"},
+        quality={"metric": "invalidValues"},
+        customProperties={"property": "unit"},
+        logicalTypeOptions={"format": 5},
+    ),
+    "nested properties of every wrong kind": {
+        "schema": [{"name": "o", "properties": [{"name": "a", "properties": [1, None, "x"]}]}]
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "document", GLOSSARY_ODD_DOCUMENTS.values(), ids=GLOSSARY_ODD_DOCUMENTS.keys()
+)
+async def test_no_glossary_rule_errors_on_a_document_whose_fields_have_unexpected_types(
+    document: Any,
+) -> None:
+    """An error outcome in an enforced mandatory rule blocks publish (D-139): never an error."""
+    for fact in (size_fact(), size_fact("superseded"), {"state": "not_found"}):
+        got = await glossary_outcomes(document, size=fact)
+
+        assert set(got) == {rule.key for rule in ODCS_GLOSSARY_V1.rules}
+        assert all(outcome in ("pass", "fail") for outcome in got.values()), (got, fact)
+
+
+DOCS_RULES = Path(__file__).resolve().parents[3] / "docs" / "user" / "writing-rules.md"
+
+
+def documented_rule_set(heading: str) -> RuleSetContent:
+    """The first YAML block after ``heading`` in docs/user/writing-rules.md, as a rule set."""
+    text = DOCS_RULES.read_text(encoding="utf-8")
+    section = text[text.index(heading) :]
+    block = section[section.index("```yaml\n") + len("```yaml\n") :]
+    return RuleSetContent.model_validate(yaml.safe_load(block[: block.index("```")]))
+
+
+async def test_the_documented_refs_terms_example_passes_its_own_fixtures() -> None:
+    """The worked refs.terms example of the rule-writing guide is a valid, working rule set."""
+    content = documented_rule_set("### A column bound to a PII term is classified restricted")
+
+    assert static_problems(content, Limits()) == []
+    for kind, fixtures in (
+        ("pass", content.rules[0].fixtures.pass_),
+        ("fail", content.rules[0].fixtures.fail),
+    ):
+        for fixture in fixtures:
+            got = await semantic_outcomes(content, fixture.document, fixture.refs)
+            assert got == {content.rules[0].key: kind}, (kind, fixture)

@@ -27,9 +27,15 @@ Use before changing anything under `shared/dc-rules/` or writing a rule (seeded 
    publish), `changes` (the classified change list from `dc_odcs.diff`, JSON-native maps with the
    keys `code`, `class`, `element_kind`, `path`, `pointer_before`, `pointer_after`, `attribute`,
    `before`, `after`; always a list, never null) and `refs` (the maps `elements`, `servers`,
-   `contracts`, `principals`, `teams`; keys are the strings as written in the document, values the
-   tri-state `found` / `not_found` / `unverifiable`, or a map for `contracts`; `EMPTY_REFS` when the
-   caller has no facts). The bindings are per job, computed once by the caller. Call
+   `contracts`, `principals`, `teams` and `terms`; keys are the strings as written in the document,
+   values the tri-state `found` / `not_found` / `unverifiable`, or a map for `contracts` and
+   `terms`; `EMPTY_REFS` when the caller has no facts, with every key, `terms` included).
+   `refs.terms` is keyed by each glossary binding URL as written. Its value is a map whose `state`
+   is `approved`, `superseded`, `deprecated`, `proposed`, `not_found` or `unverifiable` (no fact
+   sent); the three resolved states add `term_id`, `major`, `version`, `logical_type`, `format`,
+   `unit`, `classification`, `pii` and `allowed_values` (any of them may be absent or null, so
+   guard with `has()` and a null check). `unverifiable` never fails a rule. The seeded set
+   `odcs-glossary` (validation) is the reference use. The bindings are per job, computed once by the caller. Call
    `normalize_document` once per document first (the worker also does it over `previous`, `changes`
    and `refs`): an integer outside int64/uint64 otherwise makes every evaluation over that subtree
    an `invalid_argument` error.
@@ -45,6 +51,10 @@ Use before changing anything under `shared/dc-rules/` or writing a rule (seeded 
      `!(x in refs.elements) || refs.elements[x] != 'not_found'`.
    - **Match cap.** A condition naming `contract` or `previous` (document-sized) uses
      `max_matches_with_contract`; `changes` and `refs` do not (`references_document_binding`).
+   - **Cost of `refs`.** `cel-expr-python` converts a referenced binding on every evaluation, so a
+     condition that reads `refs` pays for the whole map once per matched node. Select only the
+     nodes that can matter with a filter (`odcs-glossary` uses
+     `$.schema[*]..properties[?@.authoritativeDefinitions]`) instead of every property.
 3. **The cel-1 / cel-2 surface**: CEL standard library plus `ExtStrings`, `ExtOptional`,
    `ExtLists`, `ExtBindings`, `ExtMath`. No proto, no encoders, no `now()`, no random or I/O.
    `matches()` is RE2 (linear time). Parser limits: recursion depth 32 and 100,000 code points.

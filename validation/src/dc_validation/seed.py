@@ -1031,3 +1031,359 @@ ODCS_PUBLICATION_V2: Final[RuleSetContent] = RuleSetContent.model_validate(
         ],
     }
 )
+
+
+# -- odcs-glossary (Phase 22, D-R6; BIND-06, BIND-07) -------------------------------------------
+#
+# Migration 0011 seeds it mandatory in warn grace, like 0006. The rules read ``refs.terms``: the
+# facts contracts resolved for every glossary binding URL of the document, keyed by the URL as
+# written (22-01). A binding URL with no fact sent is ``{"state": "unverifiable"}`` and never fails
+# a rule here; a URL that is not a term binding is not in the map and is not judged. The target is
+# every schema property at any depth (``..properties``, where ``dc_odcs.terms`` reads bindings)
+# that has ``authoritativeDefinitions``: an unbound column is never evaluated, which keeps the
+# scale probe cheaper than a plain ``properties[*]`` rule (each evaluation that reads ``refs``
+# converts the whole map). ``ODCS_GLOSSARY_V1`` is never edited: migration 0011 stores its hash.
+
+PLATFORM_ODCS_GLOSSARY_ID: Final[UUID] = UUID("4d213c5f-0b60-4fb2-9287-94169f6d720a")
+PLATFORM_ODCS_GLOSSARY_V1_ID: Final[UUID] = UUID("c05c763e-7f44-45a2-a42b-84ba63a60a26")
+PLATFORM_GLOSSARY_SEED_EVENT_ID: Final[UUID] = UUID("dca5dfc9-cdd0-4432-8157-1b96a1b22f34")
+
+ODCS_GLOSSARY_NAME: Final = "odcs-glossary"
+ODCS_GLOSSARY_DESCRIPTION: Final = (
+    "Platform glossary rules for ODCS contracts: every bound column resolves to a current term "
+    "and matches its type, format, unit, allowed values and classification."
+)
+
+_GLOSSARY_TARGET = "$.schema[*]..properties[?@.authoritativeDefinitions]"
+
+
+def _each_bound_fact(check: str) -> str:
+    """CEL text: ``check`` holds for every term binding of the matched property ``p``.
+
+    ``f`` is the binding's fact. A property without bindings, an entry whose URL has no fact (not
+    a term binding) and a fact that is not a map with a ``state`` pass.
+    """
+    return (
+        "(type(this) == map && has(this.authoritativeDefinitions)"
+        " && type(this.authoritativeDefinitions) == list)\n"
+        "? cel.bind(p, this, p.authoritativeDefinitions.all(d,\n"
+        " !(type(d) == map && has(d.url) && type(d.url) == string && d.url in refs.terms)\n"
+        " || cel.bind(f, refs.terms[d.url], type(f) != map || !has(f.state)\n"
+        f" || {check})))\n"
+        ": true"
+    )
+
+
+def _fact_empty(key: str) -> str:
+    """CEL text: the fact leaves ``key`` empty, so the column is not compared on it."""
+    return f"(!has(f.{key}) || f.{key} == null || f.{key} == '')"
+
+
+# The column's allowed-value set: ODCS 3.2 ``enum`` values, else the first 3.1 ``quality`` entry of
+# metric ``invalidValues`` (``arguments.validValues``), as the picker writes them; else empty. An
+# enum entry that is not a map with a ``value`` stays as it is, so it can never equal a term value.
+_COLUMN_VALUES = (
+    "((has(p.enum) && type(p.enum) == list)"
+    " ? p.enum.map(e, (type(e) == map && has(e.value)) ? e.value : e)"
+    " : cel.bind(q, (has(p.quality) && type(p.quality) == list)"
+    " ? p.quality.filter(g, type(g) == map && has(g.metric) && g.metric == 'invalidValues'"
+    " && has(g.arguments) && type(g.arguments) == map && has(g.arguments.validValues)"
+    " && type(g.arguments.validValues) == list) : [],"
+    " q.size() > 0 ? q[0].arguments.validValues : []))"
+)
+
+_CONFORMS = (
+    "!(f.state in ['approved', 'superseded', 'deprecated'])\n"
+    f" || ({_fact_empty('logical_type')}"
+    " || (has(p.logicalType) && p.logicalType == f.logical_type))\n"
+    f" && ({_fact_empty('format')}"
+    " || (has(p.logicalTypeOptions) && type(p.logicalTypeOptions) == map"
+    " && has(p.logicalTypeOptions.format) && p.logicalTypeOptions.format == f.format))\n"
+    f" && ({_fact_empty('unit')}"
+    " || (has(p.customProperties) && type(p.customProperties) == list"
+    " && cel.bind(u, p.customProperties.filter(c, type(c) == map && has(c.property)"
+    " && c.property == 'unit'), u.size() > 0 && u.all(c, has(c.value) && c.value == f.unit))))\n"
+    " && (!has(f.allowed_values) || type(f.allowed_values) != list"
+    " || f.allowed_values.size() == 0"
+    f" || cel.bind(a, f.allowed_values, cel.bind(v, {_COLUMN_VALUES},"
+    " v.all(x, x in a) && a.all(x, x in v))))\n"
+    " && cel.bind(r, {'public': 1, 'internal': 2, 'confidential': 3, 'restricted': 4},"
+    " !has(f.classification) || type(f.classification) != string"
+    " || !(f.classification in r)"
+    " || (has(p.classification) && type(p.classification) == string"
+    " && p.classification.lowerAscii() in r"
+    " && r[p.classification.lowerAscii()] >= r[f.classification]))"
+)
+
+_TERM_BINDING_RESOLVES = _each_bound_fact("f.state != 'not_found'")
+_TERM_BINDING_CURRENT = _each_bound_fact("!(f.state in ['superseded', 'deprecated'])")
+_TERM_BINDING_PROPOSED = _each_bound_fact("f.state != 'proposed'")
+_BOUND_COLUMN_CONFORMS = _each_bound_fact(f"({_CONFORMS})")
+
+_GLOSSARY_ORIGIN = "https://contractum.example.invalid/api/v1/glossary/terms"
+_TERM_SIZE = f"{_GLOSSARY_ORIGIN}/0198c001-0000-7000-8000-000000000001/versions/1"
+_TERM_EMAIL = f"{_GLOSSARY_ORIGIN}/0198c001-0000-7000-8000-000000000002/versions/3"
+
+
+def _size_fact(state: str = "approved", **fields: Any) -> dict[str, Any]:
+    """The fact of the "Parcel Size" term of the Phase 21 picker golden, resolved to ``state``."""
+    if state in ("proposed", "not_found"):
+        return {"state": state, "term_id": "0198c001-0000-7000-8000-000000000001", "major": 1}
+    fact: dict[str, Any] = {
+        "state": state,
+        "term_id": "0198c001-0000-7000-8000-000000000001",
+        "major": 1,
+        "version": "1.2",
+        "logical_type": "string",
+        "format": None,
+        "unit": "cm",
+        "classification": "internal",
+        "pii": False,
+        "allowed_values": ["S", "M", "L"],
+    }
+    fact.update(fields)
+    return fact
+
+
+def _email_fact(state: str = "approved") -> dict[str, Any]:
+    return {
+        "state": state,
+        "term_id": "0198c001-0000-7000-8000-000000000002",
+        "major": 3,
+        "version": "3.0",
+        "logical_type": "string",
+        "format": "email",
+        "unit": None,
+        "classification": "confidential",
+        "pii": True,
+        "allowed_values": [],
+    }
+
+
+def _bound(url: str, name: str = "parcel_size", **extra: Any) -> dict[str, Any]:
+    return {
+        "name": name,
+        "authoritativeDefinitions": [{"type": "glossary", "url": url, "description": "Term"}],
+        **extra,
+    }
+
+
+def _size_v31(**extra: Any) -> dict[str, Any]:
+    """A column bound to "Parcel Size" as the picker writes it on ODCS 3.1 (allowed values in a
+    ``quality`` entry, no vendor on the custom property)."""
+    column: dict[str, Any] = {
+        "logicalType": "string",
+        "classification": "internal",
+        "quality": [
+            {"metric": "invalidValues", "arguments": {"validValues": ["S", "M", "L"]}, "mustBe": 0}
+        ],
+        "customProperties": [{"property": "unit", "value": "cm"}],
+    }
+    column.update(extra)
+    return _bound(_TERM_SIZE, **column)
+
+
+def _size_v32(**extra: Any) -> dict[str, Any]:
+    """A column bound to "Parcel Size" as the picker writes it on ODCS 3.2 (``enum``)."""
+    column: dict[str, Any] = {
+        "logicalType": "string",
+        "classification": "internal",
+        "enum": [{"value": "S"}, {"value": "M"}, {"value": "L"}],
+        "customProperties": [{"property": "unit", "value": "cm", "vendor": "contractum"}],
+    }
+    column.update(extra)
+    return _bound(_TERM_SIZE, **column)
+
+
+def _email_v32(**extra: Any) -> dict[str, Any]:
+    column: dict[str, Any] = {
+        "logicalType": "string",
+        "logicalTypeOptions": {"format": "email"},
+        "classification": "confidential",
+    }
+    column.update(extra)
+    return _bound(_TERM_EMAIL, "customer_email", **column)
+
+
+def _gdoc(api_version: str, *properties: dict[str, Any]) -> dict[str, Any]:
+    return {"apiVersion": api_version, **_doc(*properties)}
+
+
+def _gx(document: dict[str, Any], **terms: dict[str, Any]) -> dict[str, Any]:
+    """A fixture whose ``refs.terms`` maps each named binding URL (size, email) to a fact."""
+    urls = {"size": _TERM_SIZE, "email": _TERM_EMAIL}
+    return _fx(document, terms={urls[name]: fact for name, fact in terms.items()})
+
+
+def _nested(*properties: dict[str, Any]) -> dict[str, Any]:
+    """An object column whose nested properties are ``properties``."""
+    return {"name": "parcel", "logicalType": "object", "properties": list(properties)}
+
+
+ODCS_GLOSSARY_V1: Final[RuleSetContent] = RuleSetContent.model_validate(
+    {
+        "dsl_version": "cel-2",
+        "rules": [
+            _rule2(
+                "bound-column-conforms",
+                "A column bound to a released term version restates its logicalType, format, "
+                "unit and allowed values, and is classified at least as strictly.",
+                _GLOSSARY_TARGET,
+                _BOUND_COLUMN_CONFORMS,
+                "error",
+                "A bound column differs from its glossary term in logicalType, format, unit, "
+                "allowed values or classification.",
+                [
+                    _gx(
+                        _gdoc("v3.2.0", _size_v32(), _email_v32()),
+                        size=_size_fact(),
+                        email=_email_fact(),
+                    ),
+                    _gx(
+                        _gdoc("v3.1.0", _size_v31(classification="Restricted")),
+                        size=_size_fact("superseded"),
+                    ),
+                    _gx(
+                        _gdoc(
+                            "v3.2.0",
+                            _size_v32(enum=[{"value": "L"}, {"value": "S"}, {"value": "M"}]),
+                            _bound(_TERM_EMAIL, "plain"),
+                        ),
+                        size=_size_fact("deprecated"),
+                        email={"state": "approved", "logical_type": "", "allowed_values": []},
+                    ),
+                    _gx(
+                        _gdoc("v3.1.0", _bound(_TERM_SIZE, logicalType="integer")),
+                        size=_size_fact("proposed"),
+                    ),
+                    _gx(
+                        _gdoc("v3.2.0", _nested(_bound(_TERM_SIZE)), _prop("id")),
+                        size={"state": "unverifiable"},
+                    ),
+                ],
+                [
+                    _gx(
+                        _gdoc("v3.2.0", _size_v32(enum=[{"value": "S"}, {"value": "M"}])),
+                        size=_size_fact(),
+                    ),
+                    _gx(
+                        _gdoc(
+                            "v3.1.0",
+                            _size_v31(
+                                quality=[
+                                    {
+                                        "metric": "invalidValues",
+                                        "arguments": {"validValues": ["S", "M", "L", "XL"]},
+                                    }
+                                ]
+                            ),
+                        ),
+                        size=_size_fact(),
+                    ),
+                    _gx(_gdoc("v3.2.0", _size_v32(classification="public")), size=_size_fact()),
+                    _gx(
+                        _gdoc(
+                            "v3.1.0",
+                            _size_v31(customProperties=[{"property": "unit", "value": "mm"}]),
+                        ),
+                        size=_size_fact("deprecated"),
+                    ),
+                    _gx(
+                        _gdoc(
+                            "v3.2.0",
+                            _nested(_email_v32(logicalTypeOptions={"format": "uri"})),
+                        ),
+                        email=_email_fact("superseded"),
+                    ),
+                ],
+            ),
+            _rule2(
+                "term-binding-current",
+                "A bound term major is the term's current one and the term is not deprecated.",
+                _GLOSSARY_TARGET,
+                _TERM_BINDING_CURRENT,
+                "warning",
+                "A column is bound to a deprecated term or to an older major of its term.",
+                [
+                    _gx(
+                        _gdoc("v3.2.0", _size_v32(), _email_v32()),
+                        size=_size_fact(),
+                        email=_email_fact("proposed"),
+                    ),
+                    _gx(_gdoc("v3.1.0", _size_v31()), size={"state": "not_found"}),
+                    _gx(_gdoc("v3.1.0", _size_v31(), _prop("id")), size={"state": "unverifiable"}),
+                ],
+                [
+                    _gx(_gdoc("v3.1.0", _size_v31()), size=_size_fact("superseded")),
+                    _gx(_gdoc("v3.2.0", _size_v32()), size=_size_fact("deprecated")),
+                    _gx(_gdoc("v3.2.0", _nested(_size_v32())), size=_size_fact("superseded")),
+                ],
+            ),
+            _rule2(
+                "term-binding-proposed",
+                "A bound term has been approved at least once.",
+                _GLOSSARY_TARGET,
+                _TERM_BINDING_PROPOSED,
+                "warning",
+                "A column is bound to a term that is still proposed and has never been approved.",
+                [
+                    _gx(_gdoc("v3.2.0", _size_v32()), size=_size_fact("deprecated")),
+                    _gx(_gdoc("v3.1.0", _size_v31()), size={"state": "unverifiable"}),
+                    _gx(_gdoc("v3.1.0", _size_v31()), size={"state": "not_found"}),
+                ],
+                [
+                    _gx(_gdoc("v3.1.0", _size_v31()), size=_size_fact("proposed")),
+                    _gx(_gdoc("v3.2.0", _size_v32()), size=_size_fact("proposed")),
+                ],
+            ),
+            _rule2(
+                "term-binding-resolves",
+                "Every glossary binding of a column resolves to a term version in the contract's "
+                "folder chain.",
+                _GLOSSARY_TARGET,
+                _TERM_BINDING_RESOLVES,
+                "error",
+                "A column is bound to a glossary term that does not exist, is not visible from "
+                "this folder or has no released version of that major.",
+                [
+                    _gx(
+                        _gdoc("v3.2.0", _size_v32(), _email_v32()),
+                        size=_size_fact(),
+                        email=_email_fact("deprecated"),
+                    ),
+                    _gx(_gdoc("v3.1.0", _size_v31()), size={"state": "unverifiable"}),
+                    _gx(
+                        _gdoc(
+                            "v3.2.0",
+                            _prop("id"),
+                            _bound("https://wiki.example.invalid/Glossary/Order"),
+                        )
+                    ),
+                    _gx(_gdoc("v3.1.0", _size_v31()), size=_size_fact("proposed")),
+                ],
+                [
+                    _gx(_gdoc("v3.2.0", _size_v32()), size={"state": "not_found"}),
+                    _gx(_gdoc("v3.1.0", _size_v31()), size={"state": "not_found"}),
+                    _gx(
+                        _gdoc("v3.2.0", _nested(_email_v32())),
+                        email={"state": "not_found"},
+                    ),
+                    _gx(
+                        _gdoc(
+                            "v3.1.0",
+                            {
+                                **_size_v31(),
+                                "authoritativeDefinitions": [
+                                    {"type": "glossary", "url": _TERM_SIZE},
+                                    {"type": "glossary", "url": _TERM_EMAIL},
+                                ],
+                            },
+                        ),
+                        size=_size_fact(),
+                        email={"state": "not_found"},
+                    ),
+                ],
+            ),
+        ],
+    }
+)

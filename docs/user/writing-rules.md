@@ -139,6 +139,72 @@ rules:
                   - {name: id, logicalType: integer, physicalType: VARCHAR(10)}
 ```
 
+### A column bound to a PII term is classified restricted
+
+A rule about glossary bindings reads [`refs.terms`](#glossary-term-facts). This one walks the
+bindings of each column and, when a bound term says `pii: true`, asks for
+`classification: restricted`. A column without bindings, a link that is not a term binding and a
+term the platform could not look up all pass.
+
+```yaml
+dsl_version: cel-2
+rules:
+  - key: pii-term-needs-restricted
+    description: A column bound to a PII glossary term is classified restricted.
+    target: "$.schema[*]..properties[?@.authoritativeDefinitions]"
+    condition: >-
+      (type(this) == map && has(this.authoritativeDefinitions)
+      && type(this.authoritativeDefinitions) == list)
+      ? this.authoritativeDefinitions.all(d,
+      !(type(d) == map && has(d.url) && type(d.url) == string && d.url in refs.terms)
+      || cel.bind(f, refs.terms[d.url],
+      !(type(f) == map && has(f.pii) && f.pii == true)
+      || (has(this.classification) && this.classification == 'restricted')))
+      : true
+    severity: error
+    message: A column bound to a PII glossary term must be classified restricted.
+    fixtures:
+      pass:
+        - document:
+            schema:
+              - name: customers
+                properties:
+                  - name: email
+                    classification: restricted
+                    authoritativeDefinitions:
+                      - {type: glossary, url: "https://dc.example/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000002/versions/3"}
+          refs:
+            terms:
+              "https://dc.example/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000002/versions/3": {state: approved, pii: true}
+        - document:
+            schema:
+              - name: customers
+                properties:
+                  - name: email
+                    authoritativeDefinitions:
+                      - {type: glossary, url: "https://dc.example/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000002/versions/3"}
+          refs:
+            terms:
+              "https://dc.example/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000002/versions/3": {state: unverifiable}
+      fail:
+        - document:
+            schema:
+              - name: customers
+                properties:
+                  - name: email
+                    classification: confidential
+                    authoritativeDefinitions:
+                      - {type: glossary, url: "https://dc.example/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000002/versions/3"}
+          refs:
+            terms:
+              "https://dc.example/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000002/versions/3": {state: approved, pii: true}
+```
+
+The target reaches nested columns too, which is where the platform reads bindings from, and
+selects only columns with `authoritativeDefinitions`. Each evaluation that reads `refs` costs
+time, so do not evaluate columns that cannot have a binding. A fixture gives the facts in `refs.terms`, keyed by the same URL as the
+binding. A rule that reads only `refs.terms` needs no other `refs` map in its fixtures.
+
 ### No breaking changes at all
 
 Every contract already needs a new major version for a breaking change (see
@@ -309,11 +375,16 @@ the document writes it. The value is a map:
   `classification`, `pii` and `allowed_values`. `format` and `unit` can be `null`.
 
 The facts never carry the term's meaning, examples or synonyms. Only `not_found` should fail a
-rule; treat `unverifiable` as unknown, never as a failure. Guard optional fields with `has()`:
+rule; treat `unverifiable` as unknown, never as a failure. A draft save can see `unverifiable` when
+the glossary lookup fails or the facts are too large to send. A publish never does: it stops with
+an error instead. Guard optional fields with `has()`:
 
 ```cel
 refs.terms.all(u, refs.terms[u].state != 'not_found')
 ```
+
+For a complete rule with fixtures, see
+[A column bound to a PII term is classified restricted](#a-column-bound-to-a-pii-term-is-classified-restricted).
 
 ### Helper functions
 
@@ -339,8 +410,8 @@ The check before publish runs these steps for each rule:
 ## Platform rule sets
 
 Contractum ships platform rule sets that apply to every contract: `odcs-structural`,
-`odcs-consistency`, `odcs-references` and `odcs-publication`. Every check also runs the official
-ODCS JSON Schema first. A schema violation always blocks.
+`odcs-consistency`, `odcs-references`, `odcs-publication` and `odcs-glossary`. Every check also
+runs the official ODCS JSON Schema first. A schema violation always blocks.
 
 `odcs-publication` checks the document's ODCS `status` when you publish:
 
@@ -351,6 +422,21 @@ ODCS JSON Schema first. A schema violation always blocks.
   `proposed`. It gets the warning `published-status-active`.
 
 The `released-status-active` rule follows the grace period: it warns first, then blocks.
+
+`odcs-glossary` checks each column bound to a glossary term, with the facts in
+[`refs.terms`](#glossary-term-facts):
+
+| Rule | Severity | Fails when |
+|------|----------|------------|
+| `term-binding-resolves` | error | the binding resolves to no term version in the contract's folder or the folders above it |
+| `bound-column-conforms` | error | the column's `logicalType`, `logicalTypeOptions.format`, `unit` custom property or allowed values differ from the term version, or its `classification` is weaker (`public` < `internal` < `confidential` < `restricted`) |
+| `term-binding-current` | warning | the term is deprecated, or the binding names an older major |
+| `term-binding-proposed` | warning | the term has never been approved |
+
+The allowed values are the `enum` values on ODCS 3.2 and the `invalidValues` quality entry's
+`validValues` on ODCS 3.1, as the field picker writes them. A key the term leaves empty is not
+compared. A binding the platform could not look up never fails these rules. The set warns first,
+then blocks, like the others.
 
 ## Error codes
 

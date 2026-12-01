@@ -130,6 +130,13 @@ class ContractsSettings(CoreSettings):
     impact_page_max_folders: int = 20
     impact_page_max_bytes: int = 4 * 1024 * 1024
 
+    # Glossary import (GLOS-09): DC_GLOSSARY_IMPORT_MAX_BYTES caps the CSV or JSON file, read only
+    # after authentication (413 above it; the gateway buffers at most 2 MiB), and
+    # DC_GLOSSARY_IMPORT_MAX_ROWS caps the terms in one file (413 above it). One import is one
+    # transaction, so both bound its size.
+    glossary_import_max_bytes: int = 1048576
+    glossary_import_max_rows: int = 500
+
     @field_validator(
         "max_document_bytes",
         "max_drafts_per_contract",
@@ -144,6 +151,8 @@ class ContractsSettings(CoreSettings):
         "notice_consumer_ack_wait_s",
         "sunset_scan_interval_s",
         "impact_request_max_bytes",
+        "glossary_import_max_bytes",
+        "glossary_import_max_rows",
     )
     @classmethod
     def _positive(cls, value: int, info: ValidationInfo) -> int:

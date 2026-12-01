@@ -53,7 +53,6 @@ from dc_auth.authorizer import AuthorizerUnavailable, GranteeAuthorizer, Outcome
 from dc_auth.authz_wire import PrincipalRef
 from dc_auth.deps import UnitOfWorkDep, current_decision, recorded_refusal, require
 from dc_core.app import read_session
-from dc_core.names import NameRule
 from dc_core.policy import PolicyRouter
 from dc_core.problems import ProblemError
 from fastapi import Depends, Path, Query, Request, Response
@@ -72,6 +71,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dc_contracts.glossary import history, personal, queue
 from dc_contracts.glossary.compat import ChangeType
+from dc_contracts.glossary.fields import (
+    MAX_ALLOWED_VALUES,
+    MAX_EXAMPLES,
+    MAX_RELATED_TERMS,
+    MAX_SYNONYMS,
+    TERM_NAME_MAX_CHARS,
+    AllowedValue,
+    Example,
+    FormatText,
+    GlossaryClassification,
+    GlossaryLogicalType,
+    Meaning,
+    TermName,
+    UnitText,
+)
 from dc_contracts.glossary.matcher import NearDuplicate, NearDuplicateReason, similar_terms
 from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
 from dc_contracts.glossary.search import (
@@ -124,46 +138,18 @@ from dc_contracts.glossary.visibility import (
 
 router = PolicyRouter(prefix="/api/v1/glossary", tags=["glossary"])
 
-TERM_NAME_MAX_CHARS = 120
-MEANING_MAX_CHARS = 2000
-MAX_SYNONYMS = 20
-MAX_EXAMPLES = 10
-EXAMPLE_MAX_CHARS = 200
-MAX_ALLOWED_VALUES = 100
-ALLOWED_VALUE_MAX_CHARS = 200
-FORMAT_MAX_CHARS = 64
-UNIT_MAX_CHARS = 32
 OWNER_ID_MAX_CHARS = 200
 REJECT_REASON_MAX_CHARS = 1000
-MAX_RELATED_TERMS = 20
 # "<major>.<minor>" with two 9-digit numbers is 19 characters; longer refs are never valid.
 VERSION_REF_MAX_CHARS = 19
 
-# The literals equal dc_contracts.glossary.models LOGICAL_TYPES, CLASSIFICATIONS and OWNER_TYPES
-# (contracts/tests/unit/test_glossary_dto.py pins it), so the OpenAPI document lists each enum.
-GlossaryLogicalType = Literal[
-    "string", "integer", "number", "boolean", "date", "timestamp", "time", "object", "array"
-]
-GlossaryClassification = Literal["public", "internal", "confidential", "restricted"]
+# The literal equals dc_contracts.glossary.models OWNER_TYPES (contracts/tests/unit/
+# test_glossary_dto.py pins it, with the content literals of dc_contracts.glossary.fields).
 GlossaryOwnerType = Literal["user", "local_group", "entra_group"]
 # The term states (dc_contracts.glossary.models TERM_STATES) plus "any".
 GlossaryStateFilter = Literal["proposed", "approved", "deprecated", "rejected", "withdrawn", "any"]
 GlossaryMatchKind = Literal["synonym", "abbreviation"]
 
-TermName = Annotated[str, StringConstraints(min_length=1, max_length=TERM_NAME_MAX_CHARS), NameRule]
-Meaning = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MEANING_MAX_CHARS)
-]
-Example = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=EXAMPLE_MAX_CHARS)
-]
-AllowedValue = Annotated[str, StringConstraints(min_length=1, max_length=ALLOWED_VALUE_MAX_CHARS)]
-FormatText = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=FORMAT_MAX_CHARS)
-]
-UnitText = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=UNIT_MAX_CHARS)
-]
 OwnerId = Annotated[str, StringConstraints(min_length=1, max_length=OWNER_ID_MAX_CHARS)]
 VersionRef = Annotated[str, Path(min_length=1, max_length=VERSION_REF_MAX_CHARS)]
 

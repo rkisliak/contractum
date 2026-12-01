@@ -87,6 +87,7 @@ OpenAPI document at `/api/v1/openapi.json`.
 
 | Method | Path | Summary | Permission | Sign-in |
 | --- | --- | --- | --- | --- |
+| `POST` | `/api/v1/glossary/folders/{folder_id}/imports` | Import glossary terms from a CSV or JSON file | `glossary:curate` | yes |
 | `POST` | `/api/v1/glossary/folders/{folder_id}/terms` | Propose a glossary term | `glossary:propose` | yes |
 | `GET` | `/api/v1/glossary/my-proposals` | List your glossary proposals | `glossary:list` | yes |
 | `GET` | `/api/v1/glossary/notices` | List the recent decisions on your glossary proposals | `glossary:list` | yes |

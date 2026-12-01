@@ -2192,6 +2192,32 @@
   "target": "folder",
   "targets": "org_a/team_a/team_b"
  },
+ "import_glossary_terms_api_v1_glossary_folders__folder_id__imports_post": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "POST",
+  "no_grant": "404/404/404",
+  "path": "/api/v1/glossary/folders/{folder_id}/imports",
+  "permission": "glossary:curate",
+  "restricted_global_admin": "403/403/403",
+  "roles": {
+   "consumer": "404/404/404",
+   "data_steward": "200/200/200",
+   "global_admin": "200/200/200",
+   "global_reader": "404/404/404",
+   "notifier": "404/404/404",
+   "org_admin": "403/403/404",
+   "org_reader": "404/404/404",
+   "policy_manager": "404/404/404",
+   "project_admin": "404/403/404",
+   "project_editor": "404/403/404",
+   "team_admin": "404/403/404",
+   "team_editor": "404/403/404",
+   "team_reader": "404/404/404"
+  },
+  "target": "folder",
+  "targets": "org_a/team_a/team_b"
+ },
  "import_settings_api_v1_identity_settings_import_post": {
   "allow_restricted": false,
   "anonymous": "401",

@@ -3601,6 +3601,135 @@
         "title": "GlossaryHistoryActorOut",
         "type": "object"
       },
+      "GlossaryImportOut": {
+        "description": "The check of an import file and, for a real import, what it created. A dry run writes\nnothing: ``imported`` is 0 and ``import_id`` null. ``ready`` counts the rows without errors.\nEvery imported term is a proposal that waits for approval.",
+        "properties": {
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/GlossaryImportRowErrorOut"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "import_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Id"
+          },
+          "imported": {
+            "title": "Imported",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "integer"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "term_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Term Ids",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/GlossaryImportWarningOut"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dry_run",
+          "rows",
+          "ready",
+          "imported",
+          "import_id",
+          "term_ids",
+          "errors",
+          "warnings"
+        ],
+        "title": "GlossaryImportOut",
+        "type": "object"
+      },
+      "GlossaryImportRowErrorOut": {
+        "description": "One problem of one row of the file. ``row`` counts the terms from 1 in file order (the\nheader and blank lines are not counted); ``field`` is the column, or null for the whole row.\n``problem`` is a fixed text that never repeats a value from the file.",
+        "properties": {
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row",
+          "field",
+          "problem"
+        ],
+        "title": "GlossaryImportRowErrorOut",
+        "type": "object"
+      },
+      "GlossaryImportWarningOut": {
+        "description": "A term you can see that resembles the row's name. A warning never blocks the import.",
+        "properties": {
+          "folder_id": {
+            "format": "uuid",
+            "title": "Folder Id",
+            "type": "string"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          },
+          "similar_name": {
+            "title": "Similar Name",
+            "type": "string"
+          },
+          "similar_term_id": {
+            "format": "uuid",
+            "title": "Similar Term Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row",
+          "similar_term_id",
+          "similar_name",
+          "folder_id"
+        ],
+        "title": "GlossaryImportWarningOut",
+        "type": "object"
+      },
       "GlossaryMyProposalItemOut": {
         "description": "One of your proposals. ``base_version`` is the approved version it changes (null for a\nnew term). ``rejection_reason`` is set on a rejected proposal only. ``withdrawable`` is true\nwhile the proposal waits for a decision.",
         "properties": {
@@ -20649,6 +20778,177 @@
         "summary": "Service build version",
         "tags": [
           "contracts"
+        ]
+      }
+    },
+    "/api/v1/glossary/folders/{folder_id}/imports": {
+      "post": {
+        "description": "Check a CSV or JSON file of terms, or import every row of it as a proposal in this folder.\nAll or nothing: a file with any row error imports nothing.",
+        "operationId": "import_glossary_terms_api_v1_glossary_folders__folder_id__imports_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Folder Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "true (the default) checks the file and writes nothing; false imports every row as a proposal, only when the check finds no errors",
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "true (the default) checks the file and writes nothing; false imports every row as a proposal, only when the check finds no errors",
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "text/csv": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Dry run: every row checked, nothing written"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryImportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The caller can read the folder but may not curate its glossary"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Folder not found, or not visible to the caller"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Folder is archived"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The file is above the byte cap, or holds more terms than the row cap"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Content-Type is not text/csv or application/json"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The file cannot be read (import-unreadable), or the real import found row errors and imported nothing (import-invalid)"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A dependency (such as the authorization service) is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Import glossary terms from a CSV or JSON file",
+        "tags": [
+          "glossary"
         ]
       }
     },

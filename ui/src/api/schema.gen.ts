@@ -1167,6 +1167,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/glossary/folders/{folder_id}/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import glossary terms from a CSV or JSON file
+         * @description Check a CSV or JSON file of terms, or import every row of it as a proposal in this folder.
+         *     All or nothing: a file with any row error imports nothing.
+         */
+        post: operations["import_glossary_terms_api_v1_glossary_folders__folder_id__imports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/glossary/folders/{folder_id}/terms": {
         parameters: {
             query?: never;
@@ -4844,6 +4865,64 @@ export interface components {
             id: string;
             /** Type */
             type: string;
+        };
+        /**
+         * GlossaryImportOut
+         * @description The check of an import file and, for a real import, what it created. A dry run writes
+         *     nothing: ``imported`` is 0 and ``import_id`` null. ``ready`` counts the rows without errors.
+         *     Every imported term is a proposal that waits for approval.
+         */
+        GlossaryImportOut: {
+            /** Dry Run */
+            dry_run: boolean;
+            /** Errors */
+            errors: components["schemas"]["GlossaryImportRowErrorOut"][];
+            /** Import Id */
+            import_id: string | null;
+            /** Imported */
+            imported: number;
+            /** Ready */
+            ready: number;
+            /** Rows */
+            rows: number;
+            /** Term Ids */
+            term_ids: string[];
+            /** Warnings */
+            warnings: components["schemas"]["GlossaryImportWarningOut"][];
+        };
+        /**
+         * GlossaryImportRowErrorOut
+         * @description One problem of one row of the file. ``row`` counts the terms from 1 in file order (the
+         *     header and blank lines are not counted); ``field`` is the column, or null for the whole row.
+         *     ``problem`` is a fixed text that never repeats a value from the file.
+         */
+        GlossaryImportRowErrorOut: {
+            /** Field */
+            field: string | null;
+            /** Problem */
+            problem: string;
+            /** Row */
+            row: number;
+        };
+        /**
+         * GlossaryImportWarningOut
+         * @description A term you can see that resembles the row's name. A warning never blocks the import.
+         */
+        GlossaryImportWarningOut: {
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Row */
+            row: number;
+            /** Similar Name */
+            similar_name: string;
+            /**
+             * Similar Term Id
+             * Format: uuid
+             */
+            similar_term_id: string;
         };
         /**
          * GlossaryMyProposalItemOut
@@ -14024,6 +14103,133 @@ export interface operations {
             };
             /** @description Too many requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    import_glossary_terms_api_v1_glossary_folders__folder_id__imports_post: {
+        parameters: {
+            query?: {
+                /** @description true (the default) checks the file and writes nothing; false imports every row as a proposal, only when the check finds no errors */
+                dry_run?: boolean;
+            };
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": string;
+                "text/csv": string;
+            };
+        };
+        responses: {
+            /** @description Dry run: every row checked, nothing written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryImportOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller can read the folder but may not curate its glossary */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file is above the byte cap, or holds more terms than the row cap */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content-Type is not text/csv or application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file cannot be read (import-unreadable), or the real import found row errors and imported nothing (import-invalid) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

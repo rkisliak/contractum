@@ -1,0 +1,97 @@
+// Glossary records for the term page tests (Overview, Versions, History, TermDiff).
+import type {
+  GlossaryTerm,
+  GlossaryTermHistoryItem,
+  GlossaryTermVersion,
+  GlossaryTermVersionListItem,
+} from "@/api/types";
+
+export function termVersionFixture(
+  overrides: Partial<GlossaryTermVersion> = {},
+): GlossaryTermVersion {
+  return {
+    id: "v-1",
+    term_id: "term-1",
+    term_state: "approved",
+    version: "1.0",
+    major: 1,
+    minor: 0,
+    state: "approved",
+    name: "Customer ID",
+    meaning: "The number that identifies one customer across systems.",
+    synonyms: ["Client"],
+    examples: ["C-000123"],
+    logical_type: "string",
+    format: "uuid",
+    allowed_values: ["A", "B"],
+    unit: "EUR",
+    classification: "internal",
+    pii: true,
+    owner: { type: "user", id: "local:ada" },
+    related_term_ids: [],
+    change_type: "new",
+    computed_change: "new",
+    reason_codes: [],
+    content_sha256: "abc",
+    proposed_by: "local:ada",
+    proposed_at: "2026-11-30T10:00:00Z",
+    decided_by: "local:bob",
+    decided_at: "2026-11-30T11:00:00Z",
+    self_approved: false,
+    classification_lowered: false,
+    stable_url: "/api/v1/glossary/terms/term-1/versions/1",
+    ...overrides,
+  };
+}
+
+export function termVersionListItemFixture(
+  overrides: Partial<GlossaryTermVersionListItem> = {},
+): GlossaryTermVersionListItem {
+  return { ...termVersionFixture(), decision_reason: null, ...overrides };
+}
+
+export function termFixture(
+  overrides: Partial<GlossaryTerm> = {},
+): GlossaryTerm {
+  return {
+    id: "term-1",
+    folder_id: "acme-id",
+    organization_id: "acme-id",
+    name: "Customer ID",
+    state: "approved",
+    review_by: "2099-12-01",
+    stable_url: "/api/v1/glossary/terms/term-1/versions/1",
+    current_version: termVersionFixture(),
+    proposal: null,
+    related: [],
+    pending_proposal: null,
+    created_by: "local:ada",
+    created_at: "2026-11-30T10:00:00Z",
+    updated_by: "local:bob",
+    updated_at: "2026-11-30T11:00:00Z",
+    ...overrides,
+  };
+}
+
+export function termHistoryFixture(
+  overrides: Partial<GlossaryTermHistoryItem> = {},
+): GlossaryTermHistoryItem {
+  return {
+    id: "h-1",
+    occurred_at: "2026-11-30T11:00:00Z",
+    action: "glossary_term.version_approved",
+    actor: { type: "user", id: "local:bob" },
+    version: "1.0",
+    version_state: "approved",
+    term_state: "approved",
+    change_type: "new",
+    classification: "internal",
+    pii: true,
+    self_approved: false,
+    classification_lowered: false,
+    changed_fields: [],
+    replaced_by_term_id: null,
+    review_by: "2027-11-30",
+    ...overrides,
+  };
+}

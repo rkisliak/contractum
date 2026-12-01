@@ -1,4 +1,4 @@
-/* Glossary screens: the merged Term cell of the list and the term page's meaning. Tokens only. */
+/* Glossary screens: the merged Term cell of the list. Tokens only. */
 .termCell {
   display: grid;
   gap: var(--spacing-1);
@@ -61,16 +61,4 @@
 /* Secondary text in a cell: the format after the logical type ("string · email"). */
 .subtle {
   color: var(--color-body-subtle);
-}
-
-/* The meaning on the term page: Lead text, a readable measure. */
-.lead {
-  max-width: 70ch;
-  margin: 0;
-  color: var(--color-body);
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-normal);
-  line-height: var(--line-height-body);
-  overflow-wrap: anywhere;
-  white-space: pre-line;
 }

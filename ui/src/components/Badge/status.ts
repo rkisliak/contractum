@@ -12,10 +12,18 @@ import {
   CircleX,
   FingerprintPattern,
   Globe,
+  History,
   Lock,
+  Minus,
+  Pencil,
+  Plus,
+  ShieldMinus,
   ShieldX,
+  Sparkles,
   Undo2,
   User,
+  UserCheck,
+  Zap,
 } from "lucide-react";
 import { createElement, type ReactElement } from "react";
 import { Badge, type BadgeIntent } from "./index";
@@ -61,6 +69,25 @@ export const statusBadges = {
     icon: CalendarClock,
     label: "Review overdue",
   },
+  // A term version that a newer approved minor or major replaced (Versions tab).
+  "term-superseded": { intent: "neutral", icon: History, label: "Superseded" },
+  // How a version changed the term, and the flags a decision carries (Versions, History).
+  "change-breaking": { intent: "warning", icon: Zap, label: "Breaking change" },
+  "change-minor": { intent: "neutral", icon: Pencil, label: "Minor change" },
+  "change-new": { intent: "neutral", icon: Sparkles, label: "New term" },
+  "self-approved": {
+    intent: "warning",
+    icon: UserCheck,
+    label: "Self-approved",
+  },
+  "classification-lowered": {
+    intent: "warning",
+    icon: ShieldMinus,
+    label: "Classification lowered",
+  },
+  // A list value between two versions (TermDiff): the word carries the meaning, not the colour.
+  "diff-added": { intent: "success", icon: Plus, label: "Added" },
+  "diff-removed": { intent: "danger", icon: Minus, label: "Removed" },
 } as const satisfies Record<string, StatusBadgeSpec>;
 
 export type StatusBadgeKey = keyof typeof statusBadges;

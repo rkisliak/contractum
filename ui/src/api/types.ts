@@ -108,3 +108,8 @@ export type GlossaryTermList = Schemas["GlossaryTermListOut"];
 export type GlossaryTermListItem = Schemas["GlossaryTermListItemOut"];
 export type GlossaryTerm = Schemas["GlossaryTermOut"];
 export type GlossaryTermVersion = Schemas["GlossaryTermVersionOut"];
+export type GlossaryTermVersionList = Schemas["GlossaryTermVersionListOut"];
+export type GlossaryTermVersionListItem =
+  Schemas["GlossaryTermVersionListItemOut"];
+export type GlossaryTermHistory = Schemas["GlossaryTermHistoryOut"];
+export type GlossaryTermHistoryItem = Schemas["GlossaryTermHistoryItemOut"];

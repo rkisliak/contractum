@@ -1,19 +1,46 @@
-// /glossary/terms/$termId: the term page, meaning first. The header names the term under
-// Home > Glossary, and the meaning reads as a Lead paragraph. A hidden or unknown term is the one
-// NotFound page, so the page never tells whether a term exists. Term text renders as plain text.
-import { Card } from "@/components/Card";
+// /glossary/terms/$termId: the term page frame around its tabs (Overview, Versions, History). The
+// header names the term under Home > Glossary with its badges (state, version, classification,
+// PII, Review overdue) and one fact row "Owner {name} · {Scope} · Review by {date}". Notices sit
+// above the tabs only when they apply: a waiting change, an overdue review, a deprecated term.
+// History is a tab only for holders of glossary:read in the term's folder (the API answers no one
+// else). A hidden or unknown term is the one NotFound page, so the page never tells whether a term
+// exists. Term text renders as plain text.
+import type { ReactNode } from "react";
+import type { GlossaryTerm } from "@/api/types";
+import { Alert } from "@/components/Alert";
 import { NotFound } from "@/components/NotFound";
 import { PageHeader } from "@/components/PageHeader";
+import { usePrincipalLabel } from "@/components/PrincipalName";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Skeleton } from "@/components/states";
+import { TabNav } from "@/components/Tabs";
+import { useCapabilities } from "@/features/access/useCapabilities";
 import { isNotFound, problemOf } from "@/lib/unexpected";
 import { useTerm } from "./api";
-import { glossaryCopy } from "./copy";
-import gov from "@/features/governance/gov.module.css";
-import styles from "./glossary.module.css";
+import { formatDay, glossaryCopy, todayIso } from "./copy";
+import { useOwnerLabel } from "./owner";
+import { TermBadges } from "./TermBadges";
+import { shownVersion, useScopeLabel } from "./TermOverview";
+import styles from "./TermPage.module.css";
 
-export function TermPage({ termId }: { termId: string }) {
+const copy = glossaryCopy.term;
+
+/** A review date before today (UTC) is overdue, the rule the terms list uses. */
+export function isOverdue(reviewBy: string | null, today = todayIso()) {
+  return reviewBy !== null && reviewBy < today;
+}
+
+export function TermPage({
+  termId,
+  children,
+}: {
+  termId: string;
+  children?: ReactNode;
+}) {
   const term = useTerm(termId);
+  const caps = useCapabilities(term.data?.folder_id ?? null, {
+    enabled: term.data !== undefined,
+  });
   if (term.isError)
     return isNotFound(term.error) ? (
       <NotFound
@@ -32,8 +59,16 @@ export function TermPage({ termId }: { termId: string }) {
   if (term.data === undefined)
     return <Skeleton label={glossaryCopy.loadingTerm} rows={4} />;
   const data = term.data;
-  // The approved version, else the pending proposal (only callers who read proposals get one).
-  const shown = data.current_version ?? data.proposal;
+  const version = shownVersion(data);
+  const overdue = isOverdue(data.review_by);
+  const base = `/glossary/terms/${data.id}`;
+  const tabs = [
+    { to: base, label: copy.overviewTab, exact: true },
+    { to: `${base}/versions`, label: copy.versionsTab },
+    ...(caps.can("glossary:read")
+      ? [{ to: `${base}/history`, label: copy.historyTab }]
+      : []),
+  ];
   return (
     <>
       <PageHeader
@@ -42,14 +77,87 @@ export function TermPage({ termId }: { termId: string }) {
           { label: "Home", to: "/" },
           { label: glossaryCopy.title, to: "/glossary/terms" },
         ]}
+        badges={
+          <TermBadges
+            state={data.state}
+            version={version?.version}
+            classification={version?.classification}
+            pii={version?.pii}
+            overdue={overdue}
+          />
+        }
+        description={<FactRow term={data} />}
       />
-      {shown ? (
-        <div className={gov.stack}>
-          <Card title={glossaryCopy.meaningCard}>
-            <p className={styles.lead}>{shown.meaning}</p>
-          </Card>
-        </div>
-      ) : null}
+      <Notices term={data} overdue={overdue} />
+      <TabNav label={copy.tabsLabel} items={tabs} />
+      {children}
     </>
+  );
+}
+
+function FactRow({ term }: { term: GlossaryTerm }) {
+  const version = shownVersion(term);
+  const owner = useOwnerLabel(version?.owner);
+  const scopeOf = useScopeLabel();
+  const facts = [
+    ...(version ? [copy.ownerFact(owner)] : []),
+    scopeOf(term.folder_id),
+    ...(term.review_by ? [copy.reviewByFact(formatDay(term.review_by))] : []),
+  ];
+  return (
+    <p className={styles.facts}>
+      {facts.map((fact, index) => (
+        <span key={`${String(index)}-${fact}`} className={styles.fact}>
+          {index > 0 ? (
+            <span className={styles.separator} aria-hidden="true">
+              ·
+            </span>
+          ) : null}
+          {fact}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+function Notices({ term, overdue }: { term: GlossaryTerm; overdue: boolean }) {
+  const pending = term.pending_proposal ?? null;
+  // A waiting change to an approved term; a new term's own proposal is its Proposed state.
+  const change = pending !== null && term.current_version !== null;
+  const showOverdue = overdue && term.state === "approved";
+  const deprecated = term.state === "deprecated";
+  if (!change && !showOverdue && !deprecated) return null;
+  return (
+    <div className={styles.notices}>
+      {change ? <PendingNotice term={term} /> : null}
+      {showOverdue && term.review_by ? (
+        <Alert
+          intent="warning"
+          title={copy.overdueTitle(formatDay(term.review_by))}
+        >
+          {copy.overdueBody}
+        </Alert>
+      ) : null}
+      {deprecated ? (
+        <Alert intent="neutral" title={copy.deprecatedTitle}>
+          {copy.deprecatedBody}
+        </Alert>
+      ) : null}
+    </div>
+  );
+}
+
+function PendingNotice({ term }: { term: GlossaryTerm }) {
+  const pending = term.pending_proposal;
+  const proposer = usePrincipalLabel(pending?.proposed_by);
+  if (!pending) return null;
+  return (
+    <Alert intent="info" title={copy.pendingTitle}>
+      {copy.pendingBody(
+        pending.version,
+        proposer,
+        formatDay(pending.proposed_at),
+      )}
+    </Alert>
   );
 }

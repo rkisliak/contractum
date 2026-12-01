@@ -140,7 +140,37 @@ state and the classification. **PII** marks a term that holds personal data. **R
 means the owner has not confirmed the term by its review date. On a narrow screen the type and
 scope columns are left out, and on a phone the classification badges move under the term name.
 
-The term page shows the term name as its title and the full meaning under **Meaning**.
+### Read a term
+
+The term page puts the meaning first. Under the name, the badges show the state, the version, the
+classification and **PII** when the term holds personal data. One line names the owner, the scope
+folder and the review date, for example "Owner Ada Lovelace · acme · Review by 30 Nov 2027".
+
+A notice above the tabs appears only when it applies:
+
+- **A change to this term is waiting for review** names the proposed version, who proposed it and
+  when.
+- **Review overdue since** a date means the owner has not confirmed the term in time. The term stays
+  usable.
+- **This term is deprecated** means contracts that already use it keep working, but you should not
+  use it for new columns.
+
+The **Overview** tab has these cards:
+
+- **Meaning**: the full meaning, the synonyms and made-up example values.
+- **Technical spec**: the logical type, and the format, allowed values and unit when the term sets
+  them.
+- **Governance**: the classification and what it means, whether the term holds personal data, the
+  owner, the scope, the review date and who approved the version. **Self-approved** marks a version
+  a Global admin approved on their own proposal.
+- **Related terms**: links to other terms. A related term that is not approved shows its state.
+- **ODCS column**: the column the term stands for in an ODCS data contract, as YAML.
+
+The ODCS column shows ODCS 3.2.0 by default. Select **ODCS 3.1.0** for an older contract: it has no
+allowed-value list or synonyms, so the allowed values become an `invalidValues` quality check and
+the synonyms are left out. The column name is a suggestion made from the term name; the contract
+author picks the real one. The link under `authoritativeDefinitions` points to the term version, so
+a contract keeps it. Select **Copy YAML** to copy the column.
 
 ### Which terms you see
 

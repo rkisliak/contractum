@@ -6,9 +6,13 @@ import { useRouteContext } from "@tanstack/react-router";
 import type { paths } from "@/api/schema.gen";
 import type {
   GlossaryTerm,
+  GlossaryTermHistory,
+  GlossaryTermHistoryItem,
   GlossaryTermList,
   GlossaryTermListItem,
   GlossaryTermVersion,
+  GlossaryTermVersionList,
+  GlossaryTermVersionListItem,
 } from "@/api/types";
 import { useCursorList } from "@/lib/useCursorList";
 
@@ -26,9 +30,14 @@ export const glossaryKeys = {
   term: (id: string) => ["glossary", "terms", "detail", id] as const,
   version: (id: string, ref: string) =>
     ["glossary", "terms", "version", id, ref] as const,
+  versions: (id: string) => ["glossary", "terms", "versions", id] as const,
+  history: (id: string) => ["glossary", "terms", "history", id] as const,
 };
 
 export const TERM_PAGE_SIZE = 50;
+/** A term has few versions: one page of the API's maximum holds them all in practice. */
+export const VERSION_PAGE_SIZE = 100;
+export const HISTORY_PAGE_SIZE = 50;
 
 function useApi() {
   return useRouteContext({ from: "__root__" }).api;
@@ -88,6 +97,63 @@ export function useTermVersion(id: string, ref: string | null) {
       );
       if (data === undefined)
         throw new Error("GET /glossary/terms/{id}/versions/{ref} had no body");
+      return data;
+    },
+  });
+}
+
+/**
+ * A term's versions, newest first, in keyset pages. Readers get the released versions; callers who
+ * read proposals in the term's folder also get the proposed, rejected and withdrawn ones.
+ */
+export function useTermVersions(id: string) {
+  const api = useApi();
+  return useCursorList<GlossaryTermVersionListItem, GlossaryTermVersionList>({
+    queryKey: glossaryKeys.versions(id),
+    fetchPage: async (cursor) => {
+      const { data } = await api.GET(
+        "/api/v1/glossary/terms/{term_id}/versions",
+        {
+          params: {
+            path: { term_id: id },
+            query: {
+              limit: VERSION_PAGE_SIZE,
+              ...(cursor === null ? {} : { cursor }),
+            },
+          },
+        },
+      );
+      if (data === undefined)
+        throw new Error("GET /glossary/terms/{id}/versions had no body");
+      return data;
+    },
+  });
+}
+
+/**
+ * Who changed a term and when, newest first, from the allow-listed history. Only holders of
+ * glossary:read in the term's folder are answered: pass `enabled` false for anyone else.
+ */
+export function useTermHistory(id: string, enabled: boolean) {
+  const api = useApi();
+  return useCursorList<GlossaryTermHistoryItem, GlossaryTermHistory>({
+    queryKey: glossaryKeys.history(id),
+    enabled,
+    fetchPage: async (cursor) => {
+      const { data } = await api.GET(
+        "/api/v1/glossary/terms/{term_id}/history",
+        {
+          params: {
+            path: { term_id: id },
+            query: {
+              limit: HISTORY_PAGE_SIZE,
+              ...(cursor === null ? {} : { cursor }),
+            },
+          },
+        },
+      );
+      if (data === undefined)
+        throw new Error("GET /glossary/terms/{id}/history had no body");
       return data;
     },
   });

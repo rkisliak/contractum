@@ -62,6 +62,7 @@ import { Route as AppContractsContractIdDraftsIndexRouteImport } from './routes/
 import { Route as AppContractsContractIdDraftsDraftIdRouteImport } from './routes/_app/contracts/$contractId/drafts/$draftId'
 import { Route as AppContractsContractIdVersionsIndexRouteImport } from './routes/_app/contracts/$contractId/versions/index'
 import { Route as AppContractsContractIdVersionsRefRouteImport } from './routes/_app/contracts/$contractId/versions/$ref'
+import { Route as AppGlossaryTermsTermIdIndexRouteImport } from './routes/_app/glossary/terms/$termId/index'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -346,6 +347,12 @@ const AppContractsContractIdVersionsRefRoute =
     path: '/versions/$ref',
     getParentRoute: () => AppContractsContractIdRoute,
   } as any)
+const AppGlossaryTermsTermIdIndexRoute =
+  AppGlossaryTermsTermIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppGlossaryTermsTermIdRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -383,7 +390,7 @@ export interface FileRoutesByFullPath {
   '/folders/$folderId/folders': typeof AppFoldersFolderIdFoldersRoute
   '/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
-  '/glossary/terms/$termId': typeof AppGlossaryTermsTermIdRoute
+  '/glossary/terms/$termId': typeof AppGlossaryTermsTermIdRouteWithChildren
   '/admin/entra/': typeof AppAdminEntraIndexRoute
   '/admin/groups/': typeof AppAdminGroupsIndexRoute
   '/admin/pats/': typeof AppAdminPatsIndexRoute
@@ -400,6 +407,7 @@ export interface FileRoutesByFullPath {
   '/contracts/$contractId/versions/$ref': typeof AppContractsContractIdVersionsRefRoute
   '/contracts/$contractId/drafts/': typeof AppContractsContractIdDraftsIndexRoute
   '/contracts/$contractId/versions/': typeof AppContractsContractIdVersionsIndexRoute
+  '/glossary/terms/$termId/': typeof AppGlossaryTermsTermIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/signin': typeof SigninRoute
@@ -435,7 +443,6 @@ export interface FileRoutesByTo {
   '/folders/$folderId/folders': typeof AppFoldersFolderIdFoldersRoute
   '/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
-  '/glossary/terms/$termId': typeof AppGlossaryTermsTermIdRoute
   '/admin/entra': typeof AppAdminEntraIndexRoute
   '/admin/groups': typeof AppAdminGroupsIndexRoute
   '/admin/pats': typeof AppAdminPatsIndexRoute
@@ -452,6 +459,7 @@ export interface FileRoutesByTo {
   '/contracts/$contractId/versions/$ref': typeof AppContractsContractIdVersionsRefRoute
   '/contracts/$contractId/drafts': typeof AppContractsContractIdDraftsIndexRoute
   '/contracts/$contractId/versions': typeof AppContractsContractIdVersionsIndexRoute
+  '/glossary/terms/$termId': typeof AppGlossaryTermsTermIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -491,7 +499,7 @@ export interface FileRoutesById {
   '/_app/folders/$folderId/folders': typeof AppFoldersFolderIdFoldersRoute
   '/_app/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/_app/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
-  '/_app/glossary/terms/$termId': typeof AppGlossaryTermsTermIdRoute
+  '/_app/glossary/terms/$termId': typeof AppGlossaryTermsTermIdRouteWithChildren
   '/_app/admin/entra/': typeof AppAdminEntraIndexRoute
   '/_app/admin/groups/': typeof AppAdminGroupsIndexRoute
   '/_app/admin/pats/': typeof AppAdminPatsIndexRoute
@@ -508,6 +516,7 @@ export interface FileRoutesById {
   '/_app/contracts/$contractId/versions/$ref': typeof AppContractsContractIdVersionsRefRoute
   '/_app/contracts/$contractId/drafts/': typeof AppContractsContractIdDraftsIndexRoute
   '/_app/contracts/$contractId/versions/': typeof AppContractsContractIdVersionsIndexRoute
+  '/_app/glossary/terms/$termId/': typeof AppGlossaryTermsTermIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -564,6 +573,7 @@ export interface FileRouteTypes {
     | '/contracts/$contractId/versions/$ref'
     | '/contracts/$contractId/drafts/'
     | '/contracts/$contractId/versions/'
+    | '/glossary/terms/$termId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/signin'
@@ -599,7 +609,6 @@ export interface FileRouteTypes {
     | '/folders/$folderId/folders'
     | '/folders/$folderId/rule-sets'
     | '/folders/$folderId/templates'
-    | '/glossary/terms/$termId'
     | '/admin/entra'
     | '/admin/groups'
     | '/admin/pats'
@@ -616,6 +625,7 @@ export interface FileRouteTypes {
     | '/contracts/$contractId/versions/$ref'
     | '/contracts/$contractId/drafts'
     | '/contracts/$contractId/versions'
+    | '/glossary/terms/$termId'
   id:
     | '__root__'
     | '/_app'
@@ -671,6 +681,7 @@ export interface FileRouteTypes {
     | '/_app/contracts/$contractId/versions/$ref'
     | '/_app/contracts/$contractId/drafts/'
     | '/_app/contracts/$contractId/versions/'
+    | '/_app/glossary/terms/$termId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1053,6 +1064,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppContractsContractIdVersionsRefRouteImport
       parentRoute: typeof AppContractsContractIdRoute
     }
+    '/_app/glossary/terms/$termId/': {
+      id: '/_app/glossary/terms/$termId/'
+      path: '/'
+      fullPath: '/glossary/terms/$termId/'
+      preLoaderRoute: typeof AppGlossaryTermsTermIdIndexRouteImport
+      parentRoute: typeof AppGlossaryTermsTermIdRoute
+    }
   }
 }
 
@@ -1114,6 +1132,20 @@ const AppFoldersFolderIdRouteChildren: AppFoldersFolderIdRouteChildren = {
 const AppFoldersFolderIdRouteWithChildren =
   AppFoldersFolderIdRoute._addFileChildren(AppFoldersFolderIdRouteChildren)
 
+interface AppGlossaryTermsTermIdRouteChildren {
+  AppGlossaryTermsTermIdIndexRoute: typeof AppGlossaryTermsTermIdIndexRoute
+}
+
+const AppGlossaryTermsTermIdRouteChildren: AppGlossaryTermsTermIdRouteChildren =
+  {
+    AppGlossaryTermsTermIdIndexRoute: AppGlossaryTermsTermIdIndexRoute,
+  }
+
+const AppGlossaryTermsTermIdRouteWithChildren =
+  AppGlossaryTermsTermIdRoute._addFileChildren(
+    AppGlossaryTermsTermIdRouteChildren,
+  )
+
 interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppAccountPasswordRoute: typeof AppAccountPasswordRoute
@@ -1137,7 +1169,7 @@ interface AppRouteChildren {
   AppAdminGroupsGroupIdRoute: typeof AppAdminGroupsGroupIdRoute
   AppAdminServiceAccountsServiceAccountIdRoute: typeof AppAdminServiceAccountsServiceAccountIdRoute
   AppAdminUsersUserIdRoute: typeof AppAdminUsersUserIdRoute
-  AppGlossaryTermsTermIdRoute: typeof AppGlossaryTermsTermIdRoute
+  AppGlossaryTermsTermIdRoute: typeof AppGlossaryTermsTermIdRouteWithChildren
   AppAdminEntraIndexRoute: typeof AppAdminEntraIndexRoute
   AppAdminGroupsIndexRoute: typeof AppAdminGroupsIndexRoute
   AppAdminPatsIndexRoute: typeof AppAdminPatsIndexRoute
@@ -1174,7 +1206,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAdminServiceAccountsServiceAccountIdRoute:
     AppAdminServiceAccountsServiceAccountIdRoute,
   AppAdminUsersUserIdRoute: AppAdminUsersUserIdRoute,
-  AppGlossaryTermsTermIdRoute: AppGlossaryTermsTermIdRoute,
+  AppGlossaryTermsTermIdRoute: AppGlossaryTermsTermIdRouteWithChildren,
   AppAdminEntraIndexRoute: AppAdminEntraIndexRoute,
   AppAdminGroupsIndexRoute: AppAdminGroupsIndexRoute,
   AppAdminPatsIndexRoute: AppAdminPatsIndexRoute,

@@ -212,11 +212,15 @@ export const OVERLAYS: Record<string, RegExp[]> = {
     /^Archive .+\?$/,
   ],
   "features/folders/RenameFolderDialog.tsx": [/^Rename /],
-  // The phone toolbar's Filters button (the crawl opens it at 390; the button is hidden at 1440).
   // The review page's decisions (the crawl opens both and never submits).
   "features/glossary/ApproveDialog.tsx": [/^Approve .+/],
   "features/glossary/RejectDialog.tsx": [/^Reject .+/],
-  "features/glossary/GlossaryPage.tsx": [/^Filters$/],
+  // The phone toolbar's Filters drawer, and below 768px the header's More actions menu that holds
+  // Import terms (a button from 768px).
+  "features/glossary/GlossaryPage.tsx": [/^Filters$/, /^menu More actions$/],
+  // Import terms, opened from the header (the crawl never checks a file; layout.spec.ts opens the
+  // checked state with row errors and warnings by hand).
+  "features/glossary/ImportDialog.tsx": [/^Import terms$/],
   // Opened from the term page's More actions (and the overdue rows layout.spec.ts answers).
   "features/glossary/ConfirmValidDialog.tsx": [/^Confirm .+ is still valid\?$/],
   // My proposals: the row menu and its withdraw confirmation (the demo change to Order total).

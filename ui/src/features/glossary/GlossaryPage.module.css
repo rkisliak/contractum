@@ -96,6 +96,33 @@
   padding-block-start: var(--spacing-2);
 }
 
+/* The header's Import terms: a button from 768px, a "More actions" menu below. */
+.wideAction {
+  display: contents;
+}
+
+.phoneMenu {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .wideAction {
+    display: none;
+  }
+
+  .phoneMenu {
+    display: contents;
+  }
+}
+
+/* The empty terms list's actions side by side: Propose term, then Import terms. */
+.emptyActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-2);
+}
+
 /* A tab's own description under the Glossary tabs (Review overdue). */
 .tabDescription {
   max-width: 70ch;

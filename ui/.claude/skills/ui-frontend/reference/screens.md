@@ -276,11 +276,25 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   copy, anything else to `ProblemAlert`; success toasts and returns to the queue. Every decision
   invalidates the `glossary` keys (queue, count, proposal, term).
 - `GlossaryListHeader` (exported from `GlossaryPage.tsx`) is the shared head of the list tabs:
-  the "Glossary" `PageHeader` with "Propose term" (`ProposeTermLink`), a `TabNav` "Glossary
-  sections" from `glossaryTabs({ propose, approve })` (Terms always, My proposals with
-  `glossary:propose` anywhere, Review overdue with propose or approve; a lone Terms renders no
-  bar) and an optional tab description under it. The nav entry Terms stays current through its
-  `activeFor`.
+  the "Glossary" `PageHeader` with "Propose term" (`ProposeTermLink`) and "Import terms"
+  (`ImportTermsAction`, `glossary:curate` anywhere: a secondary `Upload` button, below 768px the
+  IconButton `Menu` "More actions"), a `TabNav` "Glossary sections" from
+  `glossaryTabs({ propose, approve })` (Terms always, My proposals with `glossary:propose`
+  anywhere, Review overdue with propose or approve; a lone Terms renders no bar) and an optional
+  tab description under it. The nav entry Terms stays current through its `activeFor`.
+- `ImportDialog` (Dialog 896, "Import terms", `useImportTerms`): the Choose state has the Scope
+  folder (`FolderSelect` narrowed by `useCuratableFolderIds`, `foldersHolding(..., CURATE)`), a
+  native file input in a field frame (`accept=".csv,.json"`) and the two `data:` template links
+  (`importTemplates.ts`: `csvTemplate(owner)`, `jsonTemplate(owner)`, the caller's username as the
+  example owner, no cell starting with `= + - @`). "Check file" reads the file once into bytes and
+  posts them with `importMediaType(file)` and `dry_run=true`; the import posts the same bytes with
+  `dry_run=false`. The Checked state shows the summary in a live region, "Rows with errors" (Term
+  name from `rowNames(bytes, mediaType)`, because row problems never repeat file values) and "Rows
+  with warnings". With errors the footer offers "Choose another file"; without, "Import {a}
+  terms", whose success toasts and navigates to `/glossary/proposals`. 422 `import-unreadable`
+  shows the fixed copy with the server's detail; 422 `import-invalid` reads `row_errors` (an
+  allow-listed problem member, `rowErrorsOf`) back into the table. The empty terms list offers
+  `ImportTermsButton` next to "Propose term".
 - `MyProposalsPage` (`/glossary/proposals`, `useMyProposals`, "Load more proposals"): Term (link
   to the term page, line 2 "New term" or "Change to version x.y"), Change, Scope, State
   (`TermBadges`, a rejected row adds "Reason: {text}") and Updated (decision, else submission

@@ -229,11 +229,24 @@ export function proposableFolders(
   folders: readonly Folder[],
   held: HeldAccess,
 ): Folder[] {
+  return foldersHolding(folders, held, "glossary:propose");
+}
+
+/**
+ * The folders where the caller holds `permission`: below a folder whose grant carries it, up to
+ * the nearest folder that blocks inheritance (its own grants still count). A Global admin holds it
+ * everywhere. This only narrows a choice; the API checks the folder again.
+ */
+export function foldersHolding(
+  folders: readonly Folder[],
+  held: HeldAccess,
+  permission: string,
+): Folder[] {
   if (held.me.assignments.some((a) => a.role === "global_admin"))
     return [...folders];
   const granted = new Set(
     held.byFolder
-      .filter((entry) => entry.permissions.includes("glossary:propose"))
+      .filter((entry) => entry.permissions.includes(permission))
       .map((entry) => entry.folderId),
   );
   const byId = new Map(folders.map((folder) => [folder.id, folder]));

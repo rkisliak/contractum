@@ -1,0 +1,98 @@
+/* The Import terms dialog: the Choose fields, the file control, the template links, the check
+ * summary and the footer note. Tokens only. */
+.form {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+/* The native file input in the field frame of a text input (inputs.md): one 36px row whose
+ * "Choose file" part reads as a small secondary button. Native, so the keyboard, the drop target
+ * and assistive technology work as the browser provides them. */
+.file {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.25rem;
+  padding: var(--spacing-1);
+  border: var(--border-width-hairline) solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  background: var(--color-neutral-secondary-medium);
+  box-shadow: var(--shadow-xs);
+  color: var(--color-heading);
+  cursor: pointer;
+  font-size: var(--font-size-input);
+  line-height: var(--line-height-component);
+  transition: border-color var(--motion-hover) var(--motion-ease);
+}
+
+.file:hover {
+  border-color: var(--color-body);
+}
+
+.file:focus-visible {
+  border-color: var(--color-border-brand);
+  box-shadow: var(--shadow-ring-brand);
+  outline: none;
+}
+
+.file::file-selector-button {
+  margin-inline-end: var(--spacing-3);
+  padding: var(--spacing-1) var(--spacing-3);
+  border: var(--border-width-hairline) solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  background: var(--color-neutral-primary-soft);
+  box-shadow: var(--shadow-button);
+  color: var(--color-body);
+  cursor: pointer;
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+}
+
+.file:hover::file-selector-button {
+  background: var(--color-neutral-tertiary-medium);
+  color: var(--color-heading);
+}
+
+.fileInvalid,
+.fileInvalid:hover {
+  border-color: var(--color-border-danger);
+  background: var(--color-danger-soft);
+}
+
+/* "Download CSV template" and "Download JSON template", side by side, wrapping as whole links. */
+.templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2) var(--spacing-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.templateLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+/* "3 rows ready · 1 row with errors · 0 rows with warnings". */
+.summary {
+  margin: 0;
+  color: var(--color-heading);
+  font-weight: var(--font-weight-medium);
+}
+
+.results {
+  display: grid;
+  gap: var(--spacing-6);
+  min-width: 0;
+}
+
+/* "Fix the 2 rows in your file, then check it again.", before the footer actions. */
+.footerNote {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-body);
+}

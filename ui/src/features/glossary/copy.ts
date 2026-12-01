@@ -1,6 +1,11 @@
 // The Glossary screens' words, taken verbatim from the approved copy table. Screens read them
 // from here, so a wording change is one edit and the tests assert the same strings.
 
+/** "1 row", "3 rows". */
+function rows(count: number): string {
+  return `${String(count)} ${count === 1 ? "row" : "rows"}`;
+}
+
 export const glossaryCopy = {
   title: "Glossary",
   description:
@@ -334,6 +339,90 @@ export const glossaryCopy = {
     terms: "Terms",
     proposals: "My proposals",
     overdue: "Review overdue",
+    abbreviations: "Abbreviations",
+  },
+  importTerms: {
+    action: "Import terms",
+    more: "More actions",
+    title: "Import terms",
+    intro: "Every row becomes a proposal. Nothing is approved by import.",
+    folder: "Scope folder",
+    folderHelper: "Every imported term is proposed in this folder.",
+    folderRequired: "Choose the folder to propose the terms in.",
+    file: "CSV or JSON file",
+    fileRequired: "Choose a CSV or JSON file.",
+    templates: "Templates",
+    csvTemplate: "Download CSV template",
+    jsonTemplate: "Download JSON template",
+    check: "Check file",
+    checking: "Checking…",
+    close: "Close import",
+    chooseAnother: "Choose another file",
+    /** "3 rows ready · 1 row with errors · 0 rows with warnings". */
+    summary: (ready: number, errors: number, warnings: number) =>
+      `${rows(ready)} ready · ${rows(errors)} with errors · ${rows(warnings)} with warnings`,
+    errorsCaption: "Rows with errors",
+    warningsCaption: "Rows with warnings",
+    row: "Row",
+    termName: "Term name",
+    field: "Field",
+    problem: "Problem",
+    wholeRow: "Whole row",
+    similarTerm: "Similar term",
+    scope: "Scope",
+    fixRows: (count: number) =>
+      `Fix the ${rows(count)} in your file, then check it again.`,
+    importAction: (count: number) =>
+      `Import ${String(count)} ${count === 1 ? "term" : "terms"}`,
+    importing: "Importing…",
+    imported: (count: number) =>
+      `${String(count)} ${count === 1 ? "term" : "terms"} imported as proposals`,
+    unreadable:
+      "This file could not be read. Use a UTF-8 CSV with a header row, or a JSON array. Download a template to start.",
+  },
+  abbreviations: {
+    description:
+      "Search and matching expand these short forms, for example cust to customer. Each Organization can add its own.",
+    /** With one Organization the selector is not shown: the description names it. */
+    oneOrganization: (org: string) =>
+      `You see the built-in list and the list of ${org}.`,
+    organization: "Organization",
+    search: "Search abbreviations",
+    toolbarLabel: "Search abbreviations by Organization",
+    caption: "Abbreviations",
+    loading: "abbreviations",
+    abbreviation: "Abbreviation",
+    standsFor: "Stands for",
+    source: "Source",
+    addedBy: "Added by",
+    actions: "Actions",
+    builtIn: "Built-in",
+    loadMore: "Load more abbreviations",
+    loadingMore: "Loading more abbreviations…",
+    emptyHeading: "No abbreviations match",
+    emptyBody: "Check the spelling, or search for the full word.",
+    clearSearch: "Clear search",
+    add: "Add abbreviation",
+    adding: "Adding…",
+    keepClosed: "Close without adding",
+    abbrLabel: "Abbreviation",
+    abbrHelper: "As it appears in column names, for example amt.",
+    abbrInvalid: "Use 1 to 12 lowercase letters or digits, for example amt.",
+    abbrTaken:
+      "This abbreviation is already in the built-in list or in this Organization's list.",
+    expansionLabel: "Stands for",
+    expansionHelper: "The full word, for example amount.",
+    expansionInvalid: "Use one word of letters or digits, for example amount.",
+    expansionSame: "Use a word that differs from the abbreviation.",
+    added: "Abbreviation added",
+    remove: "Remove abbreviation",
+    removeFor: (abbr: string) => `Remove abbreviation ${abbr}`,
+    removing: "Removing…",
+    removeTitle: (abbr: string) => `Remove abbreviation “${abbr}”?`,
+    removeBody: (org: string, abbr: string, word: string) =>
+      `Search and matching in ${org} stop reading ${abbr} as ${word}.`,
+    keep: "Keep abbreviation",
+    removed: "Abbreviation removed",
   },
   proposals: {
     caption: "My proposals",

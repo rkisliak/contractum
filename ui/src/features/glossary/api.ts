@@ -10,8 +10,12 @@ import {
 import { useRouteContext } from "@tanstack/react-router";
 import type { paths } from "@/api/schema.gen";
 import type {
+  GlossaryAbbreviation,
+  GlossaryAbbreviationIn,
+  GlossaryAbbreviationList,
   GlossaryApproveBody,
   GlossaryChangeCheck,
+  GlossaryImport,
   GlossaryMyProposalItem,
   GlossaryMyProposals,
   GlossaryNotices,
@@ -62,6 +66,8 @@ export const glossaryKeys = {
   /** Home asks one short page; the key carries its size so it never mixes with a longer list. */
   overdueHome: ["glossary", "overdue", "home"] as const,
   notices: ["glossary", "notices"] as const,
+  abbreviations: (organizationId: string | null, q: string) =>
+    ["glossary", "abbreviations", { organizationId, q }] as const,
 };
 
 export const TERM_PAGE_SIZE = 50;
@@ -70,6 +76,7 @@ export const VERSION_PAGE_SIZE = 100;
 export const HISTORY_PAGE_SIZE = 50;
 export const REVIEW_PAGE_SIZE = 50;
 export const PERSONAL_PAGE_SIZE = 50;
+export const ABBREVIATION_PAGE_SIZE = 50;
 /** Home shows at most this many rows per glossary task card. */
 export const HOME_ROWS = 5;
 /** The nav count pill asks again this often (and when the window regains focus). */
@@ -635,6 +642,122 @@ export function useDeprecateTerm(termId: string) {
       if (data === undefined)
         throw new Error("POST /glossary/terms/{id}/deprecate had no body");
       return data;
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: glossaryKeys.all }),
+  });
+}
+
+/**
+ * Check a CSV or JSON file of terms against a folder (`dryRun` true: nothing is written), or import
+ * every row of it as a proposal (`dryRun` false; all or nothing). The body is the file's own bytes
+ * with its media type; the API caps, parses and checks it. A real import refreshes every glossary
+ * query.
+ */
+export function useImportTerms() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      folderId: string;
+      file: Blob;
+      mediaType: "text/csv" | "application/json";
+      dryRun: boolean;
+    }): Promise<GlossaryImport> => {
+      const { data } = await api.POST(
+        "/api/v1/glossary/folders/{folder_id}/imports",
+        {
+          params: {
+            path: { folder_id: input.folderId },
+            query: { dry_run: input.dryRun },
+          },
+          headers: { "Content-Type": input.mediaType },
+          body: "",
+          bodySerializer: () => input.file,
+        },
+      );
+      if (data === undefined)
+        throw new Error("POST /glossary/folders/{id}/imports had no body");
+      return data;
+    },
+    onSuccess: (_result, input) =>
+      input.dryRun
+        ? undefined
+        : queryClient.invalidateQueries({ queryKey: glossaryKeys.all }),
+  });
+}
+
+/**
+ * The built-in abbreviations plus the list of `organizationId` (null: the lists of every
+ * Organization the caller reads), by short form, in keyset pages with no total.
+ */
+export function useAbbreviations(organizationId: string | null, q: string) {
+  const api = useApi();
+  return useCursorList<GlossaryAbbreviation, GlossaryAbbreviationList>({
+    queryKey: glossaryKeys.abbreviations(organizationId, q),
+    fetchPage: async (cursor) => {
+      const { data } = await api.GET("/api/v1/glossary/abbreviations", {
+        params: {
+          query: {
+            ...(organizationId === null
+              ? {}
+              : { organization_id: organizationId }),
+            ...(q === "" ? {} : { q }),
+            limit: ABBREVIATION_PAGE_SIZE,
+            ...(cursor === null ? {} : { cursor }),
+          },
+        },
+      });
+      if (data === undefined)
+        throw new Error("GET /glossary/abbreviations had no body");
+      return data;
+    },
+  });
+}
+
+/**
+ * Add a short form to an Organization's list. Search of the Organization's terms changes with it,
+ * so every glossary query refreshes.
+ */
+export function useAddAbbreviation(organizationId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      body: GlossaryAbbreviationIn,
+    ): Promise<GlossaryAbbreviation> => {
+      const { data } = await api.POST(
+        "/api/v1/glossary/organizations/{organization_id}/abbreviations",
+        { params: { path: { organization_id: organizationId } }, body },
+      );
+      if (data === undefined)
+        throw new Error(
+          "POST /glossary/organizations/{id}/abbreviations had no body",
+        );
+      return data;
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: glossaryKeys.all }),
+  });
+}
+
+/** Remove a short form from an Organization's list (built-in ones cannot be removed). */
+export function useRemoveAbbreviation(organizationId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (abbreviationId: string): Promise<void> => {
+      await api.DELETE(
+        "/api/v1/glossary/organizations/{organization_id}/abbreviations/{abbreviation_id}",
+        {
+          params: {
+            path: {
+              organization_id: organizationId,
+              abbreviation_id: abbreviationId,
+            },
+          },
+        },
+      );
     },
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: glossaryKeys.all }),

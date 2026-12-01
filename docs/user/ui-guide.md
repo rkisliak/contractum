@@ -279,6 +279,34 @@ A term has at most one change waiting for review. If one is already waiting, the
 you submit, and your edits stay in the form. Renaming a term is a minor change, and the new name
 must not be taken in the folder chain.
 
+### Import terms
+
+With the **Data steward** role, or as a Global admin, you can propose many terms at once from a
+file. Everyone else does not see **Import terms**. On a phone, it is in the **More actions** menu.
+
+1. On a Glossary page, select **Import terms**.
+2. Pick the **Scope folder**. Every term in the file is proposed in that folder.
+3. Choose a **CSV or JSON file**, then select **Check file**.
+4. When the check finds no errors, select **Import** with the number of terms, for example
+   **Import 12 terms**.
+
+**Download CSV template** and **Download JSON template** give you a file to start from, with one
+example term. A CSV file has a header row, and list columns such as synonyms separate their values
+with `|`. A JSON file is an array of terms. In both, the owner is a username, an e-mail address or
+a group name.
+
+The check writes nothing. It shows how many rows are ready, have errors or have warnings. **Rows
+with errors** names each row, its term name, the column and what to fix. **Rows with warnings**
+lists terms you can see that resemble a row's name. A warning does not block the import.
+
+The import is all or nothing: one row with an error stops the whole file. Fix the rows in your
+file, select **Choose another file**, then check it again. A file the check cannot read gets a
+message that points you to the templates.
+
+Every imported term becomes a proposal. Nothing is approved by import: an approver reviews each
+term in the review queue, as for a term proposed through the form. After the import, **My
+proposals** opens with the new terms.
+
 ### Follow your proposals
 
 The Glossary pages have tabs under the title. **Terms** is always there, and with **Terms** alone no

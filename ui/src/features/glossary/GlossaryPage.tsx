@@ -4,11 +4,15 @@
 // default. Below it the A-Z strip, then the table. Every control writes its typed search param and
 // keeps the others, so a view can be bookmarked and shared. Below 768px the five filters move into
 // a "Filters" drawer beside the search box. Scope is a filter here, never a folder tree.
-import { Plus, SlidersHorizontal } from "lucide-react";
+// The shared header of the list tabs offers "Propose term" and "Import terms" (below 768px Import
+// terms sits in a "More actions" menu), each only to callers who may use it.
+import { Ellipsis, Plus, SlidersHorizontal, Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { Button, ButtonLink } from "@/components/Button";
+import type { ReactNode } from "react";
+import { Button, ButtonLink, IconButton } from "@/components/Button";
 import { Drawer } from "@/components/Drawer";
 import { SelectField, TextField } from "@/components/form";
+import { Menu } from "@/components/Menu";
 import { PageHeader } from "@/components/PageHeader";
 import { shortPrincipal, usePrincipalName } from "@/components/PrincipalName";
 import { TabNav } from "@/components/Tabs";
@@ -21,6 +25,7 @@ import { FolderSelect } from "@/features/folders/FolderSelect";
 import { cx } from "@/lib/cx";
 import { AlphabetFilter } from "./AlphabetFilter";
 import { useTermList } from "./api";
+import { CURATE, ImportDialog } from "./ImportDialog";
 import {
   CLASSIFICATIONS,
   classificationLabel,
@@ -69,13 +74,82 @@ export function glossaryTabs(access: {
 }
 
 /**
+ * "Import terms" for callers who curate the glossary somewhere: a secondary button, and below
+ * 768px an item of the "More actions" menu. Both open the one Import terms dialog.
+ */
+export function ImportTermsAction({ folder }: { folder?: string }) {
+  const [open, setOpen] = useState(false);
+  const copy = glossaryCopy.importTerms;
+  return (
+    <>
+      <span className={styles.wideAction}>
+        <Button
+          variant="secondary"
+          size="small"
+          icon={Upload}
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
+          {copy.action}
+        </Button>
+      </span>
+      <span className={styles.phoneMenu}>
+        <Menu
+          trigger={
+            <IconButton
+              icon={Ellipsis}
+              aria-label={copy.more}
+              variant="ghost"
+              size={36}
+            />
+          }
+          items={[
+            {
+              label: copy.action,
+              icon: Upload,
+              onSelect: () => {
+                setOpen(true);
+              },
+            },
+          ]}
+        />
+      </span>
+      <ImportDialog open={open} onOpenChange={setOpen} defaultFolder={folder} />
+    </>
+  );
+}
+
+/** "Import terms" as one button (the empty terms list), opening the same dialog. */
+export function ImportTermsButton({ folder }: { folder?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        variant="secondary"
+        size="small"
+        icon={Upload}
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        {glossaryCopy.importTerms.action}
+      </Button>
+      <ImportDialog open={open} onOpenChange={setOpen} defaultFolder={folder} />
+    </>
+  );
+}
+
+/**
  * The header every Glossary list page shares: the "Glossary" PageHeader with "Propose term" for
- * proposers, the tabs under it, then the tab's own description (Review overdue has one).
+ * proposers and "Import terms" for curators (or the tab's own actions), the tabs under it, then
+ * the tab's own description (Review overdue and Abbreviations have one).
  */
 export function GlossaryListHeader({
   documentTitle,
   description,
   proposeFolder,
+  actions,
 }: {
   /** The browser tab title of a tab other than Terms ("My proposals"). */
   documentTitle?: string;
@@ -83,12 +157,22 @@ export function GlossaryListHeader({
   description?: string;
   /** The Scope filter's folder, preselected in the form "Propose term" opens. */
   proposeFolder?: string;
+  /** The tab's own header actions in place of Propose term and Import terms (Abbreviations). */
+  actions?: ReactNode;
 }) {
   const held = useHeldAccess();
   const propose =
     held.data !== undefined && holdsAny(held.data, "glossary:propose");
   const approve =
     held.data !== undefined && holdsAny(held.data, "glossary:approve");
+  const curate = held.data !== undefined && holdsAny(held.data, CURATE);
+  const termActions =
+    propose || curate ? (
+      <>
+        {propose ? <ProposeTermLink folder={proposeFolder} /> : null}
+        {curate ? <ImportTermsAction folder={proposeFolder} /> : null}
+      </>
+    ) : undefined;
   return (
     <>
       <PageHeader
@@ -102,9 +186,7 @@ export function GlossaryListHeader({
             ? [{ label: glossaryCopy.title, to: "/glossary/terms" }]
             : []),
         ]}
-        actions={
-          propose ? <ProposeTermLink folder={proposeFolder} /> : undefined
-        }
+        actions={actions ?? termActions}
       />
       <TabNav
         label={glossaryCopy.tabs.label}
@@ -345,12 +427,20 @@ export function GlossaryPage({
     held.data !== undefined && holdsAny(held.data, "glossary:propose");
   const readsAll =
     held.data !== undefined && holdsAny(held.data, "glossary:read");
+  const canCurate = held.data !== undefined && holdsAny(held.data, CURATE);
 
   const list = useTermList(termListParams(search));
   const filtered = isFiltered(search);
   const count = filterCount(search);
-  // "Propose term" opens the form with the Scope filter's folder preselected.
-  const proposeLink = <ProposeTermLink folder={search.folder} />;
+  // "Propose term" opens the form with the Scope filter's folder preselected; "Import terms"
+  // preselects it in the dialog.
+  const emptyActions =
+    canPropose || canCurate ? (
+      <span className={styles.emptyActions}>
+        {canPropose ? <ProposeTermLink folder={search.folder} /> : null}
+        {canCurate ? <ImportTermsButton folder={search.folder} /> : null}
+      </span>
+    ) : undefined;
   const clearButton = (
     <Button variant="ghost" size="small" onClick={clearAll}>
       {glossaryCopy.clearFilters}
@@ -436,7 +526,7 @@ export function GlossaryPage({
               ? glossaryCopy.emptyBodyProposer
               : glossaryCopy.emptyBodyReader
           }
-          emptyAction={canPropose ? proposeLink : undefined}
+          emptyAction={emptyActions}
           clearFilters={
             <Button variant="secondary" size="small" onClick={clearAll}>
               {glossaryCopy.clearFilters}

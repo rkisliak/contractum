@@ -17,7 +17,7 @@ export type HttpProblem = {
   requestId: string | null;
   /**
    * The problem's extension members (`report`, `run_id`, `referrers`, `reasons`, `highest_semver`,
-   * `blockers`, `expected_odcs_id`, ...), unvalidated. Screens read the members they know through typed guards and never render
+   * `blockers`, `expected_odcs_id`, `row_errors`, ...), unvalidated. Screens read the members they know through typed guards and never render
    * this object as raw text.
    */
   extensions?: Record<string, unknown>;
@@ -114,6 +114,7 @@ const EXTENSION_MEMBERS = [
   "expected_odcs_id",
   "found_odcs_id",
   "retry_after_s",
+  "row_errors",
 ] as const;
 
 function extensionsOf(

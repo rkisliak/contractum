@@ -1,0 +1,209 @@
+[
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1",
+    "binding": {
+      "term_id": "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee",
+      "major": 1
+    },
+    "contract_ref": null,
+    "why": "binding on the deployment host"
+  },
+  {
+    "url": "https://other-host.internal:8443/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/2",
+    "binding": {
+      "term_id": "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee",
+      "major": 2
+    },
+    "contract_ref": null,
+    "why": "binding on another host with a port: recognised by path on any host"
+  },
+  {
+    "url": "http://localhost/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/12",
+    "binding": {
+      "term_id": "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee",
+      "major": 12
+    },
+    "contract_ref": null,
+    "why": "binding over plain http on a local host"
+  },
+  {
+    "url": "https://10.0.0.7/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/999999",
+    "binding": {
+      "term_id": "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee",
+      "major": 999999
+    },
+    "contract_ref": null,
+    "why": "the largest major on an IP host"
+  },
+  {
+    "url": "/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/3",
+    "binding": {
+      "term_id": "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee",
+      "major": 3
+    },
+    "contract_ref": null,
+    "why": "the exact path without scheme and host"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/4/",
+    "binding": {
+      "term_id": "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee",
+      "major": 4
+    },
+    "contract_ref": null,
+    "why": "one trailing slash is accepted"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198AAAA-BBBB-7CCC-8DDD-EEEEEEEEEEEE/versions/5",
+    "binding": {
+      "term_id": "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee",
+      "major": 5
+    },
+    "contract_ref": null,
+    "why": "an uppercase UUID is a binding, the id is lowercased"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1?view=full",
+    "binding": null,
+    "contract_ref": null,
+    "why": "a query makes it a plain link"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1#meaning",
+    "binding": null,
+    "contract_ref": null,
+    "why": "a fragment makes it a plain link"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1/history",
+    "binding": null,
+    "contract_ref": null,
+    "why": "a further segment makes it a plain link"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1//",
+    "binding": null,
+    "contract_ref": null,
+    "why": "two trailing slashes make it a plain link"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1.2",
+    "binding": null,
+    "contract_ref": null,
+    "why": "an exact major.minor version is a plain link"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/0",
+    "binding": null,
+    "contract_ref": null,
+    "why": "major 0 does not exist"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/01",
+    "binding": null,
+    "contract_ref": null,
+    "why": "a leading zero is refused"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1000000",
+    "binding": null,
+    "contract_ref": null,
+    "why": "a major over 999999 is refused"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/not-a-uuid/versions/1",
+    "binding": null,
+    "contract_ref": null,
+    "why": "a term id that is not a UUID"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee",
+    "binding": null,
+    "contract_ref": null,
+    "why": "the term address without a version is a plain link"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/term/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1",
+    "binding": null,
+    "contract_ref": null,
+    "why": "a different path"
+  },
+  {
+    "url": "https://contractum.example.com/prefix/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1",
+    "binding": null,
+    "contract_ref": null,
+    "why": "a path prefix before the glossary path"
+  },
+  {
+    "url": "ftp://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1",
+    "binding": null,
+    "contract_ref": null,
+    "why": "a scheme other than http or https"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1 ",
+    "binding": null,
+    "contract_ref": null,
+    "why": "trailing whitespace is refused"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/contracts/contracts/0198cccc-dddd-7eee-8fff-000000000000",
+    "binding": null,
+    "contract_ref": {
+      "kind": "contract_uuid",
+      "value": "0198cccc-dddd-7eee-8fff-000000000000"
+    },
+    "why": "the contract URL form is a contract link"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/contracts/contracts/0198cccc-dddd-7eee-8fff-000000000000/versions/1.0.0",
+    "binding": null,
+    "contract_ref": {
+      "kind": "contract_uuid",
+      "value": "0198cccc-dddd-7eee-8fff-000000000000"
+    },
+    "why": "a contract URL that pins a version is a contract link"
+  },
+  {
+    "url": "orders.yaml#/schema/orders",
+    "binding": null,
+    "contract_ref": {
+      "kind": "odcs_id",
+      "value": "orders"
+    },
+    "why": "the file form is a contract link by ODCS id"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/contracts/contracts/0198cccc-dddd-7eee-8fff-000000000000/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1",
+    "binding": null,
+    "contract_ref": {
+      "kind": "contract_uuid",
+      "value": "0198cccc-dddd-7eee-8fff-000000000000"
+    },
+    "why": "a contract path followed by a glossary path is a contract link, never a binding"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1/api/v1/contracts/contracts/0198cccc-dddd-7eee-8fff-000000000000",
+    "binding": null,
+    "contract_ref": {
+      "kind": "contract_uuid",
+      "value": "0198cccc-dddd-7eee-8fff-000000000000"
+    },
+    "why": "a glossary path followed by a contract path is a contract link, never a binding"
+  },
+  {
+    "url": "https://contractum.example.com/api/v1/glossary/terms/0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee/versions/1.yaml#x",
+    "binding": null,
+    "contract_ref": {
+      "kind": "odcs_id",
+      "value": "1"
+    },
+    "why": "a glossary URL with .yaml# appended is never a binding; the existing file rule reads it as a contract link today"
+  },
+  {
+    "url": "https://example.com/glossary/customer-id",
+    "binding": null,
+    "contract_ref": null,
+    "why": "an unrelated URL is neither"
+  }
+]

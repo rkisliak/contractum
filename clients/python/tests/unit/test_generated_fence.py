@@ -97,7 +97,7 @@ def _sample_arguments(function: Any) -> dict[str, Any]:
 
 
 def test_allowed_operations_are_all_get() -> None:
-    assert len(_api.ALLOWED_OPERATION_MODULES) == 10
+    assert len(_api.ALLOWED_OPERATION_MODULES) == 12
     for name in _api.ALLOWED_OPERATION_MODULES:
         module = importlib.import_module(name)
         kwargs = module._get_kwargs(**_sample_arguments(module._get_kwargs))
@@ -124,7 +124,7 @@ def test_operations_file_matches_the_committed_pruned_spec() -> None:
         if method in {"get", "put", "post", "delete", "patch", "head", "options"}
     }
     assert listed == in_spec
-    assert len(listed) == 10
+    assert len(listed) == 12
     assert {method for method, _route in listed} == {"GET"}
 
 

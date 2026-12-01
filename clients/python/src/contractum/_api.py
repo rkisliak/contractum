@@ -34,6 +34,9 @@ from contractum._generated.api.contracts import (
     get_contract_version_api_v1_contracts_contracts_contract_id_versions_ref_get as _get_version,
 )
 from contractum._generated.api.contracts import (
+    get_contract_version_meanings_api_v1_contracts_contracts_contract_id_versions_ref_meanings_get as _get_meanings,  # noqa: E501
+)
+from contractum._generated.api.contracts import (
     get_contract_version_metadata_api_v1_contracts_contracts_contract_id_versions_ref_metadata_get as _get_metadata,  # noqa: E501
 )
 from contractum._generated.api.contracts import (
@@ -44,6 +47,9 @@ from contractum._generated.api.contracts import (
 )
 from contractum._generated.api.contracts import (
     list_contracts_api_v1_contracts_contracts_get as _list_contracts,
+)
+from contractum._generated.api.glossary import (
+    get_glossary_term_version_api_v1_glossary_terms_term_id_versions_ref_get as _get_term_version,
 )
 from contractum._generated.api.identity import (
     auth_policy_api_v1_identity_auth_policy_get as _auth_policy,
@@ -62,7 +68,9 @@ from contractum._generated.models.contract_validation_report_out import (
     ContractValidationReportOut,
 )
 from contractum._generated.models.contract_version_list_out import ContractVersionListOut
+from contractum._generated.models.contract_version_meanings_out import ContractVersionMeaningsOut
 from contractum._generated.models.contract_version_metadata_out import ContractVersionMetadataOut
+from contractum._generated.models.glossary_term_version_out import GlossaryTermVersionOut
 from contractum._generated.models.identity_auth_policy_out import IdentityAuthPolicyOut
 from contractum._generated.models.identity_folder_list_out import IdentityFolderListOut
 from contractum._generated.models.identity_me_out import IdentityMeOut
@@ -85,8 +93,10 @@ ALLOWED_OPERATION_MODULES: tuple[str, ...] = tuple(
             _get_contract,
             _get_diff,
             _get_version,
+            _get_meanings,
             _get_metadata,
             _get_report,
+            _get_term_version,
             _list_versions,
             _list_contracts,
             _auth_policy,
@@ -301,6 +311,24 @@ def get_version_metadata(
     return _expect(
         ContractVersionMetadataOut,
         _invoke(_get_metadata, transport, contract_id=contract_id, ref=ref),
+    )
+
+
+def get_version_meanings(
+    transport: Transport, contract_id: UUID, ref: str
+) -> ContractVersionMeaningsOut:
+    """GET the meaning of every glossary binding of one version, in document order."""
+    return _expect(
+        ContractVersionMeaningsOut,
+        _invoke(_get_meanings, transport, contract_id=contract_id, ref=ref),
+    )
+
+
+def get_term_version(transport: Transport, term_id: UUID, ref: str) -> GlossaryTermVersionOut:
+    """GET one glossary term version (``ref`` is ``<major>`` or ``<major>.<minor>``)."""
+    return _expect(
+        GlossaryTermVersionOut,
+        _invoke(_get_term_version, transport, term_id=term_id, ref=ref),
     )
 
 

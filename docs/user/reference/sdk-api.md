@@ -8,7 +8,7 @@ such as `ContractPage` or `CompareResult`, are results these calls return, not n
 import.
 
 - Functions: [`connect`](#connect), [`run_test`](#run_test), [`compare`](#compare), [`assert_conforms`](#assert_conforms)
-- Classes: [`Client`](#client), [`ContractVersion`](#contractversion), [`ContractSummary`](#contractsummary), [`VersionInfo`](#versioninfo), [`Identity`](#identity), [`TestOptions`](#testoptions), [`Report`](#report), [`LiveSource`](#livesource)
+- Classes: [`Client`](#client), [`ContractVersion`](#contractversion), [`ContractSummary`](#contractsummary), [`VersionInfo`](#versioninfo), [`Identity`](#identity), [`TestOptions`](#testoptions), [`Report`](#report), [`LiveSource`](#livesource), [`ColumnMeaning`](#columnmeaning)
 - Errors: [`ContractumError`](#contractumerror), [`AccessDeniedError`](#accessdeniederror), [`AmbiguousReferenceError`](#ambiguousreferenceerror), [`AuthError`](#autherror), [`ConfigError`](#configerror), [`DataLoadError`](#dataloaderror), [`EngineError`](#engineerror), [`ExtraNotInstalledError`](#extranotinstallederror), [`FrozenLockError`](#frozenlockerror), [`IntegrityError`](#integrityerror), [`NetworkError`](#networkerror), [`NotFoundError`](#notfounderror), [`OfflineError`](#offlineerror), [`RateLimitedError`](#ratelimitederror), [`ServerError`](#servererror), [`SourceError`](#sourceerror), [`UnsupportedDatasetError`](#unsupporteddataseterror), [`UsageError`](#usageerror), [`WriteNotAllowed`](#writenotallowed)
 
 ## Functions
@@ -274,6 +274,32 @@ def validation_report(
 ```
 
 Return the validation report stored when the version was published.
+
+#### `Client.meanings`
+
+```python
+def meanings(
+    self,
+    contract_id: UUID | str,
+    ref: str = "latest",
+    *,
+    document: Any = None,
+) -> list[ColumnMeaning]
+```
+
+Return what each bound column of a published version means (one GET, never raises).
+
+A term you cannot read comes back with `available` false. When the call fails, the bindings of `document` (if given) come back unavailable, else the list is empty. Answers are remembered for the life of the client.
+
+#### `Client.document_meanings`
+
+```python
+def document_meanings(self, document: Any) -> list[ColumnMeaning]
+```
+
+Return what each bound column of a local document means (never raises).
+
+One GET per distinct term and major to this client's server; the host written in a binding URL is ignored.
 
 #### `Client.diff`
 
@@ -638,6 +664,28 @@ def close(self) -> None
 ```
 
 Close the connection.
+
+### `ColumnMeaning`
+
+```python
+class ColumnMeaning(pydantic.BaseModel):
+    pointer: str
+    column: str | None = None
+    term_id: UUID
+    major: int
+    version: str | None = None
+    state: str | None = None
+    available: bool = False
+    name: str | None = None
+    meaning: str | None = None
+    classification: str | None = None
+```
+
+What one bound column means: the glossary term version its binding resolves to.
+
+`pointer` is the JSON pointer of the column's property and `column` its name. `version` is the exact term version (`<major>.<minor>`) the binding resolved to at publish, or None when it could not be resolved. `name`, `meaning` and `classification` are set only when `available` is true; a term the caller cannot read, or a lookup that failed, has `available` false and never changes a test verdict. Meanings are term metadata, never a data value.
+
+A pydantic model: frozen (the fields are read-only), unknown fields are refused.
 
 ## Errors
 

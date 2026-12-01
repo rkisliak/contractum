@@ -190,6 +190,8 @@ export const OVERLAYS: Record<string, RegExp[]> = {
     /^Archive .+\?$/,
   ],
   "features/folders/RenameFolderDialog.tsx": [/^Rename /],
+  // The phone toolbar's Filters button (the crawl opens it at 390; the button is hidden at 1440).
+  "features/glossary/GlossaryPage.tsx": [/^Filters$/],
   "features/rule-sets/CreateRuleSetDialog.tsx": [/^Create rule set$/],
   "features/rule-sets/RuleDraftEditor.tsx": [
     /^Edit draft as JSON$/,
@@ -371,5 +373,7 @@ export const POPUPS: Record<string, RegExp[]> = {
   "features/admin/FolderAccess.tsx": [/^Search (users|groups|.+)s?$/],
   "features/admin/GroupDetailPage.tsx": [/^Search (users|groups|.+)s?$/],
   "features/cards/CardMembers.tsx": [/^Search (users|groups|.+)s?$/],
+  // The compact Owner filter of the terms toolbar (users and groups in one list).
+  "features/glossary/GlossaryPage.tsx": [/^Owner$/],
   "features/access/EffectiveAccess.tsx": [/^Show access at$/],
 };

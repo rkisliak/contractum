@@ -111,8 +111,27 @@ before it counts as agreed.
 3. Select a term name to open its page.
 
 Each row shows the term name, the start of its meaning and its state, such as **Approved**. When a
-search matched a synonym or an abbreviation, a third line says which one. The list loads 50 terms
-at a time: select **Load more terms** for the next ones. It never shows a total.
+search matched a synonym or an abbreviation, a third line says which one, for example "Matched
+synonym “client”". The list loads 50 terms at a time: select **Load more terms** for the next
+ones. It never shows a total.
+
+To narrow the list, use the filters next to the search box:
+
+- **State**: **Approved** by default. Choose **Deprecated** or **Any state** to see more. If you can
+  read proposals, you can also choose **Proposed** or **Rejected**.
+- **Classification**: one of the four levels, from **Public** to **Restricted**.
+- **PII**: **PII only** or **No PII**.
+- **Scope**: the folder a term belongs to. **Company-wide** means the terms at Root.
+- **Owner**: type at least two letters of a person or group name, then pick one.
+
+The filters apply at once, and **Clear filters** resets them. They are part of the page address, so
+you can bookmark a filtered list or send its link to a colleague. On a phone, select **Filters**
+to open them, then **Show results**.
+
+Each term carries badges with a word and an icon, so they never rely on colour alone: its state, its
+classification, **PII** when the term holds personal data, and **Review overdue** when its owner
+has not confirmed it by its review date. On a narrow screen the type and scope columns are left
+out, and on a phone the classification badges move under the term name.
 
 The term page shows the term name as its title and the full meaning under **Meaning**.
 

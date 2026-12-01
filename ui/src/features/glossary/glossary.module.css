@@ -41,6 +41,23 @@
   overflow-wrap: anywhere;
 }
 
+/* Below 768px the Classification column leaves the table and its badges follow in the Term cell. */
+.phoneBadges {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .phoneBadges {
+    display: block;
+    margin-block-start: var(--spacing-1);
+  }
+}
+
+/* Secondary text in a cell: the format after the logical type ("string · email"). */
+.subtle {
+  color: var(--color-body-subtle);
+}
+
 /* The meaning on the term page: Lead text, a readable measure. */
 .lead {
   max-width: 70ch;

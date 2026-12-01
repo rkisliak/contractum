@@ -1,18 +1,25 @@
 // The terms table of /glossary/terms: one merged Term cell that reads like a dictionary entry
-// (the name as a link, the meaning on line 2, the search match on line 3) and the State column.
+// (the name as a link, the meaning on line 2, the search match on line 3; below 768px the
+// classification and PII badges follow), then Type, Classification, State and Scope. Type and
+// Scope leave the table below 1280px and Classification below 768px (header and cells together).
 // Keyset pages with "Load more terms" and no total, so the list never says how many terms exist.
-// Term text comes from other users and renders as plain text only.
+// The order is the server's (by name, or by relevance while searching): no client-side sorting,
+// which would reorder only the loaded page. Term text comes from other users and renders as
+// plain text only.
 import { Link } from "@tanstack/react-router";
 import { BookOpenText } from "lucide-react";
 import type { ReactNode } from "react";
 import type { GlossaryTermListItem } from "@/api/types";
+import { Breakable } from "@/components/Breakable";
 import { DataTable, type Column } from "@/components/DataTable";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { EmptyState, Skeleton } from "@/components/states";
+import { useFolderPathLabel } from "@/features/folders/FolderSelect";
 import { cx } from "@/lib/cx";
 import { problemOf } from "@/lib/unexpected";
-import { useTermList, type TermListParams } from "./api";
-import { glossaryCopy, termStateLabel } from "./copy";
+import type { useTermList } from "./api";
+import { glossaryCopy } from "./copy";
+import { TermBadges } from "./TermBadges";
 import gov from "@/features/governance/gov.module.css";
 import styles from "./glossary.module.css";
 
@@ -37,39 +44,76 @@ function TermCell({ term }: { term: GlossaryTermListItem }) {
             : glossaryCopy.matchedAbbreviation(match.value)}
         </p>
       ) : null}
+      <span className={styles.phoneBadges}>
+        <TermBadges classification={term.classification} pii={term.pii} />
+      </span>
     </div>
   );
 }
 
-const columns: Column<GlossaryTermListItem>[] = [
-  {
-    id: "term",
-    header: glossaryCopy.termColumn,
-    rowHeader: true,
-    cell: (row) => <TermCell term={row} />,
-  },
-  {
-    id: "state",
-    header: glossaryCopy.stateColumn,
-    nowrap: true,
-    cell: (row) => termStateLabel(row.state),
-  },
-];
+function TypeCell({ term }: { term: GlossaryTermListItem }) {
+  return (
+    <span>
+      {term.logical_type}
+      {term.format ? (
+        <span className={styles.subtle}> · {term.format}</span>
+      ) : null}
+    </span>
+  );
+}
 
 export function TermTable({
-  params,
+  list,
   filtered,
   emptyBody,
   clearFilters,
 }: {
-  params: TermListParams;
+  list: ReturnType<typeof useTermList>;
   /** Any filter is set: an empty answer means "no match", not "no terms". */
   filtered: boolean;
   /** The no-terms body for the caller (proposer or reader). */
   emptyBody: string;
   clearFilters: ReactNode;
 }) {
-  const list = useTermList(params);
+  const pathOf = useFolderPathLabel();
+  const scopeLabel = (folderId: string) => {
+    const path = pathOf(folderId);
+    return path === "Root" ? glossaryCopy.companyWide : path;
+  };
+  const columns: Column<GlossaryTermListItem>[] = [
+    {
+      id: "term",
+      header: glossaryCopy.termColumn,
+      rowHeader: true,
+      cell: (row) => <TermCell term={row} />,
+    },
+    {
+      id: "type",
+      header: glossaryCopy.typeColumn,
+      hideBelow: 1280,
+      cell: (row) => <TypeCell term={row} />,
+    },
+    {
+      id: "classification",
+      header: glossaryCopy.classificationColumn,
+      hideBelow: 768,
+      cell: (row) => (
+        <TermBadges classification={row.classification} pii={row.pii} />
+      ),
+    },
+    {
+      id: "state",
+      header: glossaryCopy.stateColumn,
+      cell: (row) => <TermBadges state={row.state} overdue={row.overdue} />,
+    },
+    {
+      id: "scope",
+      header: glossaryCopy.scopeColumn,
+      hideBelow: 1280,
+      cell: (row) => <Breakable text={scopeLabel(row.folder_id)} />,
+    },
+  ];
+
   if (list.error)
     return (
       <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />

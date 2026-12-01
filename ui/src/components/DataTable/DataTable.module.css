@@ -252,3 +252,17 @@
   color: var(--color-body);
   overflow-wrap: anywhere;
 }
+
+/* Responsive columns (`hideBelow`): a secondary column leaves the table below its width; header and
+   cells go together, so the table keeps its semantics. */
+@media (max-width: 767px) {
+  .table .hideBelow768 {
+    display: none;
+  }
+}
+
+@media (max-width: 1279px) {
+  .table .hideBelow1280 {
+    display: none;
+  }
+}

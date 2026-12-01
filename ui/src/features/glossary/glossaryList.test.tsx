@@ -1,7 +1,9 @@
 // The Glossary through the real router: the sidebar entry, the /glossary redirect, the terms list
 // (merged Term cell, State, "Load more terms", a failed later page, the search box on ?q=, the
-// empty states for proposers and readers, problems) and the term page (header, meaning, NotFound).
-import { screen, waitFor, within } from "@testing-library/react";
+// empty states for proposers and readers, problems), the toolbar filters on typed search params,
+// the badges and responsive columns, the phone Filters drawer, and the term page (header,
+// meaning, NotFound).
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -12,11 +14,28 @@ import type {
 import { tokenStore } from "@/auth/tokenStore";
 import { renderDataHook } from "@/test/governance-hooks";
 import { http, HttpResponse, server } from "@/test/msw";
-import { makeFolder, renderApp, rootFolder } from "@/test/renderApp";
+import {
+  makeFolder,
+  makeMe,
+  renderApp,
+  ROOT_ID,
+  rootFolder,
+} from "@/test/renderApp";
 import { useTermVersion } from "./api";
-import { termStateLabel } from "./copy";
+import { classificationLabel, termStateLabel } from "./copy";
+import {
+  cleanSearch,
+  filterCount,
+  isFiltered,
+  parseOwner,
+  termListParams,
+  validateGlossarySearch,
+} from "./search";
+import { TermBadges } from "./TermBadges";
 
 vi.setConfig({ testTimeout: 60000 });
+
+const TOOLBAR = "Search and filter terms";
 
 afterEach(() => {
   tokenStore.clear();
@@ -293,7 +312,9 @@ describe("terms list", () => {
     await screen.findByRole("link", { name: "Customer ID" });
     const box = screen.getByRole("searchbox", { name: "Search terms" });
     expect(box).toHaveAttribute("maxLength", "200");
-    expect(box.closest("form")).toHaveAttribute("role", "search");
+    expect(box.closest("form")).toBe(
+      screen.getByRole("search", { name: TOOLBAR }),
+    );
     await user.type(box, "  zzz ");
     await waitFor(() => {
       expect(router.state.location.search).toEqual({ q: "zzz" });
@@ -309,7 +330,10 @@ describe("terms list", () => {
       ),
     ).toBeVisible();
     expect(queries).toContain("zzz");
-    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    // The toolbar and the empty state both offer it; this is the empty state's.
+    const clears = screen.getAllByRole("button", { name: "Clear filters" });
+    expect(clears).toHaveLength(2);
+    await user.click(clears[1] as HTMLElement);
     await waitFor(() => {
       expect(router.state.location.search).toEqual({});
     });
@@ -424,6 +448,667 @@ describe("terms list", () => {
     expect(
       await screen.findByRole("link", { name: "Customer ID" }),
     ).toBeVisible();
+  });
+});
+
+describe("terms toolbar and filters", () => {
+  const params = (request: Request) =>
+    Object.fromEntries(new URL(request.url).searchParams.entries());
+
+  it("is one search row with the five filters, and offers a reader only the states they read", async () => {
+    renderApp("/glossary/terms", {
+      folders,
+      permissions: READER,
+      handlers: [
+        http.get("*/api/v1/glossary/terms", () => page([item()], null)),
+      ],
+    });
+    await screen.findByRole("link", { name: "Customer ID" });
+    const toolbar = screen.getByRole("search", { name: TOOLBAR });
+    expect(screen.getAllByRole("search", { name: TOOLBAR })).toHaveLength(1);
+    expect(
+      within(toolbar).getByRole("searchbox", { name: "Search terms" }),
+    ).toBeVisible();
+    const state = within(toolbar).getByRole("combobox", { name: "State" });
+    expect(state).toHaveValue("approved");
+    await waitFor(() => {
+      expect(
+        within(state)
+          .getAllByRole("option")
+          .map((option) => option.textContent),
+      ).toEqual(["Approved", "Deprecated", "Any state"]);
+    });
+    expect(
+      within(within(toolbar).getByRole("combobox", { name: "Classification" }))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      "Any classification",
+      "Public",
+      "Internal",
+      "Confidential",
+      "Restricted",
+    ]);
+    expect(
+      within(within(toolbar).getByRole("combobox", { name: "PII" }))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["PII or not", "PII only", "No PII"]);
+    const scope = within(toolbar).getByRole("combobox", { name: "Scope" });
+    await waitFor(() => {
+      expect(
+        within(scope)
+          .getAllByRole("option")
+          .map((option) => option.textContent),
+      ).toEqual(["Any folder", "Company-wide", "Acme (acme)"]);
+    });
+    const owner = within(toolbar).getByRole("combobox", { name: "Owner" });
+    expect(owner).toHaveAttribute("placeholder", "Anyone");
+    // Nothing differs from the default: no Clear filters, and the phone button reads "Filters".
+    expect(
+      within(toolbar).queryByRole("button", { name: "Clear filters" }),
+    ).toBeNull();
+    expect(
+      within(toolbar).getByRole("button", { name: "Filters", hidden: true }),
+    ).not.toBeVisible();
+  });
+
+  it("offers a proposer every state they may read", async () => {
+    renderApp("/glossary/terms", {
+      folders,
+      permissions: PROPOSER,
+      handlers: [
+        http.get("*/api/v1/glossary/terms", () => page([item()], null)),
+      ],
+    });
+    const state = await screen.findByRole("combobox", { name: "State" });
+    await waitFor(() => {
+      expect(
+        within(state)
+          .getAllByRole("option")
+          .map((option) => option.textContent),
+      ).toEqual([
+        "Approved",
+        "Proposed",
+        "Deprecated",
+        "Rejected",
+        "Any state",
+      ]);
+    });
+  });
+
+  it("writes each filter to its search param, keeps the others, and clears them all", async () => {
+    const user = userEvent.setup();
+    const seen: Record<string, string>[] = [];
+    const { router } = renderApp("/glossary/terms?q=cust&letter=C", {
+      folders,
+      permissions: PROPOSER,
+      handlers: [
+        http.get("*/api/v1/glossary/terms", ({ request }) => {
+          seen.push(params(request));
+          return page([item()], null);
+        }),
+      ],
+    });
+    await screen.findByRole("link", { name: "Customer ID" });
+    const toolbar = screen.getByRole("search", { name: TOOLBAR });
+    await waitFor(() => {
+      expect(
+        within(toolbar).getAllByRole("option", { name: "Proposed" }),
+      ).toHaveLength(1);
+    });
+    await user.selectOptions(
+      within(toolbar).getByRole("combobox", { name: "State" }),
+      "proposed",
+    );
+    await user.selectOptions(
+      within(toolbar).getByRole("combobox", { name: "Classification" }),
+      "confidential",
+    );
+    await user.selectOptions(
+      within(toolbar).getByRole("combobox", { name: "PII" }),
+      "no",
+    );
+    await waitFor(() => {
+      expect(
+        within(toolbar).getAllByRole("option", { name: "Acme (acme)" }),
+      ).toHaveLength(1);
+    });
+    await user.selectOptions(
+      within(toolbar).getByRole("combobox", { name: "Scope" }),
+      "acme-id",
+    );
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({
+        q: "cust",
+        letter: "C",
+        state: "proposed",
+        classification: "confidential",
+        pii: "no",
+        folder: "acme-id",
+      });
+    });
+    await waitFor(() => {
+      expect(seen.at(-1)).toEqual({
+        limit: "50",
+        q: "cust",
+        letter: "C",
+        state: "proposed",
+        classification: "confidential",
+        pii: "false",
+        folder_id: "acme-id",
+      });
+    });
+    expect(
+      within(toolbar).getByRole("button", {
+        name: "Filters (4)",
+        hidden: true,
+      }),
+    ).toBeInTheDocument();
+    // Back to the defaults: the select writes nothing for Approved.
+    await user.selectOptions(
+      within(toolbar).getByRole("combobox", { name: "State" }),
+      "approved",
+    );
+    await waitFor(() => {
+      expect(router.state.location.search.state).toBeUndefined();
+    });
+    await user.click(
+      within(toolbar).getByRole("button", { name: "Clear filters" }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({});
+    });
+    expect(
+      within(toolbar).getByRole("searchbox", { name: "Search terms" }),
+    ).toHaveValue("");
+    expect(
+      within(toolbar).queryByRole("button", { name: "Clear filters" }),
+    ).toBeNull();
+    await waitFor(() => {
+      expect(seen.at(-1)).toEqual({ limit: "50" });
+    });
+  });
+
+  it("restores a shared view from the URL and asks for exactly those filters", async () => {
+    const seen: Record<string, string>[] = [];
+    renderApp(
+      "/glossary/terms?state=any&classification=restricted&pii=yes&folder=acme-id&owner=user%3Alocal%3Aada",
+      {
+        folders,
+        permissions: PROPOSER,
+        handlers: [
+          http.get("*/api/v1/glossary/terms", ({ request }) => {
+            seen.push(params(request));
+            return page([item()], null);
+          }),
+          http.post("*/api/v1/identity/principals/names", () =>
+            HttpResponse.json({
+              items: [{ id: "local:ada", display_name: "Ada Lovelace" }],
+            }),
+          ),
+        ],
+      },
+    );
+    await screen.findByRole("link", { name: "Customer ID" });
+    expect(seen[0]).toEqual({
+      limit: "50",
+      state: "any",
+      classification: "restricted",
+      pii: "true",
+      folder_id: "acme-id",
+      owner_type: "user",
+      owner_id: "local:ada",
+    });
+    const toolbar = screen.getByRole("search", { name: TOOLBAR });
+    expect(
+      within(toolbar).getByRole("combobox", { name: "State" }),
+    ).toHaveValue("any");
+    expect(
+      within(toolbar).getByRole("combobox", { name: "Classification" }),
+    ).toHaveValue("restricted");
+    expect(within(toolbar).getByRole("combobox", { name: "PII" })).toHaveValue(
+      "yes",
+    );
+    await waitFor(() => {
+      expect(
+        within(toolbar).getByRole("combobox", { name: "Scope" }),
+      ).toHaveValue("acme-id");
+    });
+    // The owner id reads as its display name once identity answers.
+    await waitFor(() => {
+      expect(
+        within(toolbar).getByRole("combobox", { name: "Owner" }),
+      ).toHaveValue("Ada Lovelace");
+    });
+    expect(
+      within(toolbar).getByRole("button", {
+        name: "Filters (5)",
+        hidden: true,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("drops invalid search params instead of sending them", async () => {
+    const seen: Record<string, string>[] = [];
+    renderApp(
+      "/glossary/terms?state=everything&letter=ab&classification=secret&pii=maybe&folder=%2E%2E%2F&owner=nobody",
+      {
+        folders,
+        permissions: READER,
+        handlers: [
+          http.get("*/api/v1/glossary/terms", ({ request }) => {
+            seen.push(params(request));
+            return page([item()], null);
+          }),
+        ],
+      },
+    );
+    await screen.findByRole("link", { name: "Customer ID" });
+    expect(seen).toEqual([{ limit: "50" }]);
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
+  it("filters by an owner picked from users and groups in one list", async () => {
+    const user = userEvent.setup();
+    const seen: Record<string, string>[] = [];
+    const { router } = renderApp("/glossary/terms", {
+      folders,
+      permissions: READER,
+      handlers: [
+        http.get("*/api/v1/glossary/terms", ({ request }) => {
+          seen.push(params(request));
+          return page([item()], null);
+        }),
+        http.get("*/api/v1/identity/users", () =>
+          HttpResponse.json({
+            items: [
+              {
+                id: "u-ada",
+                principal_id: "local:u-ada",
+                username: "ada",
+                display_name: "Ada Lovelace",
+                email: null,
+                is_active: true,
+              },
+            ],
+            next_cursor: null,
+          }),
+        ),
+        http.get("*/api/v1/identity/groups", () =>
+          HttpResponse.json({
+            items: [{ id: "G-1", name: "Ada fans" }],
+            next_cursor: null,
+          }),
+        ),
+      ],
+    });
+    await screen.findByRole("link", { name: "Customer ID" });
+    const owner = within(
+      screen.getByRole("search", { name: TOOLBAR }),
+    ).getByRole("combobox", {
+      name: "Owner",
+    });
+    await user.type(owner, "a");
+    expect(
+      await screen.findByText(
+        "Type at least 2 characters: name, username, email or object ID",
+      ),
+    ).toBeVisible();
+    await user.type(owner, "da");
+    const results = await screen.findByRole("listbox", {
+      name: "Owner results",
+    });
+    expect(
+      await within(results).findByRole("option", { name: /Ada fans/ }),
+    ).toBeVisible();
+    await user.click(
+      within(results).getByRole("option", { name: /Ada Lovelace/ }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({
+        owner: "user:local:u-ada",
+      });
+    });
+    expect(owner).toHaveValue("Ada Lovelace");
+    await waitFor(() => {
+      expect(seen.at(-1)).toEqual({
+        limit: "50",
+        owner_type: "user",
+        owner_id: "local:u-ada",
+      });
+    });
+    // Clear filters empties the picker too.
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({});
+    });
+    expect(owner).toHaveValue("");
+  });
+
+  it("lists the owners it could load and says when a directory could not be listed", async () => {
+    const user = userEvent.setup();
+    renderApp("/glossary/terms", {
+      folders,
+      permissions: READER,
+      handlers: [
+        http.get("*/api/v1/glossary/terms", () => page([item()], null)),
+        http.get("*/api/v1/identity/groups", () => problem(403, "Forbidden")),
+        http.get("*/api/v1/identity/entra/groups", () =>
+          HttpResponse.json({
+            items: [
+              {
+                id: "eg-1",
+                object_id: "0f0e0d0c-0b0a-4908-8706-050403020100",
+                display_name: "Data Owners",
+              },
+            ],
+            next_cursor: null,
+          }),
+        ),
+      ],
+    });
+    await screen.findByRole("link", { name: "Customer ID" });
+    const owner = within(
+      screen.getByRole("search", { name: TOOLBAR }),
+    ).getByRole("combobox", { name: "Owner" });
+    await user.type(owner, "data");
+    const results = await screen.findByRole("listbox", {
+      name: "Owner results",
+    });
+    expect(
+      await within(results).findByRole("option", {
+        name: /Data Owners.*Entra group · 0f0e0d0c/,
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Some directories could not be listed."),
+    ).toBeVisible();
+  });
+
+  it("says the owner list could not be loaded when no directory answers", async () => {
+    const user = userEvent.setup();
+    renderApp("/glossary/terms", {
+      folders,
+      me: makeMe({ global_permissions: [] }),
+      permissions: READER,
+      handlers: [
+        http.get("*/api/v1/glossary/terms", () => page([item()], null)),
+        http.get("*/api/v1/identity/groups", () => problem(403, "Forbidden")),
+        http.get("*/api/v1/identity/entra/groups", () =>
+          problem(403, "Forbidden"),
+        ),
+      ],
+    });
+    await screen.findByRole("link", { name: "Customer ID" });
+    const owner = within(
+      screen.getByRole("search", { name: TOOLBAR }),
+    ).getByRole("combobox", {
+      name: "Owner",
+    });
+    await user.type(owner, "ad");
+    expect(
+      await screen.findByText("The owner list could not be loaded."),
+    ).toBeVisible();
+  });
+
+  it("renders the badges, the Type and Scope columns and the phone copy of the classification", async () => {
+    renderApp("/glossary/terms", {
+      folders,
+      permissions: PROPOSER,
+      handlers: [
+        http.get("*/api/v1/glossary/terms", () =>
+          page(
+            [
+              item({
+                state: "proposed",
+                classification: "confidential",
+                pii: true,
+                overdue: true,
+                format: "uuid",
+              }),
+              item({
+                id: "term-2",
+                name: "Country",
+                classification: "public",
+                pii: false,
+                folder_id: ROOT_ID,
+              }),
+            ],
+            null,
+          ),
+        ),
+      ],
+    });
+    const first = (
+      await screen.findByRole("link", { name: "Customer ID" })
+    ).closest("tr") as HTMLElement;
+    // jsdom lays out at 1024px: Type and Scope are in the table but hidden below 1280px.
+    expect(
+      screen
+        .getAllByRole("columnheader", { hidden: true })
+        .map((header) => header.textContent),
+    ).toEqual(["Term", "Type", "Classification", "State", "Scope"]);
+    expect(
+      screen.getAllByRole("columnheader").map((header) => header.textContent),
+    ).toEqual(["Term", "Classification", "State"]);
+    const cells = within(first).getAllByRole("cell", { hidden: true });
+    expect(cells[0]).not.toBeVisible();
+    expect(cells[1]).toBeVisible();
+    expect(cells[3]).not.toBeVisible();
+    // Type: the logical type, then the format.
+    expect(cells[0]).toHaveTextContent("string · uuid");
+    // Classification column: classification then PII.
+    expect(
+      within(cells[1] as HTMLElement)
+        .getAllByText(/./, { selector: "[data-badge] > span" })
+        .map((label) => label.textContent),
+    ).toEqual(["Confidential", "PII"]);
+    // State column: the state, then Review overdue.
+    expect(
+      within(cells[2] as HTMLElement)
+        .getAllByText(/./, { selector: "[data-badge] > span" })
+        .map((label) => label.textContent),
+    ).toEqual(["Proposed", "Review overdue"]);
+    await waitFor(() => {
+      expect(cells[3]).toHaveTextContent("acme");
+    });
+    // The Term cell repeats classification and PII for phones; hidden from 768px.
+    const termCell = within(first).getByRole("rowheader");
+    expect(within(termCell).getByText("Confidential")).not.toBeVisible();
+    const second = screen
+      .getByRole("link", { name: "Country" })
+      .closest("tr") as HTMLElement;
+    await waitFor(() => {
+      expect(
+        within(second).getAllByRole("cell", { hidden: true })[3],
+      ).toHaveTextContent("Company-wide");
+    });
+    // No PII, not overdue: those badges are absent, and nothing says "No PII".
+    expect(within(second).queryByText("PII")).toBeNull();
+    expect(within(second).queryByText("Review overdue")).toBeNull();
+    expect(
+      screen.queryByText("No PII", { selector: "[data-badge] *" }),
+    ).toBeNull();
+    // Every badge carries a decorative icon next to its text.
+    for (const badge of first.querySelectorAll("[data-badge]"))
+      expect(badge.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("opens the phone Filters drawer, applies on Show results and clears from it", async () => {
+    // The button shows below 768px only (jsdom lays out at 1024px, so it is reached hidden).
+    const user = userEvent.setup();
+    const { router } = renderApp("/glossary/terms?q=cust", {
+      folders,
+      permissions: READER,
+      handlers: [
+        http.get("*/api/v1/glossary/terms", () => page([item()], null)),
+      ],
+    });
+    await screen.findByRole("link", { name: "Customer ID" });
+    await user.click(
+      screen.getByRole("button", { name: "Filters", hidden: true }),
+    );
+    const drawer = await screen.findByRole("dialog", { name: "Filters" });
+    for (const name of ["State", "Classification", "PII", "Scope", "Owner"])
+      expect(within(drawer).getByRole("combobox", { name })).toBeVisible();
+    await user.selectOptions(
+      within(drawer).getByRole("combobox", { name: "PII" }),
+      "yes",
+    );
+    await user.selectOptions(
+      within(drawer).getByRole("combobox", { name: "Classification" }),
+      "internal",
+    );
+    // The Owner picker opens its list inside the drawer, above the modal layer.
+    await user.type(
+      within(drawer).getByRole("combobox", { name: "Owner" }),
+      "a",
+    );
+    expect(
+      await within(drawer).findByText(
+        "Type at least 2 characters: name, username, email or object ID",
+      ),
+    ).toBeVisible();
+    await user.clear(within(drawer).getByRole("combobox", { name: "Owner" }));
+    // Nothing applies until Show results.
+    expect(router.state.location.search).toEqual({ q: "cust" });
+    await user.click(
+      within(drawer).getByRole("button", { name: "Show results" }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({
+        q: "cust",
+        pii: "yes",
+        classification: "internal",
+      });
+    });
+    expect(screen.queryByRole("dialog", { name: "Filters" })).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Filters (2)", hidden: true }),
+    );
+    const again = await screen.findByRole("dialog", { name: "Filters" });
+    expect(within(again).getByRole("combobox", { name: "PII" })).toHaveValue(
+      "yes",
+    );
+    await user.click(
+      within(again).getByRole("button", { name: "Clear filters" }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ q: "cust" });
+    });
+    expect(screen.queryByRole("dialog", { name: "Filters" })).toBeNull();
+  });
+});
+
+describe("TermBadges", () => {
+  const labels = (container: HTMLElement) =>
+    [...container.querySelectorAll("[data-badge]")].map(
+      (badge) => badge.textContent,
+    );
+
+  it("keeps the fixed order and leaves out absent facts", () => {
+    const { container, rerender } = render(
+      <TermBadges
+        overdue
+        pii
+        classification="internal"
+        version="2.1"
+        state="approved"
+      />,
+    );
+    expect(labels(container)).toEqual([
+      "Approved",
+      "Version 2.1",
+      "Internal",
+      "PII",
+      "Review overdue",
+    ]);
+    rerender(<TermBadges state="withdrawn" classification="public" />);
+    expect(labels(container)).toEqual(["Withdrawn", "Public"]);
+    rerender(<TermBadges state="under_review" classification="top_secret" />);
+    expect(labels(container)).toEqual(["Under review", "Top secret"]);
+    for (const icon of container.querySelectorAll("svg"))
+      expect(icon).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("names every state and classification with its own badge row", () => {
+    const { container } = render(
+      <>
+        {["approved", "proposed", "deprecated", "rejected", "withdrawn"].map(
+          (state) => (
+            <TermBadges key={state} state={state} />
+          ),
+        )}
+        {["public", "internal", "confidential", "restricted"].map((level) => (
+          <TermBadges key={level} classification={level} />
+        ))}
+      </>,
+    );
+    expect(labels(container)).toEqual([
+      "Approved",
+      "Proposed",
+      "Deprecated",
+      "Rejected",
+      "Withdrawn",
+      "Public",
+      "Internal",
+      "Confidential",
+      "Restricted",
+    ]);
+    expect(classificationLabel("restricted")).toBe("Restricted");
+  });
+});
+
+describe("glossary search params", () => {
+  it("validates every key and maps the set ones to the list query", () => {
+    const search = validateGlossarySearch({
+      q: "  cust  ",
+      letter: "c",
+      state: "rejected",
+      classification: "public",
+      pii: "no",
+      folder: "acme-id",
+      owner: "local_group:g-1",
+    });
+    expect(search).toEqual({
+      q: "cust",
+      letter: "C",
+      state: "rejected",
+      classification: "public",
+      pii: "no",
+      folder: "acme-id",
+      owner: "local_group:g-1",
+    });
+    expect(termListParams(search)).toEqual({
+      q: "cust",
+      letter: "C",
+      state: "rejected",
+      classification: "public",
+      pii: false,
+      folder_id: "acme-id",
+      owner_type: "local_group",
+      owner_id: "g-1",
+    });
+    expect(filterCount(search)).toBe(5);
+    expect(isFiltered({ letter: "#" })).toBe(true);
+    expect(isFiltered({})).toBe(false);
+    expect(cleanSearch({ q: undefined, letter: "#" })).toEqual({
+      letter: "#",
+    });
+  });
+
+  it("rejects owners without a known type or an id, and ids past the limit", () => {
+    expect(parseOwner(undefined)).toBeNull();
+    expect(parseOwner("user")).toBeNull();
+    expect(parseOwner("user:")).toBeNull();
+    expect(parseOwner("robot:x")).toBeNull();
+    expect(parseOwner(`user:${"x".repeat(201)}`)).toBeNull();
+    expect(parseOwner("entra_group:abc")).toEqual({
+      type: "entra_group",
+      id: "abc",
+    });
+    expect(validateGlossarySearch({ letter: 1, folder: "a/b" })).toEqual({});
   });
 });
 

@@ -1,0 +1,82 @@
+/* /glossary/terms: the toolbar, its phone drawer and the page stack. Tokens only.
+ *
+ * The toolbar is one row where it fits: Search terms (the widest), State, Classification, PII,
+ * Scope, Owner and, while something is set, Clear filters. On a narrower content area the search
+ * box takes the first row and the filters share the second, side by side: a container query on
+ * the frame, so no control is ever left alone on a row by the wrap. Below 768px the filters move
+ * into the drawer and a Filters button sits beside the search box. */
+.stack {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+.toolbarFrame {
+  container-type: inline-size;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-4);
+}
+
+.search {
+  flex: 2 1 14rem;
+  min-width: 14rem;
+}
+
+/* At 768px and up the filters are flex items of the toolbar itself. */
+.filters {
+  display: contents;
+}
+
+.filter {
+  flex: 1 1 8rem;
+  min-width: 8rem;
+  max-width: 16rem;
+}
+
+.action {
+  flex: none;
+}
+
+.phoneAction {
+  display: none;
+  flex: none;
+}
+
+@container (max-width: 66.5rem) {
+  .search {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 767px) {
+  .search {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .filters {
+    display: none;
+  }
+
+  .phoneAction {
+    display: block;
+  }
+}
+
+/* The drawer: the five filters one under the other, then Show results and Clear filters. */
+.drawerForm {
+  display: grid;
+  gap: var(--spacing-4);
+}
+
+.drawerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  padding-block-start: var(--spacing-2);
+}

@@ -3,7 +3,20 @@
 // pair the wrong glyph with a status. This file stays `.ts` (the plan's path), so the component
 // is built with createElement rather than JSX.
 import type { LucideIcon } from "lucide-react";
-import { Building2, User } from "lucide-react";
+import {
+  Archive,
+  Building2,
+  CalendarClock,
+  CircleCheck,
+  CircleDot,
+  CircleX,
+  FingerprintPattern,
+  Globe,
+  Lock,
+  ShieldX,
+  Undo2,
+  User,
+} from "lucide-react";
 import { createElement, type ReactElement } from "react";
 import { Badge, type BadgeIntent } from "./index";
 
@@ -19,6 +32,35 @@ export const statusBadges = {
   // Where a principal record comes from, in the admin lists and detail headers (quick 261119-l30).
   "source-local": { intent: "neutral", icon: User, label: "Local" },
   "source-entra": { intent: "brand", icon: Building2, label: "Entra" },
+  // Glossary term states, classifications and flags (TermBadges). The label carries the meaning;
+  // the colour and icon only repeat it, so the four classification levels read without colour.
+  "term-approved": { intent: "success", icon: CircleCheck, label: "Approved" },
+  "term-proposed": { intent: "brand", icon: CircleDot, label: "Proposed" },
+  "term-deprecated": { intent: "neutral", icon: Archive, label: "Deprecated" },
+  "term-rejected": { intent: "danger", icon: CircleX, label: "Rejected" },
+  "term-withdrawn": { intent: "neutral", icon: Undo2, label: "Withdrawn" },
+  "classification-public": { intent: "neutral", icon: Globe, label: "Public" },
+  "classification-internal": {
+    intent: "brand",
+    icon: Building2,
+    label: "Internal",
+  },
+  "classification-confidential": {
+    intent: "warning",
+    icon: Lock,
+    label: "Confidential",
+  },
+  "classification-restricted": {
+    intent: "danger",
+    icon: ShieldX,
+    label: "Restricted",
+  },
+  pii: { intent: "warning", icon: FingerprintPattern, label: "PII" },
+  "review-overdue": {
+    intent: "warning",
+    icon: CalendarClock,
+    label: "Review overdue",
+  },
 } as const satisfies Record<string, StatusBadgeSpec>;
 
 export type StatusBadgeKey = keyof typeof statusBadges;

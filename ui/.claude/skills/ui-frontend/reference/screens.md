@@ -68,7 +68,8 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
 - `OwningFolder.tsx` renders an owning folder in body text ("Platform", the path, or a muted
   `HIDDEN_FOLDER_LABEL` "Folder you cannot see"). Use it instead of a monospace cell.
 - `FolderSelect.tsx` (`FolderSelect`, `useFolderPathLabel`, `useRootFolder`) is the folder picker
-  for any screen.
+  for any screen. `rootLabel` renames the ROOT option (the Glossary Scope filter reads
+  "Company-wide").
 
 ## Contracts
 
@@ -325,3 +326,9 @@ and card members) is search-only:
   user by exact username.
 - There is no free-text username or group object ID field: an unregistered Entra group is
   registered first on Groups > New > Register Entra group.
+- `compact={{ label, placeholder? }}` is the filter-row form (the Glossary Owner filter): one
+  `Combobox` named `label` that searches every type in `types` at once (`useQueries`, one list per
+  type, option keys `type|id`), with no fieldset, type select or helper line. The hint and the
+  notices (unavailable, could not be loaded, some directories not listed, truncated) are the
+  popup's status line. Its text follows `value.label`, so a filter restored from the URL shows its
+  principal, and clearing the value from outside empties it.

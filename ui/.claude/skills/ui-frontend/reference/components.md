@@ -91,7 +91,8 @@ Covered by `src/components/feedback.test.tsx`.
 - `Alert`: five intents, `role="alert"` only for danger, a hidden intent prefix, optional
   `Dismiss alert`.
 - `Badge` (Large only) with `Badge/status.ts`: the shared `statusBadges` map and `StatusBadge`.
-  Add rows there, never styling.
+  Add rows there, never styling. The glossary rows are `term-<state>`, `classification-<level>`,
+  `pii` and `review-overdue`.
 - `Avatar` (`initialsOf`).
 - `CopyButton`: a 3 s confirmation in a polite live region that never holds the copied value,
   `onError` when the clipboard rejects, `variant` and `announcement`.
@@ -121,7 +122,8 @@ unavailableReason? }[]`, optional `header`. `unavailableReason` keeps the item f
   `aria-disabled`, with the reason in a tooltip below the item and `aria-describedby`; selecting
   it does nothing and keeps the menu open. `disabled` items are skipped by Radix.
 - `Drawer` (`side` start or end, `width` default or wide) and `Tooltip` (the shell renders the
-  provider).
+  provider). Like `Dialog`, `Drawer` hands its content node to poppers (`DialogContentNode`), so a
+  `Combobox` or `Menu` inside it opens above the modal layer.
 
 ## Page frame and lists
 
@@ -141,7 +143,9 @@ unavailableReason? }[]`, optional `header`. `unavailableReason` keeps the item f
   - `Breadcrumb` takes `items: { label, to? }[]`; the last is the current page.
 - `Tabs` (Radix, in-page panels) and `TabNav` (route links, `aria-current` from the router).
 - `DataTable<T>`: `caption`, `captionHidden`, `columns: Column<T>[]` (with `cell`, `rowHeader`,
-  `align`, optional `sortValue` for client sorting), `rows`, `getRowId`, `compact`, and
+  `align`, optional `sortValue` for client sorting, optional `hideBelow: 768 | 1280` that drops a
+  secondary column with `display: none` on its header and cells below that width), `rows`,
+  `getRowId`, `compact`, and
   `loadMore: { hasMore, isLoadingMore, onLoadMore, error, label?, busyLabel? }` (`label`
   names the rows, "Load more terms"; default "Load more results"), plus `orNotSet(value)`.
 - Pair it with `useCursorList` (`src/lib/useCursorList.ts`): `{ queryKey, fetchPage(cursor) }`

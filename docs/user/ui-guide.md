@@ -110,6 +110,8 @@ before it counts as agreed.
    meanings, and it tolerates small typos.
 3. Select a term name to open its page.
 
+The list is in name order. While you search, the best matches come first.
+
 Each row shows the term name, the start of its meaning and its state, such as **Approved**. When a
 search matched a synonym or an abbreviation, a third line says which one, for example "Matched
 synonym “client”". The list loads 50 terms at a time: select **Load more terms** for the next
@@ -126,7 +128,7 @@ To narrow the list, use the filters next to the search box:
 
 Under the filters, the A-Z strip narrows the list to terms whose name starts with one letter.
 **All** removes the letter, and **#** stands for names that start with a digit or another sign. A
-letter with no term you can see under the current filters is grey and cannot be selected. The
+letter with no term you can see under the current filters is gray and cannot be selected. The
 letter combines with your search and the filters.
 
 The filters apply at once, and **Clear filters** resets them. They are part of the page address, so

@@ -112,7 +112,7 @@ Per-area detail lives next to the ui-frontend skill, in `.claude/skills/ui-front
   `DataTable`, API problems, the editor, brand and versions.
 - `auth-shell-access.md`: session and tokens, Entra sign-in, the forced rotation, the app shell
   and navigation registry, the access hooks, Home and the account pages.
-- `screens.md`: folders, contracts, governance, subscriber cards, audit and access
+- `screens.md`: folders, contracts, governance, the glossary, subscriber cards, audit and access
   administration.
 - `settings.md`: the settings tabs, including the Mail tab and the Microsoft re-authentication.
 - `testing.md`: msw and `renderApp`, Playwright setup and projects, personas, the layout and
@@ -166,8 +166,11 @@ adds its route here and its file at the matching path.
   `diff`, `rule-sets` and `subscribers`.
 - Governance: `/templates`, `/templates/$templateId`, `/rule-sets`, `/rule-sets/$ruleSetId`,
   `/governance/dry-run`, `/governance/drift`.
-- Glossary: `/glossary` (redirects to `/glossary/terms`), `/glossary/terms` (`?q=`) and
-  `/glossary/terms/$termId`.
+- Glossary: `/glossary` (redirects to `/glossary/terms`), `/glossary/terms`
+  (`?q=&letter=&state=&classification=&pii=&folder=&owner=`), `/glossary/terms/new`
+  (`?folder=`), `/glossary/terms/$termId` with the child routes `overview` (index), `versions`
+  (`?from=&to=`), `history` and `edit`, `/glossary/proposals`, `/glossary/overdue`,
+  `/glossary/abbreviations` (`?org=&q=`), `/glossary/review` and `/glossary/review/$versionId`.
 - Subscriptions and audit: `/cards`, `/cards/$cardId`, `/audit`.
 - Admin: `/admin/users`, `/admin/groups` and `/admin/service-accounts` (each with
   `?source=local|entra&q=`; absent source means All), their details `/admin/users/$userId`,

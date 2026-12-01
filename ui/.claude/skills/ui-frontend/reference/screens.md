@@ -157,10 +157,34 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   pages through `useCursorList`, the filters of `GET /glossary/terms` minus `limit` and
   `cursor`), `useTerm(id)` and `useTermVersion(id, ref)`. `copy.ts` holds every Glossary string
   (`glossaryCopy`, `termStateLabel`).
-- `GlossaryPage` (`/glossary/terms?q=`, search box with a 300 ms debounce, at most 200
-  characters) renders `TermTable`: one merged Term cell (the name link, the meaning clamped to one
-  line, two on phones, and the synonym or abbreviation that matched) and a State column, with
-  "Load more terms" (`DataTable` `loadMore.label`) and no total.
+- `search.ts` owns the list's typed search params (`q`, `letter`, `state`, `classification`,
+  `pii` as `yes` or `no`, `folder`, `owner` as `<type>:<id>`): `validateGlossarySearch` drops
+  anything invalid, `termListParams` sends only the set filters (Approved, the default state, is
+  never sent), `filterCount` counts the five filters for "Filters (n)".
+- `GlossaryPage` (`/glossary/terms`) is a search-first dictionary table. The toolbar is one
+  `role="search"` form named "Search and filter terms": the search box (300 ms debounce, Enter
+  applies at once, at most 200 characters), State (only the states the caller reads: Proposed and
+  Rejected need `glossary:read` somewhere), Classification, PII, Scope (`FolderSelect`,
+  `rootLabel` "Company-wide") and Owner (`PrincipalPicker` `compact`, users and groups), then a
+  ghost "Clear filters" only while something is set. A container query puts the search box on
+  its own row when the six do not fit, so a wrap never leaves one control alone. Below 768px the
+  five filters move into a `Drawer` ("Filters", end side, applied on "Show results") opened by a
+  "Filters (n)" button beside the search box.
+- `AlphabetFilter` (under the toolbar) is a filter nav, never in-page anchors: All, A to Z and #
+  as links that set `?letter=` and keep the other params. Letters missing from the response's
+  `letters` render as `aria-disabled` spans (not focusable, no hover); without `letters` every
+  letter links. The router marks the current one `aria-current="page"` (`activeOptions`
+  `includeSearch` and `explicitUndefined`, so All is current only without a letter). One row,
+  `overflow-x: auto` with `scroll-snap-type: x proximity`, 28px items, 44px under a coarse pointer
+  or below 768px; the strip, never the page, scrolls the current letter into view.
+- `TermTable` keeps the server order (no client sorting on a keyset page): the merged Term cell
+  (the name link, the meaning clamped to one line, two on phones, the synonym or abbreviation that
+  matched, and on phones the classification badges), Type ("string · email", from 1280px),
+  Classification (from 768px), State and Scope (`Breakable` path, Root reads "Company-wide", from
+  1280px), with "Load more terms" (`DataTable` `loadMore.label`) and no total.
+- `TermBadges` renders state, "Version x.y", classification, PII (only when yes) and Review
+  overdue (only when overdue) in that order from the `statusBadges` rows; pass only the facts a
+  place shows. There is no "No PII" badge.
 - `TermPage` (`/glossary/terms/$termId`): the name as the h1 under Home > Glossary, the meaning
   as a Lead paragraph (70ch) from the approved version, else the proposal; 404 renders `NotFound`
   with "Back to the glossary". Folder pages have no Terms tab: scope is a filter.

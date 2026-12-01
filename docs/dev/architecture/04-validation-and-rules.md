@@ -524,7 +524,8 @@ run and sends `term_facts` in the run request. Validation never calls `contracts
 - The wire key is canonical, `"<term uuid>/<major>"`. Validation maps every binding URL of the
   document, on any host, to its key. `refs.terms` is keyed by the URL as written. A binding
   without a fact is `unverifiable`, which never fails a rule.
-- `contracts` sends the facts only when their JSON is at most `dc_odcs.TERM_WIRE_MAX_BYTES`
+- `contracts` sends the facts, together with the matching keys of the glossary switch
+  (`term_keys`, see below), only when their JSON is at most `dc_odcs.TERM_WIRE_MAX_BYTES`
   (2 MiB). Over it, a save sends none (every binding is `unverifiable`), and a publish is refused.
   `run_body_cap` adds the same budget plus 64 KiB, which `tests/repo/test_term_wire_caps_coupling.py`
   proves.
@@ -550,6 +551,41 @@ definitions, at any depth. The engine converts `refs` once per rule, not once pe
 bound columns take about 0.15 s per rule, and the filter skips the per-column work for unbound
 columns. Its ROOT pause is independent of the per-folder glossary switch: pausing the set does not change a folder's switch, and the switch does not pause
 the set.
+
+### How does the glossary binding switch work?
+
+A folder's glossary binding switch makes binding columns to glossary terms mandatory. It is
+separate from the rules: validation stores it, resolves it and reports it with its own `native`
+findings.
+
+- **Table.** `glossary_policy` (migration 0012) holds one row per folder that set it: the mode
+  (`matching` or `every`), `matching_enforce_at`, `every_enforce_at`, `grace_days`, a revision and
+  the audit columns. The routes are `GET`, `PUT` and `DELETE`
+  `/api/v1/validation/folders/{folder_id}/glossary-policy`. Writing needs `glossary:mandate`.
+  Each write takes a transaction advisory lock on the folder and records one
+  `glossary_policy.set` or `glossary_policy.cleared` event.
+- **Resolver.** `glossary_policy.resolve_glossary_policy(rows, now)` is pure, like
+  `resolve_mandatory`. It reads the rows of the folder and its ancestors from the PDP decision.
+  `matching` is active when any row is set, `every` when any row is `every`. Per level, the
+  earliest `enforce_at` decides, and its row gives the grace for new matches. A lower folder can
+  only add a level; a weaker `PUT` is 409 `glossary-policy-weaker`.
+- **Matching facts.** Validation never reads the glossary. `contracts` sends `term_keys`: the
+  document's own column keys (`dc_odcs.column_match_keys`) that equal the name or synonym key of
+  an approved term in the chain, each with `since`, the time an approved version first had the
+  key (`glossary_term_key.approved_since`). Abbreviations and close spellings never match. A
+  reserved name (`id`, `name`, `status`, `code`) only counts as `"<object> <name>"`.
+- **Findings.** `glossary.glossary_findings` adds `glossary-binding-suggested` (no switch),
+  `glossary-binding-required`, `glossary-binding-proposed` and `glossary-binding-optout`. A
+  required finding blocks once a level that asks for it is enforced and, for a match, once
+  `since + grace_days` has passed. Before that it is `mode: warn` with the time it blocks. A
+  binding to a proposed term blocks under an enforced switch. Non-blocking ones are listed after
+  the rule findings, so they never push a rule finding past the cap.
+- **Opt-out.** A column whose `customProperties` hold
+  `{property: glossaryBinding, value: intentionallyUnbound}` gets the info finding instead. The
+  publish event counts these columns (`glossary_optouts`).
+- **Independence.** The switch and the `odcs-glossary` rule set do not affect each other. The
+  ROOT pause and reschedule of the set never touch a switch, and a switch never pauses the set.
+  The folder purge deletes the folder's row.
 
 ### How are two versions compared on demand?
 
@@ -634,6 +670,7 @@ All errors use RFC 9457 problem details. The `type` ends with the slug.
 | 422 | `malformed-document` | Not valid YAML or JSON. | Fix the syntax. |
 | 422 | `unsupported-odcs-version` | `apiVersion` is not a supported ODCS version. | Use a supported version. |
 | 422 | `too-many-links` | More than 1000 contract links or 1000 glossary bindings. | Remove links or split the contract. |
+| 409 | `glossary-policy-weaker` | A folder asked for a weaker glossary binding level than a folder above it. | Ask for the same or a stronger level, or change the folder above. |
 | 422 | `validation-error` | The body does not have the expected shape. | Read the JSON Pointers in the problem. |
 | 422 | `rule-invalid` | Rule-set publish refused: compile, size or scale problems. | Read the `check` report and fix the rules. |
 | 422 | `ruleset-fixtures-failed` | Rule-set publish refused: only fixture problems. | Fix the fixtures or the condition. |

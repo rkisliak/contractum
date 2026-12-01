@@ -4555,6 +4555,202 @@
         "title": "GlossaryPendingProposalOut",
         "type": "object"
       },
+      "GlossaryPolicyEffectiveOut": {
+        "description": "What applies to the folder: its own row and its ancestors' rows together.",
+        "properties": {
+          "every": {
+            "$ref": "#/components/schemas/GlossaryPolicyLevelOut"
+          },
+          "matching": {
+            "$ref": "#/components/schemas/GlossaryPolicyLevelOut"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "matching",
+                  "every"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          }
+        },
+        "required": [
+          "mode",
+          "matching",
+          "every"
+        ],
+        "title": "GlossaryPolicyEffectiveOut",
+        "type": "object"
+      },
+      "GlossaryPolicyIn": {
+        "additionalProperties": false,
+        "description": "The level a folder asks for.",
+        "properties": {
+          "mode": {
+            "enum": [
+              "matching",
+              "every"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "GlossaryPolicyIn",
+        "type": "object"
+      },
+      "GlossaryPolicyLevelOut": {
+        "description": "One level of the effective switch.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "enforce_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enforce At"
+          },
+          "enforced": {
+            "title": "Enforced",
+            "type": "boolean"
+          },
+          "grace_days": {
+            "title": "Grace Days",
+            "type": "integer"
+          },
+          "source_folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Folder Id"
+          }
+        },
+        "required": [
+          "active",
+          "enforced",
+          "enforce_at",
+          "grace_days",
+          "source_folder_id"
+        ],
+        "title": "GlossaryPolicyLevelOut",
+        "type": "object"
+      },
+      "GlossaryPolicyOut": {
+        "description": "A folder's switch: its own row (null when it inherits) and the effective levels.",
+        "properties": {
+          "effective": {
+            "$ref": "#/components/schemas/GlossaryPolicyEffectiveOut"
+          },
+          "folder_id": {
+            "format": "uuid",
+            "title": "Folder Id",
+            "type": "string"
+          },
+          "own": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GlossaryPolicyRowOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "folder_id",
+          "own",
+          "effective"
+        ],
+        "title": "GlossaryPolicyOut",
+        "type": "object"
+      },
+      "GlossaryPolicyRowOut": {
+        "description": "A folder's own stored switch.",
+        "properties": {
+          "every_enforce_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Every Enforce At"
+          },
+          "folder_id": {
+            "format": "uuid",
+            "title": "Folder Id",
+            "type": "string"
+          },
+          "grace_days": {
+            "title": "Grace Days",
+            "type": "integer"
+          },
+          "matching_enforce_at": {
+            "format": "date-time",
+            "title": "Matching Enforce At",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "matching",
+              "every"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "title": "Updated By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder_id",
+          "mode",
+          "matching_enforce_at",
+          "every_enforce_at",
+          "grace_days",
+          "revision",
+          "updated_at",
+          "updated_by"
+        ],
+        "title": "GlossaryPolicyRowOut",
+        "type": "object"
+      },
       "GlossaryProposalDecisionOut": {
         "description": "Who approved or rejected the proposal and when, with the rejection reason (null for an\napproval).",
         "properties": {
@@ -35507,6 +35703,362 @@
           }
         ],
         "summary": "Get a version of a rule set that applies at a folder",
+        "tags": [
+          "validation"
+        ]
+      }
+    },
+    "/api/v1/validation/folders/{folder_id}/glossary-policy": {
+      "delete": {
+        "description": "Remove the folder's own switch; switches of folders above still apply. Idempotent.",
+        "operationId": "clear_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Folder Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The caller can read the folder but may not clear its switch"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Folder not found, or not visible to the caller"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The folder is archived (folder-archived)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Authorization or the governance settings are temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Clear a folder's glossary binding switch",
+        "tags": [
+          "validation"
+        ]
+      },
+      "get": {
+        "description": "The folder's own switch and what applies to it from the folder chain.",
+        "operationId": "get_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Folder Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryPolicyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The caller may see the resource but not perform the operation"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Folder not found, or not visible to the caller"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Authorization or the governance settings are temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get a folder's glossary binding switch",
+        "tags": [
+          "validation"
+        ]
+      },
+      "put": {
+        "description": "Turn the switch on or change its level; repeating the current level is a no-op.\n\nTurning a level on stamps its ``enforce_at`` with now plus the governance grace. Strengthening\n``matching`` to ``every`` keeps ``matching_enforce_at``; weakening keeps it too and clears\n``every_enforce_at``.",
+        "operationId": "set_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Folder Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GlossaryPolicyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryPolicyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The caller can read the folder but may not set its switch"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Folder not found, or not visible to the caller"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The folder is archived (folder-archived), or a folder above requires a stronger level (glossary-policy-weaker)"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The body is invalid"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Authorization or the governance settings are temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Set a folder's glossary binding switch",
         "tags": [
           "validation"
         ]

@@ -3082,6 +3082,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/validation/folders/{folder_id}/glossary-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a folder's glossary binding switch
+         * @description The folder's own switch and what applies to it from the folder chain.
+         */
+        get: operations["get_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_get"];
+        /**
+         * Set a folder's glossary binding switch
+         * @description Turn the switch on or change its level; repeating the current level is a no-op.
+         *
+         *     Turning a level on stamps its ``enforce_at`` with now plus the governance grace. Strengthening
+         *     ``matching`` to ``every`` keeps ``matching_enforce_at``; weakening keeps it too and clears
+         *     ``every_enforce_at``.
+         */
+        put: operations["set_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_put"];
+        post?: never;
+        /**
+         * Clear a folder's glossary binding switch
+         * @description Remove the folder's own switch; switches of folders above still apply. Idempotent.
+         */
+        delete: operations["clear_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/validation/folders/{folder_id}/platform-rule-sets/{rule_set_id}/paused": {
         parameters: {
             query?: never;
@@ -5362,6 +5394,90 @@ export interface components {
              * Format: uuid
              */
             version_id: string;
+        };
+        /**
+         * GlossaryPolicyEffectiveOut
+         * @description What applies to the folder: its own row and its ancestors' rows together.
+         */
+        GlossaryPolicyEffectiveOut: {
+            every: components["schemas"]["GlossaryPolicyLevelOut"];
+            matching: components["schemas"]["GlossaryPolicyLevelOut"];
+            /** Mode */
+            mode: ("matching" | "every") | null;
+        };
+        /**
+         * GlossaryPolicyIn
+         * @description The level a folder asks for.
+         */
+        GlossaryPolicyIn: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "matching" | "every";
+        };
+        /**
+         * GlossaryPolicyLevelOut
+         * @description One level of the effective switch.
+         */
+        GlossaryPolicyLevelOut: {
+            /** Active */
+            active: boolean;
+            /** Enforce At */
+            enforce_at: string | null;
+            /** Enforced */
+            enforced: boolean;
+            /** Grace Days */
+            grace_days: number;
+            /** Source Folder Id */
+            source_folder_id: string | null;
+        };
+        /**
+         * GlossaryPolicyOut
+         * @description A folder's switch: its own row (null when it inherits) and the effective levels.
+         */
+        GlossaryPolicyOut: {
+            effective: components["schemas"]["GlossaryPolicyEffectiveOut"];
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            own: components["schemas"]["GlossaryPolicyRowOut"] | null;
+        };
+        /**
+         * GlossaryPolicyRowOut
+         * @description A folder's own stored switch.
+         */
+        GlossaryPolicyRowOut: {
+            /** Every Enforce At */
+            every_enforce_at: string | null;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Grace Days */
+            grace_days: number;
+            /**
+             * Matching Enforce At
+             * Format: date-time
+             */
+            matching_enforce_at: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "matching" | "every";
+            /** Revision */
+            revision: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by: string;
         };
         /**
          * GlossaryProposalDecisionOut
@@ -24895,6 +25011,290 @@ export interface operations {
                 };
             };
             /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryPolicyOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization or the governance settings are temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryPolicyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryPolicyOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller can read the folder but may not set its switch */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The folder is archived (folder-archived), or a folder above requires a stronger level (glossary-policy-weaker) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization or the governance settings are temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    clear_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller can read the folder but may not clear its switch */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The folder is archived (folder-archived) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization or the governance settings are temporarily unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

@@ -216,6 +216,9 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `GET` | `/api/v1/validation/folders/{folder_id}/available-rule-sets` | List the rule sets that apply at a folder | `ruleset:read-published` | yes |
 | `GET` | `/api/v1/validation/folders/{folder_id}/available-rule-sets/{rule_set_id}` | Get a rule set that applies at a folder | `ruleset:read-published` | yes |
 | `GET` | `/api/v1/validation/folders/{folder_id}/available-rule-sets/{rule_set_id}/versions/{version_no}` | Get a version of a rule set that applies at a folder | `ruleset:read-published` | yes |
+| `GET` | `/api/v1/validation/folders/{folder_id}/glossary-policy` | Get a folder's glossary binding switch | `glossary:read-approved` | yes |
+| `PUT` | `/api/v1/validation/folders/{folder_id}/glossary-policy` | Set a folder's glossary binding switch | `glossary:mandate` | yes |
+| `DELETE` | `/api/v1/validation/folders/{folder_id}/glossary-policy` | Clear a folder's glossary binding switch | `glossary:mandate` | yes |
 | `PUT` | `/api/v1/validation/folders/{folder_id}/platform-rule-sets/{rule_set_id}/paused` | Pause or resume a platform rule set | `ruleset:mandate` | yes |
 | `PUT` | `/api/v1/validation/folders/{folder_id}/platform-rule-sets/{rule_set_id}/versions/{version_no}/enforce-at` | Change when a platform rule set version is enforced | `ruleset:mandate` | yes |
 | `POST` | `/api/v1/validation/folders/{folder_id}/platform-rule-sets/{rule_set_id}/versions/{version_no}/enforce-now` | Enforce a platform rule set version now | `ruleset:mandate` | yes |

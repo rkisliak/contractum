@@ -17,6 +17,7 @@ from dc_core.db import make_async_engine, make_session_factory
 from fastapi import FastAPI
 
 from dc_validation.api.folder_usage import internal_router as folder_usage_router
+from dc_validation.api.glossary_policy import router as glossary_policy_router
 from dc_validation.api.impact import internal_router as impact_router
 from dc_validation.api.rulesets import router as rulesets_router
 from dc_validation.api.runs import internal_router
@@ -46,7 +47,7 @@ def create_validation_app(
         version_route=True,  # GET /api/v1/<module>/version (public)
         service="validation",
         settings=settings,
-        routers=[rulesets_router, runs_router],
+        routers=[rulesets_router, runs_router, glossary_policy_router],
         internal_routers=[
             internal_router,
             impact_router,

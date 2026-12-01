@@ -903,6 +903,67 @@ POST /api/v1/glossary/term-matches
   1000 entries, and `major` is a whole number from 1 to 999999. More, or another value, is 422
   `validation-error`.
 
+### Make binding mandatory
+
+By default a column that looks like a glossary term only gets a warning. A folder can make
+binding mandatory with its glossary binding switch:
+
+```text
+PUT /api/v1/validation/folders/{folder_id}/glossary-policy
+{"mode": "matching"}
+```
+
+```json
+{"folder_id": "019b...", "own": {"folder_id": "019b...", "mode": "matching",
+ "matching_enforce_at": "2026-12-16T09:00:00Z", "every_enforce_at": null, "grace_days": 14,
+ "revision": 1, "updated_at": "2026-12-02T09:00:00Z", "updated_by": "local:steward"},
+ "effective": {"mode": "matching",
+   "matching": {"active": true, "enforced": false, "enforce_at": "2026-12-16T09:00:00Z",
+                "grace_days": 14, "source_folder_id": "019b..."},
+   "every": {"active": false, "enforced": false, "enforce_at": null, "grace_days": 0,
+             "source_folder_id": null}}}
+```
+
+- A Data Steward, a Policy Manager or a Global admin sets it. Anyone who may read the folder's
+  approved terms reads it with `GET` on the same path.
+- `matching` asks for a binding on every column whose name equals the name or a synonym of an
+  approved term in the contract's folder or a folder above it. `every` asks for a binding on
+  every column.
+- A column matches only by its exact name. Abbreviation spellings and close spellings never
+  count.
+- The switch applies to the folder and every folder below it, and the strongest level wins. A
+  lower folder may ask for the same or a stronger level. A weaker level answers 409
+  `glossary-policy-weaker`.
+- `DELETE` on the same path removes the folder's own switch. Switches of folders above still
+  apply. Removing a switch that is not there is a 204 too.
+- Every set and every removal is recorded in the audit trail.
+
+The switch warns before it blocks:
+
+- When a level is turned on, it starts in warning mode for the governance grace period (14 days
+  by default). `enforce_at` says when it starts to block.
+- A match created by a newly approved name or synonym gets its own grace period, counted from
+  that approval.
+- Under the switch, a column bound to a term that was never approved blocks too, once the level
+  is enforced.
+
+The names `id`, `name`, `status` and `code` never match on their own. They match only with the
+object around them: a column `id` in the object `customer` matches a term named, or with the
+synonym, "customer id".
+
+To leave a column unbound on purpose, mark it in the contract:
+
+```yaml
+customProperties:
+  - property: glossaryBinding
+    value: intentionallyUnbound
+    description: A technical surrogate key with no business meaning.
+```
+
+The column then gets the `info` finding `glossary-binding-optout` instead of a warning or a
+block. The publish event counts the marked columns. The findings are listed under
+[Validation reports](#validation-reports).
+
 ## Read the audit trail
 
 `GET /api/v1/audit/events` shows who changed, read or was refused what, and when. For example,
@@ -1220,6 +1281,7 @@ mail test returns the same codes as its `outcome`. Each code and what to check i
 | `urn:dc:problem:import-invalid` | 422 | The import file has errors, so nothing was imported. See the row errors. |
 | `urn:dc:problem:import-unreadable` | 422 | The import file cannot be read: not valid CSV or JSON, or a missing, unknown or repeated column. |
 | `urn:dc:problem:abbreviation-exists` | 409 | The abbreviation is already in the built-in list or in the Organization's list. |
+| `urn:dc:problem:glossary-policy-weaker` | 409 | A folder above already requires a stronger glossary binding level. A folder may only make the requirement stricter. |
 
 ## Validation reports
 
@@ -1305,8 +1367,8 @@ Reports also carry a `glossary` section with one row for each column binding, in
 - The section holds ids, versions and states only, never a term's meaning.
 - `ref_facts.terms` counts the bindings per state.
 
-Four `native` findings report on how columns are bound to glossary terms. Two of them depend on a
-folder's switch that makes binding mandatory:
+Four `native` findings report on how columns are bound to glossary terms. Two of them depend on
+the folder's [glossary binding switch](#make-binding-mandatory):
 
 | `rule_key` | Severity | When |
 | --- | --- | --- |
@@ -1317,7 +1379,7 @@ folder's switch that makes binding mandatory:
 
 - `glossary-binding-required` and `glossary-binding-proposed` are in `warn` mode during the grace
   period. In that case `enforce_at` says when they start to block.
-- A blocking one is listed first. The others come after the rule findings, so many of them never
+- A blocking one is listed first. The others come after the rule findings, so they never
   push a rule finding past the findings cap.
 
 To read the report a version was published with, call

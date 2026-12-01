@@ -70,10 +70,11 @@ the engine.
   sites: `PUT /rule-sets/{id}/mandatory` and publishing a version of a mandatory set
   (`publish_rule_set(..., warn_days=)`). Migrations 0006, 0009, 0010 and 0011 keep reading the env
   value. About reports the env default.
-- `src/dc_validation/models.py` (`RuleSet`, `RuleSetVersion`, `ValidationRun`, outbox model),
-  `migrate.py`, `migrations/` (0001 baseline, 0002 rule sets, 0003 mandatory, 0004 validation runs,
-  0005 platform seed, 0006 semantic platform sets, 0007 pause, 0008 folder purge guard, 0009
-  publication platform set, 0010 publication set version 2, 0011 glossary platform set).
+- `src/dc_validation/models.py` (`RuleSet`, `RuleSetVersion`, `ValidationRun`, `GlossaryPolicy`,
+  outbox model), `migrate.py`, `migrations/` (0001 baseline, 0002 rule sets, 0003 mandatory, 0004
+  validation runs, 0005 platform seed, 0006 semantic platform sets, 0007 pause, 0008 folder purge guard, 0009
+  publication platform set, 0010 publication set version 2, 0011 glossary platform set, 0012
+  glossary binding switch `glossary_policy`).
 
 ### Sandbox and report
 
@@ -186,6 +187,9 @@ the engine.
   teams. The routes pass `request.app.state.authorizer_factory(request)`, so identity sees the
   caller's token. Values are tri-state with a `max_refs_per_kind` cap, `unverifiable` never fails
   a rule, and the stored report gets counts only (`report.ref_facts`).
+- Matching keys (MAND-01): `ValidationRunIn.term_keys` (`ValidationTermKeyIn{since}`, keys of 1
+  to `dc_odcs.MAX_MATCH_KEY_CHARS` characters, at most `MAX_TERM_BINDINGS`) ride in the same
+  `_TERM_SLACK` budget as `term_facts`; see "Glossary binding switch".
 - Glossary term facts (BIND-02): `ValidationRunIn.term_facts` (`ValidationTermFactIn`, keys
   `dc_odcs.TERM_FACT_KEY_PATTERN`, at most `MAX_TERM_BINDINGS`; field caps restate contracts'
   `glossary/fields.py`) is carried by `RunRequest` to `facts.term_facts`, which keys `refs.terms`
@@ -194,6 +198,33 @@ the engine.
   `tests/repo/test_term_wire_caps_coupling.py`. The report's `glossary` section
   (`facts.glossary_section`: pointer, term id, major, version, state per binding) and
   `ref_facts.terms` counts carry ids, versions and states only. Batch dry runs send no term facts.
+
+### Glossary binding switch
+
+- `api/glossary_policy.py`: `GET|PUT|DELETE /api/v1/validation/folders/{folder_id}/glossary-policy`
+  (read `glossary:read-approved`, write `glossary:mandate`, so Data Steward, Policy Manager and
+  Global admin). Writes refuse an archived folder (409 `folder-archived`), take a transaction
+  advisory lock per folder and record one `glossary_policy.set` or `glossary_policy.cleared`
+  event. A level weaker than the ancestors' effective one is 409 `glossary-policy-weaker`.
+  Turning a level on stamps its `enforce_at = now + effective_warn_days`; strengthening keeps
+  `matching_enforce_at`; the same mode again is a no-op; `DELETE` without a row is a 204 with no
+  event.
+- Table `glossary_policy` (`models.GlossaryPolicy`, migration 0012): `folder_id` PK, `mode`
+  (`matching|every`), `matching_enforce_at`, `every_enforce_at` (set only for `every`),
+  `grace_days`, `revision`, audit columns.
+- `glossary_policy.py`: the pure `resolve_glossary_policy(rows, now)` (injected clock): per level
+  the earliest `enforce_at` of the chain decides and its row gives `grace_days`; a lower folder
+  only adds a level.
+- `glossary.py`: `load_policy_rows` (the folder and its PDP ancestors, loaded in `execute_run`'s
+  read-only session) and `glossary_findings`, the native findings `glossary-binding-suggested`
+  (warning, no switch), `-required` (blocks once a level asking for it is enforced and, for a
+  match, `since + grace_days` has passed), `-proposed` (a proposed binding under an enforced
+  switch) and `-optout` (info, the `glossaryBinding: intentionallyUnbound` marker). Matches come
+  only from `ValidationRunIn.term_keys` (contracts' approved name and synonym keys of the chain
+  with their `since`, `dc_odcs.column_match_keys` on both sides). Non-blocking native findings
+  are listed after the rule findings (`report.native_finding`, `build_report`).
+- The folder purge deletes the folder's row with no usage or purge key. The switch is
+  independent of the `odcs-glossary` set's ROOT pause and reschedule.
 
 ### Rule impact (batch)
 
@@ -309,6 +340,9 @@ the engine.
   completeness gate); the datacontract-cli oracle is opt-in and never part of the gate.
 - Route policy walker: `validation/tests/unit/test_route_policies.py` (an exact `EXPECTED` table of
   method, path and permission; `min_routes` is its size).
+- Glossary switch: `validation/tests/unit/test_glossary_policy_resolution.py`,
+  `test_glossary_findings.py` and `validation/tests/integration/test_glossary_policy.py` (routes,
+  access, audit, warn then block, purge).
 - Integration stack: `make_stack()` in `validation/tests/integration/conftest.py` runs identity and
   validation in one process (modules need `pytest.mark.asyncio(loop_scope="session")`).
 - Whole repo gate: `bash scripts/ci.sh`.

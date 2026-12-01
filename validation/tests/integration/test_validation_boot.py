@@ -42,6 +42,7 @@ def test_upgrade_creates_the_outbox_the_rule_set_tables_and_the_validation_versi
         "rule_set",
         "rule_set_version",
         "validation_run",
+        "glossary_policy",
     }
     assert "ix_outbox_unpublished" in _indexes(fresh_db_url)
 

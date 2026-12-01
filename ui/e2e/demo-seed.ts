@@ -10,6 +10,10 @@
 //         "Customer number") and the approved term "Order total" with a breaking change waiting
 //         for review (the unit EUR), which the review queue and review page show, and the
 //         Acme abbreviation "rmt" for "remittance" on the Abbreviations tab
+//   Glossary terms besides those at Acme above, all approved: "Country code" and "Currency
+//         code" company-wide at ROOT, "Merchant ID" and "Payment method" at Acme, "Booking date"
+//         at Ledger, and "Chargeback rate" at Fraud, which a Ledger member never sees (a sibling
+//         Team's term)
 //   Fraud: card demo-analytics-team pinned to Orders 1.0.0
 //   Identities: local user demo-alice in the Acme group acme-data-engineers, the Acme service
 //   account acme-pipeline, and the fake directory's Entra user Alice and service principal
@@ -359,6 +363,124 @@ async function ensureReviewProposal(
   });
 }
 
+/** The company-wide term every signed-in reader sees (scope "Company-wide"). */
+export const DEMO_ROOT_TERM = "Country code";
+
+const COUNTRY_CODE_CONTENT = {
+  name: DEMO_ROOT_TERM,
+  meaning:
+    "The country a record belongs to, as a two-letter ISO 3166-1 alpha-2 code.",
+  synonyms: ["Country"],
+  examples: ["DE"],
+  logical_type: "string",
+  format: "ISO 3166-1 alpha-2",
+  classification: "public",
+  pii: false,
+} as const;
+
+/** More of the demo vocabulary, so the Terms list reads like a real glossary. */
+const MORE_DEMO_TERMS = {
+  root: [
+    {
+      name: "Currency code",
+      meaning:
+        "The currency of an amount, as a three-letter ISO 4217 code such as EUR.",
+      synonyms: ["Currency"],
+      examples: ["EUR"],
+      logical_type: "string",
+      format: "ISO 4217",
+      classification: "public",
+      pii: false,
+    },
+  ],
+  acme: [
+    {
+      name: "Merchant ID",
+      meaning:
+        "The number the acquirer gives one merchant, the same in every payment system.",
+      synonyms: ["Merchant number"],
+      examples: ["M-004211"],
+      logical_type: "string",
+      format: "M-NNNNNN",
+      classification: "internal",
+      pii: false,
+    },
+    {
+      name: "Payment method",
+      meaning:
+        "How the customer paid for an order: card, bank transfer, wallet or invoice.",
+      synonyms: ["Payment type"],
+      examples: ["card"],
+      logical_type: "string",
+      classification: "internal",
+      pii: false,
+    },
+  ],
+  ledger: [
+    {
+      name: "Booking date",
+      meaning:
+        "The day an order was booked in the ledger, in the company's reporting time zone.",
+      synonyms: ["Posting date"],
+      examples: ["2026-11-30"],
+      logical_type: "date",
+      format: "yyyy-MM-dd",
+      classification: "internal",
+      pii: false,
+    },
+  ],
+} as const;
+
+/** The Fraud Team's own term: Ledger, its sibling, never sees it. */
+export const DEMO_SIBLING_TERM = "Chargeback rate";
+
+const CHARGEBACK_RATE_CONTENT = {
+  name: DEMO_SIBLING_TERM,
+  meaning:
+    "The share of settled card payments that customers disputed within 120 days.",
+  synonyms: ["Dispute rate"],
+  examples: ["0.4"],
+  logical_type: "number",
+  unit: "percent",
+  classification: "confidential",
+  pii: false,
+} as const;
+
+/**
+ * An approved term with one version in `folderId`, proposed and approved by the seeding admin (a
+ * Global admin's own approval is allowed and flagged). A run stopped between the two steps is
+ * finished by approving the waiting proposal.
+ */
+async function ensureApprovedTerm(
+  api: Client,
+  folderId: string,
+  content: { name: string } & Record<string, unknown>,
+): Promise<void> {
+  const terms = await api.all<TermRow>(
+    `glossary/terms?folder_id=${folderId}&state=any`,
+  );
+  const found = terms.find((t) => t.name === content.name);
+  if (found?.state === "approved") return;
+  let proposalId: string | undefined;
+  if (found) {
+    const term = await api.get<{ proposal: { id: string } | null }>(
+      `glossary/terms/${found.id}`,
+    );
+    proposalId = term.proposal?.id;
+  } else {
+    const me = await api.get<{ principal_id: string }>("identity/me");
+    const created = await api.post(`glossary/folders/${folderId}/terms`, {
+      json: { ...content, owner: { type: "user", id: me.principal_id } },
+    });
+    proposalId = (created.body as { proposal: { id: string } }).proposal.id;
+  }
+  if (proposalId === undefined)
+    throw new Error(
+      `demo seed: term ${content.name} is ${found?.state ?? "?"}`,
+    );
+  await api.post(`glossary/proposals/${proposalId}/approve`, { json: {} });
+}
+
 /** Acme's own abbreviation, so the Abbreviations tab has an Organization row to remove. */
 export const DEMO_ABBREVIATION = { abbr: "rmt", expansion: "remittance" };
 
@@ -481,6 +603,15 @@ export async function ensureDemoData(
   await ensureTerm(api, acme.id);
   await ensureReviewProposal(api, acme.id);
   await ensureAbbreviation(api, acme.id);
+  await ensureApprovedTerm(api, root.id, COUNTRY_CODE_CONTENT);
+  await ensureApprovedTerm(api, fraud.id, CHARGEBACK_RATE_CONTENT);
+  for (const [folderId, terms] of [
+    [root.id, MORE_DEMO_TERMS.root],
+    [acme.id, MORE_DEMO_TERMS.acme],
+    [ledger.id, MORE_DEMO_TERMS.ledger],
+  ] as const)
+    for (const content of terms)
+      await ensureApprovedTerm(api, folderId, content);
   await ensureCard(api, fraud.id, ordersId);
   // Last: once mandatory, the set warns on every later publish under Acme.
   await ensureRuleSet(api, acme.id);

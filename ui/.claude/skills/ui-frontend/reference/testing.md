@@ -57,6 +57,7 @@ Read this before you write or change a UI test. The commands are in `ui/CLAUDE.m
   three-rule `acme-baseline` set, the "Acme batch table" template, the glossary terms "Customer
   ID" (1.0 and 1.1) and "Order total" with a breaking change waiting for review (`Demo.proposal`,
   the review page's version id; an approved one is followed by a new proposal on the next run),
+  the company-wide term "Country code" and the Fraud Team's term "Chargeback rate",
   the demo-analytics-team card,
   demo-alice, the acme-data-engineers group, the acme-pipeline service account, and the Entra
   Alice and "Demo pipeline" registrations.
@@ -88,19 +89,29 @@ Read this before you write or change a UI test. The commands are in `ui/CLAUDE.m
   and tab gets an h1, no ProblemAlert, no console, page or API error, and axe; plus real writes
   across areas. `cleanupJourneyTeams` (in `beforeAll` and `afterAll`) archives the cards,
   soft-deletes the contracts and archives every "Journey ..." team under Acme > Payments.
-- `e2e/non-admin-journey.spec.ts` runs the same checks as three personas, and no API error is
+- `e2e/non-admin-journey.spec.ts` runs the same checks as four personas, and no API error is
   allow-listed:
   - the Ledger Team editor `ledger-editor` (through the group `demo-ledger-editors`);
   - the Team reader `ledger-reader` (direct grant);
   - the consumer `ledger-subscriber` (direct `consumer` grant: published reads plus
-    `card:create`).
+    `card:create`);
+  - the Acme Data steward `acme-steward` (`data_steward` at Acme: the Review queue too).
 
   Admin-only navigation must be absent, and "Your access" stays collapsed until "See details".
+  Each walk includes the Glossary: the list and its tabs, the demo term and its tabs, and the
+  propose form, the change form and the review pages where the persona's links lead.
   The "subscriber flow" creates a card in Ledger as the consumer, subscribes it to the published
   Orders version, finds it listed and archives it. Leftover "Subscriber journey ..." cards are
   archived as admin before and after. The layout audit also runs the editor's and the
   subscriber's pages.
 
+- `e2e/glossary.spec.ts`: the Glossary as people use it, in order on one run token. The editor
+  finds "Customer ID" from a typo and proposes a term; the steward sees the Review queue pill,
+  proposes a similar term (the form warns), approves the editor's proposal, finds its own blocked
+  ("another data steward must approve it") and withdraws it; the reader sees the company-wide
+  "Country code" and the Acme terms but never the Fraud Team's "Chargeback rate" (a 404 page); the
+  Global admin approves its own proposal with "Approve and flag" and sees Self-approved. Leftover
+  "Journey ..." terms are deprecated or rejected through the API before and after.
 - `e2e/session-switch.spec.ts`: users switching in one tab (reader to admin, admin to reader,
   editor to subscriber, subscriber to admin). Each signs out through the account menu, signs in
   as the next user and checks the same pages with no ProblemAlert or API error and the next

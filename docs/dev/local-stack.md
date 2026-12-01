@@ -131,10 +131,11 @@ It creates these users, each with a role on one folder:
 | `ledger-subscriber` | Consumer | `acme/payments/ledger` |
 | `acme-org-admin` | Org admin | `acme` |
 | `acme-policy-manager` | Policy Manager | `acme` |
+| `acme-steward` | Data steward | `acme` |
 | `sessions-user` | Team reader | `acme/payments/ledger` |
 
-Their passwords are in `ui/e2e/personas.ts`. The demo data, such as the `Orders` contract and the
-`acme-baseline` rule set, comes from `ui/e2e/demo-seed.ts`. Each run creates only what is
+Their passwords are in `ui/e2e/personas.ts`. The demo data, such as the `Orders` contract, the
+`acme-baseline` rule set and the glossary terms, comes from `ui/e2e/demo-seed.ts`. Each run creates only what is
 missing. Sign in as a demo user on the same **Sign in** page as `admin`.
 
 ## Run the tests

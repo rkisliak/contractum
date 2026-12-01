@@ -1187,6 +1187,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/glossary/proposals/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a glossary proposal for review
+         * @description A proposal with the version it changes, the server's verdict, the flags, similar terms
+         *     you can see, the decision once made, and whether you may approve or reject it. You need to
+         *     be allowed to read proposals in the term's folder: editors, admins and Data Stewards there.
+         */
+        get: operations["get_glossary_proposal_api_v1_glossary_proposals__version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/glossary/proposals/{version_id}/approve": {
         parameters: {
             query?: never;
@@ -1244,6 +1266,50 @@ export interface paths {
          *     becomes withdrawn and can be proposed again; a change frees the term for a new proposal.
          */
         post: operations["withdraw_glossary_proposal_api_v1_glossary_proposals__version_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/review-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the glossary proposals you may decide
+         * @description Pending proposals in the folders where you may approve, oldest first. Your own proposals
+         *     appear only where you may approve them too (a Global admin), flagged ``own``. A proposal
+         *     that lowers the classification appears flagged, even where only a Global admin may approve
+         *     it, because you may still reject it.
+         */
+        get: operations["list_glossary_review_queue_api_v1_glossary_review_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/review-queue/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count the glossary proposals you may decide, up to 100
+         * @description The number of proposals in your review queue, at most 100: the count behind the
+         *     navigation badge. It counts only proposals you may decide.
+         */
+        get: operations["glossary_review_queue_summary_api_v1_glossary_review_queue_summary_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4703,6 +4769,71 @@ export interface components {
             version_id: string;
         };
         /**
+         * GlossaryProposalDecisionOut
+         * @description Who approved or rejected the proposal and when, with the rejection reason (null for an
+         *     approval).
+         */
+        GlossaryProposalDecisionOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** By */
+            by: string;
+            /** Reason */
+            reason: string | null;
+        };
+        /**
+         * GlossaryProposalDetailOut
+         * @description Everything the review page shows, from one access-checked read.
+         *
+         *     ``base`` is the approved version the proposal changes (null for a new term), so the page can
+         *     show the difference. ``computed_change`` and ``reason_codes`` are the server's verdict.
+         *     ``near_duplicates`` lists up to 5 terms you can see whose name resembles the proposal's.
+         *     ``decision`` is set once the proposal was approved or rejected (a withdrawn proposal has
+         *     none). ``can_approve`` and ``can_reject`` say what you may do now; ``approve_blocked_reason``
+         *     says why you may not approve: ``own`` (your own proposal; only a Global admin approves their
+         *     own) or ``downgrade`` (it lowers the classification; only a Global admin approves that, and
+         *     you may still reject it). They are hints: approving and rejecting check everything again.
+         */
+        GlossaryProposalDetailOut: {
+            /** Approve Blocked Reason */
+            approve_blocked_reason: ("own" | "downgrade") | null;
+            base: components["schemas"]["GlossaryTermVersionOut"] | null;
+            /** Can Approve */
+            can_approve: boolean;
+            /** Can Reject */
+            can_reject: boolean;
+            /** Computed Change */
+            computed_change: string;
+            decision: components["schemas"]["GlossaryProposalDecisionOut"] | null;
+            flags: components["schemas"]["GlossaryProposalFlagsOut"];
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Near Duplicates */
+            near_duplicates: components["schemas"]["GlossarySimilarItemOut"][];
+            proposal: components["schemas"]["GlossaryTermVersionOut"];
+            /** Reason Codes */
+            reason_codes: string[];
+            /** State */
+            state: string;
+        };
+        /**
+         * GlossaryProposalFlagsOut
+         * @description ``own``: you made the proposal. ``classification_lowered``: it lowers the classification
+         *     level or turns PII from yes to no, so only a Global admin may approve it.
+         */
+        GlossaryProposalFlagsOut: {
+            /** Classification Lowered */
+            classification_lowered: boolean;
+            /** Own */
+            own: boolean;
+        };
+        /**
          * GlossaryRejectIn
          * @description Why the proposal is rejected (1 to 1000 characters). The proposer sees it on the version;
          *     the audit event never carries it.
@@ -4725,6 +4856,62 @@ export interface components {
             name: string;
             /** State */
             state: string;
+        };
+        /**
+         * GlossaryReviewQueueItemOut
+         * @description A proposal waiting for your decision. ``base_version`` is the approved version it changes
+         *     (null for a new term); ``version`` is its provisional number.
+         */
+        GlossaryReviewQueueItemOut: {
+            /** Base Version */
+            base_version: string | null;
+            /** Computed Change */
+            computed_change: string;
+            flags: components["schemas"]["GlossaryProposalFlagsOut"];
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Proposed At
+             * Format: date-time
+             */
+            proposed_at: string;
+            /** Proposed By */
+            proposed_by: string;
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+            /** Version */
+            version: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * GlossaryReviewQueueOut
+         * @description A page of the proposals you may decide, oldest first. There is no total or count.
+         */
+        GlossaryReviewQueueOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryReviewQueueItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryReviewQueueSummaryOut
+         * @description How many proposals wait for your decision, counted up to 100 and never beyond.
+         */
+        GlossaryReviewQueueSummaryOut: {
+            /** Pending */
+            pending: number;
         };
         /**
          * GlossarySimilarItemOut
@@ -13662,6 +13849,91 @@ export interface operations {
             };
         };
     };
+    get_glossary_proposal_api_v1_glossary_proposals__version_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryProposalDetailOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Proposal not found, or the caller may not read proposals there */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     approve_glossary_proposal_api_v1_glossary_proposals__version_id__approve_post: {
         parameters: {
             query?: never;
@@ -13960,6 +14232,148 @@ export interface operations {
                 };
             };
             /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_review_queue_api_v1_glossary_review_queue_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryReviewQueueOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid limit or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    glossary_review_queue_summary_api_v1_glossary_review_queue_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryReviewQueueSummaryOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

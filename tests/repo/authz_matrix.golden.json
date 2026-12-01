@@ -1670,6 +1670,32 @@
   "target": "folder",
   "targets": "org_a/team_a/team_b"
  },
+ "get_glossary_proposal_api_v1_glossary_proposals__version_id__get": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "GET",
+  "no_grant": "200",
+  "path": "/api/v1/glossary/proposals/{version_id}",
+  "permission": "glossary:list",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "200",
+   "data_steward": "200",
+   "global_admin": "200",
+   "global_reader": "200",
+   "notifier": "200",
+   "org_admin": "200",
+   "org_reader": "200",
+   "policy_manager": "200",
+   "project_admin": "200",
+   "project_editor": "200",
+   "team_admin": "200",
+   "team_editor": "200",
+   "team_reader": "200"
+  },
+  "target": "principal",
+  "targets": "none"
+ },
  "get_glossary_term_api_v1_glossary_terms__term_id__get": {
   "allow_restricted": false,
   "anonymous": "401",
@@ -2060,6 +2086,32 @@
    "team_reader": "403"
   },
   "target": "root",
+  "targets": "none"
+ },
+ "glossary_review_queue_summary_api_v1_glossary_review_queue_summary_get": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "GET",
+  "no_grant": "200",
+  "path": "/api/v1/glossary/review-queue/summary",
+  "permission": "glossary:list",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "200",
+   "data_steward": "200",
+   "global_admin": "200",
+   "global_reader": "200",
+   "notifier": "200",
+   "org_admin": "200",
+   "org_reader": "200",
+   "policy_manager": "200",
+   "project_admin": "200",
+   "project_editor": "200",
+   "team_admin": "200",
+   "team_editor": "200",
+   "team_reader": "200"
+  },
+  "target": "principal",
   "targets": "none"
  },
  "grantable_groups_api_v1_identity_folders__folder_id__grantable_groups_get": {
@@ -2511,6 +2563,32 @@
   "no_grant": "200",
   "path": "/api/v1/identity/folders",
   "permission": "folder:list",
+  "restricted_global_admin": "403",
+  "roles": {
+   "consumer": "200",
+   "data_steward": "200",
+   "global_admin": "200",
+   "global_reader": "200",
+   "notifier": "200",
+   "org_admin": "200",
+   "org_reader": "200",
+   "policy_manager": "200",
+   "project_admin": "200",
+   "project_editor": "200",
+   "team_admin": "200",
+   "team_editor": "200",
+   "team_reader": "200"
+  },
+  "target": "principal",
+  "targets": "none"
+ },
+ "list_glossary_review_queue_api_v1_glossary_review_queue_get": {
+  "allow_restricted": false,
+  "anonymous": "401",
+  "method": "GET",
+  "no_grant": "200",
+  "path": "/api/v1/glossary/review-queue",
+  "permission": "glossary:list",
   "restricted_global_admin": "403",
   "roles": {
    "consumer": "200",

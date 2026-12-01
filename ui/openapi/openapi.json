@@ -3657,6 +3657,154 @@
         "title": "GlossaryPendingProposalOut",
         "type": "object"
       },
+      "GlossaryProposalDecisionOut": {
+        "description": "Who approved or rejected the proposal and when, with the rejection reason (null for an\napproval).",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "by",
+          "at",
+          "reason"
+        ],
+        "title": "GlossaryProposalDecisionOut",
+        "type": "object"
+      },
+      "GlossaryProposalDetailOut": {
+        "description": "Everything the review page shows, from one access-checked read.\n\n``base`` is the approved version the proposal changes (null for a new term), so the page can\nshow the difference. ``computed_change`` and ``reason_codes`` are the server's verdict.\n``near_duplicates`` lists up to 5 terms you can see whose name resembles the proposal's.\n``decision`` is set once the proposal was approved or rejected (a withdrawn proposal has\nnone). ``can_approve`` and ``can_reject`` say what you may do now; ``approve_blocked_reason``\nsays why you may not approve: ``own`` (your own proposal; only a Global admin approves their\nown) or ``downgrade`` (it lowers the classification; only a Global admin approves that, and\nyou may still reject it). They are hints: approving and rejecting check everything again.",
+        "properties": {
+          "approve_blocked_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "own",
+                  "downgrade"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approve Blocked Reason"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GlossaryTermVersionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_approve": {
+            "title": "Can Approve",
+            "type": "boolean"
+          },
+          "can_reject": {
+            "title": "Can Reject",
+            "type": "boolean"
+          },
+          "computed_change": {
+            "title": "Computed Change",
+            "type": "string"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GlossaryProposalDecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flags": {
+            "$ref": "#/components/schemas/GlossaryProposalFlagsOut"
+          },
+          "folder_id": {
+            "format": "uuid",
+            "title": "Folder Id",
+            "type": "string"
+          },
+          "near_duplicates": {
+            "items": {
+              "$ref": "#/components/schemas/GlossarySimilarItemOut"
+            },
+            "title": "Near Duplicates",
+            "type": "array"
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/GlossaryTermVersionOut"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposal",
+          "base",
+          "folder_id",
+          "state",
+          "computed_change",
+          "reason_codes",
+          "flags",
+          "near_duplicates",
+          "decision",
+          "can_approve",
+          "can_reject",
+          "approve_blocked_reason"
+        ],
+        "title": "GlossaryProposalDetailOut",
+        "type": "object"
+      },
+      "GlossaryProposalFlagsOut": {
+        "description": "``own``: you made the proposal. ``classification_lowered``: it lowers the classification\nlevel or turns PII from yes to no, so only a Global admin may approve it.",
+        "properties": {
+          "classification_lowered": {
+            "title": "Classification Lowered",
+            "type": "boolean"
+          },
+          "own": {
+            "title": "Own",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "own",
+          "classification_lowered"
+        ],
+        "title": "GlossaryProposalFlagsOut",
+        "type": "object"
+      },
       "GlossaryRejectIn": {
         "additionalProperties": false,
         "description": "Why the proposal is rejected (1 to 1000 characters). The proposer sees it on the version;\nthe audit event never carries it.",
@@ -3697,6 +3845,120 @@
           "state"
         ],
         "title": "GlossaryRelatedTermOut",
+        "type": "object"
+      },
+      "GlossaryReviewQueueItemOut": {
+        "description": "A proposal waiting for your decision. ``base_version`` is the approved version it changes\n(null for a new term); ``version`` is its provisional number.",
+        "properties": {
+          "base_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version"
+          },
+          "computed_change": {
+            "title": "Computed Change",
+            "type": "string"
+          },
+          "flags": {
+            "$ref": "#/components/schemas/GlossaryProposalFlagsOut"
+          },
+          "folder_id": {
+            "format": "uuid",
+            "title": "Folder Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "proposed_at": {
+            "format": "date-time",
+            "title": "Proposed At",
+            "type": "string"
+          },
+          "proposed_by": {
+            "title": "Proposed By",
+            "type": "string"
+          },
+          "term_id": {
+            "format": "uuid",
+            "title": "Term Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version_id",
+          "term_id",
+          "name",
+          "version",
+          "base_version",
+          "computed_change",
+          "flags",
+          "folder_id",
+          "proposed_by",
+          "proposed_at"
+        ],
+        "title": "GlossaryReviewQueueItemOut",
+        "type": "object"
+      },
+      "GlossaryReviewQueueOut": {
+        "description": "A page of the proposals you may decide, oldest first. There is no total or count.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GlossaryReviewQueueItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "GlossaryReviewQueueOut",
+        "type": "object"
+      },
+      "GlossaryReviewQueueSummaryOut": {
+        "description": "How many proposals wait for your decision, counted up to 100 and never beyond.",
+        "properties": {
+          "pending": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Pending",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pending"
+        ],
+        "title": "GlossaryReviewQueueSummaryOut",
         "type": "object"
       },
       "GlossarySimilarItemOut": {
@@ -20116,6 +20378,115 @@
         ]
       }
     },
+    "/api/v1/glossary/proposals/{version_id}": {
+      "get": {
+        "description": "A proposal with the version it changes, the server's verdict, the flags, similar terms\nyou can see, the decision once made, and whether you may approve or reject it. You need to\nbe allowed to read proposals in the term's folder: editors, admins and Data Stewards there.",
+        "operationId": "get_glossary_proposal_api_v1_glossary_proposals__version_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryProposalDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The caller may see the resource but not perform the operation"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Proposal not found, or the caller may not read proposals there"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Authorization is temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get a glossary proposal for review",
+        "tags": [
+          "glossary"
+        ]
+      }
+    },
     "/api/v1/glossary/proposals/{version_id}/approve": {
       "post": {
         "description": "Approve a pending proposal: the first approval makes the term version 1.0, a change gets\nthe next minor or major number.",
@@ -20515,6 +20886,201 @@
           }
         ],
         "summary": "Withdraw your own glossary term proposal",
+        "tags": [
+          "glossary"
+        ]
+      }
+    },
+    "/api/v1/glossary/review-queue": {
+      "get": {
+        "description": "Pending proposals in the folders where you may approve, oldest first. Your own proposals\nappear only where you may approve them too (a Global admin), flagged ``own``. A proposal\nthat lowers the classification appears flagged, even where only a Global admin may approve\nit, because you may still reject it.",
+        "operationId": "list_glossary_review_queue_api_v1_glossary_review_queue_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryReviewQueueOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The caller may see the resource but not perform the operation"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid limit or cursor"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Authorization is temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the glossary proposals you may decide",
+        "tags": [
+          "glossary"
+        ]
+      }
+    },
+    "/api/v1/glossary/review-queue/summary": {
+      "get": {
+        "description": "The number of proposals in your review queue, at most 100: the count behind the\nnavigation badge. It counts only proposals you may decide.",
+        "operationId": "glossary_review_queue_summary_api_v1_glossary_review_queue_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryReviewQueueSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad request (for example an encoded slash or NUL in the path)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The caller may see the resource but not perform the operation"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Authorization is temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Count the glossary proposals you may decide, up to 100",
         "tags": [
           "glossary"
         ]

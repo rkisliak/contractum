@@ -14,6 +14,9 @@ from types import MappingProxyType
 TERM_AGGREGATE = "glossary_term"
 IMPORT_AGGREGATE = "glossary_import"
 ABBREVIATION_AGGREGATE = "glossary_abbreviation"
+# The key of a glossary import event's ``after`` that lists the created term ids (as text). A
+# term's history (``glossary.history``) finds the import that created it by this key.
+IMPORT_TERM_IDS_KEY = "term_ids"
 
 TERM_PROPOSED = "glossary_term.proposed"
 VERSION_PROPOSED = "glossary_term.version_proposed"

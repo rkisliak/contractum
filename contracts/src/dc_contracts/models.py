@@ -412,9 +412,27 @@ class TemplateVersion(ContractsBase, AuditColumnsMixin):
 
 
 class OutboxEvent(OutboxMixin, ContractsBase):
+    """Contracts' transactional outbox. Rows are kept after the relay publishes them.
+
+    The two glossary indexes serve a term's history (``dc_contracts.glossary.history``): the
+    term's own events by ``aggregate_id``, and the import events whose ``after`` lists the term id.
+    """
+
     __tablename__ = "outbox"
     __table_args__ = (
         Index("ix_outbox_unpublished", "id", postgresql_where=text("published_at IS NULL")),
+        Index(
+            "ix_outbox_glossary_term_history",
+            "aggregate_id",
+            "id",
+            postgresql_where=text("aggregate_type = 'glossary_term'"),
+        ),
+        Index(
+            "ix_outbox_glossary_import_term_ids",
+            text("(after -> 'term_ids')"),
+            postgresql_using="gin",
+            postgresql_where=text("aggregate_type = 'glossary_import'"),
+        ),
     )
 
 

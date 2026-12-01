@@ -12,6 +12,12 @@ an unknown one, recorded as a refusal by identity.
 ``GET /terms`` lists and searches the terms the caller may see (``dc_contracts.glossary.search``):
 trimmed in SQL by the same visibility rule, in keyset pages, with no total or count.
 
+``GET /terms/{term_id}/versions`` and ``GET /terms/{term_id}/history`` feed the term page's tabs
+(``dc_contracts.glossary.history``). The versions list follows the visibility rule and adds the
+unreleased versions only where the caller may read proposals. The history reads contracts' own
+outbox rows through an allow-list and needs ``glossary:read`` at the term's folder; anyone else
+gets the 404, recorded as a refusal.
+
 ``/terms/{term_id}/versions/{ref}`` is the stable address a contract keeps. ``ref`` is ``<major>``
 (the newest approved minor of that major) or ``<major>.<minor>``; anything else is the 404.
 """
@@ -43,6 +49,7 @@ from pydantic import (
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dc_contracts.glossary import history
 from dc_contracts.glossary.compat import ChangeType
 from dc_contracts.glossary.matcher import NearDuplicateReason, similar_terms
 from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermVersion
@@ -80,6 +87,7 @@ from dc_contracts.glossary.service import (
     withdraw_proposal,
 )
 from dc_contracts.glossary.visibility import (
+    READ,
     READ_APPROVED,
     can_read_proposals,
     decisive_permission,
@@ -347,6 +355,56 @@ class GlossaryTermListOut(BaseModel):
     letters: list[str]
 
 
+class GlossaryTermVersionListItemOut(GlossaryTermVersionOut):
+    """One version in a term's version list. ``decision_reason`` is the rejection reason of a
+    rejected version (listed only for callers who may read proposals in the term's folder)."""
+
+    decision_reason: str | None
+
+
+class GlossaryTermVersionListOut(BaseModel):
+    """A page of a term's versions, newest first. There is no total or count."""
+
+    items: list[GlossaryTermVersionListItemOut]
+    next_cursor: str | None
+
+
+class GlossaryHistoryActorOut(BaseModel):
+    """Who made the change: a principal type and id."""
+
+    type: str
+    id: str
+
+
+class GlossaryTermHistoryItemOut(BaseModel):
+    """One change of a term, from contracts' own audit outbox. Only these fields are shown;
+    meaning, examples, synonyms, allowed values and reasons never are. A field the event does
+    not carry is null (or empty)."""
+
+    id: uuid.UUID
+    occurred_at: datetime
+    action: str
+    actor: GlossaryHistoryActorOut
+    version: str | None
+    version_state: str | None
+    term_state: str | None
+    change_type: str | None
+    classification: str | None
+    pii: bool | None
+    self_approved: bool | None
+    classification_lowered: bool | None
+    changed_fields: list[str]
+    replaced_by_term_id: uuid.UUID | None
+    review_by: date | None
+
+
+class GlossaryTermHistoryOut(BaseModel):
+    """A page of a term's changes, newest first. There is no total or count."""
+
+    items: list[GlossaryTermHistoryItemOut]
+    next_cursor: str | None
+
+
 def _list_item(hit: TermHit, today: date) -> GlossaryTermListItemOut:
     term = hit.term
     matched = (
@@ -403,6 +461,35 @@ def _version_out(term: GlossaryTerm, version: GlossaryTermVersion) -> GlossaryTe
         self_approved=version.self_approved,
         classification_lowered=version.classification_lowered,
         stable_url=stable_url(term.id, version.major) if released else None,
+    )
+
+
+def _version_list_item(
+    term: GlossaryTerm, version: GlossaryTermVersion
+) -> GlossaryTermVersionListItemOut:
+    return GlossaryTermVersionListItemOut(
+        **_version_out(term, version).model_dump(), decision_reason=version.decision_reason
+    )
+
+
+def _history_item(entry: history.HistoryEntry) -> GlossaryTermHistoryItemOut:
+    numbered = entry.major is not None and entry.minor is not None
+    return GlossaryTermHistoryItemOut(
+        id=entry.event_id,
+        occurred_at=entry.occurred_at,
+        action=entry.action,
+        actor=GlossaryHistoryActorOut(type=entry.actor_type, id=entry.actor_id),
+        version=f"{entry.major}.{entry.minor}" if numbered else None,
+        version_state=entry.version_state,
+        term_state=entry.term_state,
+        change_type=entry.change_type,
+        classification=entry.classification,
+        pii=entry.pii,
+        self_approved=entry.self_approved,
+        classification_lowered=entry.classification_lowered,
+        changed_fields=list(entry.changed_fields),
+        replaced_by_term_id=entry.replaced_by_term_id,
+        review_by=entry.review_by,
     )
 
 
@@ -922,6 +1009,72 @@ async def get_glossary_term(
     latest = await load_version(session, term.latest_version_id) if reads_proposals else None
     proposal = latest if latest is not None and latest.state == "proposed" else None
     return _term_out(term, current, proposal)
+
+
+@router.get(
+    "/terms/{term_id}/versions",
+    summary="List the versions of a glossary term",
+    response_model=GlossaryTermVersionListOut,
+    dependencies=[require("glossary:list")],
+    responses={
+        404: {"description": "Term not found, or not visible to the caller"},
+        422: {"description": "Invalid limit or cursor"},
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def list_glossary_term_versions(
+    term_id: uuid.UUID,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+    limit: Annotated[int, Query(ge=1, le=history.MAX_LIMIT)] = history.DEFAULT_LIMIT,
+    cursor: Annotated[str | None, Query(max_length=history.MAX_CURSOR_CHARS)] = None,
+) -> GlossaryTermVersionListOut:
+    """The versions of a term you may see, newest first: the approved and superseded ones, and,
+    where you may read proposals, the proposed, rejected and withdrawn ones with the rejection
+    reason."""
+    term, reads_proposals = await _visible_term(request, session, term_id)
+    page = await history.term_versions(
+        session, term.id, include_unreleased=reads_proposals, limit=limit, cursor=cursor
+    )
+    return GlossaryTermVersionListOut(
+        items=[_version_list_item(term, version) for version in page.items],
+        next_cursor=page.next_cursor,
+    )
+
+
+@router.get(
+    "/terms/{term_id}/history",
+    summary="List the changes of a glossary term",
+    response_model=GlossaryTermHistoryOut,
+    dependencies=[require("glossary:list")],
+    responses={
+        404: {"description": "Term not found, or the caller may not read its proposals"},
+        422: {"description": "Invalid limit or cursor"},
+        503: {"description": "Authorization is temporarily unavailable"},
+    },
+)
+async def list_glossary_term_history(
+    term_id: uuid.UUID,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+    limit: Annotated[int, Query(ge=1, le=history.MAX_LIMIT)] = history.DEFAULT_LIMIT,
+    cursor: Annotated[str | None, Query(max_length=history.MAX_CURSOR_CHARS)] = None,
+) -> GlossaryTermHistoryOut:
+    """Who changed the term and when, newest first, for callers who may read proposals in the
+    term's folder: the action, the version, the change type, the flags and the names of the
+    changed fields. Never the meaning, examples, synonyms, allowed values or reasons."""
+    term = (
+        await session.execute(select(GlossaryTerm).where(GlossaryTerm.id == term_id))
+    ).scalar_one_or_none()
+    if term is None:
+        raise not_found()
+    scopes = await load_term_scopes(request)
+    if not can_read_proposals(term, scopes):
+        raise await recorded_refusal(request, READ, term.folder_id)
+    page = await history.term_history(session, term.id, limit=limit, cursor=cursor)
+    return GlossaryTermHistoryOut(
+        items=[_history_item(entry) for entry in page.items], next_cursor=page.next_cursor
+    )
 
 
 @router.get(

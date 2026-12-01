@@ -1372,6 +1372,27 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     major, or `<major>.<minor>`, in canonical numbers.
   - Any other `ref`, and a version that was never approved, is the uniform 404.
   - This is the stable address a contract keeps (`stable_url` in every answer).
+- `GET /api/v1/glossary/terms/{term_id}/versions`
+  - The same policy and visibility as the term read; a hidden term is the same recorded 404.
+  - Lists the approved and superseded versions, newest first. A caller who may read proposals in
+    the term's folder also gets the proposed, rejected and withdrawn versions.
+  - Each item is a full version with `decision_reason`: the rejection reason on a rejected
+    version, else null.
+  - `limit` (1 to 100, default 50) and `cursor`. A changed cursor is 422. The answer is
+    `{items, next_cursor}`, with no total.
+- `GET /api/v1/glossary/terms/{term_id}/history`
+  - Checked at the principal level (`glossary:list`), then `glossary:read` at the term's folder.
+    Editors, admins and Data Stewards of the folder hold it. Every other caller gets the 404 of
+    an unknown term, and identity records the refusal under `glossary:read`.
+  - Reads contracts' own outbox rows of the term, and of the glossary imports that list it,
+    newest first. It does not call the audit service.
+  - Each item is `{id, occurred_at, action, actor {type, id}, version, version_state,
+    term_state, change_type, classification, pii, self_approved, classification_lowered,
+    changed_fields, replaced_by_term_id, review_by}`. These fields come from an allow-list, and
+    a field the event does not carry is null or empty. Meaning, examples, synonyms, allowed
+    values and reasons never appear.
+  - `limit` (1 to 100, default 50) and `cursor`. A changed cursor is 422. The answer is
+    `{items, next_cursor}`, with no total.
 
 ## Subscriber card routes
 

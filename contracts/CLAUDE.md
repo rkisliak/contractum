@@ -120,6 +120,22 @@ serves them back, byte for byte.
     `approve_proposal`.
 - `/terms/{term_id}/versions/{major}` is written into published contracts: never change what it
   resolves to (the newest approved or superseded minor of that major).
+- `glossary/history.py` feeds the term page's tabs:
+  - `term_versions` backs `GET /terms/{term_id}/versions` (`glossary:list`, then the term
+    visibility rule): approved and superseded versions newest first (UUIDv7 id order), plus
+    proposed, rejected and withdrawn ones with `decision_reason` only when `can_read_proposals`.
+  - `term_history` backs `GET /terms/{term_id}/history` (`glossary:list`, then
+    `recorded_refusal(request, "glossary:read", term.folder_id)` unless `can_read_proposals`). It
+    reads contracts' own `outbox` rows (`aggregate_type` `glossary_term`, `aggregate_id` the term
+    id, plus `glossary_import` rows whose `after` lists the id under
+    `events.IMPORT_TERM_IDS_KEY`) and projects `after` through `HISTORY_FIELDS`, dropping any other
+    key and any value of an unexpected type. The outbox keeps rows after publishing, which is
+    what makes this possible; never prune it without moving the history elsewhere.
+  - Migration 0021 adds the partial indexes `ix_outbox_glossary_term_history` and
+    `ix_outbox_glossary_import_term_ids`. The aggregate types and the JSON key are SQL constants
+    (`_inline`), never bound parameters, so a generic plan still picks those indexes
+    (`tests/integration/test_migration_0021.py` explains both plans).
+  - Both lists use strict keyset cursors (`v:<version id>`, `h:<outbox id>`) and carry no total.
 - Tables (migration 0020): `glossary_term`, `glossary_term_version` (content immutable by trigger),
   `glossary_term_key`, `glossary_abbreviation`, `glossary_notice_dismissal`. Actions are the
   constants in `glossary/events.py`; events never carry the meaning, examples, synonyms, allowed
@@ -458,10 +474,11 @@ lint-imports` enforces it.
   propose again, deprecate, no delete), `test_glossary_uniqueness.py` (one name per chain, the
   naming rule, concurrent approvals), `test_glossary_similar.py` (near-duplicates),
   `test_glossary_search.py` (matching, filters, letters, cursors),
+  `test_glossary_versions_history.py` (who sees which versions, the allow-listed history),
   `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
-  `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_compat.py` and
-  `test_glossary_cursor.py`; through the gateway, `bash scripts/e2e.sh tests/e2e/test_gateway.py -k
-  glossary`.
+  `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_compat.py`,
+  `test_glossary_cursor.py` and `test_glossary_history.py`; through the gateway,
+  `bash scripts/e2e.sh tests/e2e/test_gateway.py -k glossary`.
 - Notification settings: `contracts/tests/unit/test_runtime_settings.py`,
   `contracts/tests/unit/test_email_golden.py` and the integration module
   `contracts/tests/integration/test_settings_runtime.py`.

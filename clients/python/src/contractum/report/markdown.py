@@ -1,6 +1,8 @@
 """A Markdown summary of a report for pull-request comments.
 
-It lists the failed, error and warning checks, keeps failing values in a collapsed block and
+It lists the failed, error and warning checks (a failed or errored check on a bound column says
+what the column should mean), then the meaning of each bound column, keeps failing values in a
+collapsed block and
 never exceeds ``max_chars`` (a comment limit); when the text would be longer it first drops the
 sample block and then rows, and says so.
 """
@@ -9,12 +11,17 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from collections.abc import Sequence
 
+from contractum.models import ColumnMeaning
 from contractum.report.model import CheckResult, Report
 from contractum.report.text import (
+    MAX_MEANING_CHARS,
     STATUS_WORDS,
     failing_text,
+    meaning_text,
     sample_lines,
+    should_mean_line,
     source_text,
     window_line,
 )
@@ -83,13 +90,21 @@ def _header(report: Report) -> list[str]:
     return lines
 
 
-def _table(checks: list[CheckResult], max_rows: int) -> list[str]:
+def _details(check: CheckResult, meanings: Sequence[ColumnMeaning]) -> str:
+    text = check.message or check.skipped_reason or ""
+    should = should_mean_line(check, meanings)
+    return f"{text} ({should})" if should and text else should or text
+
+
+def _table(
+    checks: list[CheckResult], max_rows: int, meanings: Sequence[ColumnMeaning] = ()
+) -> list[str]:
     lines = ["| Status | Check | Column | Rule | Failing | Details |", "|---|---|---|---|---|---|"]
     for check in checks[:max_rows]:
+        details = _cell(_details(check, meanings), MAX_CELL + MAX_MEANING_CHARS)
         lines.append(
             f"| {STATUS_WORDS[check.status]} | `{_cell(check.id)}` | {_cell(check.column or '-')} "
-            f"| {_cell(check.rule)} | {_cell(failing_text(check))} "
-            f"| {_cell(check.message or check.skipped_reason or '')} |"
+            f"| {_cell(check.rule)} | {_cell(failing_text(check))} | {details} |"
         )
     if len(checks) > max_rows:
         lines.append("")
@@ -142,15 +157,29 @@ def _skipped(report: Report) -> list[str]:
     return lines
 
 
+def _meanings(report: Report, max_rows: int) -> list[str]:
+    if not report.meanings:
+        return []
+    lines = ["### Meanings", "", "| Column | Meaning |", "|---|---|"]
+    for meaning in report.meanings[:max_rows]:
+        column = _cell(meaning.column or meaning.pointer)
+        lines.append(f"| {column} | {_cell(meaning_text(meaning), MAX_MEANING_CHARS)} |")
+    if len(report.meanings) > max_rows:
+        lines.extend(["", f"+{len(report.meanings) - max_rows} more"])
+    lines.append("")
+    return lines
+
+
 def _render(report: Report, listed: list[CheckResult], rows: int, *, samples: bool) -> str:
     lines = _header(report)
     if listed:
-        lines.extend(_table(listed, rows))
+        lines.extend(_table(listed, rows, report.meanings))
         if samples:
             lines.extend(_samples(listed, rows))
     else:
         lines.extend(["Every evaluated check passed.", ""])
     lines.extend(_skipped(report))
+    lines.extend(_meanings(report, rows))
     return "\n".join(lines).rstrip() + "\n"
 
 

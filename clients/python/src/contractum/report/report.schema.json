@@ -134,6 +134,109 @@
       "title": "CheckResult",
       "type": "object"
     },
+    "ColumnMeaning": {
+      "additionalProperties": false,
+      "description": "What one bound column means: the glossary term version its binding resolves to.\n\n``pointer`` is the JSON pointer of the column's property and ``column`` its name. ``version``\nis the exact term version (``<major>.<minor>``) the binding resolved to at publish, or None\nwhen it could not be resolved. ``name``, ``meaning`` and ``classification`` are set only when\n``available`` is true; a term the caller cannot read, or a lookup that failed, has\n``available`` false and never changes a test verdict. Meanings are term metadata, never a\ndata value.",
+      "properties": {
+        "available": {
+          "default": false,
+          "title": "Available",
+          "type": "boolean"
+        },
+        "classification": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Classification"
+        },
+        "column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column"
+        },
+        "major": {
+          "title": "Major",
+          "type": "integer"
+        },
+        "meaning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Meaning"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "pointer": {
+          "title": "Pointer",
+          "type": "string"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State"
+        },
+        "term_id": {
+          "format": "uuid",
+          "title": "Term Id",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "pointer",
+        "term_id",
+        "major"
+      ],
+      "title": "ColumnMeaning",
+      "type": "object"
+    },
     "ContractInfo": {
       "additionalProperties": false,
       "description": "Which contract version was tested and where it came from.",
@@ -599,13 +702,21 @@
       "title": "Duration Ms",
       "type": "integer"
     },
+    "meanings": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ColumnMeaning"
+      },
+      "title": "Meanings",
+      "type": "array"
+    },
     "object": {
       "title": "Object",
       "type": "string"
     },
     "schema_version": {
-      "const": "1",
-      "default": "1",
+      "const": "2",
+      "default": "2",
       "title": "Schema Version",
       "type": "string"
     },

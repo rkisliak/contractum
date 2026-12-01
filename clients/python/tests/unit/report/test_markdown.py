@@ -186,3 +186,24 @@ def test_a_long_source_line_keeps_its_last_field_and_stays_bounded() -> None:
         if row.startswith("- **Source:**")
     )
     assert len(line) < MAX_SOURCE + 20 and line.endswith("...")
+
+
+def test_markdown_lists_meanings_and_what_a_failing_column_should_mean() -> None:
+    from support.reports import bound_report, meaning
+
+    report = bound_report(meaning("id"), meaning("amount", available=False))
+    text = report_to_markdown(report)
+    assert "### Meanings" in text
+    assert "| id | Customer ID v1.2: Who placed the order. |" in text
+    assert "| amount | meaning not available |" in text
+    assert "1 of 4 values are null (should mean: Customer ID v1.2: Who placed the order.)" in text
+
+
+def test_markdown_meanings_are_escaped_and_bounded() -> None:
+    from support.reports import bound_report, meaning
+
+    many = [meaning(f"c{i}", meaning="<b>|`x`") for i in range(3)]
+    text = report_to_markdown(bound_report(*many), max_rows=2)
+    assert "&lt;b&gt;\\|\\`x\\`" in text
+    assert "+1 more" in text
+    assert "### Meanings" not in report_to_markdown(all_statuses())

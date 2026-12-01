@@ -12,7 +12,7 @@ import dataclasses
 import hashlib
 import os
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, ClassVar, Literal
@@ -30,6 +30,7 @@ from contractum.engine.plan import PlanOptions, plan
 from contractum.engine.quality import WHOLE_TABLE_REASONS
 from contractum.engine.sampling import apply_sampling, with_source_total
 from contractum.errors import UsageError
+from contractum.models import ColumnMeaning
 from contractum.odcs import SchemaObject, find_object, load_document
 from contractum.report.model import (
     FIRST_N_SAMPLING,
@@ -106,6 +107,7 @@ def run_test(
     options: TestOptions | None = None,
     contract_info: ContractInfo | None = None,
     today: date | None = None,
+    meanings: Sequence[ColumnMeaning] | None = None,
 ) -> Report:
     """Test ``data`` against one schema object of ``contract`` and return the report.
 
@@ -113,6 +115,8 @@ def run_test(
     with ``document`` and ``info`` attributes (a fetched ``ContractVersion``). ``data`` is a
     pandas, polars or pyarrow object, an Arrow stream, a path to a Parquet, CSV, TSV, JSON,
     NDJSON file or a Delta table, or an open live source (``contractum.sources.live.connect``).
+    ``meanings`` (by default the ``meanings`` of a fetched ``ContractVersion``) go into the report
+    as they are; they never change the verdict.
     """
     opts = options or TestOptions()
     if isinstance(data, LiveSource):
@@ -157,6 +161,7 @@ def run_test(
         lifecycle=lifecycle,
         started_at=started,
         duration_ms=int((time.monotonic() - clock) * 1000),
+        meanings=meanings if meanings is not None else getattr(contract, "meanings", ()),
     )
 
 

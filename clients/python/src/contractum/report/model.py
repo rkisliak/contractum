@@ -1,7 +1,9 @@
 """The report of one contract test run: a typed model, its builder and its verdict.
 
-``Report`` is the public contract for CI consumers (``schema_version`` "1"). It never holds a
-token, a URL with credentials or an unmasked value of a sensitive column.
+``Report`` is the public contract for CI consumers (``schema_version`` "2": version 2 added
+``meanings``, the glossary meaning of each bound column). It never holds a token, a URL with
+credentials or an unmasked value of a sensitive column; a meaning is term metadata, never a data
+value.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer
 
 from contractum.engine.checks import CheckOutcome, Plan, Sample, Skipped, Status
+from contractum.models import ColumnMeaning
 
 _NO_OUTCOME = "check produced no outcome"
 
@@ -153,7 +156,7 @@ class Summary(_Model):
 class Report(_Model):
     """The typed result of a test run."""
 
-    schema_version: Literal["1"] = "1"
+    schema_version: Literal["2"] = "2"
     tool: ToolInfo
     contract: ContractInfo
     dataset: DatasetInfo
@@ -162,6 +165,8 @@ class Report(_Model):
     checks: tuple[CheckResult, ...]
     started_at: datetime
     duration_ms: int = 0
+    meanings: tuple[ColumnMeaning, ...] = ()
+    """What each bound column means, in document order; never part of the verdict."""
 
     @property
     def ok(self) -> bool:
@@ -285,11 +290,13 @@ def build_report(
     lifecycle: CheckOutcome | None = None,
     started_at: datetime | None = None,
     duration_ms: int = 0,
+    meanings: Sequence[ColumnMeaning] = (),
 ) -> Report:
     """Merge outcomes and skipped entries in ``plan.order``, then the lifecycle check last.
 
     A planned id without an outcome becomes an ``error`` result; outcomes the plan does not know
-    follow the planned ones in the order given.
+    follow the planned ones in the order given. ``meanings`` are carried as they are and never
+    change the summary or the exit code.
     """
     results: dict[str, CheckResult] = {
         entry.check_id: _from_skipped(entry) for entry in plan.skipped
@@ -312,4 +319,5 @@ def build_report(
         checks=tuple(ordered),
         started_at=started_at or datetime.now(UTC),
         duration_ms=duration_ms,
+        meanings=tuple(meanings),
     )

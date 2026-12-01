@@ -33,12 +33,13 @@ def run_test(
     options: TestOptions | None = None,
     contract_info: ContractInfo | None = None,
     today: date | None = None,
+    meanings: Sequence[ColumnMeaning] | None = None,
 ) -> Report
 ```
 
 Test `data` against one schema object of `contract` and return the report.
 
-`contract` is a document mapping, YAML or JSON text or bytes, a file path, or any object with `document` and `info` attributes (a fetched `ContractVersion`). `data` is a pandas, polars or pyarrow object, an Arrow stream, a path to a Parquet, CSV, TSV, JSON, NDJSON file or a Delta table, or an open live source (`contractum.sources.live.connect`).
+`contract` is a document mapping, YAML or JSON text or bytes, a file path, or any object with `document` and `info` attributes (a fetched `ContractVersion`). `data` is a pandas, polars or pyarrow object, an Arrow stream, a path to a Parquet, CSV, TSV, JSON, NDJSON file or a Delta table, or an open live source (`contractum.sources.live.connect`). `meanings` (by default the `meanings` of a fetched `ContractVersion`) go into the report as they are; they never change the verdict.
 
 ### `compare`
 
@@ -397,6 +398,7 @@ class ContractVersion:
     sunset_date: date | None = None
     published_at: datetime | None = None
     source: Literal["server", "lock", "file", "cache"] = "server"
+    meanings: tuple[ColumnMeaning, ...] = ()
 ```
 
 A contract version as served: the exact bytes plus what the server said about them.
@@ -567,7 +569,7 @@ A pydantic model: frozen (the fields are read-only), unknown fields are refused,
 
 ```python
 class Report(pydantic.BaseModel):
-    schema_version: Literal["1"] = "1"
+    schema_version: Literal["2"] = "2"
     tool: ToolInfo
     contract: ContractInfo
     dataset: DatasetInfo
@@ -576,6 +578,7 @@ class Report(pydantic.BaseModel):
     checks: tuple[CheckResult, ...]
     started_at: datetime
     duration_ms: int = 0
+    meanings: tuple[ColumnMeaning, ...] = ()
 ```
 
 The typed result of a test run.

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from contractum.models import ColumnMeaning
 from contractum.report.model import (
     CheckResult,
     ContractInfo,
@@ -163,3 +164,31 @@ def _type_errors(instance: Any, schema: dict[str, Any], top: dict[str, Any]) -> 
         elif schema.get("additionalProperties") is False:
             errors.append(f"unexpected {name}")
     return errors
+
+
+TERM_ID = "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee"
+
+
+def meaning(name: str, *, available: bool = True, **fields: Any) -> ColumnMeaning:
+    """One bound column's meaning; unavailable rows carry no text."""
+    values: dict[str, Any] = {
+        "pointer": f"/schema/0/properties/{name}",
+        "column": name,
+        "term_id": TERM_ID,
+        "major": 1,
+        "version": "1.2",
+        "state": "approved",
+        "available": available,
+    }
+    if available:
+        values.update(
+            name="Customer ID", meaning="Who placed the order.", classification="internal"
+        )
+    values.update(fields)
+    return ColumnMeaning(**values)
+
+
+def bound_report(*meanings: ColumnMeaning) -> Report:
+    """``all_statuses`` with meanings; the failed and error checks sit on the column ``id``."""
+    report = all_statuses()
+    return report.model_copy(update={"meanings": meanings})

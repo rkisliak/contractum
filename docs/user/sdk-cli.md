@@ -3,7 +3,7 @@
 This guide is for data engineers and pipeline owners who fetch published Contractum contracts and
 test their own data against them. It covers the command line, Python, pytest and CI. The client is
 read-only: it never writes to Contractum. The SDK and CLI read glossary terms only to show what
-each bound column means (see [Pull and lock](#pull-and-lock)). To browse the glossary, use the
+each bound column means (see [Column meanings](#column-meanings)). To browse the glossary, use the
 [web UI](ui-guide.md#glossary) or the [glossary API](api-guide.md#use-the-business-glossary).
 
 The package is `contractum`, licensed under the Apache License 2.0 (see `clients/python/LICENSE`).
@@ -481,13 +481,44 @@ contractum test data/orders.parquet --contract payments.orders --markdown summar
 contractum test data/orders.parquet --contract payments.orders --json - | jq .summary
 ```
 
-- `--json PATH|-` writes the full report: schema version 1, with a JSON Schema in the package.
-  With `-`, stdout carries only JSON and no table is printed.
+- `--json PATH|-` writes the full report: schema version 2, with a JSON Schema in the package.
+  With `-`, stdout carries only JSON and no table is printed. Version 2 added the `meanings`
+  list. A CI script that checks `schema_version` must accept `"2"`.
 - `--junit PATH` writes JUnit XML, one test suite per tested object. Every CI system reads it.
 - `--markdown PATH` writes a summary sized for a pull-request comment.
 
 The client writes report files atomically. Sample values in a report are bounded and follow the
 `--mask` setting, as in the table.
+
+### Column meanings
+
+When a contract binds a column to a glossary term, every report shows what the column means:
+
+- The table footer and the Markdown summary list each bound column with the term name, the term
+  version and its meaning, for example `order_id: Order ID v1.4: The order's business key.`
+- A failed check on a bound column adds `should mean: Order ID v1.4: ...` to its details. In
+  JUnit that text is part of the failure message, and each bound column adds a
+  `contractum.meaning.<column>` property.
+- The JSON report carries the same rows in `meanings`: the column, term id, major, version,
+  state, name, meaning and classification.
+- A term you cannot read, or a lookup that fails, shows `meaning not available`. A meaning never
+  changes a check result or the exit code.
+
+Where the meaning comes from depends on the contract source:
+
+| Source | Meaning |
+|--------|---------|
+| `--contract` | one request to your configured server for the whole version |
+| `--frozen`, `--offline` | the meanings `pull` cached; else one request, or offline the term versions in the lock without text |
+| `--contract-file` | one request per term and major to your configured server; with no server configured, `meaning not available` |
+
+The version shown is the exact term version the binding resolved to when the contract version
+was published. The client reads only the term id and the major from a binding URL and never
+requests the host written in it.
+
+In Python, `Client.meanings(contract_id, ref)` and `Client.document_meanings(document)` return
+the same rows as `ColumnMeaning` objects. Pass them to a test with
+`dataclasses.replace(version, meanings=tuple(rows))` or `run_test(..., meanings=rows)`.
 
 ### Exit codes
 

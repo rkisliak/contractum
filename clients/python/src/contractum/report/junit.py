@@ -8,35 +8,48 @@ the document or add elements to it.
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET  # noqa: S405  (generation only, nothing is parsed)
+from collections.abc import Sequence
 
+from contractum.models import ColumnMeaning
 from contractum.report.model import CheckResult, DatasetInfo, Report
-from contractum.report.text import detail_lines, source_text, strip_xml_invalid
+from contractum.report.text import (
+    detail_lines,
+    meaning_text,
+    should_mean_line,
+    source_text,
+    strip_xml_invalid,
+)
 
 
 def _text(value: object) -> str:
     return strip_xml_invalid(str(value))
 
 
-def _body(check: CheckResult) -> str:
-    return _text("\n".join(detail_lines(check)))
+def _body(check: CheckResult, meanings: Sequence[ColumnMeaning] = ()) -> str:
+    return _text("\n".join(detail_lines(check, meanings=meanings)))
 
 
-def _message(check: CheckResult) -> str:
-    return _text(check.message or check.skipped_reason or check.status)
+def _message(check: CheckResult, meanings: Sequence[ColumnMeaning] = ()) -> str:
+    text = check.message or check.skipped_reason or check.status
+    should = should_mean_line(check, meanings)
+    return _text(f"{text} ({should})" if should else text)
 
 
-def _add_case(suite: ET.Element, check: CheckResult) -> None:
+def _add_case(
+    suite: ET.Element, check: CheckResult, meanings: Sequence[ColumnMeaning] = ()
+) -> None:
     case = ET.SubElement(
         suite, "testcase", classname=_text(check.category), name=_text(check.id), time="0"
     )
+    message = _message(check, meanings)
     if check.status == "failed":
-        ET.SubElement(case, "failure", message=_message(check), type="failed").text = _body(check)
+        ET.SubElement(case, "failure", message=message, type="failed").text = _body(check, meanings)
     elif check.status == "error":
-        ET.SubElement(case, "error", message=_message(check), type="error").text = _body(check)
+        ET.SubElement(case, "error", message=message, type="error").text = _body(check, meanings)
     elif check.status == "skipped":
-        ET.SubElement(case, "skipped", message=_message(check))
+        ET.SubElement(case, "skipped", message=message)
     elif check.status == "warning":
-        ET.SubElement(case, "system-out").text = _body(check)
+        ET.SubElement(case, "system-out").text = _body(check, meanings)
 
 
 def _properties(dataset: DatasetInfo) -> dict[str, str]:
@@ -55,8 +68,17 @@ def _properties(dataset: DatasetInfo) -> dict[str, str]:
     return {name: _text(value) for name, value in values.items() if value is not None}
 
 
-def _add_properties(suite: ET.Element, dataset: DatasetInfo) -> None:
-    properties = _properties(dataset)
+def _meaning_properties(meanings: Sequence[ColumnMeaning]) -> dict[str, str]:
+    """One ``contractum.meaning.<column>`` property per bound column (the first of a name)."""
+    out: dict[str, str] = {}
+    for meaning in meanings:
+        name = _text(f"contractum.meaning.{meaning.column or meaning.pointer}")
+        out.setdefault(name, _text(meaning_text(meaning)))
+    return out
+
+
+def _add_properties(suite: ET.Element, report: Report) -> None:
+    properties = {**_properties(report.dataset), **_meaning_properties(report.meanings)}
     if not properties:
         return
     element = ET.SubElement(suite, "properties")
@@ -69,7 +91,9 @@ def report_to_junit(report: Report) -> bytes:
 
     A warning stays a passed test case with its message in ``system-out``. A live or partial
     read adds a ``properties`` element (sampling, rows tested, stop reason, whole-table checks
-    not evaluated, source) before the test cases.
+    not evaluated, source) before the test cases; each bound column adds a
+    ``contractum.meaning.<column>`` property, and a failed or errored check on a bound column
+    says in its message what the column should mean.
     """
     summary = report.summary
     counts = {
@@ -89,9 +113,9 @@ def report_to_junit(report: Report) -> bytes:
             "timestamp": report.started_at.isoformat(timespec="seconds"),
         },
     )
-    _add_properties(suite, report.dataset)
+    _add_properties(suite, report)
     for check in report.checks:
-        _add_case(suite, check)
+        _add_case(suite, check, report.meanings)
     ET.indent(suites)
     document: bytes = ET.tostring(suites, encoding="utf-8", xml_declaration=True)
     return document + b"\n"  # LF on every OS, like every text file contractum writes

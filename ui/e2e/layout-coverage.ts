@@ -113,6 +113,7 @@ export const ROUTES: Record<string, (d: Demo) => (string | null)[]> = {
   "glossary/terms/$termId/history": (d) => [
     `/glossary/terms/${d.term.id}/history`,
   ],
+  "glossary/terms/$termId/usage": (d) => [`/glossary/terms/${d.term.id}/usage`],
   // The admin's own proposals (the demo change to "Order total" waits, so a row menu offers
   // Withdraw proposal).
   "glossary/proposals": () => ["/glossary/proposals"],
@@ -433,6 +434,9 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
   ],
   "glossary/terms/$termId/history": (v) => [
     `/glossary/terms/${v.longTerm.id}/history`,
+  ],
+  "glossary/terms/$termId/usage": (v) => [
+    `/glossary/terms/${v.longTerm.id}/usage`,
   ],
   // The volume long proposal is the admin's own.
   "glossary/proposals": () => ["/glossary/proposals"],

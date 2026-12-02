@@ -1,5 +1,5 @@
-// /glossary/terms/$termId: the term page frame around its tabs (Overview, Versions, History). The
-// header names the term under Home > Glossary with its badges (state, version, classification,
+// /glossary/terms/$termId: the term page frame around its tabs (Overview, Versions, Where used,
+// History). The header names the term under Home > Glossary with its badges (state, version, classification,
 // PII, Review overdue) and one fact row "Owner {name} · {Scope} · Review by {date}". Notices sit
 // above the tabs only when they apply: a waiting change (its "Open proposal" goes to the review
 // page for an approver, else to the Versions comparison), an overdue review, a deprecated term.
@@ -31,6 +31,7 @@ import { useOwnerLabel } from "./owner";
 import { ownsTerm, TermActions } from "./TermActions";
 import { TermBadges } from "./TermBadges";
 import { shownVersion, useScopeLabel } from "./TermOverview";
+import { meaningCopy } from "./meaningCopy";
 import styles from "./TermPage.module.css";
 
 const copy = glossaryCopy.term;
@@ -97,6 +98,7 @@ export function TermPage({
   const tabs = [
     { to: base, label: copy.overviewTab, exact: true },
     { to: `${base}/versions`, label: copy.versionsTab },
+    { to: `${base}/usage`, label: meaningCopy.usage.tab },
     ...(caps.can("glossary:read")
       ? [{ to: `${base}/history`, label: copy.historyTab }]
       : []),

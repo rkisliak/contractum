@@ -4,7 +4,8 @@
 // never lower it."). A new term has no change type: its first approval is 1.0. "Review by" is a
 // required date, today plus 12 months by default and never in the past. A flagged approval (the
 // Global admin's own proposal or a lower classification) repeats the flag and the primary reads
-// "Approve and flag". The dialog stays open with the refusal on failure; success toasts
+// "Approve and flag". The impact preview (contracts the approver can see that the change affects)
+// loads when the dialog opens and never holds Approve back. The dialog stays open with the refusal on failure; success toasts
 // "{name} {version} approved" and returns to the queue. The API decides every approval again.
 import { useId, useState } from "react";
 import { mapFieldErrors } from "@/api/fieldErrors";
@@ -20,6 +21,7 @@ import { useApproveProposal } from "./api";
 import { ChoiceFieldset } from "./ClassificationField";
 import { breakingReasons, glossaryCopy, todayIso } from "./copy";
 import { DecisionProblem } from "./decision";
+import { ImpactPreview } from "./ImpactPreview";
 import styles from "./ReviewPage.module.css";
 
 const copy = glossaryCopy.review;
@@ -215,6 +217,7 @@ export function ApproveDialog({
           }}
         />
         {flagged ? <Alert intent="warning">{copy.flagged}</Alert> : null}
+        <ImpactPreview versionId={proposal.id} open={open} />
       </form>
     </Dialog>
   );

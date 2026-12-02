@@ -122,6 +122,10 @@ function renderReview(
     folders,
     permissions: STEWARD,
     handlers: [
+      // The Approve dialog's impact preview (impactPreview.test.tsx covers its states).
+      http.get("*/api/v1/glossary/proposals/:id/impact", () =>
+        HttpResponse.json({ bound: [], new_matches: [], next_cursor: null }),
+      ),
       http.get("*/api/v1/glossary/proposals/:id", () =>
         HttpResponse.json(detail),
       ),

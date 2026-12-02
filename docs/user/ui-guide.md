@@ -228,6 +228,14 @@ versions. The history never shows example values.
 You see the **History** tab when you may read proposals in the term's folder. Editors, admins and
 the people who approve terms there see it. Readers do not.
 
+### See where a term is used
+
+The **Where used** tab lists the published contracts that bind the term. Each row names the
+contract, its newest version that binds the term and the bound columns, and links that version.
+**Older versions** links earlier versions that bound the term too. **Load more contracts** shows
+the next page. You see only the contracts you can read, and the tab shows no total. With none, it
+says "No contract you can see uses this term".
+
 ### Propose a term
 
 Editors, admins and the people who approve terms can propose a new term. Everyone else does not see
@@ -500,6 +508,10 @@ Select **Approve version** to open the approval:
   breaking, never lower a breaking one. A new term has no change type: it becomes version 1.0.
 - **Review by** is the date the owner must confirm the term again, 12 months from today by default.
 - When the approval is flagged, the dialog says so and the button reads **Approve and flag**.
+- **Contracts you can see that this affects** previews the Latest contracts the change touches. A
+  breaking change lists the columns bound to the current major version. New names or synonyms list
+  the unbound columns that would newly match. **Show more** checks more contracts. With none, it
+  says "No contract you can see is affected". The preview never holds **Approve version** back.
 
 Select **Reject proposal** to reject it. The reason is required, up to 1,000 characters, and the
 proposer reads it, so say what to change. After either decision you return to the queue.

@@ -141,6 +141,8 @@ first. On top of it:
   both leave per-run folders and users behind.
 - **Journeys** by area: `test_phase41_subscriptions_journey.py` (cards and notices),
   `test_phase20_glossary_journey.py` (glossary terms, approval, import and abbreviations),
+  `test_phase23_bound_meaning_journey.py` (term hints, Where used, meanings, impact preview,
+  glossary updates, the folder glossary switch and candidates),
   `test_phase17_mail.py` (admin mail setups), `test_phase12_sessions_journey.py` (own and admin
   session sign-outs), `test_phase12_admin_settings_journey.py` (settings tools, test email,
   per-run Entra registrations), `test_phase5_rules_journey.py` and

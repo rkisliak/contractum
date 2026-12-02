@@ -14,7 +14,7 @@ Run every command on this page from the repository root.
 | 6 GiB or more of memory for Docker | On Docker Desktop, set it in **Settings > Resources**. The start script only warns below 6 GiB |
 | Port 8443 free | The gateway is the only port the stack publishes |
 | `curl` and `python3` | For the smoke test in the first run. On Windows, the smoke test also needs Git Bash or WSL |
-| uv | For the tests only. CI pins uv 0.13.10; uv installs Python 3.14 from `.python-version` on first use |
+| uv | For the tests only. CI pins uv 0.13.12; uv installs Python 3.14 from `.python-version` on first use |
 | Node and pnpm | For UI development only: the Node version in `ui/.nvmrc` and the pnpm version in `packageManager` of `ui/package.json`. Without them, `scripts/ci.sh` runs the UI checks in Docker |
 
 You do not need any environment variables to start the stack. On the first start, the `dev-init` container generates

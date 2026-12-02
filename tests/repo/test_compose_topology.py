@@ -453,7 +453,7 @@ def test_mailpit_is_a_pinned_image_and_the_sink_reuses_the_identity_image(
     config: dict[str, Any],
 ) -> None:
     services = _services(config)
-    assert services["mailpit"]["image"] == "axllent/mailpit:v1.34.0"
+    assert services["mailpit"]["image"] == "axllent/mailpit:v1.34.1"
     sink = services["webhook-sink"]
     assert not sink.get("build")
     assert sink["image"] == services["identity"]["image"]
@@ -480,7 +480,7 @@ def test_mailpit_auth_exists_only_in_the_test_overlay_on_the_backend_network_unp
     assert not service.get("ports")
     assert not service.get("expose")
     assert service["healthcheck"]["test"] == ["CMD", "/mailpit", "readyz"]
-    assert service["image"] == base["services"]["mailpit"]["image"] == "axllent/mailpit:v1.34.0"
+    assert service["image"] == base["services"]["mailpit"]["image"] == "axllent/mailpit:v1.34.1"
 
 
 def test_mailpit_auth_requires_starttls_and_an_exact_login_from_its_own_secrets() -> None:

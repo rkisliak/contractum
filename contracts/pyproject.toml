@@ -8,6 +8,7 @@ dependencies = [
   "dc-auth",
   "dc-odcs",
   "semver==3.2.0",
+  # 51.x ships no macOS x86_64 wheel, so it cannot install on an Intel Mac development host.
   "cryptography==50.0.2",
   "rapidfuzz==3.14.7",
 ]

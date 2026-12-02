@@ -6,6 +6,7 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
   "dc-core",
   "pyjwt[crypto]==2.15.1",
+  # 51.x ships no macOS x86_64 wheel, so it cannot install on an Intel Mac development host.
   "cryptography==50.0.2",
 ]
 

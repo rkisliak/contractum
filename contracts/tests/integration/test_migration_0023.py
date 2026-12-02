@@ -2,8 +2,8 @@
 
 The upgrade creates the table and its three indexes and indexes every non-draft version whose
 document carries a glossary binding, with the version each binding resolves to at migration time
-(``backfilled = true``). Drafts are not indexed. The downgrade drops the table, and the models agree
-with the migrations afterwards (``alembic check``).
+(``backfilled = true``). Drafts are not indexed. The downgrade drops the table. Back at head, the
+models agree with the migrations (``alembic check``).
 """
 
 from __future__ import annotations
@@ -136,4 +136,6 @@ async def test_upgrade_backfills_published_bindings_and_downgrade_drops_the_tabl
             "ix_contract_term_binding_version_id",
             "ix_contract_term_binding_ancestor_ids",
         } <= indexes
+        # Later migrations build on 0023: back at head, the models agree with the migrations.
+        _run(stack.contracts_db_url, "upgrade", "head")
         _run(stack.contracts_db_url, "check", "head")

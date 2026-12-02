@@ -1,6 +1,6 @@
 """Deterministic clustering of observed column names into glossary candidates (DETC-01).
 
-Pure: no database, no clock, no randomness. The detector passes the observations of one
+Pure: no database, no clock, no randomness, no logging. The detector passes the observations of one
 partition (one Organization, or ROOT) with that partition's merged abbreviation list, and files
 the returned clusters. Steps:
 
@@ -10,8 +10,11 @@ the returned clusters. Steps:
    (:data:`CANONICAL_PHRASES`), so ``cust_email_addr`` and ``customerEmailAddress`` meet.
 2. Exact links: nodes with the same (canonical key, type family) are joined.
 3. Fuzzy links, only inside one known type family (``unknown`` joins exact canonical keys only):
-   nodes are blocked by (type family, shared non-generic word); a block above
-   :data:`TOKEN_BLOCK_CAP` nodes is skipped. A canonical key of one word of at most
+   nodes are blocked by (type family, shared non-generic word), on at most
+   :data:`MAX_BLOCK_WORDS` words of a key (the first in sorted order); a block above
+   :data:`TOKEN_BLOCK_CAP` nodes is skipped. One call compares at most
+   :data:`MAX_COMPARED_PAIRS` distinct pairs, which bounds its memory and run time; past that,
+   no further fuzzy link is made and ``on_budget`` is called. A canonical key of one word of at most
    :data:`SHORT_TOKEN_CHARS` characters never takes a fuzzy link. A pair is joined when
    ``rapidfuzz.fuzz.token_sort_ratio`` of the canonical keys reaches :data:`NAME_THRESHOLD`; a pair
    in the grey zone (:data:`GREY_THRESHOLD` up to the name threshold) is joined only when both
@@ -31,7 +34,7 @@ requires at least 0.90 and 0.70).
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 from rapidfuzz import fuzz, utils
@@ -81,6 +84,10 @@ CANONICAL_PHRASES: tuple[tuple[str, str], ...] = (
     ("e mail", "email"),
 )
 TOKEN_BLOCK_CAP = 200
+# Words of one key that put it in a block, and the pairs one call may compare. Without them the
+# compared pairs grow with nodes x words x TOKEN_BLOCK_CAP (about 90 bytes and 4 microseconds each).
+MAX_BLOCK_WORDS = 8
+MAX_COMPARED_PAIRS = 1_000_000
 MAX_CLUSTER_KEYS = 25
 SHORT_TOKEN_CHARS = 4
 NAME_THRESHOLD = 90
@@ -214,8 +221,29 @@ def _is_short(canonical: str) -> bool:
     return " " not in canonical and len(canonical) <= SHORT_TOKEN_CHARS
 
 
-def cluster(observations: Sequence[Observation], abbreviations: Mapping[str, str]) -> list[Cluster]:
-    """Group observations into candidate clusters (see the module docstring)."""
+def _fuzzy_pairs(blocks: Mapping[tuple[str, str], list[int]]) -> Iterator[tuple[int, int]]:
+    """Each pair of nodes that shares a block, once, in block order."""
+    seen: set[tuple[int, int]] = set()
+    for block in (blocks[name] for name in sorted(blocks)):
+        if len(block) > TOKEN_BLOCK_CAP:
+            continue
+        for position, first in enumerate(block):
+            for second in block[position + 1 :]:
+                pair = (first, second) if first < second else (second, first)
+                if pair not in seen:
+                    seen.add(pair)
+                    yield first, second
+
+
+def cluster(
+    observations: Sequence[Observation],
+    abbreviations: Mapping[str, str],
+    on_budget: Callable[[], None] | None = None,
+) -> list[Cluster]:
+    """Group observations into candidate clusters (see the module docstring).
+
+    ``on_budget`` is called once when :data:`MAX_COMPARED_PAIRS` stops the fuzzy comparison.
+    """
     nodes = _nodes(observations)
     canonical = [canonical_key(node.key, abbreviations) for node in nodes]
     generic = GENERIC_KEYS | {canonical_key(key, abbreviations) for key in GENERIC_KEYS}
@@ -235,26 +263,16 @@ def cluster(observations: Sequence[Observation], abbreviations: Mapping[str, str
     for (text, family), members in sorted(groups.items()):
         if family == UNKNOWN_FAMILY or _is_short(text):
             continue
-        for word in sorted(set(text.split()) - generic_words):
+        for word in sorted(set(text.split()) - generic_words)[:MAX_BLOCK_WORDS]:
             blocks.setdefault((family, word), []).append(members[0])
     described = {members[0]: _group_description(nodes, members) for members in groups.values()}
-    compared: set[tuple[int, int]] = set()
-    for block in (blocks[name] for name in sorted(blocks)):
-        if len(block) > TOKEN_BLOCK_CAP:
-            continue
-        for position, first in enumerate(block):
-            for second in block[position + 1 :]:
-                pair = (first, second) if first < second else (second, first)
-                if pair in compared:
-                    continue
-                compared.add(pair)
-                if _linked(
-                    canonical[first],
-                    canonical[second],
-                    described[first],
-                    described[second],
-                ):
-                    links.union(first, second)
+    for count, (first, second) in enumerate(_fuzzy_pairs(blocks)):
+        if count >= MAX_COMPARED_PAIRS:
+            if on_budget is not None:
+                on_budget()
+            break
+        if _linked(canonical[first], canonical[second], described[first], described[second]):
+            links.union(first, second)
 
     components: dict[int, list[int]] = {}
     for index in range(len(nodes)):

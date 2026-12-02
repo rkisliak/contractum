@@ -25,6 +25,8 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+import structlog
+from dc_contracts.glossary import clustering
 from dc_contracts.glossary import detector as detector_module
 from dc_contracts.glossary.detector import CandidateDetector
 from dc_contracts.settings import ContractsSettings
@@ -209,6 +211,28 @@ async def test_a_version_that_cannot_be_stored_is_skipped_and_the_rest_is_scanne
         assert len(evidence(stack, sql)) == 2
         # The watermark moved: the same version is not tried again on every pass.
         assert await det.scan_once() == 0
+
+
+async def test_a_partition_at_the_pair_budget_is_grouped_and_marked_clean(
+    make_stack: MakeStack, sql: Sql, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(clustering, "MAX_COMPARED_PAIRS", 0)
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        other = await stack.team_in_org(chain.org, "other")
+        columns = ["billing_postal_area", "shipping_postal_area"]
+        await published(stack, chain.team, "x", columns)
+        await published(stack, other, "y", columns)
+
+        with structlog.testing.capture_logs() as logs:
+            assert await detector(stack).pass_once() == (2, 2)
+
+        assert [e["event"] for e in logs if e["log_level"] == "warning"] == [
+            "glossary_detect_pair_budget"
+        ]
+        assert sql(stack.contracts_db_url, "SELECT dirty FROM glossary_detect_partition") == [
+            {"dirty": False}
+        ]
 
 
 async def test_the_key_budget_groups_the_first_keys_only(make_stack: MakeStack, sql: Sql) -> None:

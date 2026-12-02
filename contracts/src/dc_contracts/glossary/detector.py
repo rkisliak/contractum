@@ -17,9 +17,10 @@ scheduler. One replica runs it at a time (session advisory lock ``dc-glossary-de
    abbreviation list (built-in plus the Organization list, read under the list's shared lock).
    Keys that equal a key of an approved term of the partition chain (the Organization's terms and
    ROOT terms), directly or through an abbreviation spelling, are left out. ``clustering.cluster``
-   groups the rest; a cluster with evidence from at least two distinct sources (a contract, or an
-   uploaded (folder, table)) is filed through ``candidates.assign_clusters``, which keeps each
-   key with its owner, so a dismissed candidate stays dismissed and takes its new look-alikes.
+   groups the rest, comparing a bounded number of pairs (logged when the bound is reached); a
+   cluster with evidence from at least two distinct sources (a contract, or an uploaded
+   (folder, table)) is filed through ``candidates.assign_clusters``, which keeps each key with
+   its owner, so a dismissed candidate stays dismissed and takes its new look-alikes.
 
 A stored key is ``dc_odcs.match_key`` of the column name, cut like the term keys so it always
 fits its index.
@@ -36,6 +37,7 @@ import uuid
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -50,7 +52,7 @@ from sqlalchemy.exc import DataError, DBAPIError, StatementError
 from dc_contracts.advisory_lock import close_session_lock, try_session_lock
 from dc_contracts.glossary.abbreviations import organization_abbreviations, share_organization_list
 from dc_contracts.glossary.candidates import assign_clusters, mark_dirty, type_family
-from dc_contracts.glossary.clustering import Observation, cluster
+from dc_contracts.glossary.clustering import MAX_COMPARED_PAIRS, Observation, cluster
 from dc_contracts.glossary.keys import MAX_KEY_CHARS, merged_abbreviations
 from dc_contracts.glossary.models import MAX_EVIDENCE_DESCRIPTION_CHARS
 from dc_contracts.settings import ContractsSettings
@@ -245,6 +247,12 @@ def _caused_by_document(exc: Exception) -> bool:
     return isinstance(exc, StatementError | ValueError | TypeError | KeyError | RecursionError)
 
 
+def _log_pair_budget(nodes: int) -> None:
+    # Counts only: never a key or a folder name. The partition is still marked clean, so the same
+    # oversized input is not compared again until it changes.
+    _log.warning("glossary_detect_pair_budget", nodes=nodes, budget=MAX_COMPARED_PAIRS)
+
+
 def is_approved(key: str, abbreviations: Mapping[str, str], approved: frozenset[str]) -> bool:
     """Whether a column key, or one of its abbreviation spellings, is an approved term's key."""
     if not approved:
@@ -381,7 +389,9 @@ class CandidateDetector:
                 for row in rows
                 if not is_approved(str(row.key), abbreviations, approved)
             ]
-            clusters = await asyncio.to_thread(cluster, observations, abbreviations)
+            clusters = await asyncio.to_thread(
+                cluster, observations, abbreviations, partial(_log_pair_budget, len(observations))
+            )
             created = await assign_clusters(
                 session,
                 partition,

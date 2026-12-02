@@ -238,3 +238,69 @@ def test_union_find_keeps_the_lowest_index_as_root_and_compresses_paths() -> Non
     links.union(1, 2)
     links.union(0, 1)
     assert [links.find(index) for index in (3, 2, 1, 0)] == [0, 0, 0, 0]
+
+
+def _wordy(count: int, words: int = 10) -> list[Observation]:
+    """``count`` keys of ``words`` words each, drawn so that many keys share many words."""
+    vocabulary = [f"alpha{chr(97 + n // 26)}{chr(97 + n % 26)}x" for n in range(words * 3)]
+    return [
+        Observation(
+            key=" ".join(
+                vocabulary[(i * 7 + j * (i % 11 + 1)) % len(vocabulary)] for j in range(words)
+            ),
+            spelling=f"k{i}",
+            type_family="string",
+            sources=frozenset({"s1"}),
+        )
+        for i in range(count)
+    ]
+
+
+def _count_comparisons(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    compared: list[tuple[str, str]] = []
+
+    def linked(first: str, second: str, *_: object) -> bool:
+        compared.append((first, second))
+        return False
+
+    monkeypatch.setattr(clustering, "_linked", linked)
+    return compared
+
+
+def test_the_compared_pairs_of_one_call_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    compared = _count_comparisons(monkeypatch)
+    monkeypatch.setattr(clustering, "MAX_COMPARED_PAIRS", 500)
+    reached: list[None] = []
+    observations = _wordy(150)
+
+    result = cluster(observations, {}, lambda: reached.append(None))
+
+    assert len(compared) == 500
+    assert reached == [None]
+    # Every key is still grouped: the budget only stops further fuzzy links.
+    assert sum(len(item.members) for item in result) == len({o.key for o in observations})
+
+
+def test_under_the_budget_nothing_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    compared = _count_comparisons(monkeypatch)
+    reached: list[None] = []
+
+    cluster(_wordy(20), {}, lambda: reached.append(None))
+
+    assert 0 < len(compared) <= 20 * 19 // 2
+    assert len(set(compared)) == len(compared)
+    assert reached == []
+
+
+def test_only_the_first_words_of_a_long_key_block_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    compared = _count_comparisons(monkeypatch)
+
+    def key(prefix: str) -> str:
+        own = [f"{prefix}{letter}word" for letter in "abcdefgh"]
+        return " ".join([*own, "zulushared"])
+
+    cluster(
+        [Observation(key=key(p), spelling=p, type_family="string") for p in ("kilo", "lima")], {}
+    )
+
+    assert compared == []

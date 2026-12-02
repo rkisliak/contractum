@@ -258,7 +258,9 @@ serves them back, byte for byte.
     that contract's old evidence and moves its watermark; any other error fails the pass.
   - `glossary/clustering.py` (pure, no database): `canonical_key` (abbreviations expanded,
     `CANONICAL_PHRASES` folded, idempotent), `GENERIC_KEYS`, `cluster(observations,
-    abbreviations)`: blocking by type family and shared non-generic word (`TOKEN_BLOCK_CAP`),
+    abbreviations)`: blocking by type family and shared non-generic word (`TOKEN_BLOCK_CAP`, on at
+    most `MAX_BLOCK_WORDS` words of a key), at most `MAX_COMPARED_PAIRS` distinct pairs per call
+    (`on_budget`; the detector logs `glossary_detect_pair_budget` and still marks the partition clean),
     `rapidfuzz` (`rapidfuzz==3.14.7`, no extras) `fuzz.token_sort_ratio` with `score_cutoff`
     (`NAME_THRESHOLD` 90, `GREY_THRESHOLD` 80, descriptions by `token_set_ratio` at
     `DESCRIPTION_THRESHOLD` 70), short single words by equality only, union-find, the chaining

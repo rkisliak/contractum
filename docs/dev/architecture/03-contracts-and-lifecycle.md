@@ -634,7 +634,10 @@ candidate is only a suggestion: it never becomes a term or binds a column on its
   4. Two names are compared only when they share a word that is not generic. Their score is
      `rapidfuzz` `token_sort_ratio` on the canonical keys: 90 or more joins them. A score from 80
      to 89 joins them only when both descriptions score 70 or more with `token_set_ratio`. A
-     one-word key of four characters or fewer joins only an equal key.
+     one-word key of four characters or fewer joins only an equal key. A key is compared through
+     at most eight of its words, and one partition takes at most 1,000,000 compared pairs. At
+     that limit the detector logs `glossary_detect_pair_budget`, makes no further fuzzy links and
+     marks the partition done until it changes. This bounds its memory and run time.
   5. A cluster of more than 25 keys is split back into groups of equal canonical keys. A cluster
      made only of generic names (`id`, `name`, `status`, `type`, `code`, `value`, `created at`
      and the rest of `GENERIC_KEYS`) is dropped, while `customer id` stays.

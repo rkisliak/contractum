@@ -95,6 +95,10 @@ serves them back, byte for byte.
     (`visible_related_terms`, hidden ones left out; identity is asked only when there are any)
     and `pending_proposal` summarises the `proposal` it was given, which only read-scope callers
     (and the proposer's own answer) get. `_Scopes` asks identity at most once per request.
+  - Ids of other terms never leave unfiltered: `_version_out` takes the visible set
+    (`_visible_terms`) for `related_term_ids`, and the history trims `replaced_by_term_id`.
+    Because a caller cannot send a hidden id back, `service.keep_hidden_related` re-adds the
+    head's hidden related ids in `propose_change` (under the term lock) and the change check.
 - `glossary/matcher.py`: one folder chain (the folder, every folder above and every folder below)
   holds one approved term per normalised name or synonym (`glossary_term_key` kinds `name` and
   `synonym`, never `abbreviation`); siblings may reuse a name and a deprecated term reserves

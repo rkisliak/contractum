@@ -1353,6 +1353,9 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
   - A lower classification, or PII from yes to no, sets `classification_lowered`.
   - The owner and the related terms are checked as for a new term; the term itself is never a
     related term. An archived folder is 409 `folder-archived`.
+  - Related ids of the current version (of the newest one for a term proposed again) that the
+    caller cannot see are kept, after the ids sent. The change check keeps them too, so neither
+    reports them as a change.
   - The state checks run once without a lock, so they answer before the related terms and the
     name check. Then the name
     and synonyms are checked like a new term's, the term itself aside, so a rename gets the same
@@ -1421,6 +1424,9 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     newest version while the term was never approved, that the caller can see. A related term
     the caller cannot see is left out, with no placeholder. Every answer that returns a term
     carries `related` and `pending_proposal` by the same rules.
+  - Every answer trims the ids of other terms to the ones the caller can see. This covers
+    `related_term_ids` in each version: term, proposal, version list and single version. It also
+    covers `replaced_by_term_id` in the history, which is null for a hidden successor.
 - `GET /api/v1/glossary/terms/{term_id}/versions/{ref}`
   - The same visibility. `ref` is `<major>`, the newest approved or superseded minor of that
     major, or `<major>.<minor>`, in canonical numbers.

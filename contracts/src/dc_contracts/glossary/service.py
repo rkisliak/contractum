@@ -46,7 +46,7 @@ import json
 import re
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Protocol, runtime_checkable
 
@@ -637,8 +637,45 @@ async def precheck_change(session: AsyncSession, term_id: uuid.UUID, content: Te
         await plan_change(session, term, content)
 
 
+async def keep_hidden_related(
+    session: AsyncSession,
+    term: GlossaryTerm,
+    content: TermContent,
+    is_visible: Callable[[GlossaryTerm], bool],
+) -> TermContent:
+    """``content`` with the related ids of the term's head that the proposer cannot see.
+
+    The proposer never learns those ids (no answer names them), so a change cannot send them
+    back: leaving them out is not a removal. They follow the ids the proposer sent. The head is
+    the approved version, else the newest one (a term proposed again).
+    """
+    head = await load_version(session, term.current_version_id or term.latest_version_id)
+    if head is None or not head.related_term_ids:
+        return content
+    shown = {
+        related.id
+        for related in (
+            await session.execute(
+                select(GlossaryTerm).where(GlossaryTerm.id.in_(set(head.related_term_ids)))
+            )
+        ).scalars()
+        if is_visible(related)
+    }
+    hidden = tuple(
+        i for i in head.related_term_ids if i not in shown and i not in content.related_term_ids
+    )
+    if not hidden:
+        return content
+    return replace(content, related_term_ids=(*content.related_term_ids, *hidden))
+
+
 async def propose_change(
-    uow: UnitOfWork, term_id: uuid.UUID, content: TermContent, *, actor_id: str
+    uow: UnitOfWork,
+    term_id: uuid.UUID,
+    content: TermContent,
+    *,
+    actor_id: str,
+    is_visible: Callable[[GlossaryTerm], bool],
 ) -> tuple[GlossaryTerm, GlossaryTermVersion | None, GlossaryTermVersion]:
     """Propose a change to an approved term, or propose a never-approved term again.
 
@@ -650,6 +687,7 @@ async def propose_change(
     """
     session = uow.session
     term = await locked_term(session, term_id)
+    content = await keep_hidden_related(session, term, content, is_visible)
     if can_propose_again(term):
         return term, None, await propose_again(uow, term, content, actor_id=actor_id)
     plan = await plan_change(session, term, content)

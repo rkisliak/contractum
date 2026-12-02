@@ -163,9 +163,12 @@ async def test_related_terms_are_validated_stored_and_read_with_the_callers_scop
         assert seen["related"] == [
             {"id": customer["id"], "name": "Customer ID", "state": "approved"}
         ]
-        assert team_term["id"] not in json.dumps(
-            {k: v for k, v in seen.items() if k != "current_version"}
-        )
+        assert team_term["id"] not in json.dumps(seen)
+        assert seen["current_version"]["related_term_ids"] == [customer["id"]]
+        for path in (f"/terms/{order_id}/versions", f"/terms/{order_id}/versions/1"):
+            assert team_term["id"] not in json.dumps(await ok(get(stack, path, neighbour))), path
+        read = await ok(get(stack, f"/terms/{order_id}/versions/1", reader))
+        assert read["related_term_ids"] == [team_term["id"], customer["id"]]
 
         # A related term that is deprecated later keeps its link, shown with its state.
         await ok(post(stack, f"/terms/{customer['id']}/deprecate", steward))
@@ -240,3 +243,69 @@ async def test_a_related_terms_change_is_minor_and_the_pending_change_is_shown_t
             read = await ok(get(stack, f"/terms/{order_id}", token))
             assert read["pending_proposal"] is None
             assert [r["id"] for r in read["related"]] == [customer["id"]]
+
+
+async def test_a_hidden_related_term_is_named_nowhere_and_survives_a_change(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        sibling = await stack.team_in_org(chain.org, "sib")
+        author, author_id = stack.token("author")
+        steward, steward_id = stack.token("steward")
+        neighbour, neighbour_id = stack.token("neighbour")
+        stack.grant_sql(author_id, "org_admin", chain.org)
+        stack.grant_sql(steward_id, "data_steward", chain.org)
+        # Edits and reads proposals in the sibling Team only; reads the Organization's terms.
+        stack.grant_sql(neighbour_id, "team_editor", sibling)
+
+        secret = await approved(
+            stack, chain.team, author, steward, term_body("Basket Line", author_id)
+        )
+        order_body = term_body("Order", author_id, related_term_ids=[secret["id"]])
+        order = await approved(stack, sibling, author, steward, order_body)
+        order_id = order["id"]
+        version_id = order["current_version"]["id"]
+
+        # Nothing a caller who cannot see the related term reads names it.
+        reads = [
+            f"/terms/{order_id}",
+            f"/terms/{order_id}/versions",
+            f"/terms/{order_id}/versions/1",
+            f"/terms/{order_id}/history",
+            f"/proposals/{version_id}",
+        ]
+        for path in reads:
+            assert secret["id"] not in json.dumps(await ok(get(stack, path, neighbour))), path
+
+        # That caller cannot send the hidden id back, so a change keeps it.
+        unchanged = {**order_body, "related_term_ids": []}
+        response = await post(stack, f"/terms/{order_id}/change-check", neighbour, unchanged)
+        assert response.status_code == 422, response.text
+        # The caller names itself as the owner, which needs no lookup.
+        change = {**unchanged, "owner": {"type": "user", "id": neighbour_id}}
+        check = await ok(post(stack, f"/terms/{order_id}/change-check", neighbour, change))
+        assert "related_terms_changed" not in check["reason_codes"]
+        proposed = await ok(post(stack, f"/terms/{order_id}/proposals", neighbour, change), 201)
+        assert secret["id"] not in json.dumps(proposed)
+        stored = sql(
+            stack.contracts_db_url,
+            "SELECT related_term_ids::text[] AS ids FROM glossary_term_version WHERE id = %s",
+            proposed["proposal"]["id"],
+        )
+        assert stored == [{"ids": [secret["id"]]}]
+
+        # A successor the caller cannot see is not named in the history.
+        await ok(post(stack, f"/proposals/{proposed['proposal']['id']}/approve", steward))
+        await ok(
+            post(
+                stack,
+                f"/terms/{order_id}/deprecate",
+                steward,
+                {"replaced_by_term_id": secret["id"]},
+            )
+        )
+        history = await ok(get(stack, f"/terms/{order_id}/history", neighbour))
+        assert secret["id"] not in json.dumps(history)
+        history = await ok(get(stack, f"/terms/{order_id}/history", steward))
+        assert secret["id"] in json.dumps(history)

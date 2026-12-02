@@ -484,6 +484,9 @@ GET /api/v1/glossary/terms/{term_id}/versions/1.0
   Everyone else gets `null`.
 - `related` lists the related terms you can see, as `{id, name, state}`. A related term may be
   `deprecated` by now. A related term you cannot see is left out.
+- No answer names a term you cannot see: `related_term_ids` of every version and
+  `replaced_by_term_id` in the history hold only ids you can see. A change you propose keeps the
+  related terms you cannot see.
 
 List every version of a term, newest first:
 

@@ -88,6 +88,12 @@ async def test_set_read_inherit_stricter_only_and_audit(make_stack: Any) -> None
         stamped = datetime.fromisoformat(own["matching_enforce_at"])
         assert before + timedelta(days=13) < stamped < before + timedelta(days=15)
 
+        # The folder's own row reads back (the rollback after the read must not expire it first).
+        read_own = await stack.get(policy_url(chain.org))
+        assert read_own.status_code == 200, read_own.text
+        assert read_own.json()["own"] == own
+        assert read_own.json()["effective"]["matching"]["source_folder_id"] == chain.org
+
         team = await stack.get(policy_url(chain.team))
         assert team.status_code == 200, team.text
         body = team.json()

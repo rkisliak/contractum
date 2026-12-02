@@ -210,8 +210,11 @@ async def get_glossary_policy(
     now = await db_now(session)
     own = await _own_row(session, folder_id, lock=False)
     effective = await _effective(session, folder_id, ancestors, own, now)
+    # Build the answer before the rollback: it expires the loaded row, and reading an expired
+    # attribute afterwards would try a lazy load outside the async context (a 500).
+    answer = _out(folder_id, own, effective)
     await session.rollback()
-    return _out(folder_id, own, effective)
+    return answer
 
 
 @router.put(

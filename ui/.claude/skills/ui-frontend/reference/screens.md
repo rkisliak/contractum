@@ -204,6 +204,18 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
   `/me/capabilities` for that folder only when it is in the caller's folder list: a term read from
   a folder above the caller's own would answer 404, and no role there gives `glossary:read`. 404 renders `NotFound` with "Back to the
   glossary". Folder pages have no Terms tab: scope is a filter.
+- Bound meaning (Phase 22): `meaningApi.ts` (keys under `["glossary"]`) and `meaningCopy.ts`.
+  The folder tab `glossary` (`/folders/$folderId/glossary`, `policy/GlossaryPolicyPanel`, tab
+  hidden without `glossary:read-approved`) shows the effective switch and, with
+  `glossary:mandate`, the level choice; levels weaker than the inherited one are disabled and a
+  409 `glossary-policy-weaker` shows in `ProblemAlert`. `TermUsage` is the term page's Where used
+  tab (`/glossary/terms/$termId/usage`, keyset, no count). `ImpactPreview` renders in the Approve
+  dialog and never disables Approve. `MeaningChips` and `GlossaryUpdatesNotice` (only with
+  `contract:update`) sit above the version tabs of `VersionDetail`; Home's
+  `GlossaryUpdatesCard` asks `GET /contracts/glossary-updates` only when the caller holds
+  `contract:update` somewhere. `picker/OptOutAction` adds "Mark intentionally not bound" to
+  report rows through `FindingsPanel`'s `rowAction`; a server binding finding hides the local
+  look-alike hint on the same column (`withoutDuplicateHints`).
 - "Propose term" (primary, `Plus`) sits on the `GlossaryPage` header and in the no-terms empty
   state for callers who hold `glossary:propose` anywhere; it passes the Scope filter's folder as
   `?folder=`. "Propose change" sits on the `TermPage` header for an approved term, with

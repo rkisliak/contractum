@@ -108,7 +108,9 @@ generated client.
   this column" into one byte-faithful `TextEdit` (it never re-serialises the buffer and refuses an
   unsafe edit with a reason), and `termBindings.ts` is the `dc_odcs` binding rule, kept equal by a
   byte copy of its golden corpus (`tests/repo/test_term_binding_corpus_sync.py`). The editor
-  applies an edit through `CodeEditorHandle.applyEdit` as one undo step.
+  applies an edit through `CodeEditorHandle.applyEdit` as one undo step. `optOut.ts` builds the
+  "Mark intentionally not bound" edit (one `customProperties` entry through
+  `appendCustomPropertyEdit`) for a `glossary-binding-required` or `-suggested` finding.
 
 ## Reference notes
 
@@ -166,7 +168,8 @@ adds its route here and its file at the matching path.
 - Home: `/`.
 - Account: `/account/profile`, `/account/password`, `/account/tokens`.
 - Folders: `/folders` (`?archived=&contracts=`), `/folders/$folderId` with the tab child routes
-  `folders`, `contracts`, `templates`, `rule-sets`, `cards` and `access`.
+  `folders`, `contracts`, `templates`, `rule-sets`, `glossary` (`/folders/$folderId/glossary`, the
+  mandatory binding switch), `cards` and `access`.
 - Contracts: `/contracts` (`?q=&status=&domain=`), `/contracts/new`, and `/contracts/$contractId`
   with the child routes `document`, `drafts`, `drafts/$draftId`, `versions`, `versions/$ref`,
   `diff`, `rule-sets` and `subscribers`.
@@ -175,7 +178,8 @@ adds its route here and its file at the matching path.
 - Glossary: `/glossary` (redirects to `/glossary/terms`), `/glossary/terms`
   (`?q=&letter=&state=&classification=&pii=&folder=&owner=`), `/glossary/terms/new`
   (`?folder=&again=`), `/glossary/terms/$termId` with the child routes `overview` (index),
-  `versions` (`?from=&to=`), `history` and `edit` (`?again=`), `/glossary/proposals`,
+  `versions` (`?from=&to=`), `usage` (`/glossary/terms/$termId/usage`, Where used), `history` and
+  `edit` (`?again=`), `/glossary/proposals`,
   `/glossary/overdue`, `/glossary/abbreviations` (`?org=&q=`), `/glossary/review` and
   `/glossary/review/$versionId`.
 - Subscriptions and audit: `/cards`, `/cards/$cardId`, `/audit`.

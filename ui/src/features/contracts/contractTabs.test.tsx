@@ -133,6 +133,20 @@ const SUNSET = daysAhead(90);
 const PREFILLED_SUNSET = daysAhead(60);
 
 const contractHandler = http.get(API, () => HttpResponse.json(contract));
+// The version page also asks for its meaning chips and, for editors, the glossary updates.
+const meaningHandlers = [
+  http.get(`${API}/versions/:ref/meanings`, () =>
+    HttpResponse.json({
+      contract_id: "c-1",
+      version_id: "v-1",
+      semver: "1.0.0",
+      bindings: [],
+    }),
+  ),
+  http.get(`${API}/glossary-updates`, () =>
+    HttpResponse.json({ contract_id: "c-1", updates: [] }),
+  ),
+];
 
 afterEach(() => {
   tokenStore.clear();
@@ -1183,6 +1197,7 @@ describe("version actions menu", () => {
       handlers: versionsHandlers(
         [preview, latest],
         [
+          ...meaningHandlers,
           http.get(`${API}/versions/1.1.0/metadata`, () =>
             HttpResponse.json(preview),
           ),
@@ -1788,6 +1803,7 @@ function versionPageHandlers(
   return [
     contractHandler,
     ...extra,
+    ...meaningHandlers,
     http.get(`${API}/versions/1.0.0/metadata`, () => HttpResponse.json(meta)),
     http.get(`${API}/versions/1.0.0/validation-report`, () =>
       HttpResponse.json(REPORT),
@@ -1863,6 +1879,7 @@ describe("version page", () => {
       permissions: ALL,
       handlers: [
         contractHandler,
+        ...meaningHandlers,
         http.get(`${API}/versions/1.0.0/metadata`, () =>
           HttpResponse.json(latest),
         ),

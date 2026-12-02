@@ -3,7 +3,9 @@
 // days not yet dismissed, each with "Open proposal" and a dismiss button) spans the width on top;
 // "Terms waiting for your review" (approvers: up to 5, footer "Open review queue ({n})") and "Terms
 // overdue for review" (owners and data stewards: up to 5, each with "Confirm still valid") sit side
-// by side from 1024px. A card is asked for only when the caller's access could fill it. Alerts are
+// by side from 1024px. "Glossary updates" (contract editors: contracts whose bound terms moved to a
+// newer major or were deprecated, with Load more) spans the width below the updates. A card is
+// asked for only when the caller's access could fill it. Alerts are
 // in the app only; nothing is e-mailed.
 import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
@@ -32,6 +34,8 @@ import {
   useReviewQueueSummary,
 } from "./api";
 import { ConfirmValidDialog } from "./ConfirmValidDialog";
+import { GlossaryUpdatesCard } from "./GlossaryUpdatesNotice";
+import { useHomeGlossaryUpdates } from "./meaningApi";
 import { formatDay, glossaryCopy } from "./copy";
 import { OverdueBy } from "./OverduePage";
 import { ChangeBadge, waitedFor } from "./ReviewQueuePage";
@@ -246,6 +250,9 @@ export function GlossaryHomeTasks() {
   const queue = useReviewQueue(approve);
   const summary = useReviewQueueSummary(approve);
   const overdue = useOverdueHome(propose || approve);
+  const edit =
+    held.data !== undefined && holdsAny(held.data, "contract:update");
+  const moved = useHomeGlossaryUpdates(edit);
 
   let updates: ReactNode = null;
   if (propose && notices.error)
@@ -292,13 +299,26 @@ export function GlossaryHomeTasks() {
   )
     stale = <OverdueCard items={overdue.data.items} />;
 
-  if (updates === null && review === null && stale === null) return null;
+  // "Glossary updates" (contract editors): bound terms that moved on in contracts they may edit.
+  const termUpdates: ReactNode =
+    edit && (moved.error || moved.rows.length > 0) ? (
+      <GlossaryUpdatesCard list={moved} />
+    ) : null;
+
+  if (
+    updates === null &&
+    review === null &&
+    stale === null &&
+    termUpdates === null
+  )
+    return null;
   return (
     <section aria-labelledby="glossary-tasks" className={styles.section}>
       <h2 id="glossary-tasks" className={styles.title}>
         {copy.section}
       </h2>
       {updates}
+      {termUpdates}
       {review !== null || stale !== null ? (
         <div
           className={cx(

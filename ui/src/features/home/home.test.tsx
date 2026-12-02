@@ -5,12 +5,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { RequestHandler } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "@/auth/tokenStore";
 import { PERMISSION_IDS } from "@/features/access/permissionRegistry";
 import { PERMISSION_TARGETS } from "@/features/access/permissionRegistry";
 import { noticeFixture, overdueFixture } from "@/test/glossary-fixtures";
-import { http, HttpResponse } from "@/test/msw";
+import { http, HttpResponse, server } from "@/test/msw";
 import {
   makeFolder,
   makeMe,
@@ -20,6 +20,15 @@ import {
 } from "@/test/renderApp";
 
 vi.setConfig({ testTimeout: 60000 });
+
+// A contract editor's Home also asks for the glossary updates card: none by default.
+beforeEach(() => {
+  server.use(
+    http.get("*/api/v1/contracts/glossary-updates", () =>
+      HttpResponse.json({ items: [], next_cursor: null }),
+    ),
+  );
+});
 
 afterEach(() => {
   tokenStore.clear();

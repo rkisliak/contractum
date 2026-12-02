@@ -73,6 +73,16 @@ The UI follows your system theme (light or dark) and works on a phone.
   published versions only, does not see them.
 - **Rule sets**: the extra rule sets attached to this contract.
 
+A version's page shows a **Meaning** list when the version binds columns to glossary terms. Each
+bound column gets a chip with the term's name and version, for example "Customer ID v1.0", and its
+state (**Approved**, **Superseded**, **Deprecated** or **Proposed**). Select the chip to open the
+term. A term you cannot read shows **Meaning not available** and no link. Unbound columns are not
+listed.
+
+When you may edit the contract, a **Glossary updates** notice above the version tabs lists the bound
+terms that moved to a newer major version or were deprecated, for example "Customer ID: bound to
+v1, now v2". Review those columns and bind the current version in a new draft.
+
 ![A contract's versions with their lifecycle state and how to fetch them](../images/ui/contract-versions.png)
 
 [Getting started](getting-started.md) shows how to fetch a version with the UI, curl or the CLI.
@@ -392,6 +402,9 @@ left out:
   number, up to **99+**.
 - **Terms overdue for review** lists up to five terms you own or approve whose review date has
   passed, each with **Confirm still valid**. **See all overdue terms** opens **Review overdue**.
+- **Glossary updates** lists the contracts you may edit whose bound terms moved to a newer major
+  version or were deprecated, with each term and its versions. Select a contract to open it.
+  **Load more** shows the next page.
 
 Glossary updates appear in the app only. Contractum sends no e-mail about them. **Quick links** on
 **Home** also link to the **Glossary** when you can read terms.
@@ -410,8 +423,8 @@ approves it.
 
 A folder's **Glossary** tab shows whether contracts in the folder must bind their columns to
 glossary terms. You see it when you can read the folder's approved terms. **Applies here** names
-each active level, the folder that set it and its date: **Warns until** a date while publishing
-still works with a warning, then **Enforced**. **Set on this folder** shows the folder's own level.
+each active level, the folder that set it and its date. A level reads **Warns until** a date while
+publishing still works with a warning, then **Enforced**. **Set on this folder** shows the folder's own level.
 
 | Level | What it asks for |
 |-------|------------------|
@@ -657,15 +670,15 @@ away.
 
 ### Mark a column intentionally not bound
 
-When a folder asks for glossary bindings, **Validate draft** reports a column without a term as
+When a folder asks for glossary bindings, the draft check reports a column without a term as
 **glossary-binding-required**, or as **glossary-binding-suggested** when a term matches but no
 rule applies. If no term fits the column, select **Mark intentionally not bound** on that finding.
 Enter the reason and confirm. The editor adds one `customProperties` entry to the column, with the
 property `glossaryBinding`, the value `intentionallyUnbound` and your reason as its description.
 It changes nothing else in the document, and **Undo** removes it. Save the draft to keep it.
 
-The action shows only while the findings belong to the current text. After an edit, validate again
-first. A column the editor cannot change safely, such as one written in flow style, keeps the
+The action shows only while the findings belong to the current text. After an edit, check the
+draft again first. A column the editor cannot change safely, such as one written in flow style, keeps the
 finding: add the entry by hand.
 
 ### Manage published versions

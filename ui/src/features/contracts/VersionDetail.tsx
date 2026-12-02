@@ -19,6 +19,8 @@ import {
 import { locatePointer } from "@/features/editor/pointerMap";
 import { useCapabilities } from "@/features/access/useCapabilities";
 import { formatDateTime } from "@/features/folders/FolderOverview";
+import { GlossaryUpdatesNotice } from "@/features/glossary/GlossaryUpdatesNotice";
+import { MeaningChips } from "@/features/glossary/MeaningChips";
 import { isApiError } from "@/api/problem";
 import { isNotFound, problemOf } from "@/lib/unexpected";
 import {
@@ -379,6 +381,11 @@ export function VersionDetail({
           {version.sunset_date ?? "a date not set"}.
         </Alert>
       ) : null}
+      <GlossaryUpdatesNotice
+        contractId={contractId}
+        folderId={contract.data.folder_id}
+      />
+      <MeaningChips contractId={contractId} versionRef={version.semver} />
       <Tabs
         label="Version sections"
         items={[

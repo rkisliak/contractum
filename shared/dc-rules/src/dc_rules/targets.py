@@ -7,11 +7,12 @@ environment, so a path using them fails to compile. Authors use CEL ``matches()`
 
 from __future__ import annotations
 
+import functools
 import itertools
 from collections.abc import Iterator
 from typing import Any
 
-from jsonpath import JSONPathEnvironment
+from jsonpath import JSONPathEnvironment, JSONPathMatch
 from jsonpath.exceptions import JSONPathError
 
 from dc_rules.ports import Match, RuleCompileError, TooManyMatches
@@ -33,6 +34,10 @@ def _build_environment() -> JSONPathEnvironment:
 _ENV = _build_environment()
 
 
+def _pointer_of(found: JSONPathMatch) -> str:
+    return str(found.pointer())
+
+
 class JsonPathTargeter:
     """`Targeter` over one module-level strict environment."""
 
@@ -48,6 +53,6 @@ class JsonPathTargeter:
             for index, found in enumerate(itertools.islice(compiled.finditer(document), cap + 1)):
                 if index >= cap:
                     raise TooManyMatches
-                yield Match(found.obj, str(found.pointer()), found.path)
+                yield Match(found.obj, found.path, functools.partial(_pointer_of, found))
         except RecursionError as exc:
             raise TargetError("document is too deeply nested for the target") from exc

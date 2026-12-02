@@ -6,7 +6,7 @@ so the CEL runtime can be swapped (a conformance suite pins each adapter).
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -85,9 +85,16 @@ class RuleResult:
 
 @dataclass(frozen=True)
 class Match:
+    """One target match. The JSON Pointer is built on demand: only a finding needs it, and
+    building one for every match of a large document costs more than evaluating the condition."""
+
     node: Any
-    pointer: str
     path: str
+    pointer_of: Callable[[], str]
+
+    @property
+    def pointer(self) -> str:
+        return self.pointer_of()
 
 
 class RuleCompileError(Exception):

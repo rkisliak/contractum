@@ -40,6 +40,13 @@
   justify-items: start;
 }
 
+/* The level fieldset is a size container: started at its content width it would shrink to
+ * nothing and its choice cards would overlap. It takes the form's width; the button stays at
+ * its own. */
+.form > fieldset {
+  justify-self: stretch;
+}
+
 @media (max-width: 767px) {
   .facts {
     grid-template-columns: 1fr;

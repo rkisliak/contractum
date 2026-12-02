@@ -291,6 +291,43 @@ export const glossaryCopy = {
     table: (name: string) => `Table ${name}`,
     noEvidence: "No evidence you can read is left for this candidate.",
   },
+  candidateSource: {
+    action: "Upload source",
+    title: "Upload candidate source",
+    intro:
+      "Upload a catalog export, a CSV or a JSON list of columns. Only table, column and type are kept; nothing becomes a term until a steward promotes it.",
+    folder: "Folder",
+    folderHelper:
+      "The columns count as evidence of this folder, for the stewards of its Organization.",
+    folderRequired: "Choose the folder the columns belong to.",
+    file: "Catalog export, CSV or JSON file",
+    fileHelper:
+      "A contractum catalog export, a JSON array of table, column and type, or a CSV with the header table,column,type.",
+    fileRequired: "Choose a file to check.",
+    /** The browser-side cap, before anything is sent. */
+    tooLarge: (limit: string) =>
+      `This file is larger than ${limit}, the upload limit. Split it into smaller files.`,
+    checking: "Checking…",
+    close: "Close upload",
+    chooseAnother: "Choose another file",
+    /** "40 rows · 38 ready · 2 rows with errors". */
+    summary: (total: number, ready: number, errors: number) =>
+      `${rows(total)} · ${String(ready)} ready · ${rows(errors)} with errors`,
+    errorsCaption: "Rows with errors",
+    row: "Row",
+    field: "Field",
+    problem: "Problem",
+    wholeRow: "Whole row",
+    fixRows: (count: number) =>
+      `Fix the ${rows(count)} in your file, then check it again.`,
+    nothingReady: "The file holds no columns to upload.",
+    upload: "Upload",
+    uploading: "Uploading…",
+    uploaded: "Source uploaded",
+    uploadedBody: "Candidates from it appear after the next detection pass.",
+    unreadable:
+      "This file could not be read. Use a UTF-8 catalog export, CSV with a header row, or JSON array.",
+  },
   review: {
     navLabel: "Review queue",
     /** The word after the nav count: the link reads "Review queue, 3 waiting". */

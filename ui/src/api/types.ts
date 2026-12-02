@@ -137,3 +137,9 @@ export type GlossaryCandidateList = Schemas["GlossaryCandidateListOut"];
 export type GlossaryCandidateItem = Schemas["GlossaryCandidateItemOut"];
 export type GlossaryCandidate = Schemas["GlossaryCandidateOut"];
 export type GlossaryCandidateEvidence = Schemas["GlossaryCandidateEvidenceOut"];
+export type GlossaryCandidateSource = Schemas["GlossaryCandidateSourceOut"];
+export type GlossaryCandidateSourceRowError =
+  Schemas["GlossaryCandidateSourceRowErrorOut"];
+export type GlossaryCandidateMeaningIn = Schemas["GlossaryCandidateMeaningIn"];
+export type GlossaryCandidatePromoteIn = Schemas["GlossaryCandidatePromoteIn"];
+export type GlossaryCandidatePromoted = Schemas["GlossaryCandidatePromoteOut"];

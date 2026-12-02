@@ -54,6 +54,10 @@ function candidate(
     partition_folder_id: "acme-id",
     sample_keys: ["customer id", "cust id"],
     state: "open",
+    can_act: true,
+    meaning: null,
+    merged_into_id: null,
+    term_id: null,
     evidence: [
       contractEvidence,
       {

@@ -19,6 +19,7 @@ import type {
   GlossaryCandidate,
   GlossaryCandidateItem,
   GlossaryCandidateList,
+  GlossaryCandidateSource,
   GlossaryChangeCheck,
   GlossaryImport,
   GlossaryMyProposalItem,
@@ -909,5 +910,52 @@ export function useCandidate(id: string) {
         throw new Error("GET /glossary/candidates/{id} had no body");
       return data;
     },
+  });
+}
+
+/** The media types a candidate source upload sends: the file's own bytes, as CSV or JSON. */
+export type CandidateSourceMediaType = "text/csv" | "application/json";
+
+/**
+ * Check a column inventory (a `contractum-catalog` export, a JSON array or a CSV file) against a
+ * folder (`dryRun` true: nothing is stored), or store it as a candidate source (`dryRun` false;
+ * all or nothing). The body is the file's own bytes with its media type; the API caps, parses and
+ * checks it. A stored upload refreshes the candidate queries (the candidates themselves appear
+ * after the next detection pass).
+ */
+export function useCandidateSourceUpload() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      folderId: string;
+      file: Blob;
+      mediaType: CandidateSourceMediaType;
+      dryRun: boolean;
+    }): Promise<GlossaryCandidateSource> => {
+      const { data } = await api.POST(
+        "/api/v1/glossary/folders/{folder_id}/candidate-sources",
+        {
+          params: {
+            path: { folder_id: input.folderId },
+            query: { dry_run: input.dryRun },
+          },
+          headers: { "Content-Type": input.mediaType },
+          body: "",
+          bodySerializer: () => input.file,
+        },
+      );
+      if (data === undefined)
+        throw new Error(
+          "POST /glossary/folders/{id}/candidate-sources had no body",
+        );
+      return data;
+    },
+    onSuccess: (_result, input) =>
+      input.dryRun
+        ? undefined
+        : queryClient.invalidateQueries({
+            queryKey: ["glossary", "candidates"],
+          }),
   });
 }

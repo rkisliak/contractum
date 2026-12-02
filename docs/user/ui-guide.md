@@ -464,6 +464,31 @@ You see only the evidence you are allowed to read: columns of contracts you can 
 in folders where you curate the glossary. A candidate with no evidence you can read is not listed,
 and its page reads "does not exist".
 
+#### Upload a candidate source
+
+A candidate source is a list of tables and columns from outside Contractum, such as a database
+catalog. **Upload source** at the top of the candidates list opens the upload. It shows only when
+you curate the glossary somewhere.
+
+1. Pick the folder the columns belong to. The list offers only folders where you curate the
+   glossary. The columns count as evidence for the organization of that folder.
+2. Choose the file. Contractum accepts three formats:
+   - a catalog export from `contractum catalog export`, the SDK command that reads the column
+     names and types of a live database (see
+     [Export a catalog for the glossary](sdk-cli.md#export-a-catalog-for-the-glossary))
+   - a JSON array of objects with `table`, `column` and `type`
+   - a CSV file with the header `table,column,type`
+3. Contractum checks the file at once and stores nothing yet. The check shows how many rows the
+   file has and how many are ready. **Rows with errors** lists each problem by row and field.
+4. **Upload** shows only when the check finds no errors. Fix the file and pick **Choose another
+   file** to check it again.
+
+Contractum keeps only the table, the column and the type. It reads column comments and nullability
+but drops them, and a file never carries data values. A cell that starts with `=`, `+`, `-`, `@`, a
+tab or a carriage return is refused, so a spreadsheet can never run it as a formula. A file can
+hold up to 1 MiB and 5,000 columns. A newer upload of the same table replaces the older columns.
+New candidates appear after the next detection pass, not at once.
+
 ## Glossary approvers: the review queue
 
 The admin of an organization, project or team, or a Global admin, gives the **Data steward** role

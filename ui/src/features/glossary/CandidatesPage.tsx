@@ -3,9 +3,10 @@
 // (`?q=`, 300 ms debounce) filter a keyset list with "Show more candidates" and no total. Columns:
 // Candidate (the label linking to the evidence page), Inferred type, Sample keys (up to five) and
 // State; below 768px the type and the state follow under the label. The server lists a candidate
-// only through evidence the caller may read, and every name renders as plain text.
+// only through evidence the caller may read, and every name renders as plain text. "Upload source"
+// (for callers who curate the glossary somewhere) opens the candidate source upload.
 import { Link } from "@tanstack/react-router";
-import { SearchX, Sparkles } from "lucide-react";
+import { SearchX, Sparkles, Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { GlossaryCandidateItem } from "@/api/types";
 import { Badge, type BadgeIntent } from "@/components/Badge";
@@ -20,7 +21,9 @@ import gov from "@/features/governance/gov.module.css";
 import { cx } from "@/lib/cx";
 import { problemOf } from "@/lib/unexpected";
 import { useCandidateList, type CandidateListParams } from "./api";
+import { CandidateSourceDialog } from "./CandidateSourceDialog";
 import { glossaryCopy } from "./copy";
+import { useCuratableFolderIds } from "./ImportDialog";
 import { Chips } from "./TermOverview";
 import styles from "./Candidates.module.css";
 import glossaryStyles from "./glossary.module.css";
@@ -107,6 +110,9 @@ export function CandidatesPage({
   const state = search.state ?? "open";
   const q = search.q ?? "";
   const list = useCandidateList(q === "" ? { state } : { state, q });
+  // "Upload source" shows for callers who curate the glossary somewhere; the API decides again.
+  const curatable = useCuratableFolderIds();
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   // The search box applies 300 ms after the last key, or at once on Enter.
   const [draft, setDraft] = useState(q);
@@ -221,7 +227,22 @@ export function CandidatesPage({
           { label: "Home", to: "/" },
           { label: glossaryCopy.title, to: "/glossary/terms" },
         ]}
+        actions={
+          curatable !== undefined && curatable.size > 0 ? (
+            <Button
+              variant="primary"
+              size="small"
+              icon={Upload}
+              onClick={() => {
+                setUploadOpen(true);
+              }}
+            >
+              {glossaryCopy.candidateSource.action}
+            </Button>
+          ) : null
+        }
       />
+      <CandidateSourceDialog open={uploadOpen} onOpenChange={setUploadOpen} />
       <div className={styles.stack}>
         <form
           role="search"

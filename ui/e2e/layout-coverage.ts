@@ -239,6 +239,9 @@ export const OVERLAYS: Record<string, RegExp[]> = {
   // Import terms, opened from the header (the crawl never checks a file; layout.spec.ts opens the
   // checked state with row errors and warnings by hand).
   "features/glossary/ImportDialog.tsx": [/^Import terms$/],
+  // Upload candidate source, opened from the candidates queue header (the crawl never checks a
+  // file).
+  "features/glossary/CandidateSourceDialog.tsx": [/^Upload candidate source$/],
   // The Abbreviations tab: Add abbreviation, and the remove confirmation on Acme's "rmt" (the demo
   // seed adds it; the crawl never confirms).
   "features/glossary/AbbreviationsPage.tsx": [/^Remove abbreviation “.+”\?$/],

@@ -458,6 +458,24 @@ export function useProposal(versionId: string, enabled = true) {
 }
 
 /**
+ * Refresh every glossary query after a decision on a proposal, except that proposal's impact
+ * preview (`meaningKeys.impact`). The preview answers only while the proposal is pending, so a
+ * refetch from the still open dialog would get a 409. The decided proposal's preview is never
+ * shown again, so its pages are left as they are.
+ */
+function refreshAfterDecision(
+  queryClient: ReturnType<typeof useQueryClient>,
+  versionId: string,
+) {
+  const impactKey = ["glossary", "impact", versionId];
+  return queryClient.invalidateQueries({
+    queryKey: glossaryKeys.all,
+    predicate: (query) =>
+      JSON.stringify(query.queryKey) !== JSON.stringify(impactKey),
+  });
+}
+
+/**
  * Approve a proposal with the chosen change type (omitted for a new term) and review date. The
  * queue, the count, the proposal and the term refresh with every other glossary query.
  */
@@ -474,8 +492,7 @@ export function useApproveProposal(versionId: string) {
         throw new Error("POST /glossary/proposals/{id}/approve had no body");
       return data;
     },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: glossaryKeys.all }),
+    onSuccess: () => refreshAfterDecision(queryClient, versionId),
   });
 }
 
@@ -493,8 +510,7 @@ export function useRejectProposal(versionId: string) {
         throw new Error("POST /glossary/proposals/{id}/reject had no body");
       return data;
     },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: glossaryKeys.all }),
+    onSuccess: () => refreshAfterDecision(queryClient, versionId),
   });
 }
 

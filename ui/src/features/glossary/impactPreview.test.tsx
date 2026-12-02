@@ -9,6 +9,7 @@ import type { GlossaryProposalDetail } from "@/api/types";
 import { tokenStore } from "@/auth/tokenStore";
 import {
   impactContractFixture,
+  termFixture,
   termVersionFixture,
 } from "@/test/glossary-fixtures";
 import { http, HttpResponse } from "@/test/msw";
@@ -56,7 +57,12 @@ const detail: GlossaryProposalDetail = {
   approve_blocked_reason: null,
 };
 
-function renderDialog(impact: HttpResponseResolver) {
+function renderDialog(
+  impact: HttpResponseResolver,
+  extra: NonNullable<
+    NonNullable<Parameters<typeof renderApp>[1]>["handlers"]
+  > = [],
+) {
   renderApp("/glossary/review/v-2", {
     folders: [rootFolder, acme],
     permissions: [
@@ -70,6 +76,7 @@ function renderDialog(impact: HttpResponseResolver) {
       http.get("*/api/v1/glossary/proposals/:id", () =>
         HttpResponse.json(detail),
       ),
+      ...extra,
     ],
   });
 }
@@ -181,5 +188,30 @@ describe("impact preview", () => {
     expect(
       within(dialog).getByRole("button", { name: "Approve version" }),
     ).toBeEnabled();
+  });
+
+  it("does not ask for the preview again once the proposal is approved", async () => {
+    // The preview answers only for a pending proposal: a refetch after the decision is a 409.
+    const user = userEvent.setup();
+    let impactCalls = 0;
+    renderDialog(() => {
+      impactCalls += 1;
+      return HttpResponse.json({
+        bound: [],
+        new_matches: [],
+        next_cursor: null,
+      });
+    }, [
+      http.post("*/api/v1/glossary/proposals/:id/approve", () =>
+        HttpResponse.json(termFixture()),
+      ),
+    ]);
+    const dialog = await openApprove();
+    await within(dialog).findByText("No contract you can see is affected");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Approve version" }),
+    );
+    expect(await screen.findByText(/ approved$/)).toBeVisible();
+    expect(impactCalls).toBe(1);
   });
 });

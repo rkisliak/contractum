@@ -26,7 +26,7 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
       // The volume audit has its own projects and needs the volume seed.
-      testIgnore: /volume\.(spec|setup)\.ts$/,
+      testIgnore: /volume\.(spec|setup|teardown)\.ts$/,
     },
     // The enterprise design system has an automatic dark theme (prefers-color-scheme): the
     // read-only full journey (h1, no errors, axe), the design screenshots, the layout audit and
@@ -42,10 +42,17 @@ export default defineConfig({
     // `volume-dark` walk the seeded stack. Run with project flags, not file paths:
     //   bash scripts/e2e-ui.sh --project=volume-setup
     //   bash scripts/e2e-ui.sh --project=volume --project=volume-dark
+    // `volume-teardown` then revokes the admin's seeded tokens; the next run seeds them again.
     {
       name: "volume-setup",
       testMatch: /volume\.setup\.ts$/,
       use: { ...devices["Desktop Chrome"] },
+      // After `volume` and `volume-dark`, revoke the admin's seeded tokens (above the token limit).
+      teardown: "volume-teardown",
+    },
+    {
+      name: "volume-teardown",
+      testMatch: /volume\.teardown\.ts$/,
     },
     {
       name: "volume",

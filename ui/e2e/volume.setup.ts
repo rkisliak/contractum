@@ -98,9 +98,10 @@ async function assertMinimums(api: Client): Promise<void> {
     terms.filter((t) => t.state === "approved").length,
     "approved glossary terms in the long-named team",
   ).toBeGreaterThanOrEqual(GLOSSARY_TERM_COUNT);
-  const pats = await api.all<{ name: string }>("identity/pats");
+  const pats = await api.all<{ name: string; status: string }>("identity/pats");
   expect(
-    pats.filter((t) => t.name.startsWith("vol-pat-")).length,
+    pats.filter((t) => t.status === "active" && t.name.startsWith("vol-pat-"))
+      .length,
     "admin tokens",
   ).toBeGreaterThanOrEqual(110);
 }

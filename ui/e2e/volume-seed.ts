@@ -1346,6 +1346,8 @@ function tokenName(n: number): string {
  * The seed gives the admin 120 tokens and the wanderer 24, far above the default limit of 10 active
  * tokens per owner (quick 261120-lbz, D-03). It raises the stored `security.max_active_tokens` to
  * 1000 (with `If-Match`) before creating them; the settings spec resets the section afterwards.
+ * The `volume-teardown` project revokes the admin's `vol-pat-*` tokens after the volume audit, so
+ * the admin is never left above the reset limit (other suites create tokens as the admin).
  */
 async function ensureTokenLimit(api: Client): Promise<void> {
   const listed = await api.get<{
@@ -1371,10 +1373,16 @@ async function ensureTokens(
   count: number,
   prefix: string,
 ): Promise<void> {
-  const listed = await api.all<{ name: string; revoked_at?: string | null }>(
+  // Only active tokens count: the volume teardown revokes the admin's, so the next run makes them
+  // again instead of counting the revoked names.
+  const listed = await api.all<{ name: string; status: string }>(
     "identity/pats",
   );
-  const have = new Set(listed.map((t) => t.name.slice(0, prefix.length + 4)));
+  const have = new Set(
+    listed
+      .filter((t) => t.status === "active")
+      .map((t) => t.name.slice(0, prefix.length + 4)),
+  );
   const expires = new Date(Date.now() + 60 * 86_400_000).toISOString();
   const missing = Array.from({ length: count }, (_, i) => i + 1).filter(
     (n) => !have.has(`${prefix}-${pad(n)}`.slice(0, prefix.length + 4)),

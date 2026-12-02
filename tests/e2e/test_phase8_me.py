@@ -64,12 +64,27 @@ async def _created(response: httpx.Response) -> dict[str, Any]:
 async def test_me_and_capabilities_answer_for_a_jwt_a_read_only_pat_and_a_key(
     gateway: httpx.AsyncClient, admin_token: str, users: Any
 ) -> None:
-    admin = _bearer(admin_token)
-    roots = await gateway.get(FOLDERS, params={"limit": 1}, headers=admin)
+    bootstrap_admin = _bearer(admin_token)
+    roots = await gateway.get(FOLDERS, params={"limit": 1}, headers=bootstrap_admin)
     assert roots.status_code == 200, roots.text
     root = roots.json()["items"][0]
     assert root["kind"] == "root"
     run = uuid.uuid4().hex[:10]
+    # A per-run Global admin holds the JWT and the PAT, so the bootstrap admin's own token count
+    # (capped by max_active_tokens, and filled by the opt-in volume seed) never decides the result.
+    global_admin = await users.create("me-admin")
+    grant = await _created(
+        await gateway.post(
+            f"{FOLDERS}/{root['id']}/grants",
+            json={
+                "principal_type": "user",
+                "principal_id": global_admin.principal_id,
+                "role": "global_admin",
+            },
+            headers=bootstrap_admin,
+        )
+    )
+    admin = _bearer(await users.token(global_admin))
     org = await _created(
         await gateway.post(
             FOLDERS,
@@ -77,14 +92,15 @@ async def test_me_and_capabilities_answer_for_a_jwt_a_read_only_pat_and_a_key(
             headers=admin,
         )
     )
-    ro_pat = await _created(
-        await gateway.post(
-            f"{IDENTITY}/pats",
-            json={"name": f"me-ro-{run}", "expires_at": _expiry(), "read_only": True},
-            headers=admin,
-        )
-    )
+    ro_pat: dict[str, Any] | None = None
     try:
+        ro_pat = await _created(
+            await gateway.post(
+                f"{IDENTITY}/pats",
+                json={"name": f"me-ro-{run}", "expires_at": _expiry(), "read_only": True},
+                headers=admin,
+            )
+        )
         account = await _created(
             await gateway.post(
                 f"{IDENTITY}/service-accounts",
@@ -177,6 +193,8 @@ async def test_me_and_capabilities_answer_for_a_jwt_a_read_only_pat_and_a_key(
             assert response.json()["type"] == "urn:dc:problem:not-found"
         assert denied.json()["detail"] == unknown.json()["detail"]
     finally:
-        # The admin has a cap on active tokens; a leftover PAT would use it up on a warm stack.
-        revoked = await gateway.delete(f"{IDENTITY}/pats/{ro_pat['id']}", headers=admin)
-        assert revoked.status_code == 204, revoked.text
+        if ro_pat is not None:
+            revoked = await gateway.delete(f"{IDENTITY}/pats/{ro_pat['id']}", headers=admin)
+            assert revoked.status_code == 204, revoked.text
+        ended = await gateway.delete(f"{IDENTITY}/grants/{grant['id']}", headers=bootstrap_admin)
+        assert ended.status_code == 204, ended.text

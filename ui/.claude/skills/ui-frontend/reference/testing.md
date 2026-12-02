@@ -79,7 +79,7 @@ Read this before you write or change a UI test. The commands are in `ui/CLAUDE.m
 - `e2e/axe-routes.spec.ts` loads every route of the route tree as the Global admin. Its Glossary
   test also names each Glossary screen with its search, filter and compare states, and opens each
   Glossary dialog, menu and the phone Filters drawer for axe.
-- `volume-setup`, `volume` and `volume-dark`: see "Volume audit".
+- `volume-setup`, `volume`, `volume-dark` and `volume-teardown`: see "Volume audit".
 - `design-screens.spec.ts` writes full-page screenshots of home, a folder, folder contracts,
   contract versions, the rule set editor, audit, `/folders`, `/contracts` and a contract page to
   `test-results/design/<page>-<project>.png` for visual review. Its Glossary test shoots, at 1440
@@ -188,7 +188,10 @@ Files: `e2e/volume.spec.ts`, `e2e/volume-seed.ts`, `e2e/seed-client.ts`, `e2e/vo
 - **Compose test stack only.** Never run the seed against the Kubernetes release.
 - Projects: `volume-setup` (idempotent seed; asserts every minimum, runs itself twice and demands
   zero writes the second time), then `volume` and `volume-dark` (`dependencies:
-["volume-setup"]`). `chromium` ignores these files.
+["volume-setup"]`), then `volume-teardown` (the setup's `teardown`). The teardown revokes the
+  admin's 110 `vol-pat-*` tokens: the settings spec resets the raised token limit, and an admin
+  left above it gets 409 on every new token in the other suites. The seed counts only active
+  tokens, so the next run creates them again. `chromium` ignores these files.
 - Run `bash scripts/e2e-ui.sh --project=volume-setup`, then
   `bash scripts/e2e-ui.sh --project=volume --project=volume-dark` (about 25 minutes for the route
   test per theme). To iterate: `--project=volume --no-deps -g "<title>"`.

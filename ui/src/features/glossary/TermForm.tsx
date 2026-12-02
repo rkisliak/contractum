@@ -12,6 +12,10 @@
 // list under it. A change asks the server, without writing, which change type and version it would
 // get, and shows it as a neutral hint above the action bar. Leaving with unsaved changes asks
 // first. The API checks every field again; the form only guides.
+//
+// The candidate page's Promote dialog embeds the form in "promote" mode: it posts the candidate's
+// promotion instead of a proposal, lands on the new Proposed term, and shows 409 term-name-taken
+// as the Name field's error.
 import { useBlocker, useNavigate } from "@tanstack/react-router";
 import {
   useEffect,
@@ -67,6 +71,7 @@ import { isNotFound, problemOf } from "@/lib/unexpected";
 import {
   RELATED_MIN_CHARS,
   useChangeCheck,
+  usePromoteCandidate,
   useProposeChange,
   useProposeTerm,
   useRelatedTermOptions,
@@ -437,7 +442,9 @@ function focusField(key: FieldKey) {
 
 type FormMode =
   | { kind: "new" }
-  | { kind: "change"; term: GlossaryTerm; version: GlossaryTermVersion };
+  | { kind: "change"; term: GlossaryTerm; version: GlossaryTermVersion }
+  /** A new term promoted from a glossary candidate (the candidate page's Promote dialog). */
+  | { kind: "promote"; candidateId: string };
 
 export function TermForm({
   mode,
@@ -479,7 +486,11 @@ export function TermForm({
   const leaving = useRef(false);
   const proposeTerm = useProposeTerm();
   const proposeChange = useProposeChange(termId ?? "");
-  const pending = proposeTerm.isPending || proposeChange.isPending;
+  const promote = usePromoteCandidate(
+    mode.kind === "promote" ? mode.candidateId : "",
+  );
+  const pending =
+    proposeTerm.isPending || proposeChange.isPending || promote.isPending;
   const scopeOf = useScopeLabel();
 
   const dirty = fingerprint(values) !== fingerprint(initial);
@@ -576,7 +587,32 @@ export function TermForm({
       }
       setProblem(rest);
     };
-    if (mode.kind === "change")
+    if (mode.kind === "promote") {
+      promote.mutate(
+        { ...payload, folder_id: values.folderId },
+        {
+          onSuccess: (result) => {
+            leaving.current = true;
+            toast({ title: copy.promoted(payload.name), intent: "success" });
+            void navigate({
+              to: "/glossary/terms/$termId",
+              params: { termId: result.term_id },
+            });
+          },
+          onError: (error) => {
+            const found = problemOf(error);
+            // 409 term-name-taken carries no field pointer: it is the Name field's error.
+            if (found.kind === "problem" && found.slug === "term-name-taken") {
+              setErrors({ name: found.detail ?? copy.errors.name });
+              setSummary(true);
+              setFailedSubmits((count) => count + 1);
+              return;
+            }
+            onError(error);
+          },
+        },
+      );
+    } else if (mode.kind === "change")
       proposeChange.mutate(payload, { onSuccess, onError });
     else
       proposeTerm.mutate(
@@ -881,7 +917,11 @@ export function TermForm({
               busy={pending}
               busyLabel={copy.submitting}
             >
-              {mode.kind === "change" ? copy.submitChange : copy.submitNew}
+              {mode.kind === "change"
+                ? copy.submitChange
+                : mode.kind === "promote"
+                  ? copy.submitPromote
+                  : copy.submitNew}
             </Button>
             <Button variant="ghost" size="small" onClick={leave}>
               {mode.kind === "change" ? copy.backToTerm : copy.discard}

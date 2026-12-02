@@ -247,6 +247,9 @@ export const OVERLAYS: Record<string, RegExp[]> = {
     /^Merge .+ into another candidate$/,
   ],
   "features/glossary/DismissCandidateDialog.tsx": [/^Dismiss .+\?$/],
+  "features/glossary/PromoteCandidateDialog.tsx": [
+    /^Promote .+ to a proposed term$/,
+  ],
   // The Abbreviations tab: Add abbreviation, and the remove confirmation on Acme's "rmt" (the demo
   // seed adds it; the crawl never confirms).
   "features/glossary/AbbreviationsPage.tsx": [/^Remove abbreviation “.+”\?$/],

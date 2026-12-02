@@ -6,8 +6,8 @@
 // folder. A hidden or unknown candidate is the one NotFound page. Every name and description
 // renders as plain text.
 //
-// The steward's decisions on an open candidate: the Meaning card ("Fix meaning"), "Merge into…" and
-// "Dismiss" in the header. They need `can_act` (the server's answer: the caller curates the
+// The steward's decisions on an open candidate: the Meaning card ("Fix meaning"), and "Promote…",
+// "Merge into…" and "Dismiss" in the header. They need `can_act` (the server's answer: the caller curates the
 // candidate's Organization); without it they are disabled with one short reason. A closed
 // candidate shows no actions, and a note says why (with a link to the promoted term). The API
 // decides every write again.
@@ -31,13 +31,14 @@ import { CandidateStateBadge } from "./CandidatesPage";
 import { glossaryCopy } from "./copy";
 import { DismissCandidateDialog } from "./DismissCandidateDialog";
 import { MergeCandidateDialog } from "./MergeCandidateDialog";
+import { PromoteCandidateDialog } from "./PromoteCandidateDialog";
 import { Chips, Facts, useScopeLabel } from "./TermOverview";
 import styles from "./Candidates.module.css";
 
 const copy = glossaryCopy.candidates;
 const actionCopy = glossaryCopy.candidateActions;
 
-type CandidateDialog = "merge" | "dismiss" | null;
+type CandidateDialog = "promote" | "merge" | "dismiss" | null;
 
 /** Why a closed candidate shows no actions, with a link to where it went when there is one. */
 function ClosedNote({ detail }: { detail: GlossaryCandidate }) {
@@ -179,6 +180,17 @@ export function CandidatePage({ candidateId }: { candidateId: string }) {
               className={styles.actions}
             >
               <Button
+                variant="primary"
+                size="small"
+                disabled={!canAct}
+                aria-describedby={describedBy}
+                onClick={() => {
+                  setDialog("promote");
+                }}
+              >
+                {actionCopy.promote}
+              </Button>
+              <Button
                 variant="secondary"
                 size="small"
                 disabled={!canAct}
@@ -206,6 +218,13 @@ export function CandidatePage({ candidateId }: { candidateId: string }) {
       />
       {canAct ? (
         <>
+          <PromoteCandidateDialog
+            open={dialog === "promote"}
+            onOpenChange={(next) => {
+              setDialog(next ? "promote" : null);
+            }}
+            detail={detail}
+          />
           <MergeCandidateDialog
             open={dialog === "merge"}
             onOpenChange={(next) => {

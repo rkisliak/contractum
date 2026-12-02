@@ -198,6 +198,7 @@ export const glossaryCopy = {
       "Set when the term is approved: 12 months later by default. The approver can choose another date.",
     submitNew: "Submit for review",
     submitChange: "Submit change for review",
+    submitPromote: "Promote to proposed term",
     submitting: "Submitting…",
     discard: "Discard proposal",
     backToTerm: "Back to term",
@@ -205,6 +206,8 @@ export const glossaryCopy = {
     fixFields: (count: number) =>
       `Fix ${String(count)} ${count === 1 ? "field" : "fields"} to submit`,
     submitted: (name: string) => `${name} submitted for review`,
+    promoted: (name: string) =>
+      `${name} proposed from the candidate and waiting for approval`,
     leaveTitle: "Leave without submitting?",
     leaveBody: "Your changes are not saved.",
     keepEditing: "Keep editing",
@@ -382,6 +385,11 @@ export const glossaryCopy = {
     dismissConfirm: "Dismiss candidate",
     dismissing: "Dismissing…",
     dismissed: (label: string) => `${label} dismissed`,
+    // Promote.
+    promote: "Promote…",
+    promoteTitle: (label: string) => `Promote ${label} to a proposed term`,
+    promoteIntro:
+      "The new term starts as a proposal. It still needs an approver before anyone can bind it, and the candidate's columns are not bound to it.",
   },
   review: {
     navLabel: "Review queue",

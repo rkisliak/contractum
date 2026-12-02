@@ -20,6 +20,8 @@ import type {
   GlossaryCandidateItem,
   GlossaryCandidateList,
   GlossaryCandidateMeaningIn,
+  GlossaryCandidatePromoted,
+  GlossaryCandidatePromoteIn,
   GlossaryCandidateSource,
   GlossaryChangeCheck,
   GlossaryImport,
@@ -1038,6 +1040,33 @@ export function useDismissCandidate(candidateId: string) {
     // screen moves on (to the target or the queue) before the closed candidate reloads.
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: CANDIDATE_QUERIES });
+    },
+  });
+}
+
+/**
+ * Promote an open candidate to a new Proposed term in a folder of its Organization: the propose
+ * route's fields plus the folder. The term then waits in the normal review queue; nothing is
+ * approved or bound. Every glossary query refreshes (the queue, the term lists, the candidates).
+ */
+export function usePromoteCandidate(candidateId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      body: GlossaryCandidatePromoteIn,
+    ): Promise<GlossaryCandidatePromoted> => {
+      const { data } = await api.POST(
+        "/api/v1/glossary/candidates/{candidate_id}/promote",
+        { params: { path: { candidate_id: candidateId } }, body },
+      );
+      if (data === undefined)
+        throw new Error("POST /glossary/candidates/{id}/promote had no body");
+      return data;
+    },
+    // Not awaited, so the steward lands on the new term before the candidate reloads.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: glossaryKeys.all });
     },
   });
 }

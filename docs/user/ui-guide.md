@@ -502,6 +502,14 @@ organization's stewards can act. Contractum checks every decision again when you
 - **Merge into…** moves the columns of this candidate to another open candidate of the same
   organization, for two candidates that mean the same thing. Search for the other candidate, pick
   it and select **Merge**. Its page opens, and the merged candidate leaves the list.
+- **Promote…** turns the candidate into a new term proposal. The form of
+  [Propose a term](#propose-a-term) opens, filled in from the fixed meaning, or from the candidate's
+  name and inferred type. Pick a folder of the candidate's organization where you curate the
+  glossary, complete the required fields and select **Promote to proposed term**. The new term's
+  page opens and shows it as **Proposed**. It waits in the [review queue](#see-what-waits-for-you)
+  like any other proposal: nothing is approved or bound by the promotion. If an approved term in
+  the same folder chain already uses the name, the **Name** field says so and the candidate stays
+  open.
 - **Dismiss** closes a candidate that is not a term. Write a reason for the other stewards, up to
   500 characters. A dismissed candidate stays dismissed: the same columns never bring it back as a
   new candidate.

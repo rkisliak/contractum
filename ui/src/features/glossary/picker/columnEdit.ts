@@ -443,3 +443,84 @@ export function bindColumnEdit(
     return refuse("not-parsed");
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Custom properties: append one entry to a column's `customProperties` list (the opt-out marker).
+
+function yamlAppendCustom(
+  text: string,
+  column: SchemaColumn,
+  entry: Plain,
+): TextEdit | EditRefusal {
+  if (column.source.language !== "yaml") return refuse("not-parsed");
+  const map: YAMLMap = column.source.node;
+  const keyIndent = columnOf(text, map.range?.[0] ?? 0);
+  const list: unknown = map.get("customProperties", true);
+  if (list === undefined)
+    return yamlInsertion(
+      text,
+      nodeEnd(map),
+      yamlLines({ customProperties: [entry] }, keyIndent),
+    );
+  if (!isSeq(list) || list.items.length === 0) return refuse("unsafe-edit");
+  if (list.flow === true) return refuse("flow-style");
+  const dashIndent = columnOf(text, list.range?.[0] ?? 0);
+  return yamlInsertion(text, nodeEnd(list), yamlLines([entry], dashIndent));
+}
+
+function jsonAppendCustom(
+  text: string,
+  column: SchemaColumn,
+  entry: Plain,
+): TextEdit {
+  const path = column.path;
+  const has = column.keys.includes("customProperties");
+  return foldEdit(
+    text,
+    jsonApply(text, [
+      (current) =>
+        has
+          ? modify(current, [...path, "customProperties", -1], entry, {
+              isArrayInsertion: true,
+            })
+          : modify(current, [...path, "customProperties"], [entry], {}),
+    ]),
+  );
+}
+
+/**
+ * The edit that appends `entry` to the `customProperties` list of the column at `pointer` (RFC
+ * 6901, for example `/schema/0/properties/2`), creating the list when the column has none. Like
+ * every edit here it inserts text at one place and is refused unless the result parses to the old
+ * document plus exactly that entry.
+ */
+export function appendCustomPropertyEdit(
+  text: string,
+  language: DocumentLanguage,
+  pointer: string,
+  entry: Record<string, string>,
+): TextEdit | EditRefusal {
+  try {
+    const model = modelFor(text, language);
+    if ("reason" in model) return model;
+    const column = model.columns.find((found) => found.pointer === pointer);
+    if (!column) return refuse("no-column");
+    if (column.flow) return refuse("flow-style");
+    const edit =
+      language === "json"
+        ? jsonAppendCustom(text, column, entry)
+        : yamlAppendCustom(text, column, entry);
+    if (isEditRefusal(edit)) return edit;
+    return checked(model, edit, (data) => {
+      const node = holderData(data, column.path);
+      if (!node) return false;
+      const list = node.customProperties ?? [];
+      if (!Array.isArray(list)) return false;
+      list.push(structuredClone(entry));
+      node.customProperties = list;
+      return true;
+    });
+  } catch {
+    return refuse("not-parsed");
+  }
+}

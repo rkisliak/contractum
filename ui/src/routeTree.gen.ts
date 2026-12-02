@@ -54,6 +54,7 @@ import { Route as AppFoldersFolderIdAccessRouteImport } from './routes/_app/fold
 import { Route as AppFoldersFolderIdCardsRouteImport } from './routes/_app/folders/$folderId/cards'
 import { Route as AppFoldersFolderIdContractsRouteImport } from './routes/_app/folders/$folderId/contracts'
 import { Route as AppFoldersFolderIdFoldersRouteImport } from './routes/_app/folders/$folderId/folders'
+import { Route as AppFoldersFolderIdGlossaryRouteImport } from './routes/_app/folders/$folderId/glossary'
 import { Route as AppFoldersFolderIdRuleSetsRouteImport } from './routes/_app/folders/$folderId/rule-sets'
 import { Route as AppFoldersFolderIdTemplatesRouteImport } from './routes/_app/folders/$folderId/templates'
 import { Route as AppGlossaryCandidatesIndexRouteImport } from './routes/_app/glossary/candidates/index'
@@ -310,6 +311,12 @@ const AppFoldersFolderIdFoldersRoute =
     path: '/folders',
     getParentRoute: () => AppFoldersFolderIdRoute,
   } as any)
+const AppFoldersFolderIdGlossaryRoute =
+  AppFoldersFolderIdGlossaryRouteImport.update({
+    id: '/glossary',
+    path: '/glossary',
+    getParentRoute: () => AppFoldersFolderIdRoute,
+  } as any)
 const AppFoldersFolderIdRuleSetsRoute =
   AppFoldersFolderIdRuleSetsRouteImport.update({
     id: '/rule-sets',
@@ -464,6 +471,7 @@ export interface FileRoutesByFullPath {
   '/folders/$folderId/cards': typeof AppFoldersFolderIdCardsRoute
   '/folders/$folderId/contracts': typeof AppFoldersFolderIdContractsRoute
   '/folders/$folderId/folders': typeof AppFoldersFolderIdFoldersRoute
+  '/folders/$folderId/glossary': typeof AppFoldersFolderIdGlossaryRoute
   '/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
   '/glossary/candidates/$candidateId': typeof AppGlossaryCandidatesCandidateIdRoute
@@ -528,6 +536,7 @@ export interface FileRoutesByTo {
   '/folders/$folderId/cards': typeof AppFoldersFolderIdCardsRoute
   '/folders/$folderId/contracts': typeof AppFoldersFolderIdContractsRoute
   '/folders/$folderId/folders': typeof AppFoldersFolderIdFoldersRoute
+  '/folders/$folderId/glossary': typeof AppFoldersFolderIdGlossaryRoute
   '/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
   '/glossary/candidates/$candidateId': typeof AppGlossaryCandidatesCandidateIdRoute
@@ -595,6 +604,7 @@ export interface FileRoutesById {
   '/_app/folders/$folderId/cards': typeof AppFoldersFolderIdCardsRoute
   '/_app/folders/$folderId/contracts': typeof AppFoldersFolderIdContractsRoute
   '/_app/folders/$folderId/folders': typeof AppFoldersFolderIdFoldersRoute
+  '/_app/folders/$folderId/glossary': typeof AppFoldersFolderIdGlossaryRoute
   '/_app/folders/$folderId/rule-sets': typeof AppFoldersFolderIdRuleSetsRoute
   '/_app/folders/$folderId/templates': typeof AppFoldersFolderIdTemplatesRoute
   '/_app/glossary/candidates/$candidateId': typeof AppGlossaryCandidatesCandidateIdRoute
@@ -663,6 +673,7 @@ export interface FileRouteTypes {
     | '/folders/$folderId/cards'
     | '/folders/$folderId/contracts'
     | '/folders/$folderId/folders'
+    | '/folders/$folderId/glossary'
     | '/folders/$folderId/rule-sets'
     | '/folders/$folderId/templates'
     | '/glossary/candidates/$candidateId'
@@ -727,6 +738,7 @@ export interface FileRouteTypes {
     | '/folders/$folderId/cards'
     | '/folders/$folderId/contracts'
     | '/folders/$folderId/folders'
+    | '/folders/$folderId/glossary'
     | '/folders/$folderId/rule-sets'
     | '/folders/$folderId/templates'
     | '/glossary/candidates/$candidateId'
@@ -793,6 +805,7 @@ export interface FileRouteTypes {
     | '/_app/folders/$folderId/cards'
     | '/_app/folders/$folderId/contracts'
     | '/_app/folders/$folderId/folders'
+    | '/_app/folders/$folderId/glossary'
     | '/_app/folders/$folderId/rule-sets'
     | '/_app/folders/$folderId/templates'
     | '/_app/glossary/candidates/$candidateId'
@@ -1147,6 +1160,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFoldersFolderIdFoldersRouteImport
       parentRoute: typeof AppFoldersFolderIdRoute
     }
+    '/_app/folders/$folderId/glossary': {
+      id: '/_app/folders/$folderId/glossary'
+      path: '/glossary'
+      fullPath: '/folders/$folderId/glossary'
+      preLoaderRoute: typeof AppFoldersFolderIdGlossaryRouteImport
+      parentRoute: typeof AppFoldersFolderIdRoute
+    }
     '/_app/folders/$folderId/rule-sets': {
       id: '/_app/folders/$folderId/rule-sets'
       path: '/rule-sets'
@@ -1330,6 +1350,7 @@ interface AppFoldersFolderIdRouteChildren {
   AppFoldersFolderIdCardsRoute: typeof AppFoldersFolderIdCardsRoute
   AppFoldersFolderIdContractsRoute: typeof AppFoldersFolderIdContractsRoute
   AppFoldersFolderIdFoldersRoute: typeof AppFoldersFolderIdFoldersRoute
+  AppFoldersFolderIdGlossaryRoute: typeof AppFoldersFolderIdGlossaryRoute
   AppFoldersFolderIdRuleSetsRoute: typeof AppFoldersFolderIdRuleSetsRoute
   AppFoldersFolderIdTemplatesRoute: typeof AppFoldersFolderIdTemplatesRoute
   AppFoldersFolderIdIndexRoute: typeof AppFoldersFolderIdIndexRoute
@@ -1340,6 +1361,7 @@ const AppFoldersFolderIdRouteChildren: AppFoldersFolderIdRouteChildren = {
   AppFoldersFolderIdCardsRoute: AppFoldersFolderIdCardsRoute,
   AppFoldersFolderIdContractsRoute: AppFoldersFolderIdContractsRoute,
   AppFoldersFolderIdFoldersRoute: AppFoldersFolderIdFoldersRoute,
+  AppFoldersFolderIdGlossaryRoute: AppFoldersFolderIdGlossaryRoute,
   AppFoldersFolderIdRuleSetsRoute: AppFoldersFolderIdRuleSetsRoute,
   AppFoldersFolderIdTemplatesRoute: AppFoldersFolderIdTemplatesRoute,
   AppFoldersFolderIdIndexRoute: AppFoldersFolderIdIndexRoute,

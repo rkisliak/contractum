@@ -1,5 +1,6 @@
 // Glossary records for the term page tests (Overview, Versions, History, TermDiff) and the draft
 // editor's Glossary panel.
+import type { components } from "@/api/schema.gen";
 import type {
   GlossaryMyProposalItem,
   GlossaryNoticeItem,
@@ -209,4 +210,120 @@ export function proposedTermFixture(
     }),
     ...overrides,
   });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Bound meaning (Phase 22): the folder switch, Where used, the impact preview, meanings, updates.
+
+type Schemas = components["schemas"];
+
+export function policyLevelFixture(
+  overrides: Partial<Schemas["GlossaryPolicyLevelOut"]> = {},
+): Schemas["GlossaryPolicyLevelOut"] {
+  return {
+    active: false,
+    enforce_at: null,
+    enforced: false,
+    grace_days: 0,
+    source_folder_id: null,
+    ...overrides,
+  };
+}
+
+export function glossaryPolicyFixture(
+  overrides: Partial<Schemas["GlossaryPolicyOut"]> = {},
+): Schemas["GlossaryPolicyOut"] {
+  return {
+    folder_id: "ledger-id",
+    own: null,
+    effective: {
+      mode: null,
+      matching: policyLevelFixture(),
+      every: policyLevelFixture(),
+    },
+    ...overrides,
+  };
+}
+
+export function termUsageItemFixture(
+  overrides: Partial<Schemas["GlossaryTermUsageItemOut"]> = {},
+): Schemas["GlossaryTermUsageItemOut"] {
+  return {
+    contract_id: "contract-1",
+    folder_id: "ledger-id",
+    name: "Orders",
+    odcs_id: "orders",
+    more_versions: false,
+    older: [],
+    newest: {
+      version_id: "version-1",
+      semver: "1.2.0",
+      columns: [
+        {
+          binding_pointer: "/schema/0/properties/0/authoritativeDefinitions/0",
+          column: "customer_id",
+          major: 1,
+          pointer: "/schema/0/properties/0",
+          resolved_version: "1.0",
+        },
+      ],
+    },
+    ...overrides,
+  };
+}
+
+export function impactContractFixture(
+  overrides: Partial<Schemas["GlossaryImpactContractOut"]> = {},
+): Schemas["GlossaryImpactContractOut"] {
+  return {
+    contract_id: "contract-1",
+    folder_id: "ledger-id",
+    name: "Orders",
+    odcs_id: "orders",
+    semver: "1.2.0",
+    version_id: "version-1",
+    columns: [
+      {
+        column: "customer_id",
+        key: null,
+        major: 1,
+        pointer: "/schema/0/properties/0",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+export function meaningFixture(
+  overrides: Partial<Schemas["ContractMeaningOut"]> = {},
+): Schemas["ContractMeaningOut"] {
+  return {
+    available: true,
+    binding_pointer: "/schema/0/properties/0/authoritativeDefinitions/0",
+    classification: "internal",
+    column: "customer_id",
+    logical_type: "string",
+    major: 1,
+    meaning: "The customer who placed the order.",
+    name: "Customer ID",
+    pointer: "/schema/0/properties/0",
+    recorded: true,
+    state: "approved",
+    term_id: "term-1",
+    version: "1.0",
+    ...overrides,
+  };
+}
+
+export function glossaryUpdateFixture(
+  overrides: Partial<Schemas["ContractGlossaryUpdateOut"]> = {},
+): Schemas["ContractGlossaryUpdateOut"] {
+  return {
+    current_major: 2,
+    name: "Customer ID",
+    pinned_major: 1,
+    state: "approved",
+    term_id: "term-1",
+    ...overrides,
+  };
 }

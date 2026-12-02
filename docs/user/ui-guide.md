@@ -398,6 +398,24 @@ cannot see opens the same "does not exist" page as a term that does not exist.
 Terms are not listed on folder pages. The folder of a term only decides who can see it and who
 approves it.
 
+### Make glossary binding mandatory in a folder
+
+A folder's **Glossary** tab shows whether contracts in the folder must bind their columns to
+glossary terms. You see it when you can read the folder's approved terms. **Applies here** names
+each active level, the folder that set it and its date: **Warns until** a date while publishing
+still works with a warning, then **Enforced**. **Set on this folder** shows the folder's own level.
+
+| Level | What it asks for |
+|-------|------------------|
+| Off | No folder rule. A column whose name matches an approved term only gets a suggestion. |
+| Matching columns | A column whose name matches an approved term's name or synonym must be bound. |
+| Every column | Every column must be bound or marked intentionally not bound. |
+
+If you may set the level, pick one and select **Save level**. A new level warns first and blocks
+publishing once its grace period ends. A folder can only make the rule stricter: a level weaker
+than the one set above is turned off, with "Set at *folder name*; lower folders can only be
+stricter". Select **Off** to remove the folder's own level, so it only inherits.
+
 ### Candidate terms
 
 A candidate term is a column name that keeps coming back across contracts. Contractum finds
@@ -624,6 +642,19 @@ While you type a column name, the editor suggests terms after two characters. Th
 approved terms first, then proposed terms. Accepting a suggestion writes the term's name in snake
 case and opens the glossary panel with the term selected, so **Link to this column** is one click
 away.
+
+### Mark a column intentionally not bound
+
+When a folder asks for glossary bindings, **Validate draft** reports a column without a term as
+**glossary-binding-required**, or as **glossary-binding-suggested** when a term matches but no
+rule applies. If no term fits the column, select **Mark intentionally not bound** on that finding.
+Enter the reason and confirm. The editor adds one `customProperties` entry to the column, with the
+property `glossaryBinding`, the value `intentionallyUnbound` and your reason as its description.
+It changes nothing else in the document, and **Undo** removes it. Save the draft to keep it.
+
+The action shows only while the findings belong to the current text. After an edit, validate again
+first. A column the editor cannot change safely, such as one written in flow style, keeps the
+finding: add the entry by hand.
 
 ### Manage published versions
 

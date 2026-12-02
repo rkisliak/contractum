@@ -52,6 +52,8 @@ import { glossaryCopy } from "@/features/glossary/copy";
 import { useTermSuggestionFetcher } from "@/features/glossary/api";
 import { parseDocumentModel } from "@/features/glossary/picker/documentModel";
 import { createGlossaryAssist } from "@/features/glossary/picker/glossaryAssist";
+import { useOptOutAction } from "@/features/glossary/picker/OptOutAction";
+import { withoutDuplicateHints } from "@/features/glossary/picker/optOut";
 import { GlossaryWorkspace } from "@/features/glossary/picker/GlossaryPanel";
 import { useGlossaryHints } from "@/features/glossary/picker/useGlossaryHints";
 import { isNotFound, problemOf } from "@/lib/unexpected";
@@ -263,6 +265,23 @@ export function DraftEditor({
         : undefined,
     [hintModel, language],
   );
+  // A server finding that asks for a binding replaces the local look-alike hint on that column.
+  const liveHints = useMemo(
+    () =>
+      report && !stale
+        ? withoutDuplicateHints(hints.findings, findings)
+        : hints.findings,
+    [report, stale, hints.findings, findings],
+  );
+  // "Mark intentionally not bound" on a binding finding of the current text (MAND-04).
+  const optOut = useOptOutAction({
+    text,
+    language,
+    enabled: !readOnly && report !== null && !stale,
+    applyEdit: (edit) => {
+      editorRef.current?.applyEdit(edit);
+    },
+  });
   const markers = useMemo(
     () => [
       ...(report && !stale
@@ -270,9 +289,9 @@ export function DraftEditor({
             locatePointer(report.text, pointer, language),
           )
         : []),
-      ...(locateHint ? markersFor(hints.findings, locateHint) : []),
+      ...(locateHint ? markersFor(liveHints, locateHint) : []),
     ],
-    [findings, report, stale, language, hints.findings, locateHint],
+    [findings, report, stale, language, liveHints, locateHint],
   );
   // The editor's completion and hover read the last hints: the providers are registered again
   // only when the hints change (after a pause in typing), never on every render.
@@ -841,8 +860,9 @@ export function DraftEditor({
                 }
               : undefined
           }
-          live={hints.findings}
+          live={liveHints}
           liveLocate={locateHint}
+          rowAction={optOut.action}
         />
       ) : hints.findings.length > 0 ? (
         <FindingsPanel
@@ -855,6 +875,8 @@ export function DraftEditor({
           }}
         />
       ) : null}
+
+      {optOut.dialog}
 
       <EditorDialog
         open={expanded}

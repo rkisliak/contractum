@@ -90,6 +90,7 @@ export const ROUTES: Record<string, (d: Demo) => (string | null)[]> = {
   "folders/$folderId/folders": (d) => [`/folders/${d.payments.id}/folders`],
   "folders/$folderId/templates": (d) => [`/folders/${d.acme.id}/templates`],
   "folders/$folderId/rule-sets": (d) => [`/folders/${d.acme.id}/rule-sets`],
+  "folders/$folderId/glossary": (d) => [`/folders/${d.acme.id}/glossary`],
   "folders/$folderId/cards": (d) => [`/folders/${d.fraud.id}/cards`],
   "folders/$folderId/access": (d) => [`/folders/${d.ledger.id}/access`],
   // Redirects to the terms list, which proves the redirect lands on a clean page.
@@ -262,6 +263,10 @@ export const OVERLAYS: Record<string, RegExp[]> = {
   // its "Propose missing term" dialog: both opened by hand in layout.spec.ts on the demo draft.
   "features/glossary/picker/GlossaryPanel.tsx": [/^Glossary$/],
   "features/glossary/picker/ProposeTermDialog.tsx": [/^Propose a term$/],
+  // The opt-out reason dialog on a glossary-binding finding of a validated draft (Phase 22).
+  "features/glossary/picker/OptOutAction.tsx": [
+    /^Mark column intentionally not bound$/,
+  ],
   "features/rule-sets/CreateRuleSetDialog.tsx": [/^Create rule set$/],
   "features/rule-sets/RuleDraftEditor.tsx": [
     /^Edit draft as JSON$/,
@@ -395,6 +400,7 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
     `/folders/${v.orgs[0]?.id ?? ""}/templates`,
   ],
   "folders/$folderId/rule-sets": (v) => [`/folders/${v.longTeam.id}/rule-sets`],
+  "folders/$folderId/glossary": (v) => [`/folders/${v.longTeam.id}/glossary`],
   "folders/$folderId/cards": (v) => [
     `/folders/${v.longTeam.id}/cards`,
     `/folders/${v.longTeam.id}/cards?${LONG_Q}`,

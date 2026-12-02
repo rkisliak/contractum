@@ -49,6 +49,7 @@ export function FindingsPanel({
   stale,
   live = [],
   liveLocate,
+  rowAction,
 }: {
   findings: UnifiedFinding[];
   locate?: (pointer: string) => TextRange | null;
@@ -63,6 +64,8 @@ export function FindingsPanel({
   live?: UnifiedFinding[];
   /** Locates the live rows' pointers (they belong to the current text, not the report's). */
   liveLocate?: (pointer: string) => TextRange | null;
+  /** An extra control under a report row's message (the glossary opt-out); null for none. */
+  rowAction?: (finding: UnifiedFinding) => ReactNode;
 }) {
   const groups: FindingGroup[] = ["blocking", "warning", "info"];
   const [showPrevious, setShowPrevious] = useState(false);
@@ -70,12 +73,14 @@ export function FindingsPanel({
   const row = (
     finding: UnifiedFinding,
     find: ((pointer: string) => TextRange | null) | undefined,
+    report = false,
   ) => (
     <FindingRow
       key={finding.id}
       finding={finding}
       locate={find}
       onReveal={onReveal}
+      action={report ? rowAction?.(finding) : null}
     />
   );
   // Live rows on their own, under the normal group labels: before any report, or beside stale
@@ -163,7 +168,7 @@ export function FindingsPanel({
               count={rows.length + extra.length}
               stale={stale !== undefined}
             >
-              {rows.map((finding) => row(finding, locate))}
+              {rows.map((finding) => row(finding, locate, true))}
               {extra.map((finding) => row(finding, liveLocate))}
             </FindingGroupTable>
           );
@@ -212,10 +217,12 @@ function FindingRow({
   finding,
   locate,
   onReveal,
+  action,
 }: {
   finding: UnifiedFinding;
   locate?: (pointer: string) => TextRange | null;
   onReveal?: (range: TextRange) => void;
+  action?: ReactNode;
 }) {
   const range =
     finding.pointer !== null && locate ? locate(finding.pointer) : null;
@@ -249,6 +256,7 @@ function FindingRow({
       <td>
         {range?.atParent ? "(at parent) " : ""}
         {finding.message}
+        {action ? <div>{action}</div> : null}
       </td>
       <td>
         <code className={styles.mono}>

@@ -79,9 +79,9 @@ state (**Approved**, **Superseded**, **Deprecated** or **Proposed**). Select the
 term. A term you cannot read shows **Meaning not available** and no link. Unbound columns are not
 listed.
 
-When you may edit the contract, a **Glossary updates** notice above the version tabs lists the bound
-terms that moved to a newer major version or were deprecated, for example "Customer ID: bound to
-v1, now v2". Review those columns and bind the current version in a new draft.
+When you may edit the contract, a **Glossary updates** notice sits above the version tabs. It lists
+the bound terms that moved to a newer major version or were deprecated, for example "Customer ID:
+bound to v1, now v2". Review those columns and bind the current version in a new draft.
 
 ![A contract's versions with their lifecycle state and how to fetch them](../images/ui/contract-versions.png)
 

@@ -52,10 +52,12 @@ const ADMIN = (): Who => ({
 });
 const as = (persona: Persona): Who => ({ persona, admin: false });
 
+// Every Ledger persona also reads the approved glossary terms.
 const PERSONA_NAV = [
   "Home",
   "Folders",
   "Contracts",
+  "Terms",
   "Rule sets",
   "Subscriptions",
 ];

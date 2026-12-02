@@ -14,7 +14,12 @@
 //         code" company-wide at ROOT, "Merchant ID" and "Payment method" at Acme, "Booking date"
 //         at Ledger, and "Chargeback rate" at Fraud, which a Ledger member never sees (a sibling
 //         Team's term)
-//   Fraud: card demo-analytics-team pinned to Orders 1.0.0
+//   Fraud: card demo-analytics-team pinned to Orders 1.0.0, and the contract "Disputes"
+//         (urn:acme:fraud:disputes) held as a 1.0.0 draft only, whose column customer_id matches
+//         the term "Customer ID" unbound, so validating it gives a glossary binding finding
+//   Acme glossary candidates: a candidate source upload of two tables that both hold
+//         settlement_reference and payout_batch_number, which the detector turns into two open
+//         candidates (one to decide on, one to merge into)
 //   Identities: local user demo-alice in the Acme group acme-data-engineers, the Acme service
 //   account acme-pipeline, and the fake directory's Entra user Alice and service principal
 //   Demo pipeline registered at ROOT (the Data Eng group is registered by global-setup.ts)
@@ -500,6 +505,117 @@ async function ensureAbbreviation(api: Client, acmeId: string): Promise<void> {
   });
 }
 
+/** The columns of the demo candidate source; each becomes one open glossary candidate at Acme. */
+export const DEMO_CANDIDATE_COLUMNS = [
+  "settlement_reference",
+  "payout_batch_number",
+] as const;
+
+// Each column in two uploaded tables: a candidate needs evidence from two distinct sources.
+const CANDIDATE_SOURCE = [
+  {
+    table: "erp.settlements",
+    column: "settlement_reference",
+    type: "varchar(64)",
+  },
+  { table: "bank.payouts", column: "SettlementReference", type: "varchar(64)" },
+  {
+    table: "erp.settlements",
+    column: "payout_batch_number",
+    type: "varchar(32)",
+  },
+  { table: "bank.payouts", column: "PayoutBatchNumber", type: "varchar(32)" },
+];
+
+const CANDIDATE_WAIT_MS = 60_000;
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The ids of the open candidates holding each demo column (undefined where none is open). */
+async function openCandidates(
+  api: Client,
+  acmeId: string,
+): Promise<(string | undefined)[]> {
+  const ids: (string | undefined)[] = [];
+  for (const column of DEMO_CANDIDATE_COLUMNS) {
+    const page = await api.get<Page_<{ id: string }>>(
+      `glossary/candidates?state=open&partition_folder_id=${acmeId}&q=${encodeURIComponent(column)}`,
+    );
+    ids.push(page.items[0]?.id);
+  }
+  return ids;
+}
+
+const twoOpen = (ids: (string | undefined)[]) =>
+  ids.every((id) => id !== undefined) && new Set(ids).size === ids.length;
+
+/**
+ * Two open glossary candidates at Acme, for the candidate page and its decisions (Promote, Merge
+ * into the other one, Dismiss). They come from a real candidate source upload by the admin (a
+ * Global admin curates every folder); the upload wakes the detector, so this waits for its pass.
+ * A newer upload replaces the same tables' columns, so uploading again changes nothing. A
+ * candidate someone dismissed, merged or promoted stays closed, which this reports.
+ */
+async function ensureCandidates(api: Client, acmeId: string): Promise<void> {
+  if (twoOpen(await openCandidates(api, acmeId))) return;
+  await api.post(`glossary/folders/${acmeId}/candidate-sources?dry_run=false`, {
+    json: CANDIDATE_SOURCE,
+  });
+  const deadline = Date.now() + CANDIDATE_WAIT_MS;
+  while (Date.now() < deadline) {
+    await sleep(1000);
+    if (twoOpen(await openCandidates(api, acmeId))) return;
+  }
+  throw new Error(
+    `demo seed: ${DEMO_CANDIDATE_COLUMNS.join(" and ")} are not two open glossary candidates at Acme (a dismissed, merged or promoted candidate stays closed)`,
+  );
+}
+
+export const DISPUTES_ODCS_ID = "urn:acme:fraud:disputes";
+
+// customer_id equals the key of the approved Acme term "Customer ID" and is not bound, so a
+// validation of the draft gives glossary-binding-suggested (or -required under a binding switch).
+const DISPUTES_YAML = `kind: DataContract
+id: ${DISPUTES_ODCS_ID}
+apiVersion: v3.2.0
+name: Disputes
+version: "1.0.0"
+status: draft
+domain: payments
+description:
+  purpose: Card payment disputes the Fraud team reviews, one row per dispute.
+schema:
+  - name: disputes
+    physicalType: table
+    description: Opened disputes.
+    properties:
+      - name: dispute_id
+        logicalType: string
+        description: Unique dispute identifier.
+      - name: customer_id
+        logicalType: string
+        description: The customer who opened the dispute.
+`;
+
+/**
+ * The Fraud contract "Disputes", only ever a draft: never published, so the candidate detector
+ * (which reads Latest versions) never sees it, and its draft editor offers "Mark intentionally
+ * not bound" once validated (a validation changes nothing).
+ */
+async function ensureDisputesDraft(
+  api: Client,
+  fraudId: string,
+): Promise<void> {
+  const listed = await api.get<Page_<{ id: string }>>(
+    `contracts/contracts?folder_id=${fraudId}&odcs_id=${DISPUTES_ODCS_ID}`,
+  );
+  if (listed.items[0]) return;
+  await api.post(`contracts/folders/${fraudId}/contracts`, {
+    yaml: DISPUTES_YAML,
+  });
+}
+
 async function ensureCard(
   api: Client,
   fraudId: string,
@@ -613,6 +729,8 @@ export async function ensureDemoData(
     for (const content of terms)
       await ensureApprovedTerm(api, folderId, content);
   await ensureCard(api, fraud.id, ordersId);
+  await ensureDisputesDraft(api, fraud.id);
+  await ensureCandidates(api, acme.id);
   // Last: once mandatory, the set warns on every later publish under Acme.
   await ensureRuleSet(api, acme.id);
 }

@@ -129,14 +129,17 @@ export const ROUTES: Record<string, (d: Demo) => (string | null)[]> = {
   "glossary/review/index": () => ["/glossary/review"],
   // The demo change to "Order total" waiting for review (a breaking change with a diff).
   "glossary/review/$versionId": (d) => [`/glossary/review/${d.proposal}`],
-  // The candidates queue in each state view and with a search; the stack seeds no candidate yet,
-  // so the evidence route is measured on its NotFound page (an id no candidate has).
+  // The candidates queue in each state view and with a search (the demo seed's two open
+  // candidates at Acme fill the open view).
   "glossary/candidates/index": () => [
     "/glossary/candidates",
     "/glossary/candidates?state=dismissed",
     "/glossary/candidates?q=zz-no-such-candidate",
   ],
-  "glossary/candidates/$candidateId": () => [
+  // The demo candidate (open, with upload evidence), and the NotFound page of an id no candidate
+  // has.
+  "glossary/candidates/$candidateId": (d) => [
+    d.candidate && `/glossary/candidates/${d.candidate.id}`,
     "/glossary/candidates/00000000-0000-7000-8000-000000000000",
   ],
   "governance/dry-run": (d) => [
@@ -242,7 +245,8 @@ export const OVERLAYS: Record<string, RegExp[]> = {
   // Upload candidate source, opened from the candidates queue header (the crawl never checks a
   // file).
   "features/glossary/CandidateSourceDialog.tsx": [/^Upload candidate source$/],
-  // The candidate page's decisions, opened by hand on an open candidate (the crawl never submits).
+  // The candidate page's decisions, opened by hand in layout.spec.ts on the demo candidate and
+  // left with Escape (Dismiss is never crawled, and nothing is submitted).
   "features/glossary/MergeCandidateDialog.tsx": [
     /^Merge .+ into another candidate$/,
   ],
@@ -275,7 +279,8 @@ export const OVERLAYS: Record<string, RegExp[]> = {
   // its "Propose missing term" dialog: both opened by hand in layout.spec.ts on the demo draft.
   "features/glossary/picker/GlossaryPanel.tsx": [/^Glossary$/],
   "features/glossary/picker/ProposeTermDialog.tsx": [/^Propose a term$/],
-  // The opt-out reason dialog on a glossary-binding finding of a validated draft (Phase 22).
+  // The opt-out reason dialog on a glossary-binding finding of a validated draft (Phase 22),
+  // opened by hand in layout.spec.ts on the demo "Disputes" draft (its customer_id is unbound).
   "features/glossary/picker/OptOutAction.tsx": [
     /^Mark column intentionally not bound$/,
   ],

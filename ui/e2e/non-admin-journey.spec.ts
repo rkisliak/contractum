@@ -81,13 +81,14 @@ const EXPECTED_NAV: Record<string, string[]> = {
     "Subscriptions",
   ],
   // The steward approves terms, so it also has the Review queue (its count pill is not part of
-  // the label compared here).
+  // the label compared here), and it curates the glossary, so it has Candidates.
   [ACME_STEWARD.username]: [
     "Home",
     "Folders",
     "Contracts",
     "Terms",
     "Review queue",
+    "Candidates",
     "Rule sets",
     "Subscriptions",
   ],
@@ -300,6 +301,13 @@ async function glossaryWalk(page: Page, issues: IssueCollector) {
       h1: /^Review /,
     });
   }
+  const candidates = page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("link", { name: /^Candidates/ });
+  if ((await candidates.count()) > 0)
+    await visit(page, issues, "/glossary/candidates", {
+      h1: "Candidate terms",
+    });
 }
 
 for (const persona of [

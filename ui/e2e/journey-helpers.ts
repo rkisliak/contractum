@@ -9,6 +9,7 @@ import {
   type Response,
 } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { DEMO_CANDIDATE_COLUMNS, DISPUTES_ODCS_ID } from "./demo-seed";
 import { expect, finishFiniteAnimations } from "./fixtures";
 
 // Playwright's Node-side client ignores Chromium's host mapping, so it reaches the gateway by its
@@ -422,6 +423,11 @@ export type Demo = {
   /** The change to "Order total" waiting for review (its version id), for the review page. */
   proposal: string;
   card: { id: string; name: string } | null;
+  /** The open glossary candidate of settlement_reference at Acme (payout_batch_number is the
+   * other open candidate, the one Merge can pick). */
+  candidate: { id: string; label: string } | null;
+  /** The Fraud contract "Disputes" and its draft, whose validation offers the glossary opt-out. */
+  disputesDraft: { contractId: string; draftId: string } | null;
   userId: string;
   groupId: string | null;
   serviceAccountId: string | null;
@@ -483,6 +489,20 @@ export async function findDemo(api: Api): Promise<Demo> {
   const cards = await api.get<Page_<{ id: string; name: string }>>(
     `contracts/folders/${fraud.id}/cards`,
   );
+  const [candidateColumn] = DEMO_CANDIDATE_COLUMNS;
+  const candidates = await api.get<Page_<{ id: string; label: string }>>(
+    `glossary/candidates?state=open&partition_folder_id=${acme.id}&q=${encodeURIComponent(candidateColumn)}`,
+  );
+  const disputes = await api.get<Page_<{ id: string }>>(
+    `contracts/contracts?folder_id=${fraud.id}&odcs_id=${DISPUTES_ODCS_ID}`,
+  );
+  const disputesId = disputes.items[0]?.id;
+  const disputesDrafts = disputesId
+    ? await api.get<Page_<{ id: string }>>(
+        `contracts/contracts/${disputesId}/drafts`,
+      )
+    : { items: [] };
+  const disputesDraftId = disputesDrafts.items[0]?.id;
   const users = await api.get<Page_<{ id: string; username: string }>>(
     "identity/users?limit=100",
   );
@@ -508,6 +528,11 @@ export async function findDemo(api: Api): Promise<Demo> {
       newest && previous ? { from: previous.id, to: newest.id } : null,
     proposal,
     card: cards.items[0] ?? null,
+    candidate: candidates.items[0] ?? null,
+    disputesDraft:
+      disputesId && disputesDraftId
+        ? { contractId: disputesId, draftId: disputesDraftId }
+        : null,
     userId:
       users.items.find((u) => u.username === "admin")?.id ??
       users.items[0]?.id ??

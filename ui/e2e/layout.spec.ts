@@ -10,7 +10,9 @@
 // The crawl clicks page buttons that only open something (dialogs, menus, forms); buttons that
 // write directly (save, validate, download, restore...) and every submit are never clicked, and
 // an opened overlay is always dismissed with Escape, so the audit leaves the demo data unchanged
-// apart from one personal access token it creates (for the show-once dialog) and revokes.
+// apart from one personal access token it creates (for the show-once dialog) and revokes. States
+// that need a click the crawl skips (a validation, Dismiss, a typed form) are opened by hand in
+// `explicitStates`.
 import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 import {
@@ -361,6 +363,66 @@ async function explicitStates(page: Page, width: Width): Promise<void> {
     opened.add(await nameOfOverlay(propose));
     await audit(page, width, "propose a term dialog", false);
     await dismiss(page);
+  }
+
+  // The demo "Disputes" draft validated (a validation changes nothing): its unbound customer_id
+  // gets a glossary binding finding, whose "Mark intentionally not bound" opens the reason dialog,
+  // left unanswered (Escape), so the buffer stays as stored.
+  if (demo.disputesDraft) {
+    const { contractId, draftId } = demo.disputesDraft;
+    await page.goto(`/contracts/${contractId}/drafts/${draftId}`);
+    await settle(page);
+    await page
+      .getByRole("toolbar", { name: "Draft actions" })
+      .getByRole("button", { name: "Validate draft" })
+      .click();
+    const markNotBound = page
+      .getByRole("button", { name: "Mark intentionally not bound" })
+      .first();
+    await expect(markNotBound).toBeVisible();
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      document.getElementById("main-content")?.scrollTo(0, 0);
+    });
+    await audit(page, width, "draft validated with a glossary binding finding");
+    await markNotBound.click();
+    const optOut = page.getByRole("dialog", {
+      name: "Mark column intentionally not bound",
+    });
+    await expect(optOut).toBeVisible();
+    opened.add(await nameOfOverlay(optOut));
+    await audit(page, width, "mark column not bound dialog", false);
+    await dismiss(page);
+  }
+
+  // The demo candidate's decisions: Promote (the term form, prefilled), Merge into (a search of
+  // the other open candidate) and Dismiss (a required reason). The crawl never presses Dismiss,
+  // and each dialog is left unanswered (Escape), which changes nothing.
+  if (demo.candidate) {
+    const candidateUrl = `/glossary/candidates/${demo.candidate.id}`;
+    const decisions = page.getByRole("group", { name: "Candidate actions" });
+    for (const [button, title, label] of [
+      [
+        /^Promote/,
+        /^Promote .+ to a proposed term$/,
+        "promote candidate dialog",
+      ],
+      [
+        /^Merge into/,
+        /^Merge .+ into another candidate$/,
+        "merge candidate dialog",
+      ],
+      [/^Dismiss$/, /^Dismiss .+\?$/, "dismiss candidate dialog"],
+    ] as const) {
+      await page.goto(candidateUrl);
+      await settle(page);
+      await decisions.getByRole("button", { name: button }).click();
+      const dialog = page.getByRole("dialog", { name: title });
+      await expect(dialog).toBeVisible();
+      opened.add(await nameOfOverlay(dialog));
+      await audit(page, width, label, false);
+      await dismiss(page);
+    }
   }
 
   // The audit event drawer.

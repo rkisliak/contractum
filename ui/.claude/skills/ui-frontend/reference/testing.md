@@ -58,7 +58,10 @@ Read this before you write or change a UI test. The commands are in `ui/CLAUDE.m
   ID" (1.0 and 1.1) and "Order total" with a breaking change waiting for review (`Demo.proposal`,
   the review page's version id; an approved one is followed by a new proposal on the next run),
   the company-wide term "Country code" and the Fraud Team's term "Chargeback rate",
-  the demo-analytics-team card,
+  the demo-analytics-team card, the Fraud contract "Disputes" (a 1.0.0 draft only, whose unbound
+  `customer_id` gets a glossary binding finding when validated), two open glossary candidates at
+  Acme (`settlement_reference` and `payout_batch_number`, from a candidate source upload; the seed
+  waits for the detector's pass),
   demo-alice, the acme-data-engineers group, the acme-pipeline service account, and the Entra
   Alice and "Demo pipeline" registrations.
 - `e2e/fixtures.ts`: journeys import `test`, `expect`, `expectNoSeriousA11yViolations` and
@@ -154,6 +157,11 @@ Files: `e2e/layout.spec.ts`, `e2e/layout-helpers.ts`, `e2e/layout-coverage.ts`,
   `beforeAll` and clears it in `afterAll`, so the Mail tab's "Reset to default" and its
   confirmation dialog are reached. Otherwise `layout.spec.ts` never clicks "Reset to default"
   (it writes).
+- `explicitStates` in `layout.spec.ts` opens by hand what the crawl cannot reach: invalid
+  submits, the show-once token, the Mail reset confirmation, the term form's leave confirmation,
+  the Import terms check, the draft editor's Glossary panel, the "Disputes" draft validated with
+  its "Mark column intentionally not bound" dialog, and the demo candidate's Promote, Merge and
+  Dismiss dialogs. Each dialog is left with Escape.
 - The crawl's `DENY` skips only an exact "Sign out" button, so the session dialogs open. It opens
   a table row action once per verb (`oncePerRowAction`), and the spec scrolls to the top before
   measuring a long list on a phone.

@@ -1115,8 +1115,8 @@ type and columns come only from the columns you may see.
 - `GET /api/v1/glossary/candidates/{candidate_id}` returns one candidate with up to 50 of the
   columns you may see: the folder, the contract and version, the table, the column name, the
   types and the description. A candidate you may not see answers 404, like an unknown id.
-  - `meaning` holds the name, definition and logical type a steward fixed (or `null`).
-  - `merged_into_id` and `term_id` point at the candidate it was merged into and the term it
+  - `meaning` holds the name, definition and logical type a Data Steward fixed (or `null`).
+  - `merged_into_id` points at the candidate that took its columns, `term_id` at the term it
     became.
   - `can_act` is `true` when you may decide on the candidate (see below).
 
@@ -1156,10 +1156,10 @@ that never repeats a value from your file). Store the file when the check finds 
 POST /api/v1/glossary/folders/{folder_id}/candidate-sources?dry_run=false
 ```
 
-- It is all or nothing: a file with any error stores nothing and answers 422 `import-invalid`
-  with `row_errors`. Otherwise the answer is 201 with `added` and `upload_id`.
+- The upload is all or nothing: a file with any error stores nothing and answers 422
+  `import-invalid` with `row_errors`. Otherwise the answer is 201 with `added` and `upload_id`.
 - A newer upload replaces the columns an older upload stored for the same table in the same
-  folder. Detection runs again soon after.
+  folder. The upload starts the next detection pass.
 - The audit trail records one event per upload, with ids, counts and a hash of the file's columns.
 - A file is at most 1 MiB, 5000 columns and 1000 tables by default
   (`DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_BYTES` and `DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_ROWS`). Above a
@@ -1187,7 +1187,7 @@ is one audit event without the texts.
   proposes a term. The folder must be the Organization folder or a folder below it where you may
   curate; otherwise the answer is 422 `candidate-target-refused`. The name checks of a proposal
   apply (409 `term-name-taken`). The answer is 201 with `term_id` and `version_id`.
-- A promoted term is `proposed`. It is never approved or bound by the promotion: it waits in the
+- A promoted term is `proposed`. The promotion never approves or binds it: the term waits in the
   review queue, and someone other than you approves it.
 - A decision on a candidate that is not open is 409 `candidate-closed`. If you can see the
   candidate but may not curate its Organization, the answer is 403. A candidate you cannot see is

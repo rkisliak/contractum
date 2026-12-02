@@ -1604,10 +1604,11 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     table, column or type cell that starts with `= + - @`, a tab or a carriage return after NFKC,
     or holds a control character, is a row error. Row errors are fixed texts.
   - The dry run answers 200 and stores nothing. The real upload answers 422 `import-invalid` with
-    `row_errors` on any row error. Otherwise it answers 201: one upload row and evidence rows
-    (table, column, key, type family, physical type), older upload evidence of the same folder
-    and table removed, the partition marked dirty, audit `glossary_candidate_source.uploaded`
-    (ids, counts, content hash), then the detector woken after the commit.
+    `row_errors` on any row error.
+  - Otherwise it answers 201. It writes one upload row and its evidence rows (table, column, key,
+    type family, physical type) and removes older upload evidence of the same folder and table.
+    It marks the partition dirty and records `glossary_candidate_source.uploaded` (ids, counts,
+    content hash). The detector is woken after the commit.
 
 - `PATCH /api/v1/glossary/candidates/{candidate_id}`, `POST .../merge`, `POST .../dismiss` and
   `POST .../promote`
@@ -1618,10 +1619,11 @@ Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
     `candidate-closed`. Merge locks both candidates in id order, then the moving key rows.
   - Merge into itself, an invisible, closed or foreign candidate is 422
     `candidate-merge-refused`. Dismiss takes a 1 to 500 character reason, stored only in the row.
-  - Promote checks `glossary:curate` at `folder_id` (outside the partition or not visible: 422
-    `candidate-target-refused`; visible without curate: 403; archived: 409), the owner, the
-    related terms and the visible name conflicts (409 `term-name-taken`) before the lock, then
-    inserts a proposed term through `service.insert_proposed_term`. It answers 201 with the
+  - Promote first checks `glossary:curate` at `folder_id`: outside the partition or not visible
+    is 422 `candidate-target-refused`, visible without curate 403, archived 409.
+  - Before the lock it also checks the owner, the related terms and the visible name conflicts
+    (409 `term-name-taken`). Then it inserts a proposed term through
+    `service.insert_proposed_term`. It answers 201 with the
     term and version ids and never approves or binds.
   - One event each: `glossary_candidate.updated` (changed field names), `.merged`
     (`keys_moved`), `.dismissed`, `.promoted` (term and version ids). No meaning text and no

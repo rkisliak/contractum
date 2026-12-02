@@ -780,8 +780,8 @@ prepared statement on a generic plan still uses them.
 Candidates are shared per Organization, so decisions on them are too. Fixing a meaning, merging,
 dismissing and promoting need `glossary:curate` at the candidate's partition folder: the
 Organization folder, or the ROOT folder for ROOT columns. That is the authority of the
-Organization's abbreviation list, held by its Data Stewards and the Global admin. A steward of
-one Team holds no authority over a candidate that columns of other Teams also feed.
+Organization's abbreviation list, held by its Data Stewards and the Global admin. A Data Steward
+of one Team holds no authority over a candidate that columns of other Teams also feed.
 
 - **Evidence visibility stays per folder.** Whoever decides still sees only the columns of
   folders they may read. A candidate hidden from the caller answers 404 before the authority

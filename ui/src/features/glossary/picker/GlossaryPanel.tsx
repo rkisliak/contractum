@@ -183,7 +183,10 @@ export function GlossaryPanel({
               >
                 <span className={styles.resultName}>{row.name}</span>
                 {row.meaning_preview ? (
-                  <span className={styles.resultMeaning}>
+                  <span
+                    className={styles.resultMeaning}
+                    title={row.meaning_preview}
+                  >
                     {row.meaning_preview}
                   </span>
                 ) : null}

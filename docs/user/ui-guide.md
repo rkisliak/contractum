@@ -37,7 +37,7 @@ The UI follows your system theme (light or dark) and works on a phone.
 
 ### Browse the folder tree
 
-![The folder tree from Root down to the teams, with one contract shown under its team](../images/ui/folders.png)
+![The folder tree from Root down to the teams, with each team's contract shown under it](../images/ui/folders.png)
 
 - **Expand all** opens every folder in the tree. **Collapse all** closes them again and leaves only
   Root open. Each button is turned off while it would change nothing on screen.
@@ -121,6 +121,8 @@ before it counts as agreed.
    [abbreviations](#abbreviations) and meanings, and it tolerates small typos.
 3. Select a term name to open its page.
 
+![The Glossary terms list with the search box, the filters, the A-Z strip and one row per term with its type, classification, state and scope](../images/ui/glossary-terms.png)
+
 The list is in name order. While you search, the best matches come first.
 
 Each row shows the term name, the start of its meaning and its state, such as **Approved**. When a
@@ -165,6 +167,8 @@ A notice above the tabs appears only when it applies:
   usable.
 - **This term is deprecated** means contracts that already use it keep working, but you should not
   use it for new columns.
+
+![The page of the term Customer ID: its badges, the Meaning, Technical spec and Governance cards and the ODCS column as YAML](../images/ui/glossary-term.png)
 
 The **Overview** tab has these cards:
 
@@ -254,6 +258,8 @@ the **Propose term** button.
 1. In the navigation panel, under **Glossary**, select **Terms**, then **Propose term**.
 2. Fill in the **Meaning**, **Technical spec** and **Governance** sections.
 3. Select **Submit for review**.
+
+![The Propose a term form with a name, meaning and synonym filled in, next to the live ODCS column preview](../images/ui/glossary-propose.png)
 
 The name, meaning, logical type, classification, personal data (PII) flag and owner are required.
 The other fields are optional. The classification and the PII flag have no default, so you choose
@@ -557,6 +563,8 @@ apply:
   or focus, and can still reject it.
 - On your own proposal, if you are not a Global admin, a notice says another approver must decide
   it, and the page shows no buttons.
+
+![The review page of a breaking change to the term Order total: the changed unit, who proposed it, and the Reject proposal and Approve version buttons](../images/ui/glossary-review.png)
 
 The **Changes** card compares the proposal with the approved version, field by field. A new term
 shows its values in the **Proposed term** card instead. The **Proposal** card names who proposed it,

@@ -219,7 +219,7 @@ version early, move its `enforce_at` date or pause the whole set. See
 | `odcs-consistency` (`cel-2`) | `logical-physical-coherent`, `partition-key-position`, `pii-needs-classification`, `pii-needs-retention` (warnings); `primary-key-required-unique`, `quality-element-resolves`, `relationship-target-resolves`, `sla-element-resolves` (errors) | Mandatory, starts in **warn** for `DC_MANDATORY_WARN_DAYS` |
 | `odcs-references` (`cel-2`) | `linked-contract-published`, `server-reference-exists` (errors); `team-exists`, `team-member-exists` (warnings) | Mandatory, starts in **warn** |
 | `odcs-publication` (`cel-2`) | Version 1: `published-status-active` (warning): at publish, the document's ODCS `status` is `active`. Version 2 adds `released-status-active` (error): a released version (no prerelease part) needs `status: active`; `published-status-active` then judges only prerelease (Preview) publishes | Mandatory; each version starts in **warn**. After version 2 is enforced, a released version without `status: active` is blocked |
-| `odcs-glossary` (`cel-2`) | `term-binding-resolves` (error): every binding resolves to a term version. `bound-column-conforms` (error): a column bound to a released term version restates its `logicalType`, format, unit and allowed values. Its classification is not weaker. `term-binding-current` (warning): deprecated term or older major. `term-binding-proposed` (warning): never-approved term. All read `refs.terms`; `unverifiable` never fails | Mandatory, starts in **warn** (migration 0011) |
+| `odcs-glossary` (`cel-2`) | `term-binding-resolves` (error): every binding resolves to a term version. `bound-column-conforms` (error): a column bound to a released term version restates its `logicalType`, format, unit and allowed values. Its classification is not weaker. `term-binding-current` (warning): deprecated term or older major. `term-binding-proposed` (warning): never-approved term. Each of the four has an `-items` twin for bindings on array `items`. All read `refs.terms`; `unverifiable` never fails | Mandatory, starts in **warn** (migration 0011) |
 
 Every run also checks the official ODCS JSON Schema first (the `structural` part of the report).
 A schema violation always makes a contract unpublishable.
@@ -545,11 +545,16 @@ prerelease one gets the warning `published-status-active`.
 The seeded sets `odcs-consistency` (cross-field: keys, PII, type coherence, element references)
 and `odcs-references` (links, teams, members, servers) use these bindings.
 
-The seeded set `odcs-glossary` reads `refs.terms`. Its target,
-`$.schema[*]..properties[?@.authoritativeDefinitions]`, selects only the columns that carry
-definitions, at any depth. The engine converts `refs` once per rule, not once per column. 1,000
-bound columns take about 0.15 s per rule, and the filter skips the per-column work for unbound
-columns. Its ROOT pause is independent of the per-folder glossary switch: pausing the set does not change a folder's switch, and the switch does not pause
+The seeded set `odcs-glossary` reads `refs.terms`. Each check ships as two rules with the same
+condition, because one JSONPath cannot select both places a binding can sit:
+
+- `$.schema[*]..properties[?@.authoritativeDefinitions]` selects the columns that carry
+  definitions, at any depth.
+- `$.schema[*]..[?@.items.authoritativeDefinitions].items` selects the array `items` nodes that
+  carry definitions, at any depth. These rules have the suffix `-items`.
+
+The engine converts `refs` once per rule, not once per column. 1,000 bound columns take about
+0.15 s per rule, and the filters skip the work for unbound columns. Its ROOT pause is independent of the per-folder glossary switch: pausing the set does not change a folder's switch, and the switch does not pause
 the set.
 
 ### How does the glossary binding switch work?

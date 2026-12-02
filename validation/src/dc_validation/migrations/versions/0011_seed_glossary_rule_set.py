@@ -5,7 +5,7 @@ Phase 22 (D-R6; BIND-06, BIND-07): the glossary-binding checks ship as a platfor
 ``system:validation-seed`` with its ``ruleset.version_published`` outbox event. Its rules read the
 cel-2 ``refs.terms`` facts contracts resolves for every binding: ``term-binding-resolves`` and
 ``bound-column-conforms`` are errors, ``term-binding-current`` and ``term-binding-proposed`` are
-warnings. Like odcs-consistency and odcs-references (0006) the set is mandatory and NOT enforced
+warnings. Each has an ``-items`` twin for bindings on array ``items``. Like odcs-consistency and odcs-references (0006) the set is mandatory and NOT enforced
 from the start: ``enforce_at = now() + mandatory_warn_days`` from ``ValidationSettings`` (set
 ``DC_MANDATORY_WARN_DAYS`` on ``validation-migrate`` too). Until then its findings are
 non-blocking ``warn`` entries. A Global admin can pause it, enforce it early or move its date

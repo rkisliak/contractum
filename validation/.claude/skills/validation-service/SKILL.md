@@ -95,9 +95,12 @@ Use when adding anything to `validation/src/dc_validation/`.
    every rule error-free.
    `ODCS_GLOSSARY_V1` (migration 0011, `odcs-glossary`, same warn grace) judges glossary bindings
    from `refs.terms`: the errors `term-binding-resolves` and `bound-column-conforms` and the
-   warnings `term-binding-current` and `term-binding-proposed`. `unverifiable` never fails. The
-   target `$.schema[*]..properties[?@.authoritativeDefinitions]` evaluates only columns with
-   definitions, because every evaluation that reads `refs` converts the whole map. Its fixtures
+   warnings `term-binding-current` and `term-binding-proposed`. `unverifiable` never fails. Each
+   check is two rules with one condition: `$.schema[*]..properties[?@.authoritativeDefinitions]`
+   for columns and `$.schema[*]..[?@.items.authoritativeDefinitions].items` (key suffix `-items`)
+   for array items. A new glossary check needs both, or an `items` binding skips it. Both targets
+   evaluate only nodes with definitions, because every evaluation that reads `refs` converts the
+   whole map. Its fixtures
    cover ODCS 3.1 (allowed values in an `invalidValues` quality entry) and 3.2 (`enum`).
 10. **Compatibility and native findings.** A run request may carry a `baseline` and
    `stable_major_floor` (sent by contracts). `execute_run` parses the baseline like the document,

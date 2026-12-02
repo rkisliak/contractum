@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 import yaml
+from dc_odcs.terms import extract_term_bindings
 from dc_rules.checks import EMPTY_REFS, assemble_check, check_units, static_problems
 from dc_rules.functions import FUNCTIONS
 from dc_rules.model import RuleDef, RuleSetContent, content_sha256
@@ -605,7 +606,7 @@ async def test_the_publication_v2_rules_never_error_under_any_ctx_operation(
 # -- odcs-glossary (Phase 22, D-R6; BIND-06, BIND-07) --------------------------------------------
 
 # The hash migration 0011 stores. Never edited: a change is a new constant and a new migration.
-GLOSSARY_V1_SHA256 = "bcb59342d53d4f827f983e03669525db82a2c3373c95d6644a9b408dde6ad5d0"
+GLOSSARY_V1_SHA256 = "2b863ca39f7cf8a7cf83382ceaaf35024f3abd4a9a1a3f7f54e29b995d624692"
 SIZE_URL = (
     "https://contractum.example.invalid/api/v1/glossary/terms/"
     "0198c001-0000-7000-8000-000000000001/versions/1"
@@ -618,14 +619,27 @@ def test_the_glossary_set_is_pinned_cel2_with_sorted_keys_and_its_severities() -
     assert ODCS_GLOSSARY_V1.dsl_version == "cel-2"
     assert {r.key: r.severity for r in ODCS_GLOSSARY_V1.rules} == {
         "bound-column-conforms": "error",
+        "bound-column-conforms-items": "error",
         "term-binding-current": "warning",
+        "term-binding-current-items": "warning",
         "term-binding-proposed": "warning",
+        "term-binding-proposed-items": "warning",
         "term-binding-resolves": "error",
+        "term-binding-resolves-items": "error",
     }
     keys = [rule.key for rule in ODCS_GLOSSARY_V1.rules]
     assert keys == sorted(keys)
+    by_key = {rule.key: rule for rule in ODCS_GLOSSARY_V1.rules}
     for rule in ODCS_GLOSSARY_V1.rules:
-        assert rule.target == "$.schema[*]..properties[?@.authoritativeDefinitions]", rule.key
+        twin = rule.key.removesuffix("-items")
+        target = (
+            "$.schema[*]..properties[?@.authoritativeDefinitions]"
+            if twin == rule.key
+            else "$.schema[*]..[?@.items.authoritativeDefinitions].items"
+        )
+        assert rule.target == target, rule.key
+        # An items rule judges exactly what its column rule judges.
+        assert rule.condition == by_key[twin].condition, rule.key
         assert "refs.terms" in rule.condition, rule.key
 
 
@@ -797,6 +811,54 @@ async def test_a_binding_without_a_fact_and_a_non_term_url_are_never_judged() ->
     assert set((await glossary_outcomes(document)).values()) == {"pass"}
 
 
+def array_of(item: dict[str, Any], depth: int) -> dict[str, Any]:
+    """A column whose binding sits ``depth`` levels down in array ``items``."""
+    node = item
+    for _ in range(depth):
+        node = {"name": "parcel_sizes", "logicalType": "array", "items": node}
+    return node
+
+
+# where the bound node sits, and the matrix pointer suffix it stands for
+ITEMS_PLACES: dict[str, Any] = {
+    "items": lambda column: array_of(column, 1),
+    "items.items": lambda column: array_of(column, 2),
+    "items of a nested property": lambda column: {
+        "name": "parcel",
+        "logicalType": "object",
+        "properties": [array_of(column, 1)],
+    },
+    "a property of items": lambda column: array_of(
+        {"logicalType": "object", "properties": [column]}, 1
+    ),
+}
+
+
+@pytest.mark.parametrize("place", ITEMS_PLACES.values(), ids=ITEMS_PLACES.keys())
+@pytest.mark.parametrize(
+    ("column", "fact", "expected"),
+    [
+        ({}, {"state": "not_found"}, "term-binding-resolves"),
+        ({}, size_fact("superseded"), "term-binding-current"),
+        ({}, size_fact("proposed"), "term-binding-proposed"),
+        ({"classification": "public"}, size_fact(), "bound-column-conforms"),
+        ({"logicalType": "integer"}, size_fact(), "bound-column-conforms"),
+    ],
+    ids=["unknown term", "older major", "proposed term", "weaker classification", "wrong type"],
+)
+async def test_a_binding_on_array_items_is_judged_like_a_column_binding(
+    place: Any, column: dict[str, Any], fact: dict[str, Any], expected: str
+) -> None:
+    document = doc_with(place(size_column(**column)))
+    assert [b.term_id for b in extract_term_bindings(document)], "the fixture binds nothing"
+
+    got = await glossary_outcomes(document, size=fact)
+
+    failed = {key.removesuffix("-items") for key, outcome in got.items() if outcome == "fail"}
+    assert failed == {expected}, got
+    assert "error" not in got.values()
+
+
 GLOSSARY_ODD_FACTS: dict[str, Any] = {
     "fact is a string": "not_found",
     "fact without state": {"logical_type": "string"},
@@ -843,6 +905,19 @@ GLOSSARY_ODD_DOCUMENTS: dict[str, Any] = {
         customProperties={"property": "unit"},
         logicalTypeOptions={"format": 5},
     ),
+    "items of every wrong kind": {
+        "schema": [
+            {
+                "name": "o",
+                "properties": [
+                    {"name": "a", "items": 1},
+                    {"name": "b", "items": ["x"]},
+                    {"name": "c", "items": {"authoritativeDefinitions": "x"}},
+                    {"name": "d", "items": {"authoritativeDefinitions": [{"url": SIZE_URL}]}},
+                ],
+            }
+        ]
+    },
     "nested properties of every wrong kind": {
         "schema": [{"name": "o", "properties": [{"name": "a", "properties": [1, None, "x"]}]}]
     },

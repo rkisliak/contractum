@@ -85,14 +85,28 @@ def fact(state: str) -> dict[str, Any]:
     }
 
 
+def items_contract() -> dict[str, Any]:
+    """:func:`contract` with the same binding on the ``items`` of an array column."""
+    document = contract()
+    (column,) = document["schema"][0]["properties"]
+    document["schema"][0]["properties"] = [
+        {"name": column["name"], "logicalType": "array", "items": column}
+    ]
+    return document
+
+
 async def post_run(
-    stack: Any, folder: str, token: str, term_facts: dict[str, Any] | None
+    stack: Any,
+    folder: str,
+    token: str,
+    term_facts: dict[str, Any] | None,
+    document: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     body: dict[str, Any] = {
         "mode": "publish",
         "media_type": "application/yaml",
         "document_b64": base64.b64encode(
-            yaml.safe_dump(contract(), sort_keys=False).encode()
+            yaml.safe_dump(document or contract(), sort_keys=False).encode()
         ).decode(),
         "attachments": [],
         "attachments_revision": 0,
@@ -173,6 +187,21 @@ async def test_an_unresolved_binding_warns_in_grace_blocks_when_enforced_and_not
 
         assert judged(relaxed) == [("term-binding-resolves", "error", "warn", False)]
         assert relaxed["report"]["summary"]["publishable"] is True
+
+
+async def test_a_binding_on_array_items_blocks_like_a_column_binding(make_stack: Any) -> None:
+    async with make_stack(platform_seed=True) as stack:
+        chain, editor = await team_editor(stack)
+        await enforce_now(stack)
+
+        body = await post_run(
+            stack, chain.team, editor, {TERM_KEY: fact("not_found")}, items_contract()
+        )
+
+        assert judged(body) == [("term-binding-resolves-items", "error", "enforce", True)]
+        (finding,) = glossary(body)
+        assert finding["location"]["pointer"] == f"{COLUMN_POINTER}/items"
+        assert body["report"]["summary"]["publishable"] is False
 
 
 async def test_a_deprecated_or_superseded_binding_only_warns_even_when_enforced(

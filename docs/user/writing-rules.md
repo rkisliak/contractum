@@ -424,8 +424,8 @@ runs the official ODCS JSON Schema first. A schema violation always blocks.
 
 The `released-status-active` rule follows the grace period: it warns first, then blocks.
 
-`odcs-glossary` checks each column bound to a glossary term, with the facts in
-[`refs.terms`](#glossary-term-facts):
+`odcs-glossary` checks each column and array `items` node bound to a glossary term, with the facts
+in [`refs.terms`](#glossary-term-facts):
 
 | Rule | Severity | Fails when |
 |------|----------|------------|
@@ -433,6 +433,10 @@ The `released-status-active` rule follows the grace period: it warns first, then
 | `bound-column-conforms` | error | the column's `logicalType`, `logicalTypeOptions.format`, `unit` custom property or allowed values differ from the term version, or its `classification` is weaker (`public` < `internal` < `confidential` < `restricted`) |
 | `term-binding-current` | warning | the term is deprecated, or the binding names an older major |
 | `term-binding-proposed` | warning | the term has never been approved |
+
+A binding sits on a column or on the `items` of an array column, at any depth. Each rule has a
+twin with the suffix `-items`, such as `term-binding-resolves-items`, with the same severity and
+the same check for bindings on array `items`.
 
 The allowed values are the `enum` values on ODCS 3.2 and the `invalidValues` quality entry's
 `validValues` on ODCS 3.1, as the field picker writes them. A key the term leaves empty is not

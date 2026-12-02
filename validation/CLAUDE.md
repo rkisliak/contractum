@@ -293,8 +293,11 @@ the engine.
   - Never edit the constants (hashes pinned in `test_seed_rules.py`).
 - Glossary platform set `odcs-glossary`, `seed.ODCS_GLOSSARY_V1` (migration
   `0011_seed_glossary_rule_set`; cel-2, mandatory, platform scope, `enforce_at = now() +
-  DC_MANDATORY_WARN_DAYS`). Its four rules read `refs.terms` for each column with
-  `authoritativeDefinitions` at any depth (`$.schema[*]..properties[?@.authoritativeDefinitions]`):
+  DC_MANDATORY_WARN_DAYS`). Its rules read `refs.terms` for every node with
+  `authoritativeDefinitions` where `dc_odcs.terms.iter_properties` reads bindings. Four checks, each
+  shipped twice with one condition: for columns (`$.schema[*]..properties[?@.authoritativeDefinitions]`)
+  and, with the key suffix `-items`, for array `items` at any depth
+  (`$.schema[*]..[?@.items.authoritativeDefinitions].items`):
   - `term-binding-resolves` (error): a `not_found` fact.
   - `bound-column-conforms` (error): for an `approved`, `superseded` or `deprecated` fact, the
     column's `logicalType`, `logicalTypeOptions.format`, `unit` custom property and allowed values
@@ -304,9 +307,9 @@ the engine.
   - `term-binding-current` (warning): `superseded` or `deprecated`. `term-binding-proposed`
     (warning): `proposed`.
   - `unverifiable` never fails. ROOT pause and reschedule apply as for the other platform sets and
-    are independent of the per-folder glossary switch. Never edit the constant (hash pinned in
-    `test_seed_rules.py`); `tests/integration/test_glossary_rule_set.py` proves warn, enforce,
-    pause and the warnings.
+    are independent of the per-folder glossary switch. Never edit a released constant (hash pinned
+    in `test_seed_rules.py`); `tests/integration/test_glossary_rule_set.py` proves warn, enforce,
+    pause, the warnings and an `items` binding.
 
 ### Folder usage and purge
 

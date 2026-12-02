@@ -242,6 +242,11 @@ export const OVERLAYS: Record<string, RegExp[]> = {
   // Upload candidate source, opened from the candidates queue header (the crawl never checks a
   // file).
   "features/glossary/CandidateSourceDialog.tsx": [/^Upload candidate source$/],
+  // The candidate page's decisions, opened by hand on an open candidate (the crawl never submits).
+  "features/glossary/MergeCandidateDialog.tsx": [
+    /^Merge .+ into another candidate$/,
+  ],
+  "features/glossary/DismissCandidateDialog.tsx": [/^Dismiss .+\?$/],
   // The Abbreviations tab: Add abbreviation, and the remove confirmation on Acme's "rmt" (the demo
   // seed adds it; the crawl never confirms).
   "features/glossary/AbbreviationsPage.tsx": [/^Remove abbreviation “.+”\?$/],
@@ -499,4 +504,6 @@ export const POPUPS: Record<string, RegExp[]> = {
   // The term form's Owner (users and groups in one list).
   "features/glossary/TermForm.tsx": [/^Owner$/],
   "features/access/EffectiveAccess.tsx": [/^Show access at$/],
+  // The merge dialog's search of the other open candidates.
+  "features/glossary/MergeCandidateDialog.tsx": [/^Search open candidates$/],
 };

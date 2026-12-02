@@ -328,6 +328,61 @@ export const glossaryCopy = {
     unreadable:
       "This file could not be read. Use a UTF-8 catalog export, CSV with a header row, or JSON array.",
   },
+  candidateActions: {
+    actionsLabel: "Candidate actions",
+    /** Why the actions are off for a caller who sees the candidate but may not curate it. */
+    noAuthority:
+      "Only stewards of this Organization can act on this candidate.",
+    closed: {
+      dismissed: "This candidate was dismissed and stays dismissed.",
+      merged: "This candidate was merged into another candidate.",
+      promoted: "This candidate was promoted to a proposed term.",
+    },
+    openPromotedTerm: "Open the proposed term",
+    openMergeTarget: "Open the candidate it was merged into",
+    // Fix meaning (an inline card).
+    meaningCard: "Meaning",
+    meaningNote:
+      "Fix the name, definition and type here before you promote the candidate. Nothing is published.",
+    name: "Name",
+    definition: "Definition",
+    logicalType: "Logical type",
+    logicalTypePlaceholder: "Not set",
+    notSet: "Not set",
+    editMeaning: "Fix meaning",
+    saveMeaning: "Save meaning",
+    savingMeaning: "Saving…",
+    cancelMeaning: "Cancel",
+    meaningSaved: "Meaning saved",
+    // Merge into.
+    merge: "Merge into…",
+    mergeTitle: (label: string) => `Merge ${label} into another candidate`,
+    mergeIntro:
+      "The other candidate takes this candidate's columns. This candidate closes and no longer shows in the list.",
+    mergeSearch: "Search open candidates",
+    mergeHelper:
+      "Only open candidates of the same Organization can take the columns.",
+    mergeResults: "Open candidates",
+    mergeSearching: "Searching…",
+    mergeNoMatch: "No other open candidate matches.",
+    mergeRequired: "Choose the candidate to merge into.",
+    mergeConfirm: "Merge",
+    merging: "Merging…",
+    keepCandidate: "Keep candidate",
+    merged: (label: string) => `Merged into ${label}`,
+    // Dismiss.
+    dismiss: "Dismiss",
+    dismissTitle: (label: string) => `Dismiss ${label}?`,
+    reason: "Reason",
+    dismissIntro:
+      "A dismissed candidate stays dismissed: the same columns never bring it back as a new candidate.",
+    reasonHelper:
+      "Tell the other stewards why this is not a term. 500 characters at most.",
+    reasonRequired: "Give a reason for dismissing the candidate.",
+    dismissConfirm: "Dismiss candidate",
+    dismissing: "Dismissing…",
+    dismissed: (label: string) => `${label} dismissed`,
+  },
   review: {
     navLabel: "Review queue",
     /** The word after the nav count: the link reads "Review queue, 3 waiting". */

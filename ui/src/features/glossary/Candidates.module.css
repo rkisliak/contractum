@@ -75,3 +75,17 @@
 .wrap {
   overflow-wrap: anywhere;
 }
+
+/* The candidate page's decisions: a row of small buttons that wraps on narrow screens. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+/* A fixed definition keeps the steward's line breaks and wraps long words. */
+.multiline {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

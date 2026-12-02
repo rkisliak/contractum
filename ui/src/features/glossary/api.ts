@@ -19,6 +19,7 @@ import type {
   GlossaryCandidate,
   GlossaryCandidateItem,
   GlossaryCandidateList,
+  GlossaryCandidateMeaningIn,
   GlossaryCandidateSource,
   GlossaryChangeCheck,
   GlossaryImport,
@@ -872,12 +873,13 @@ export function useTermSuggestionFetcher(): (
 /**
  * The glossary candidates the caller may see in one state, in keyset pages ("Show more
  * candidates") with no total. The server lists a candidate only through evidence the caller may
- * read.
+ * read. Pass `enabled` false while nothing shows the list (the merge dialog is closed).
  */
-export function useCandidateList(filters: CandidateListParams) {
+export function useCandidateList(filters: CandidateListParams, enabled = true) {
   const api = useApi();
   return useCursorList<GlossaryCandidateItem, GlossaryCandidateList>({
     queryKey: glossaryKeys.candidates(filters),
+    enabled,
     fetchPage: async (cursor) => {
       const { data } = await api.GET("/api/v1/glossary/candidates", {
         params: {
@@ -957,5 +959,85 @@ export function useCandidateSourceUpload() {
         : queryClient.invalidateQueries({
             queryKey: ["glossary", "candidates"],
           }),
+  });
+}
+
+/** Every candidate query (the lists in each state and every detail): one decision refreshes all. */
+const CANDIDATE_QUERIES = ["glossary", "candidates"] as const;
+
+/**
+ * Fix the meaning of an open candidate: send only the parts to change, null clears one. The
+ * candidate lists and details refresh.
+ */
+export function useUpdateCandidateMeaning(candidateId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      body: GlossaryCandidateMeaningIn,
+    ): Promise<GlossaryCandidate> => {
+      const { data } = await api.PATCH(
+        "/api/v1/glossary/candidates/{candidate_id}",
+        { params: { path: { candidate_id: candidateId } }, body },
+      );
+      if (data === undefined)
+        throw new Error("PATCH /glossary/candidates/{id} had no body");
+      return data;
+    },
+    // A refusal (the candidate was decided meanwhile) refreshes it too. Not awaited, so the
+    // screen moves on (to the target or the queue) before the closed candidate reloads.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: CANDIDATE_QUERIES });
+    },
+  });
+}
+
+/**
+ * Merge an open candidate into another open candidate of the same Organization. The answer is the
+ * target, which now holds the columns; the merged candidate is no longer visible.
+ */
+export function useMergeCandidate(candidateId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (intoId: string): Promise<GlossaryCandidate> => {
+      const { data } = await api.POST(
+        "/api/v1/glossary/candidates/{candidate_id}/merge",
+        {
+          params: { path: { candidate_id: candidateId } },
+          body: { into_candidate_id: intoId },
+        },
+      );
+      if (data === undefined)
+        throw new Error("POST /glossary/candidates/{id}/merge had no body");
+      return data;
+    },
+    // A refusal (the candidate was decided meanwhile) refreshes it too. Not awaited, so the
+    // screen moves on (to the target or the queue) before the closed candidate reloads.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: CANDIDATE_QUERIES });
+    },
+  });
+}
+
+/** Dismiss an open candidate for good, with the reason the stewards read. */
+export function useDismissCandidate(candidateId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (reason: string): Promise<GlossaryCandidate> => {
+      const { data } = await api.POST(
+        "/api/v1/glossary/candidates/{candidate_id}/dismiss",
+        { params: { path: { candidate_id: candidateId } }, body: { reason } },
+      );
+      if (data === undefined)
+        throw new Error("POST /glossary/candidates/{id}/dismiss had no body");
+      return data;
+    },
+    // A refusal (the candidate was decided meanwhile) refreshes it too. Not awaited, so the
+    // screen moves on (to the target or the queue) before the closed candidate reloads.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: CANDIDATE_QUERIES });
+    },
   });
 }

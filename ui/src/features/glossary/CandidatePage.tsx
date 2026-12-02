@@ -5,10 +5,17 @@
 // the source (a link to the contract's Latest version, or the uploaded table's name) and the
 // folder. A hidden or unknown candidate is the one NotFound page. Every name and description
 // renders as plain text.
-import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
-import type { GlossaryCandidateEvidence } from "@/api/types";
+//
+// The steward's decisions on an open candidate: the Meaning card ("Fix meaning"), "Merge into…" and
+// "Dismiss" in the header. They need `can_act` (the server's answer: the caller curates the
+// candidate's Organization); without it they are disabled with one short reason. A closed
+// candidate shows no actions, and a note says why (with a link to the promoted term). The API
+// decides every write again.
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useId, useState, type ReactNode } from "react";
+import type { GlossaryCandidate, GlossaryCandidateEvidence } from "@/api/types";
 import { Breakable } from "@/components/Breakable";
+import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { DataTable, type Column } from "@/components/DataTable";
 import { NotFound } from "@/components/NotFound";
@@ -19,12 +26,46 @@ import { VisuallyHidden } from "@/components/VisuallyHidden";
 import gov from "@/features/governance/gov.module.css";
 import { isNotFound, problemOf } from "@/lib/unexpected";
 import { useCandidate } from "./api";
+import { CandidateMeaningForm } from "./CandidateMeaningForm";
 import { CandidateStateBadge } from "./CandidatesPage";
 import { glossaryCopy } from "./copy";
+import { DismissCandidateDialog } from "./DismissCandidateDialog";
+import { MergeCandidateDialog } from "./MergeCandidateDialog";
 import { Chips, Facts, useScopeLabel } from "./TermOverview";
 import styles from "./Candidates.module.css";
 
 const copy = glossaryCopy.candidates;
+const actionCopy = glossaryCopy.candidateActions;
+
+type CandidateDialog = "merge" | "dismiss" | null;
+
+/** Why a closed candidate shows no actions, with a link to where it went when there is one. */
+function ClosedNote({ detail }: { detail: GlossaryCandidate }) {
+  if (detail.state === "open") return null;
+  return (
+    <p className={styles.note}>
+      {actionCopy.closed[detail.state]}{" "}
+      {detail.state === "promoted" && detail.term_id !== null ? (
+        <Link
+          to="/glossary/terms/$termId"
+          params={{ termId: detail.term_id }}
+          className={gov.rowLink}
+        >
+          {actionCopy.openPromotedTerm}
+        </Link>
+      ) : null}
+      {detail.state === "merged" && detail.merged_into_id !== null ? (
+        <Link
+          to="/glossary/candidates/$candidateId"
+          params={{ candidateId: detail.merged_into_id }}
+          className={gov.rowLink}
+        >
+          {actionCopy.openMergeTarget}
+        </Link>
+      ) : null}
+    </p>
+  );
+}
 
 /** The evidence row's type: the logical type, then the physical one in brackets when both. */
 export function evidenceType(row: GlossaryCandidateEvidence): string {
@@ -53,6 +94,9 @@ function SourceCell({ row }: { row: GlossaryCandidateEvidence }) {
 export function CandidatePage({ candidateId }: { candidateId: string }) {
   const candidate = useCandidate(candidateId);
   const scopeOf = useScopeLabel();
+  const navigate = useNavigate();
+  const reasonId = useId();
+  const [dialog, setDialog] = useState<CandidateDialog>(null);
   if (candidate.isError)
     return isNotFound(candidate.error) ? (
       <NotFound
@@ -71,6 +115,9 @@ export function CandidatePage({ candidateId }: { candidateId: string }) {
   if (candidate.data === undefined)
     return <Skeleton label={copy.loadingCandidate} rows={4} />;
   const detail = candidate.data;
+  const open = detail.state === "open";
+  const canAct = open && detail.can_act;
+  const describedBy = canAct ? undefined : reasonId;
 
   const facts: [string, ReactNode][] = [
     [copy.inferredType, detail.logical_type ?? copy.noType],
@@ -124,8 +171,75 @@ export function CandidatePage({ candidateId }: { candidateId: string }) {
           { label: copy.navLabel, to: "/glossary/candidates" },
         ]}
         badges={<CandidateStateBadge state={detail.state} />}
+        actions={
+          open ? (
+            <div
+              role="group"
+              aria-label={actionCopy.actionsLabel}
+              className={styles.actions}
+            >
+              <Button
+                variant="secondary"
+                size="small"
+                disabled={!canAct}
+                aria-describedby={describedBy}
+                onClick={() => {
+                  setDialog("merge");
+                }}
+              >
+                {actionCopy.merge}
+              </Button>
+              <Button
+                variant="secondary"
+                size="small"
+                disabled={!canAct}
+                aria-describedby={describedBy}
+                onClick={() => {
+                  setDialog("dismiss");
+                }}
+              >
+                {actionCopy.dismiss}
+              </Button>
+            </div>
+          ) : null
+        }
       />
+      {canAct ? (
+        <>
+          <MergeCandidateDialog
+            open={dialog === "merge"}
+            onOpenChange={(next) => {
+              setDialog(next ? "merge" : null);
+            }}
+            detail={detail}
+          />
+          <DismissCandidateDialog
+            open={dialog === "dismiss"}
+            onOpenChange={(next) => {
+              setDialog(next ? "dismiss" : null);
+            }}
+            detail={detail}
+            onDismissed={() => {
+              void navigate({ to: "/glossary/candidates" });
+            }}
+          />
+        </>
+      ) : null}
       <div className={styles.body}>
+        {open && !detail.can_act ? (
+          <p id={reasonId} className={styles.note}>
+            {actionCopy.noAuthority}
+          </p>
+        ) : null}
+        <ClosedNote detail={detail} />
+        <CandidateMeaningForm
+          key={detail.id}
+          detail={detail}
+          canEdit={canAct}
+          {...(describedBy === undefined
+            ? {}
+            : { disabledReasonId: describedBy })}
+        />
         <Card title={copy.factsCard}>
           <Facts rows={facts} />
         </Card>

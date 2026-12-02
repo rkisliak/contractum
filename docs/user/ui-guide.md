@@ -478,8 +478,8 @@ you curate the glossary somewhere.
      [Export a catalog for the glossary](sdk-cli.md#export-a-catalog-for-the-glossary))
    - a JSON array of objects with `table`, `column` and `type`
    - a CSV file with the header `table,column,type`
-3. Contractum checks the file at once and stores nothing yet. The check shows how many rows the
-   file has and how many are ready. **Rows with errors** lists each problem by row and field.
+3. Contractum checks the file at once and stores nothing yet. The check counts the rows of the
+   file and the rows that are ready. **Rows with errors** lists each problem by row and field.
 4. **Upload** shows only when the check finds no errors. Fix the file and pick **Choose another
    file** to check it again.
 
@@ -488,6 +488,25 @@ but drops them, and a file never carries data values. A cell that starts with `=
 tab or a carriage return is refused, so a spreadsheet can never run it as a formula. A file can
 hold up to 1 MiB and 5,000 columns. A newer upload of the same table replaces the older columns.
 New candidates appear after the next detection pass, not at once.
+
+#### Decide on a candidate
+
+The stewards of the candidate's organization, and a Global admin, decide on an open candidate from
+its page. Anyone else who sees the candidate finds the actions turned off, with a note that only the
+organization's stewards can act. Contractum checks every decision again when you send it.
+
+- **Fix meaning** in the **Meaning** card sets the name, definition and logical type the term should
+  get. Each part is optional and stays "Not set" until you fill it in. **Save meaning** keeps them
+  with the candidate. Nothing is published, and the values fill in the form when you promote the
+  candidate.
+- **Merge into…** moves the columns of this candidate to another open candidate of the same
+  organization, for two candidates that mean the same thing. Search for the other candidate, pick
+  it and select **Merge**. Its page opens, and the merged candidate leaves the list.
+- **Dismiss** closes a candidate that is not a term. Write a reason for the other stewards, up to
+  500 characters. A dismissed candidate stays dismissed: the same columns never bring it back as a
+  new candidate.
+
+A closed candidate shows no actions. Its page says whether it was dismissed, merged or promoted.
 
 ## Glossary approvers: the review queue
 

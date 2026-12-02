@@ -471,6 +471,13 @@ class FakeGraph:
         response = await self._client.post(f"/_fake/principals/{oid}", json=fields)
         assert response.status_code in (200, 201, 204), response.text
 
+    async def set_group(self, oid: str, display_name: str) -> None:
+        """Create (or rename) a directory group; ``reset`` removes a group the seed lacks."""
+        response = await self._client.post(
+            f"/_fake/groups/{oid}", json={"displayName": display_name}
+        )
+        assert response.status_code in (200, 201, 204), response.text
+
     async def mail_sent(self) -> list[dict[str, Any]]:
         """Every ``sendMail`` the mail app's token got accepted since the last reset."""
         response = await self._client.get("/_fake/mail/sent")

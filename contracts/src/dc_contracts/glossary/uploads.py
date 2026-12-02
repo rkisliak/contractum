@@ -43,7 +43,7 @@ from typing import Any, Literal
 from dc_auth.authorizer import FolderFacts
 from dc_core.problems import ProblemError
 from dc_core.uow import UnitOfWork
-from dc_odcs.terms import normalise_name
+from dc_odcs.terms import match_key
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, ValidationError
 from sqlalchemy import delete, insert, or_
 
@@ -276,10 +276,7 @@ def _check_raw(raw: _Raw) -> tuple[SourceColumn | None, list[RowError]]:
     column, physical = texts["column"], texts["type"]
     key = ""
     if column is not None and not any(e.field == "column" for e in errors):
-        try:
-            key = normalise_name(column)
-        except ValueError:
-            key = ""
+        key = match_key(column)
         if not key:
             errors.append(RowError(raw.row, "column", NAME_NO_LETTER))
     if errors or column is None or physical is None:

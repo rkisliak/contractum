@@ -9,7 +9,9 @@ scheduler. One replica runs it at a time (session advisory lock ``dc-glossary-de
    differs from the watermark ``glossary_detect_scan`` (an anti-join, in contract id order, so an
    unchanged contract is never read again). Each document's columns are extracted off the event
    loop; the contract's evidence rows are replaced, its watermark moves and its partition is
-   marked dirty.
+   marked dirty. Each version is written in its own savepoint: a document that cannot be stored
+   is logged (ids and the error class only) and skipped with its watermark moved, so it never
+   stops the other documents or the grouping.
 3. Clusters (``detect_once``): each dirty partition is read on at most
    ``glossary_detect_max_keys`` distinct keys in key order, with the partition's merged
    abbreviation list (built-in plus the Organization list, read under the list's shared lock).
@@ -18,6 +20,9 @@ scheduler. One replica runs it at a time (session advisory lock ``dc-glossary-de
    groups the rest; a cluster with evidence from at least two distinct sources (a contract, or an
    uploaded (folder, table)) is filed through ``candidates.assign_clusters``, which keeps each
    key with its owner, so a dismissed candidate stays dismissed and takes its new look-alikes.
+
+A stored key is ``dc_odcs.match_key`` of the column name, cut like the term keys so it always
+fits its index.
 
 Only a property's ``name``, ``logicalType``, ``physicalType`` and ``description`` (cut at 1000
 characters) are read; examples, quality rules and every other value are never touched. The
@@ -35,11 +40,12 @@ from typing import TYPE_CHECKING, Any
 
 import structlog
 from dc_core.app import LifespanHook
-from dc_odcs.terms import abbreviation_variants, iter_properties, normalise_name
+from dc_odcs.terms import abbreviation_variants, iter_properties, match_key
 from fastapi import FastAPI
 from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.exc import DataError, DBAPIError, StatementError
 
 from dc_contracts.advisory_lock import close_session_lock, try_session_lock
 from dc_contracts.glossary.abbreviations import organization_abbreviations, share_organization_list
@@ -60,6 +66,10 @@ MAX_COLUMN_NAME_CHARS = 512
 MAX_TABLE_NAME_CHARS = 256
 MAX_TYPE_CHARS = 128
 MAX_COLUMNS_PER_DOCUMENT = 5000
+# SQLSTATE classes a document's own content can cause, besides a data exception: integrity
+# violation and program limit exceeded. Anything else (a lost connection, a deadlock) fails the
+# pass.
+_DOCUMENT_SQLSTATES = frozenset({"23", "54"})
 
 _PRUNE = text(
     """
@@ -206,10 +216,7 @@ def extract_columns(document: Any) -> list[ObservedColumn]:
         name = prop.get("name")
         if not isinstance(name, str) or len(name) > MAX_COLUMN_NAME_CHARS:
             continue
-        try:
-            key = normalise_name(name)
-        except ValueError:
-            continue
+        key = match_key(name)
         if not key:
             continue
         index_text = pointer.split("/")[2] if pointer.startswith("/schema/") else ""
@@ -226,6 +233,16 @@ def extract_columns(document: Any) -> list[ObservedColumn]:
             )
         )
     return columns
+
+
+def _caused_by_document(exc: Exception) -> bool:
+    """Whether a scan error comes from the document, so a retry would fail the same way."""
+    if isinstance(exc, DataError):
+        # Includes the values the driver itself refuses (a NUL character), which have no SQLSTATE.
+        return True
+    if isinstance(exc, DBAPIError):
+        return str(getattr(exc.orig, "sqlstate", None) or "")[:2] in _DOCUMENT_SQLSTATES
+    return isinstance(exc, StatementError | ValueError | TypeError | KeyError | RecursionError)
 
 
 def is_approved(key: str, abbreviations: Mapping[str, str], approved: frozenset[str]) -> bool:
@@ -272,35 +289,56 @@ class CandidateDetector:
                 )
             ).all()
             for row in rows:
-                columns = await asyncio.to_thread(extract_columns, row.document)
-                await session.execute(_DELETE_CONTRACT_EVIDENCE, {"contract_id": row.contract_id})
-                if columns:
+                try:
+                    async with session.begin_nested():
+                        await self._replace_evidence(session, row)
+                except Exception as exc:
+                    if not _caused_by_document(exc):
+                        raise
+                    # Ids and the error class only: never a column name or a value.
+                    _log.warning(
+                        "glossary_detect_version_skipped",
+                        contract_id=str(row.contract_id),
+                        version_id=str(row.version_id),
+                        error=type(exc).__name__,
+                    )
+                    # The rows of the previous Latest are stale: drop them with the skip.
                     await session.execute(
-                        _INSERT_EVIDENCE,
-                        [
-                            {
-                                "partition": row.organization_id,
-                                "key": column.key,
-                                "family": column.type_family,
-                                "folder_id": row.folder_id,
-                                "ancestors": list(row.ancestor_ids),
-                                "contract_id": row.contract_id,
-                                "version_id": row.version_id,
-                                "table_name": column.table_name,
-                                "pointer": column.pointer,
-                                "column_name": column.name,
-                                "logical_type": column.logical_type,
-                                "physical_type": column.physical_type,
-                                "description": column.description,
-                            }
-                            for column in columns
-                        ],
+                        _DELETE_CONTRACT_EVIDENCE, {"contract_id": row.contract_id}
                     )
                 await session.execute(
                     _UPSERT_SCAN, {"contract_id": row.contract_id, "version_id": row.version_id}
                 )
             await mark_dirty(session, [row.organization_id for row in rows])
         return len(rows)
+
+    async def _replace_evidence(self, session: AsyncSession, row: Any) -> None:
+        """Replace one contract's evidence rows with the columns of its Latest document."""
+        columns = await asyncio.to_thread(extract_columns, row.document)
+        await session.execute(_DELETE_CONTRACT_EVIDENCE, {"contract_id": row.contract_id})
+        if not columns:
+            return
+        await session.execute(
+            _INSERT_EVIDENCE,
+            [
+                {
+                    "partition": row.organization_id,
+                    "key": column.key,
+                    "family": column.type_family,
+                    "folder_id": row.folder_id,
+                    "ancestors": list(row.ancestor_ids),
+                    "contract_id": row.contract_id,
+                    "version_id": row.version_id,
+                    "table_name": column.table_name,
+                    "pointer": column.pointer,
+                    "column_name": column.name,
+                    "logical_type": column.logical_type,
+                    "physical_type": column.physical_type,
+                    "description": column.description,
+                }
+                for column in columns
+            ],
+        )
 
     async def detect_once(self) -> int:
         """Group every dirty partition; returns the candidates created."""

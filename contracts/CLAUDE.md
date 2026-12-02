@@ -252,6 +252,10 @@ serves them back, byte for byte.
     Organization dirty.
     `extract_columns` reads only a property's `name`, `logicalType`, `physicalType` and
     `description` (cut at 1000), never `examples` or a value. No audit event (derived rows).
+    Evidence and upload keys are `dc_odcs.match_key` (cut at 256 like term keys, so they fit the
+    btree index). Each version is written in its own savepoint: an error of the document itself
+    (`_caused_by_document`) logs `glossary_detect_version_skipped` (ids and error class), drops
+    that contract's old evidence and moves its watermark; any other error fails the pass.
   - `glossary/clustering.py` (pure, no database): `canonical_key` (abbreviations expanded,
     `CANONICAL_PHRASES` folded, idempotent), `GENERIC_KEYS`, `cluster(observations,
     abbreviations)`: blocking by type family and shared non-generic word (`TOKEN_BLOCK_CAP`),

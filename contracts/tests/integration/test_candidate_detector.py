@@ -17,12 +17,15 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
+from dataclasses import replace
 from typing import Any
 
 import pytest
+from dc_contracts.glossary import detector as detector_module
 from dc_contracts.glossary.detector import CandidateDetector
 from dc_contracts.settings import ContractsSettings
 
@@ -147,6 +150,65 @@ async def test_the_batch_budget_and_the_watermark(make_stack: MakeStack, sql: Sq
             chain.org,
         )
         assert dirty == [{"dirty": True}]
+
+
+def oversized_name() -> str:
+    """A 512-character column name whose uncut key does not fit a btree index.
+
+    380 varied four-byte letters and 132 characters that NFKC expands to several three-byte ones:
+    a key of about 2900 bytes that does not compress below the index limit of about 2700 bytes.
+    """
+
+    def pick(index: int, count: int) -> int:
+        return int.from_bytes(hashlib.sha256(str(index).encode()).digest()[:4]) % count
+
+    wide = [chr(0x20000 + pick(i, 0xA000)) for i in range(380)]
+    expanding = [chr(0x3300 + pick(i, 0x58)) for i in range(380, 512)]
+    return "".join(wide + expanding)
+
+
+async def test_a_very_long_column_name_does_not_stop_detection(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        other = await stack.team_in_org(chain.org, "other")
+        await published(stack, chain.team, "long", [oversized_name(), "customer_email"])
+        await published(stack, other, "short", ["customer_email"])
+
+        assert await detector(stack).pass_once() == (2, 1)
+
+        keys = sorted(row["key"] for row in evidence(stack, sql))
+        assert len(keys) == 3
+        assert max(len(key) for key in keys) == 256
+
+
+async def test_a_version_that_cannot_be_stored_is_skipped_and_the_rest_is_scanned(
+    make_stack: MakeStack, sql: Sql, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = detector_module.extract_columns
+
+    def unstorable(document: Any) -> list[detector_module.ObservedColumn]:
+        columns = real(document)
+        if columns[0].table_name != "poisoned":
+            return columns
+        # PostgreSQL refuses a NUL in text: the insert of this version fails.
+        return [replace(column, key="a\x00b") for column in columns]
+
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        poisoned = await published(stack, chain.team, "poisoned", ["customer_email"])
+        await published(stack, chain.team, "a", ["customer_email"])
+        await published(stack, chain.team, "b", ["customer_email"])
+        monkeypatch.setattr(detector_module, "extract_columns", unstorable)
+        det = detector(stack)
+
+        assert await det.pass_once() == (3, 1)
+
+        assert evidence(stack, sql, poisoned) == []
+        assert len(evidence(stack, sql)) == 2
+        # The watermark moved: the same version is not tried again on every pass.
+        assert await det.scan_once() == 0
 
 
 async def test_the_key_budget_groups_the_first_keys_only(make_stack: MakeStack, sql: Sql) -> None:

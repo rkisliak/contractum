@@ -6,9 +6,21 @@ from typing import Any
 
 import pytest
 from dc_contracts.glossary.candidates import TYPE_FAMILIES, type_family
-from dc_contracts.glossary.detector import extract_columns
+from dc_contracts.glossary.detector import _caused_by_document, extract_columns
+from dc_odcs.terms import MAX_MATCH_KEY_CHARS, match_key
+from sqlalchemy.exc import DataError, DBAPIError, IntegrityError, OperationalError
 
 pytestmark = pytest.mark.unit
+
+
+class _Driver(Exception):
+    def __init__(self, sqlstate: str | None) -> None:
+        super().__init__("driver")
+        self.sqlstate = sqlstate
+
+
+def _db_error(kind: type[DBAPIError], sqlstate: str | None) -> DBAPIError:
+    return kind("INSERT", None, _Driver(sqlstate))
 
 
 class _Tripwire(dict[str, Any]):
@@ -74,6 +86,34 @@ def test_descriptions_are_cut_at_1000_characters() -> None:
     document = {"schema": [{"name": "t", "properties": [{"name": "a", "description": "d" * 5000}]}]}
     [column] = extract_columns(document)
     assert column.description == "d" * 1000
+
+
+def test_a_key_is_cut_like_a_term_key_so_it_fits_its_index() -> None:
+    name = "\U00020000" * 400
+    document = {"schema": [{"name": "t", "properties": [{"name": name}]}]}
+    [column] = extract_columns(document)
+    assert column.name == name
+    assert column.key == match_key(name)
+    assert len(column.key) == MAX_MATCH_KEY_CHARS
+
+
+@pytest.mark.parametrize(
+    ("error", "skipped"),
+    [
+        (_db_error(DataError, None), True),
+        (_db_error(OperationalError, "54000"), True),
+        (_db_error(IntegrityError, "23505"), True),
+        (UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed"), True),
+        (_db_error(OperationalError, "40P01"), False),
+        (_db_error(OperationalError, None), False),
+        (RuntimeError("a bug"), False),
+    ],
+    ids=["data", "index row size", "constraint", "surrogate", "deadlock", "connection", "bug"],
+)
+def test_only_an_error_of_the_document_itself_skips_a_version(
+    error: Exception, skipped: bool
+) -> None:
+    assert _caused_by_document(error) is skipped
 
 
 def test_any_shape_is_accepted() -> None:

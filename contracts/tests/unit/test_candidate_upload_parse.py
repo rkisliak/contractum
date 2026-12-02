@@ -35,6 +35,7 @@ from dc_contracts.glossary.uploads import (
     parse_candidate_source,
 )
 from dc_contracts.settings import ContractsSettings
+from dc_odcs.terms import MAX_MATCH_KEY_CHARS, match_key
 from pydantic import ValidationError
 
 pytestmark = pytest.mark.unit
@@ -295,3 +296,13 @@ def test_upload_settings_default_and_must_be_positive() -> None:
     for field in ("glossary_candidate_upload_max_bytes", "glossary_candidate_upload_max_rows"):
         with pytest.raises(ValidationError):
             ContractsSettings(**{field: 0})
+
+
+def test_a_long_key_is_cut_like_a_term_key_so_it_fits_its_index() -> None:
+    # 128 characters whose key is longer than a column name may be: letters, digits and a
+    # casefold that adds a character.
+    name = "\u01301" * 64
+    parsed = parse_json([{"column": name, "type": "int"}])
+    [column] = parsed.columns
+    assert column.key == match_key(name)
+    assert len(column.key) <= MAX_MATCH_KEY_CHARS

@@ -611,9 +611,13 @@ candidate is only a suggestion: it never becomes a term or binds a column on its
   contract. A pass reads only Latest versions whose id differs from it, at most
   `DC_GLOSSARY_DETECT_BATCH_VERSIONS` (100), so an unchanged contract is never read again. A
   contract that loses its Latest loses its evidence.
+- **One bad document.** The detector writes each version on its own. A version it cannot store is
+  skipped and logged with its ids, and the pass goes on with the others. A database outage or a
+  deadlock fails the pass, and the next pass tries again.
 - **Names only.** The detector keeps four fields of each property: the name, `logicalType`,
   `physicalType` and the description, cut at 1000 characters. It never reads examples or any other
-  value. Columns are extracted off the event loop.
+  value. Columns are extracted off the event loop. The key a name is compared by is cut at 256
+  characters, like a term key.
 - **Partitions.** Evidence belongs to the contract's Organization, or to ROOT for a contract at
   ROOT. A changed partition is marked dirty and grouped again on its first
   `DC_GLOSSARY_DETECT_MAX_KEYS` (20000) distinct keys in key order.

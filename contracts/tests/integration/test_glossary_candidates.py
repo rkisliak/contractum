@@ -167,3 +167,42 @@ async def test_paging_and_bad_cursors(make_stack: MakeStack) -> None:
             CANDIDATES, headers=bearer(stack.admin_token), params={"q": "a\x00b"}
         )
         assert nul.status_code == 422
+
+
+async def test_each_candidate_is_listed_by_its_own_evidence(make_stack: MakeStack) -> None:
+    """The list checks the listed candidate's evidence, not any evidence row of the database.
+
+    Two candidates in one Organization and one in another: ``q`` that matches one candidate's
+    column lists that candidate only, and a reader of the first Organization's Team lists the
+    two candidates it has evidence for, never the other Organization's one.
+    """
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        other_team = await stack.team_in_org(chain.org, "other")
+        columns = [("customer_email", "string"), ("order_total", "number")]
+        await published(stack, chain.team, document("urn:c:e1", "customers", columns))
+        await published(
+            stack,
+            other_team,
+            document("urn:c:e2", "orders", [("CustomerEmail", "string"), ("OrderTotal", "number")]),
+        )
+        elsewhere = await stack.chain()
+        elsewhere_team = await stack.team_in_org(elsewhere.org, "other")
+        invoice = [("invoice_number", "string")]
+        await published(stack, elsewhere.team, document("urn:c:i1", "invoices", invoice))
+        await published(stack, elsewhere_team, document("urn:c:i2", "bills", invoice))
+        await detect(stack)
+
+        everything = (await listing(stack, stack.admin_token))["items"]
+        by_key = {item["sample_keys"][0]: item["id"] for item in everything}
+        assert set(by_key) == {"customer email", "order total", "invoice number"}
+
+        for q, key in (("order_total", "order total"), ("CustomerEmail", "customer email")):
+            matched = (await listing(stack, stack.admin_token, q=q))["items"]
+            assert [item["id"] for item in matched] == [by_key[key]]
+
+        reader, reader_id = stack.token("one-org-reader")
+        stack.grant_sql(reader_id, "team_reader", chain.team)
+        seen = (await listing(stack, reader))["items"]
+        assert {item["id"] for item in seen} == {by_key["customer email"], by_key["order total"]}
+        assert (await listing(stack, reader, q="invoice"))["items"] == []

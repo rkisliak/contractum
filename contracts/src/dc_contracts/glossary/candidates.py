@@ -272,14 +272,19 @@ def visible_evidence_clause(scopes: CandidateScopes) -> ColumnElement[bool] | No
 
 def _evidence_of(candidate_id: Any) -> ColumnElement[bool]:
     """Join condition: evidence rows filed under a candidate through its owned keys."""
+    # The list passes ``GlossaryCandidate.id`` from two levels up. Auto-correlation reaches one
+    # level only, so without ``correlate_except`` the candidate table joined in here uncorrelated
+    # and every candidate matched any visible (or ``q``-matching) evidence row.
     return exists(
-        select(1).where(
+        select(1)
+        .where(
             GlossaryCandidateKey.candidate_id == candidate_id,
             GlossaryCandidateKey.partition_folder_id
             == GlossaryCandidateEvidence.partition_folder_id,
             GlossaryCandidateKey.key == GlossaryCandidateEvidence.key,
             GlossaryCandidateKey.type_family == GlossaryCandidateEvidence.type_family,
         )
+        .correlate_except(GlossaryCandidateKey)
     )
 
 

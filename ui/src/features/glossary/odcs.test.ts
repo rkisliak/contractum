@@ -45,6 +45,17 @@ describe("snakeCaseColumnName", () => {
 });
 
 describe("termToOdcsProperty on ODCS 3.2.0", () => {
+  it("leaves out the type, meaning and classification while they are empty", () => {
+    const empty = termToOdcsProperty(
+      source({ logical_type: "", meaning: " ", classification: "" }),
+      "v3.2.0",
+      { origin: ORIGIN },
+    );
+    expect(empty).not.toHaveProperty("logicalType");
+    expect(empty).not.toHaveProperty("description");
+    expect(empty).not.toHaveProperty("classification");
+  });
+
   const property = termToOdcsProperty(source(), "v3.2.0", { origin: ORIGIN });
 
   it("writes allowed values as enum, synonyms as objects and the unit with the vendor", () => {

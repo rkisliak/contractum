@@ -611,9 +611,11 @@ Open the contract's **Drafts** tab and a draft. The draft editor toolbar has the
 - **Publish**: opens the publish dialog. Save first.
 - **Glossary**: opens the glossary panel beside the editor. See
   [Insert a column from the glossary](#insert-a-column-from-the-glossary).
-- **Compare with Latest**, **Download buffer** and **Discard draft**.
+- **Compare with Latest** and **Discard draft**.
+- **Download buffer** and **Expand editor**, the two icon buttons at the end of the row: save the
+  text in the editor as a file, or open the editor full screen.
 
-![The draft editor with Save draft, Validate draft, Publish, Compare with Latest, Download buffer and Discard draft above the document and its findings](../images/ui/draft-editor.png)
+![The draft editor with Save draft, Validate draft, Publish, Compare with Latest, Glossary, Discard draft and the Download buffer and Expand editor icons above the document and its findings](../images/ui/draft-editor.png)
 
 A new version above the Latest is published as a Preview. Promote it from the **Versions** tab to
 make it the Latest.

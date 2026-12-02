@@ -28,7 +28,7 @@ import { isApiError, type Problem } from "@/api/problem";
 import type { ContractDraft } from "@/api/types";
 import { Alert } from "@/components/Alert";
 import { Badge } from "@/components/Badge";
-import { Button, ButtonLink } from "@/components/Button";
+import { Button, ButtonLink, IconButton } from "@/components/Button";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CopyButton } from "@/components/CopyButton";
 import { Dialog } from "@/components/Dialog";
@@ -570,25 +570,28 @@ export function DraftEditor({
       {dirty && !readOnly ? "Save and validate" : "Validate draft"}
     </Button>
   );
+  // An icon button beside "Expand editor": as a labelled button the toolbar no longer fits one
+  // row next to the Glossary toggle.
   const downloadButton = (
-    <Button
-      variant="ghost"
-      size="small"
-      icon={Download}
-      onClick={() => {
-        saveText(
-          text,
-          fileNameFor(
-            contract.data?.odcs_id ?? "contract",
-            `draft-${declared ?? "unversioned"}`,
-            language,
-          ),
-          meta.data.media_type,
-        );
-      }}
-    >
-      Download buffer
-    </Button>
+    <Tooltip content="Download buffer" side="bottom" align="end">
+      <IconButton
+        icon={Download}
+        size={36}
+        variant="secondary"
+        aria-label="Download buffer"
+        onClick={() => {
+          saveText(
+            text,
+            fileNameFor(
+              contract.data?.odcs_id ?? "contract",
+              `draft-${declared ?? "unversioned"}`,
+              language,
+            ),
+            meta.data.media_type,
+          );
+        }}
+      />
+    </Tooltip>
   );
   const statusLine = (
     <p className={styles.status} role="status">
@@ -757,7 +760,6 @@ export function DraftEditor({
           </ButtonLink>
         ) : null}
         {glossaryButton(pageGlossaryButton)}
-        {downloadButton}
         {!readOnly ? (
           <Button
             variant="ghost"
@@ -771,6 +773,7 @@ export function DraftEditor({
           </Button>
         ) : null}
         <span className={styles.spacer} />
+        {downloadButton}
         <ExpandEditorButton
           onClick={() => {
             setExpanded(true);

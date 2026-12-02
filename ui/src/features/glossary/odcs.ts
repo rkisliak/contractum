@@ -59,10 +59,11 @@ export type OdcsAuthoritativeDefinition = {
 
 export type OdcsProperty = {
   name: string;
-  logicalType: string;
+  /** This, the meaning and the classification are left out while the term form is empty. */
+  logicalType?: string;
   logicalTypeOptions?: { format: string };
-  description: string;
-  classification: string;
+  description?: string;
+  classification?: string;
   examples?: string[];
   enum?: { value: string }[];
   synonyms?: { synonym: string }[];
@@ -127,12 +128,11 @@ export function termToOdcsProperty(
   const examples = present(term.examples);
   const allowed = present(term.allowed_values);
   const synonyms = present(term.synonyms);
-  const property: OdcsProperty = {
-    name: snakeCaseColumnName(term.name),
-    logicalType: term.logical_type,
-    description: term.meaning,
-    classification: term.classification,
-  };
+  const property: OdcsProperty = { name: snakeCaseColumnName(term.name) };
+  if (filled(term.logical_type)) property.logicalType = term.logical_type;
+  if (filled(term.meaning)) property.description = term.meaning;
+  if (filled(term.classification))
+    property.classification = term.classification;
   if (filled(term.format) && TYPES_WITH_FORMAT.has(term.logical_type))
     property.logicalTypeOptions = { format: term.format };
   if (examples.length > 0) property.examples = examples;

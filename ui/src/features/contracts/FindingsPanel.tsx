@@ -254,8 +254,10 @@ function FindingRow({
         ) : null}
       </td>
       <td>
-        {range?.atParent ? "(at parent) " : ""}
-        {finding.message}
+        <div>
+          {range?.atParent ? "(at parent) " : ""}
+          {finding.message}
+        </div>
         {action ? <div>{action}</div> : null}
       </td>
       <td>

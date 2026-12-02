@@ -30,6 +30,12 @@
     position: sticky;
     top: calc(var(--size-topbar) + var(--spacing-6));
   }
+
+  /* In a dialog (promote, propose from the editor) no top bar covers the scroll box, and the
+   * page offset would push the card below the form's top edge. */
+  [role="dialog"] .previewSticky {
+    top: 0;
+  }
 }
 
 .main {

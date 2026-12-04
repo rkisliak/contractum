@@ -733,6 +733,11 @@ shape them.
 
 Four eyes is data, not a role check. Approving one's own proposal needs `glossary:approve-own`,
 which only the Global admin holds. Such an approval is flagged on the version and in its event.
+**Accepted residual.** An Organization admin can satisfy four eyes alone: create a service
+account, propose with its key, grant themselves Data Steward and approve. Blocking that route
+would add little, because the admin can also create a second local user. Every one of those
+steps is audited.
+
 Rejecting follows the same rule, so nobody else's review is skipped; the proposer withdraws
 instead. A steward may reject a lowered classification, because a rejection changes nothing that
 contracts keep.

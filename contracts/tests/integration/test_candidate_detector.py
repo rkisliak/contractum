@@ -540,3 +540,49 @@ async def test_a_merge_committed_while_filing_takes_the_new_key_to_the_target(
             "SELECT candidate_id FROM glossary_candidate_key WHERE key = 'alpha two'",
         )
         assert filed["candidate_id"] == owners["omega"]
+
+
+async def test_a_disabled_detector_still_drops_the_evidence_of_a_deleted_contract(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        gone = await published(stack, chain.team, "gone", ["customer_email"])
+        await detector(stack).scan_once()
+        assert evidence(stack, sql, gone)
+        admin = {"Authorization": f"Bearer {stack.admin_token}"}
+        response = await stack.client.delete(f"/api/v1/contracts/contracts/{gone}", headers=admin)
+        assert response.status_code in (200, 204), response.text
+        task = asyncio.create_task(detector(stack).run(detect=False))
+        try:
+            for _ in range(50):
+                if not evidence(stack, sql, gone):
+                    break
+                await asyncio.sleep(0.1)
+            assert evidence(stack, sql, gone) == []
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_a_candidate_pruned_between_two_reads_is_a_404(
+    make_stack: MakeStack, sql: Sql, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        await published(stack, chain.team, "one", ["customer_email"])
+        await published(stack, chain.team, "two", ["customer_email"])
+        await stack.contracts_app.state.candidate_detector.pass_once()
+        [row] = sql(stack.contracts_db_url, "SELECT id FROM glossary_candidate")
+        summaries = candidates_module._summaries
+
+        async def pruned_just_after(*args: Any) -> Any:
+            found = await summaries(*args)
+            sql(stack.contracts_db_url, "DELETE FROM glossary_candidate_evidence RETURNING id")
+            return found
+
+        monkeypatch.setattr(candidates_module, "_summaries", pruned_just_after)
+        response = await stack.client.get(
+            f"{CANDIDATES}/{row['id']}", headers=bearer(stack.admin_token)
+        )
+        assert response.status_code == 404, response.text

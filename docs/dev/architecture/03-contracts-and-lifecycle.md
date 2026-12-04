@@ -606,7 +606,8 @@ candidate is only a suggestion: it never becomes a term or binds a column on its
 
 - **One replica.** `CandidateDetector` is an asyncio task of the contracts service. It runs a
   pass every `DC_GLOSSARY_DETECT_INTERVAL_S` (900 s) under the session advisory lock
-  `dc-glossary-detect`. `DC_GLOSSARY_DETECT_ENABLED=false` keeps the loop off.
+  `dc-glossary-detect`. `DC_GLOSSARY_DETECT_ENABLED=false` leaves a loop that only
+  prunes the evidence of contracts without a Latest.
 - **Incremental.** The watermark table `glossary_detect_scan` holds the Latest version scanned per
   contract. A pass reads only Latest versions whose id differs from it, at most
   `DC_GLOSSARY_DETECT_BATCH_VERSIONS` (100), so an unchanged contract is never read again. A

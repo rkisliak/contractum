@@ -536,6 +536,9 @@ async def get_candidate(
             .limit(MAX_DETAIL_EVIDENCE)
         )
     ).all()
+    # A prune may have committed between the summary and this read.
+    if not evidence:
+        return None
     chain = partition_ancestors(head.partition_folder_id, evidence[0].folder_ancestor_ids)
     return CandidateDetail(
         meaning_name=head.meaning_name,

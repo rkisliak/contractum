@@ -429,8 +429,13 @@ class CandidateDetector:
             pass
         self._wake.clear()
 
-    async def run(self) -> None:
-        """Detection loop (cancellable). Only the replica holding the advisory lock works."""
+    async def run(self, *, detect: bool = True) -> None:
+        """Detection loop (cancellable). Only the replica holding the advisory lock works.
+
+        With ``detect`` off a pass only prunes: the evidence of a contract that lost its Latest
+        must not stay visible because detection was switched off. The lock is then released
+        after each pass.
+        """
         interval = float(self._settings.glossary_detect_interval_s)
         lock_conn: AsyncConnection | None = None
         try:
@@ -444,7 +449,11 @@ class CandidateDetector:
                             lock_conn = None
                     if lock_conn is None:
                         lock_conn = await self._try_lock()
-                    if lock_conn is not None:
+                    if lock_conn is not None and not detect:
+                        await self.prune()
+                        await self._close_lock(lock_conn)
+                        lock_conn = None
+                    elif lock_conn is not None:
                         scanned, created = await self.pass_once()
                         _log.info("glossary_detect_done", versions=scanned, candidates=created)
                     else:
@@ -459,22 +468,23 @@ class CandidateDetector:
 
 
 def detector_hook(settings: ContractsSettings) -> LifespanHook:
-    """Lifespan hook: ``app.state.candidate_detector`` is always set; the loop runs when enabled."""
+    """Lifespan hook: ``app.state.candidate_detector`` is always set and a loop always runs.
+
+    With detection disabled the loop only prunes."""
 
     @asynccontextmanager
     async def _hook(app: FastAPI) -> AsyncIterator[None]:
         detector = CandidateDetector(app.state.session_factory, settings)
         app.state.candidate_detector = detector
-        task = (
-            asyncio.create_task(detector.run(), name="glossary-detector")
-            if settings.glossary_detect_enabled
-            else None
+        enabled = settings.glossary_detect_enabled
+        task = asyncio.create_task(
+            detector.run(detect=enabled),
+            name="glossary-detector" if enabled else "glossary-detector-prune",
         )
         try:
             yield
         finally:
-            if task is not None:
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     return _hook

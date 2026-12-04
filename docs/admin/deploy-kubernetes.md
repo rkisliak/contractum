@@ -523,7 +523,8 @@ for an administrator.
 contracts share and lists them as glossary candidates. One replica does this at a time.
 
 - `contracts.glossaryDetect.enabled` (default `true`) sets `DC_GLOSSARY_DETECT_ENABLED`. With
-  `false` the service finds no new candidates. The candidates it already found stay readable.
+  `false` the service finds no new candidates. The candidates it already found stay readable, and
+  it still removes the columns of contracts that no longer have a published version.
 - `contracts.glossaryDetect.intervalSeconds` (default `900`) sets `DC_GLOSSARY_DETECT_INTERVAL_S`,
   the wait between two passes.
 - Two more settings bound the work of one pass. `DC_GLOSSARY_DETECT_BATCH_VERSIONS` (default

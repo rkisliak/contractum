@@ -20,32 +20,33 @@ down_revision: str | None = "0023_term_bindings"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-_CONSTRAINT = "ck_card_notice_event_type_known"
-_NEW_TYPE = "'glossary.term.breaking_approved'"
-_PREVIOUS = (
-    "'contract.version.published', 'contract.version.breaking_published', "
+_PREVIOUS_CHECK = (
+    "ALTER TABLE card_notice ADD CONSTRAINT ck_card_notice_event_type_known CHECK ("
+    "event_type IN ('contract.version.published', 'contract.version.breaking_published', "
     "'contract.latest.changed', 'contract.version.deprecated', "
     "'contract.version.sunset_approaching', 'contract.version.unpublish_blocked', "
-    "'card.subscription.removed'"
+    "'card.subscription.removed'))"
 )
-
-
-def _replace_check(types: str) -> None:
-    op.execute(f"ALTER TABLE card_notice DROP CONSTRAINT {_CONSTRAINT}")  # noqa: S608
-    op.execute(
-        f"ALTER TABLE card_notice ADD CONSTRAINT {_CONSTRAINT} CHECK (event_type IN ({types}))"
-    )
+_NEW_CHECK = (
+    "ALTER TABLE card_notice ADD CONSTRAINT ck_card_notice_event_type_known CHECK ("
+    "event_type IN ('contract.version.published', 'contract.version.breaking_published', "
+    "'contract.latest.changed', 'contract.version.deprecated', "
+    "'contract.version.sunset_approaching', 'contract.version.unpublish_blocked', "
+    "'card.subscription.removed', 'glossary.term.breaking_approved'))"
+)
+_DROP_CHECK = "ALTER TABLE card_notice DROP CONSTRAINT ck_card_notice_event_type_known"
 
 
 def upgrade() -> None:
-    _replace_check(f"{_PREVIOUS}, {_NEW_TYPE}")
+    op.execute(_DROP_CHECK)
+    op.execute(_NEW_CHECK)
 
 
 def downgrade() -> None:
-    # ``_NEW_TYPE`` is a module constant, never input.
     op.execute(
-        "DELETE FROM card_notice_delivery WHERE notice_id IN "  # noqa: S608
-        f"(SELECT id FROM card_notice WHERE event_type = {_NEW_TYPE})"
+        "DELETE FROM card_notice_delivery WHERE notice_id IN "
+        "(SELECT id FROM card_notice WHERE event_type = 'glossary.term.breaking_approved')"
     )
-    op.execute(f"DELETE FROM card_notice WHERE event_type = {_NEW_TYPE}")  # noqa: S608
-    _replace_check(_PREVIOUS)
+    op.execute("DELETE FROM card_notice WHERE event_type = 'glossary.term.breaking_approved'")
+    op.execute(_DROP_CHECK)
+    op.execute(_PREVIOUS_CHECK)

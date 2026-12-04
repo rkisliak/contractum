@@ -152,7 +152,7 @@ def _out(
 def _chain(request: Request) -> tuple[uuid.UUID, tuple[uuid.UUID, ...]]:
     """The path folder and its ancestors (root first, without the folder), from the decision."""
     facts = current_decision(request).folder
-    if facts is None:  # pragma: no cover - ALLOW with a target always carries the facts
+    if facts is None:
         raise not_found()
     if facts.archived and request.method != "GET":
         raise _archived()

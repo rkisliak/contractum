@@ -3,12 +3,13 @@
 // with a reason, a Proposed term is usable under a warning with the proposal's major, a JSON
 // v3.1.0 draft gets the 3.1 shape, and an editor who may read no proposal sees an empty Proposed
 // list with nothing else changed.
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Me } from "@/api/types";
+import type { RequestHandler } from "msw";
+import type { Folder, Me } from "@/api/types";
 import { tokenStore } from "@/auth/tokenStore";
-import { http, HttpResponse } from "@/test/msw";
+import { http, HttpResponse, server } from "@/test/msw";
 import {
   proposedTermFixture,
   termFixture,
@@ -73,6 +74,8 @@ function renderDraft({
   mediaType = "application/yaml",
   me = makeMe(),
   proposals = true,
+  folders = [rootFolder, ledger],
+  extra = [],
   permissions = ["contract:read", "contract:read-metadata", "contract:update"],
 }: {
   doc: string;
@@ -81,6 +84,9 @@ function renderDraft({
   permissions?: string[];
   /** False: the API answers no proposals (the caller may read none). */
   proposals?: boolean;
+  folders?: Folder[];
+  /** Handlers that win over the defaults. */
+  extra?: RequestHandler[];
 }) {
   const searches: URLSearchParams[] = [];
   const proposed: { folderId: string; body: Record<string, unknown> }[] = [];
@@ -103,9 +109,10 @@ function renderDraft({
   };
   renderApp("/contracts/c-1/drafts/d-1", {
     me,
-    folders: [rootFolder, ledger],
+    folders,
     permissions,
     handlers: [
+      ...extra,
       http.get("*/api/v1/glossary/similar", () =>
         HttpResponse.json({ items: [] }),
       ),
@@ -551,5 +558,305 @@ describe("Propose missing term", () => {
     expect(
       within(panel).queryByRole("button", { name: copy.propose }),
     ).toBeNull();
+  });
+});
+
+describe("the term detail", () => {
+  const doc = yamlDoc("v3.2.0", COLUMNS);
+
+  async function choose(extra: RequestHandler[]) {
+    renderDraft({ doc, extra });
+    const user = userEvent.setup();
+    await screen.findByRole("textbox", { name: "Draft 1.1.0 document" });
+    await user.click(screen.getByRole("button", { name: "Glossary" }));
+    const panel = screen.getByRole("complementary", { name: "Glossary" });
+    await user.click(
+      await within(panel).findByRole("button", { name: /Customer ID/ }),
+    );
+    return { user, panel };
+  }
+
+  it("shows the API problem of a term that cannot be read, and goes back", async () => {
+    const { user, panel } = await choose([
+      http.get("*/api/v1/glossary/terms/:id", () =>
+        HttpResponse.json(
+          { title: "Term store unavailable", status: 403 },
+          {
+            status: 403,
+            headers: { "content-type": "application/problem+json" },
+          },
+        ),
+      ),
+    ]);
+    expect(
+      await within(panel).findByText("Term store unavailable"),
+    ).toBeVisible();
+    await user.click(within(panel).getByRole("button", { name: copy.back }));
+    expect(
+      await within(panel).findByRole("button", { name: /Customer ID/ }),
+    ).toBeVisible();
+  });
+
+  it("offers no write for a term without a readable version", async () => {
+    const { panel } = await choose([
+      http.get("*/api/v1/glossary/terms/:id", () =>
+        HttpResponse.json(
+          termFixture({ current_version: null, proposal: null }),
+        ),
+      ),
+    ]);
+    expect(await within(panel).findByText(copy.noVersion)).toBeVisible();
+    expect(
+      within(panel).queryByRole("button", { name: "Insert column" }),
+    ).toBeNull();
+  });
+
+  it("writes nothing when the cursor moved to a column that cannot be linked", async () => {
+    renderDraft({ doc, me: editor });
+    const { user, box, panel } = await openTerm(doc, "order_id");
+    const at = doc.indexOf("name: customer");
+    box.setSelectionRange(at, at);
+    await user.click(
+      within(panel).getByRole("button", { name: "Link to this column" }),
+    );
+    expect(box.value).toBe(doc);
+    expect(within(panel).queryByText(/Save the draft to keep it/)).toBeNull();
+  });
+});
+
+describe("the scope a proposal starts with", () => {
+  const folderOf = (id: string, name: string) =>
+    makeFolder({ id, kind: "team", slug: id, display_name: name, path: id });
+  const billing = folderOf("billing-id", "Billing");
+  const sales = folderOf("sales-id", "Sales");
+  const grantOn = (folder: Folder) => ({
+    grant_id: `g-${folder.id}`,
+    folder_id: folder.id,
+    folder_path: folder.path,
+    role: "editor" as const,
+    via_group_id: null,
+  });
+
+  async function scope(proposable: Folder[]) {
+    const doc = yamlDoc("v3.2.0", COLUMNS);
+    renderDraft({
+      doc,
+      me: makeMe({
+        assignments: proposable.map(grantOn),
+        global_permissions: [],
+      }),
+      folders: [rootFolder, ledger, billing, sales],
+      permissions: [
+        "contract:read",
+        "contract:read-metadata",
+        "contract:update",
+        "glossary:read",
+        "glossary:propose",
+      ],
+    });
+    const user = userEvent.setup();
+    await screen.findByRole("textbox", { name: "Draft 1.1.0 document" });
+    await user.click(screen.getByRole("button", { name: "Glossary" }));
+    await user.click(await screen.findByRole("button", { name: copy.propose }));
+    const dialog = await screen.findByRole("dialog", {
+      name: copy.proposeTitle,
+    });
+    return within(dialog).findByRole("combobox", { name: "Scope folder" });
+  }
+
+  it("is the only folder the caller may propose in", async () => {
+    expect(await scope([billing])).toHaveValue("billing-id");
+  });
+
+  it("is left open when there are several and none is the contract's", async () => {
+    expect(await scope([billing, sales])).toHaveValue("");
+  });
+});
+
+describe("the panel's states and layouts", () => {
+  const ITEMS = "*/api/v1/glossary/terms";
+
+  async function open(handler?: Parameters<typeof server.use>[0]) {
+    const doc = yamlDoc("v3.2.0", COLUMNS);
+    const { searches } = renderDraft({ doc });
+    if (handler) server.use(handler);
+    const user = userEvent.setup();
+    await screen.findByRole("textbox", { name: "Draft 1.1.0 document" });
+    await user.click(screen.getByRole("button", { name: "Glossary" }));
+    return { user, searches };
+  }
+
+  it("shows a failed search as a problem", async () => {
+    await open(
+      http.get(ITEMS, () =>
+        HttpResponse.json(
+          {
+            type: "about:blank",
+            title: "Unavailable",
+            status: 409,
+            detail: "Contracts did not answer.",
+          },
+          {
+            status: 409,
+            headers: { "content-type": "application/problem+json" },
+          },
+        ),
+      ),
+    );
+    const panel = screen.getByRole("complementary", { name: "Glossary" });
+    expect(
+      await within(panel).findByText("Contracts did not answer."),
+    ).toBeVisible();
+  });
+
+  it("loads more terms, with their meaning, and reports a failed page", async () => {
+    let fail = true;
+    const { user } = await open(
+      http.get(ITEMS, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        if (cursor !== null && fail) {
+          fail = false;
+          return HttpResponse.json(
+            {
+              type: "about:blank",
+              title: "Unavailable",
+              status: 409,
+              detail: "The next page failed.",
+            },
+            {
+              status: 409,
+              headers: { "content-type": "application/problem+json" },
+            },
+          );
+        }
+        return HttpResponse.json({
+          items: [
+            cursor === null
+              ? termListItemFixture({ meaning_preview: "Who buys." })
+              : termListItemFixture({
+                  id: "term-9",
+                  name: "Zeta code",
+                  meaning_preview: "",
+                }),
+          ],
+          letters: [],
+          next_cursor: cursor === null ? "1" : null,
+        });
+      }),
+    );
+    const panel = screen.getByRole("complementary", { name: "Glossary" });
+    expect(await within(panel).findByTitle("Who buys.")).toBeVisible();
+    const more = () =>
+      within(panel).getByRole("button", { name: copy.loadMore });
+    await user.click(more());
+    expect(
+      await within(panel).findByText("The next page failed."),
+    ).toBeVisible();
+    await user.click(more());
+    expect(
+      await within(panel).findByRole("button", { name: /Zeta code/ }),
+    ).toBeVisible();
+  });
+
+  it("returns to the results from a term when the search changes or with Back", async () => {
+    const { user, searches } = await open();
+    const panel = screen.getByRole("complementary", { name: "Glossary" });
+    const result = () =>
+      within(panel).findByRole("button", { name: /Customer ID/ });
+    await user.click(await result());
+    await within(panel).findByRole("heading", { level: 3 });
+    await user.type(
+      within(panel).getByRole("searchbox", { name: "Search terms" }),
+      "c",
+    );
+    // The debounced search replaces the rows once, so wait for the settled list.
+    await waitFor(() => {
+      expect(searches.at(-1)?.get("q")).toBe("c");
+    });
+    expect(await result()).toBeVisible();
+    expect(within(panel).queryByRole("heading", { level: 3 })).toBeNull();
+    await user.click(await result());
+    await user.click(
+      await within(panel).findByRole("button", { name: /back/i }),
+    );
+    await waitFor(() => {
+      expect(
+        within(panel).getByRole("button", { name: /Customer ID/ }),
+      ).toBeVisible();
+    });
+  });
+
+  it("closes with Escape inside the panel, and with its close button", async () => {
+    const { user } = await open();
+    const panel = () =>
+      screen.queryByRole("complementary", { name: "Glossary" });
+    await user.click(screen.getByRole("searchbox", { name: "Search terms" }));
+    await user.keyboard("a");
+    expect(panel()).not.toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(panel()).toBeNull();
+    });
+    await user.click(screen.getByRole("button", { name: "Glossary" }));
+    await user.click(screen.getByRole("button", { name: copy.close }));
+    await waitFor(() => {
+      expect(panel()).toBeNull();
+    });
+  });
+
+  it("opens as a drawer below 1024px and follows the width", async () => {
+    const listeners = new Set<() => void>();
+    let wide = false;
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      get matches() {
+        return query === "(min-width: 1024px)" && wide;
+      },
+      media: query,
+      addEventListener: (_: string, listener: () => void) => {
+        listeners.add(listener);
+      },
+      removeEventListener: (_: string, listener: () => void) => {
+        listeners.delete(listener);
+      },
+    }));
+    try {
+      const { user } = await open();
+      const drawer = await screen.findByRole("dialog", { name: "Glossary" });
+      expect(screen.queryByRole("complementary")).toBeNull();
+      expect(
+        await within(drawer).findByRole("button", { name: /Customer ID/ }),
+      ).toBeVisible();
+      await user.keyboard("{Escape}");
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
+      await user.click(screen.getByRole("button", { name: "Glossary" }));
+      await screen.findByRole("dialog", { name: "Glossary" });
+      wide = true;
+      act(() => {
+        for (const listener of listeners) listener();
+      });
+      expect(
+        await screen.findByRole("complementary", { name: "Glossary" }),
+      ).toBeVisible();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("an empty glossary", () => {
+  it("says that no approved term was found", async () => {
+    renderDraft({ doc: yamlDoc("v3.2.0", COLUMNS) });
+    server.use(
+      http.get("*/api/v1/glossary/terms", () =>
+        HttpResponse.json({ items: [], letters: [], next_cursor: null }),
+      ),
+    );
+    const user = userEvent.setup();
+    await screen.findByRole("textbox", { name: "Draft 1.1.0 document" });
+    await user.click(screen.getByRole("button", { name: "Glossary" }));
+    expect(await screen.findByText(copy.emptyApprovedHeading)).toBeVisible();
   });
 });

@@ -221,3 +221,17 @@ describe("which findings offer the opt-out", () => {
     expect(withoutDuplicateHints([hint], [])).toEqual([hint]);
   });
 });
+
+describe("withoutDuplicateHints without a column to name", () => {
+  it("keeps every hint when the server findings name no column", () => {
+    const hint = {
+      id: "glossary-look-alike-/schema/0/properties/0",
+      pointer: "/schema/0/properties/0/name",
+    } as UnifiedFinding;
+    const finding = {
+      ruleKey: "glossary-binding-required",
+      pointer: null,
+    } as UnifiedFinding;
+    expect(withoutDuplicateHints([hint], [finding])).toEqual([hint]);
+  });
+});

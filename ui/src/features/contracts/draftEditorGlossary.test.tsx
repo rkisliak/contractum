@@ -547,3 +547,40 @@ describe("FindingsPanel live rows", () => {
     expect(screen.queryByText("No findings. Every check passed.")).toBeNull();
   });
 });
+
+describe("glossary hint rows and focus", () => {
+  it("goes to the hinted line from the hints panel before any validation", async () => {
+    const user = userEvent.setup();
+    renderDraft(editor, {
+      doc: LOOK_ALIKE_DOC,
+      permissions: HINT_PERMISSIONS,
+      matches: lookAlike,
+    });
+    const box = await editorBox();
+    const panel = await screen.findByRole("region", {
+      name: "Glossary hints",
+    });
+    await user.click(
+      await within(panel).findByRole("button", { name: "Go to line 11" }),
+    );
+    expect(box).toHaveFocus();
+    expect(box.selectionStart).toBe(
+      LOOK_ALIKE_DOC.lastIndexOf("\n", LOOK_ALIKE_DOC.indexOf("cust_id")) + 1,
+    );
+  });
+
+  it("returns focus to the full-screen Glossary button when the panel closes there", async () => {
+    const user = userEvent.setup();
+    renderDraft(editor);
+    await editorBox();
+    await user.click(screen.getByRole("button", { name: "Expand editor" }));
+    const dialog = await screen.findByRole("dialog");
+    const toggle = within(dialog).getByRole("button", { name: "Glossary" });
+    await user.click(toggle);
+    const panel = within(dialog).getByRole("complementary", {
+      name: "Glossary",
+    });
+    await user.click(within(panel).getByRole("button", { name: /close/i }));
+    expect(toggle).toHaveFocus();
+  });
+});

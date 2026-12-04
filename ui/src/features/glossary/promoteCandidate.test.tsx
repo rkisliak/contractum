@@ -276,3 +276,85 @@ describe("Promote a candidate", () => {
     ).toBeVisible();
   });
 });
+
+describe("Promote dialog folder choice", () => {
+  function renderFor(
+    slugs: string[],
+    overrides: Partial<GlossaryCandidate> = {},
+    folderWait?: Promise<void>,
+  ) {
+    return renderApp("/glossary/candidates/c-1", {
+      folders,
+      permissions: STEWARD,
+      me: makeMe({
+        global_permissions: [],
+        assignments: slugs.map((slug) => ({
+          grant_id: `g-${slug}`,
+          folder_id: `${slug}-id`,
+          folder_path: slug === "ledger" ? "acme/ledger" : slug,
+          role: "data_steward",
+          via_group_id: null,
+        })),
+      }),
+      handlers: [
+        ...(folderWait
+          ? [
+              http.get("*/api/v1/identity/folders", async () => {
+                await folderWait;
+                return HttpResponse.json({
+                  items: folders,
+                  next_cursor: null,
+                });
+              }),
+            ]
+          : []),
+        http.get("*/api/v1/glossary/candidates/:candidateId", () =>
+          HttpResponse.json(candidate(overrides)),
+        ),
+        http.get("*/api/v1/glossary/similar", () =>
+          HttpResponse.json({ items: [] }),
+        ),
+        http.get("*/api/v1/glossary/terms", () =>
+          HttpResponse.json({ items: [], letters: [], next_cursor: null }),
+        ),
+      ],
+    });
+  }
+
+  async function scopeValue() {
+    const dialog = await openPromote();
+    return within(dialog).getByRole("combobox", { name: "Scope folder" });
+  }
+
+  it("preselects the only folder the steward curates below the partition", async () => {
+    renderFor(["ledger"]);
+    const scope = await scopeValue();
+    expect(scope).toHaveValue("ledger-id");
+  });
+
+  it("preselects nothing when no curated folder is in the candidate's Organization", async () => {
+    renderFor(["globex"]);
+    const scope = await scopeValue();
+    expect(scope).toHaveValue("");
+  });
+
+  it("shows a placeholder while the folders load, and closes from the form", async () => {
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    renderFor(["acme"], {}, wait);
+    await screen.findByRole("heading", { level: 1, name: "customer_id" });
+    await userEvent.click(screen.getByRole("button", { name: "Promote…" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("textbox", { name: "Name" })).toBeNull();
+    release();
+    await within(dialog).findByRole("textbox", { name: "Name" });
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: /discard|cancel/i }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+});

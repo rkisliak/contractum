@@ -3,7 +3,7 @@
 // type, dry_run=true), the summary and the Rows with errors table, Upload only after a clean
 // check (dry_run=false, a notice, the dialog closes), the browser-side size cap, and API refusals
 // through ProblemAlert.
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GlossaryCandidateSource } from "@/api/types";
@@ -11,6 +11,7 @@ import { tokenStore } from "@/auth/tokenStore";
 import { http, HttpResponse } from "@/test/msw";
 import { makeFolder, makeMe, renderApp, rootFolder } from "@/test/renderApp";
 import { MAX_SOURCE_BYTES, sourceMediaType } from "./CandidateSourceDialog";
+import { glossaryCopy } from "./copy";
 
 vi.setConfig({ testTimeout: 60000 });
 
@@ -78,6 +79,7 @@ function problem(status: number, slug: string, detail: string, extra = {}) {
 
 function renderUpload({
   permissions = STEWARD,
+  me = stewardMe,
   answer = (sent: Sent): Response =>
     sent.dryRun === "true"
       ? HttpResponse.json(result())
@@ -88,7 +90,7 @@ function renderUpload({
 } = {}) {
   const sent: Sent[] = [];
   const view = renderApp("/glossary/candidates", {
-    me: stewardMe,
+    me,
     folders,
     permissions,
     handlers: [
@@ -325,5 +327,126 @@ describe("Upload candidate source", () => {
     );
     expect(await within(dialog).findByText("Type is too long.")).toBeVisible();
     expect(within(dialog).queryByRole("button", { name: "Upload" })).toBeNull();
+  });
+});
+
+describe("Upload candidate source, other outcomes", () => {
+  const FILE = "Catalog export, CSV or JSON file";
+
+  function csvFile() {
+    return new File([CSV], "columns.csv", { type: "text/csv" });
+  }
+
+  it("says when the browser cannot read the file, and sends nothing", async () => {
+    const { sent } = renderUpload();
+    const dialog = await openDialog();
+    const file = csvFile();
+    vi.spyOn(file, "arrayBuffer").mockRejectedValue(new Error("moved"));
+    await choose(dialog, file);
+    expect(
+      await within(dialog).findByText(glossaryCopy.candidateSource.unreadable),
+    ).toBeVisible();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("asks for the folder first, then checks the file once one is chosen", async () => {
+    const { sent } = renderUpload({ me: makeMe() });
+    const dialog = await openDialog();
+    await userEvent.upload(within(dialog).getByLabelText(FILE), csvFile());
+    expect(
+      within(dialog).getByText(glossaryCopy.candidateSource.folderRequired),
+    ).toBeVisible();
+    expect(sent).toHaveLength(0);
+    const folder = within(dialog).getByRole("combobox", { name: "Folder" });
+    await within(folder).findByRole("option", { name: /acme/i });
+    await userEvent.selectOptions(folder, "acme-id");
+    await within(dialog).findByText("3 rows · 3 ready · 0 rows with errors");
+    expect(sent).toEqual([{ dryRun: "true", type: "text/csv", body: CSV }]);
+  });
+
+  it("asks for a file when the form is submitted without one", async () => {
+    const { sent } = renderUpload({ me: makeMe() });
+    const dialog = await openDialog();
+    const form = within(dialog).getByLabelText(FILE).closest("form");
+    if (form === null) throw new Error("no form");
+    fireEvent.submit(form);
+    expect(
+      within(dialog).getByText(glossaryCopy.candidateSource.fileRequired),
+    ).toBeVisible();
+    // Taking the file away again checks nothing.
+    fireEvent.change(within(dialog).getByLabelText(FILE), {
+      target: { files: [] },
+    });
+    const folder = within(dialog).getByRole("combobox", { name: "Folder" });
+    await within(folder).findByRole("option", { name: /acme/i });
+    await userEvent.selectOptions(folder, "acme-id");
+    await userEvent.selectOptions(folder, "");
+    expect(sent).toHaveLength(0);
+  });
+
+  it("offers no upload when no row is ready", async () => {
+    renderUpload({
+      answer: () => HttpResponse.json(result({ rows: 0, ready: 0 })),
+    });
+    const dialog = await openDialog();
+    await choose(dialog);
+    expect(
+      await within(dialog).findByText(
+        glossaryCopy.candidateSource.nothingReady,
+      ),
+    ).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: "Upload" })).toBeNull();
+    await userEvent.click(
+      within(dialog).getByRole("button", {
+        name: glossaryCopy.candidateSource.close,
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("stays open while the check runs, and closes with Escape afterwards", async () => {
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    renderUpload({
+      answer: () =>
+        wait.then(() => HttpResponse.json(result())) as unknown as Response,
+    });
+    const dialog = await openDialog();
+    await choose(dialog);
+    expect(
+      await within(dialog).findByText(glossaryCopy.candidateSource.checking),
+    ).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeVisible();
+    release();
+    await within(dialog).findByText("3 rows · 3 ready · 0 rows with errors");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("keeps the checked result when the upload is refused without rows", async () => {
+    renderUpload({
+      answer: (entry) =>
+        entry.dryRun === "true"
+          ? HttpResponse.json(result())
+          : problem(422, "import-invalid", "The file has errors."),
+    });
+    const dialog = await openDialog();
+    await choose(dialog);
+    await userEvent.click(
+      await within(dialog).findByRole("button", { name: "Upload" }),
+    );
+    expect(
+      await within(dialog).findByText("The file has errors."),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole("button", { name: "Upload" }),
+    ).toBeEnabled();
   });
 });

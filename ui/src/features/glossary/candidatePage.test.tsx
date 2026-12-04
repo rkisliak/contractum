@@ -1,7 +1,8 @@
 // The candidate evidence page through the real router: the header and facts, the evidence table
 // (contract rows link to the contract's Latest version, upload rows show the table), the one
 // NotFound for a hidden or unknown candidate, and names and descriptions as plain text.
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GlossaryCandidate } from "@/api/types";
 import { tokenStore } from "@/auth/tokenStore";
@@ -84,6 +85,12 @@ function renderCandidate(answer: GlossaryCandidate | 404) {
     handlers: [
       http.get("*/api/v1/glossary/review-queue/summary", () =>
         HttpResponse.json({ pending: 0 }),
+      ),
+      http.get("*/api/v1/glossary/similar", () =>
+        HttpResponse.json({ items: [] }),
+      ),
+      http.get("*/api/v1/glossary/candidates", () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
       ),
       http.get("*/api/v1/glossary/candidates/:candidateId", () =>
         answer === 404
@@ -179,4 +186,119 @@ describe("evidenceType", () => {
       evidenceType({ ...row, logical_type: null, physical_type: null }),
     ).toBe("Not set");
   });
+});
+
+describe("Candidate page states", () => {
+  it.each([
+    {
+      state: "merged" as const,
+      extra: { merged_into_id: "c-2" },
+      note: "This candidate was merged into another candidate.",
+      link: [
+        "Open the candidate it was merged into",
+        "/glossary/candidates/c-2",
+      ],
+    },
+    {
+      state: "dismissed" as const,
+      extra: {},
+      note: /dismissed/i,
+      link: null,
+    },
+  ])("explains a $state candidate", async ({ state, extra, note, link }) => {
+    renderCandidate(candidate({ state, ...extra }));
+    await screen.findByRole("heading", { level: 1, name: "customer_id" });
+    expect(
+      screen.getByText(note, { selector: "p", exact: false }),
+    ).toBeVisible();
+    expect(screen.queryByRole("group", { name: /action/i })).toBeNull();
+    if (link)
+      expect(screen.getByRole("link", { name: link[0] })).toHaveAttribute(
+        "href",
+        link[1],
+      );
+  });
+
+  it("names a source it cannot link, and says when there is no type or key", async () => {
+    renderCandidate(
+      candidate({
+        logical_type: null,
+        sample_keys: [],
+        evidence: [
+          { ...contractEvidence, contract_id: null, column_name: "a" },
+          {
+            ...contractEvidence,
+            source: "upload",
+            contract_id: null,
+            table_name: null,
+            column_name: "b",
+          },
+        ],
+      }),
+    );
+    const table = await screen.findByRole("table", {
+      name: "Columns behind this candidate",
+    });
+    expect(within(table).getByRole("cell", { name: "Contract" })).toBeVisible();
+    expect(within(table).getByRole("cell", { name: "Upload" })).toBeVisible();
+    expect(within(table).queryByRole("link")).toBeNull();
+    const facts = screen.getByRole("region", { name: "About this candidate" });
+    expect(within(facts).getByText("Not set")).toBeVisible();
+    expect(within(facts).queryByText("cust id")).toBeNull();
+  });
+
+  it("says that no column is left to show", async () => {
+    renderCandidate(candidate({ evidence: [] }));
+    await screen.findByRole("heading", { level: 1, name: "customer_id" });
+    expect(
+      screen.queryByRole("table", { name: "Columns behind this candidate" }),
+    ).toBeNull();
+    expect(
+      screen.getByText("No evidence you can read is left for this candidate."),
+    ).toBeVisible();
+  });
+
+  it("offers a retry for a failure that is not a missing candidate", async () => {
+    let asked = 0;
+    renderApp("/glossary/candidates/c-1", {
+      folders,
+      permissions: CURATOR,
+      handlers: [
+        http.get("*/api/v1/glossary/candidates/:candidateId", () => {
+          asked += 1;
+          return asked === 1
+            ? HttpResponse.json(
+                { type: "about:blank", title: "Unavailable", status: 503 },
+                {
+                  status: 503,
+                  headers: { "content-type": "application/problem+json" },
+                },
+              )
+            : HttpResponse.json(candidate());
+        }),
+      ],
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Retry loading" }),
+    );
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "customer_id" }),
+    ).toBeVisible();
+    expect(asked).toBe(2);
+  });
+
+  it.each(["Promote…", "Merge into…", "Dismiss"])(
+    "closes the %s dialog with Escape and writes nothing",
+    async (name) => {
+      renderCandidate(candidate());
+      await screen.findByRole("heading", { level: 1, name: "customer_id" });
+      await userEvent.click(screen.getByRole("button", { name }));
+      await screen.findByRole("dialog");
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
+      expect(screen.getByRole("button", { name })).toBeEnabled();
+    },
+  );
 });

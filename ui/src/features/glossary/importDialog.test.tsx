@@ -4,13 +4,14 @@
 // Rows with warnings, the footer with and without errors, Choose another file), the import with its
 // toast and My proposals, a file the server cannot read, a file that changed before the import and
 // any other refusal.
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GlossaryImport } from "@/api/types";
 import { tokenStore } from "@/auth/tokenStore";
 import { http, HttpResponse } from "@/test/msw";
 import { makeFolder, makeMe, renderApp, rootFolder } from "@/test/renderApp";
+import { glossaryCopy } from "./copy";
 import { rowErrorsOf } from "./ImportDialog";
 
 vi.setConfig({ testTimeout: 60000 });
@@ -531,5 +532,231 @@ describe("rowErrorsOf", () => {
     expect(rowErrorsOf({ kind: "network", status: 0, requestId: null })).toBe(
       null,
     );
+  });
+});
+
+describe("Import terms, other paths", () => {
+  const FILE = "CSV or JSON file";
+
+  function csvFile() {
+    return new File([CSV], "terms.csv", { type: "text/csv" });
+  }
+
+  async function close(dialog: HTMLElement) {
+    await userEvent.click(
+      within(dialog).getByRole("button", {
+        name: glossaryCopy.importTerms.close,
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  }
+
+  it("closes from the Choose state without sending anything", async () => {
+    const { sent } = renderImport();
+    await close(await openDialog());
+    expect(sent).toHaveLength(0);
+  });
+
+  it("closes from a clean check and from a check with errors", async () => {
+    let errors = false;
+    const { sent } = renderImport({
+      answer: () =>
+        HttpResponse.json(
+          result(
+            errors
+              ? {
+                  ready: 0,
+                  errors: [{ row: 9, field: "name", problem: "Missing." }],
+                  warnings: [
+                    {
+                      row: 9,
+                      similar_term_id: "t-9",
+                      similar_name: "Order amount",
+                      folder_id: "acme-id",
+                    },
+                  ],
+                }
+              : {},
+          ),
+        ),
+    });
+    let dialog = await openDialog();
+    await chooseAndCheck(dialog);
+    await within(dialog).findByRole("button", { name: "Import 2 terms" });
+    await close(dialog);
+    errors = true;
+    // The empty list offers the action a second time; the header's button comes first.
+    await userEvent.click(
+      screen.getAllByRole("button", { name: "Import terms" })[0] as HTMLElement,
+    );
+    dialog = await screen.findByRole("dialog", { name: "Import terms" });
+    await chooseAndCheck(dialog);
+    // A row the file does not hold has no term name.
+    const table = await within(dialog).findByRole("table", {
+      name: "Rows with errors",
+    });
+    expect(within(table).getAllByRole("row")[1]?.textContent).toBe(
+      "9namenameMissing.",
+    );
+    const warnings = within(dialog).getByRole("table", {
+      name: "Rows with warnings",
+    });
+    expect(within(warnings).getAllByRole("row")[1]?.textContent).toBe(
+      "9Order amountacme",
+    );
+    await close(dialog);
+    expect(sent.map((entry) => entry.dryRun)).toEqual(["true", "true"]);
+  });
+
+  it("says when the browser cannot read the file, until another is chosen", async () => {
+    const { sent } = renderImport();
+    const dialog = await openDialog();
+    const file = csvFile();
+    vi.spyOn(file, "arrayBuffer").mockRejectedValue(new Error("moved"));
+    await chooseAndCheck(dialog, file);
+    const message = glossaryCopy.importTerms.unreadable;
+    expect(await within(dialog).findByText(message)).toBeVisible();
+    expect(sent).toHaveLength(0);
+    fireEvent.change(within(dialog).getByLabelText(FILE), {
+      target: { files: [] },
+    });
+    expect(within(dialog).queryByText(message)).toBeNull();
+  });
+
+  it("clears the field errors as the folder and file are given", async () => {
+    renderImport({ me: makeMe() });
+    const dialog = await openDialog();
+    const folder = within(dialog).getByRole("combobox", {
+      name: "Scope folder",
+    });
+    const check = within(dialog).getByRole("button", { name: "Check file" });
+    await within(folder).findByRole("option", { name: /Acme/ });
+    await userEvent.click(check);
+    await userEvent.selectOptions(folder, "acme-id");
+    expect(
+      within(dialog).queryByText(glossaryCopy.importTerms.folderRequired),
+    ).toBeNull();
+    await userEvent.upload(within(dialog).getByLabelText(FILE), csvFile());
+    expect(
+      within(dialog).queryByText(glossaryCopy.importTerms.fileRequired),
+    ).toBeNull();
+    await userEvent.selectOptions(folder, "");
+    await userEvent.click(check);
+    expect(
+      within(dialog).getByText(glossaryCopy.importTerms.folderRequired),
+    ).toBeVisible();
+  });
+
+  it("preselects the Scope filter's folder", async () => {
+    renderImport({ path: "/glossary/terms?folder=ledger-id" });
+    const dialog = await openDialog();
+    await waitFor(() => {
+      expect(
+        within(dialog).getByRole("combobox", { name: "Scope folder" }),
+      ).toHaveValue("ledger-id");
+    });
+  });
+
+  it.each([
+    { preferred_username: "ada@example.com", owner: ",ada@example.com," },
+    { preferred_username: null, owner: null },
+  ])(
+    "builds the template for an account without a username ($preferred_username)",
+    async ({ preferred_username, owner }) => {
+      renderImport({
+        me: makeMe({ ...stewardMe, username: null, preferred_username }),
+      });
+      const dialog = await openDialog();
+      const href = decodeURIComponent(
+        within(dialog)
+          .getByRole("link", { name: "Download CSV template" })
+          .getAttribute("href") ?? "",
+      );
+      if (owner) expect(href).toContain(owner);
+      else expect(href).not.toContain(",ada,");
+    },
+  );
+
+  it("stays open while the check runs, and closes with Escape afterwards", async () => {
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    renderImport({
+      answer: () =>
+        wait.then(() => HttpResponse.json(result())) as unknown as Response,
+    });
+    const dialog = await openDialog();
+    await chooseAndCheck(dialog);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeVisible();
+    release();
+    await within(dialog).findByRole("button", { name: "Import 2 terms" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("keeps the unreadable message without a detail, and the checked rows on another refusal", async () => {
+    renderImport({
+      answer: (entry) =>
+        entry.dryRun === "true"
+          ? HttpResponse.json(result())
+          : problem(413, "payload-too-large", "The file is larger than 1 MiB."),
+    });
+    const dialog = await openDialog();
+    await chooseAndCheck(dialog);
+    await userEvent.click(
+      await within(dialog).findByRole("button", { name: "Import 2 terms" }),
+    );
+    expect(
+      await within(dialog).findByText("The file is larger than 1 MiB."),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole("button", { name: "Import 2 terms" }),
+    ).toBeEnabled();
+  });
+
+  it("shows the unreadable heading alone when the server gives no detail", async () => {
+    renderImport({
+      answer: () =>
+        HttpResponse.json(
+          {
+            type: "urn:dc:problem:import-unreadable",
+            title: "Unprocessable Content",
+            status: 422,
+          },
+          {
+            status: 422,
+            headers: { "content-type": "application/problem+json" },
+          },
+        ),
+    });
+    const dialog = await openDialog();
+    await chooseAndCheck(dialog);
+    const title = await within(dialog).findByText(
+      glossaryCopy.importTerms.unreadable,
+    );
+    expect(title.parentElement?.querySelector("p p")).toBeNull();
+  });
+});
+
+describe("rowErrorsOf guard", () => {
+  it("reads nothing when row_errors is not a list", () => {
+    expect(
+      rowErrorsOf({
+        kind: "problem",
+        status: 422,
+        slug: "import-invalid",
+        title: "x",
+        detail: null,
+        errors: [],
+        requestId: null,
+        extensions: { row_errors: "boom" },
+      }),
+    ).toBeNull();
   });
 });

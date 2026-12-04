@@ -2,6 +2,7 @@
 // term, a neutral "Meaning not available" chip with no link, nothing for a version without
 // bindings; and the Glossary updates notice only for contract editors.
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { RequestHandler } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "@/auth/tokenStore";
@@ -134,5 +135,40 @@ describe("glossary updates notice", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("Glossary updates")).toBeNull();
     expect(asked).toBe(false);
+  });
+});
+
+describe("meaning chips failures", () => {
+  it("offers a retry and then shows the chips, naming an unnamed column by its pointer", async () => {
+    let asked = 0;
+    renderVersion(CONTRACT_READER, [
+      http.get(`${CONTRACT_API}/versions/:ref/meanings`, () => {
+        asked += 1;
+        return asked === 1
+          ? HttpResponse.json(
+              { type: "about:blank", title: "Unavailable", status: 503 },
+              {
+                status: 503,
+                headers: { "content-type": "application/problem+json" },
+              },
+            )
+          : HttpResponse.json({
+              contract_id: "c-1",
+              version_id: "v-1.0.0",
+              semver: "1.0.0",
+              bindings: [
+                meaningFixture({
+                  column: null,
+                  pointer: "/schema/0/properties/7",
+                }),
+              ],
+            });
+      }),
+    ]);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Retry loading" }),
+    );
+    const section = await screen.findByRole("region", { name: "Meaning" });
+    expect(within(section).getByText("/schema/0/properties/7")).toBeVisible();
   });
 });

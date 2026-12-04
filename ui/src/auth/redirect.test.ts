@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { safeRedirect } from "./redirect";
 
 describe("safeRedirect", () => {
@@ -19,5 +19,29 @@ describe("safeRedirect", () => {
     [" /leading-space", "/"],
   ])("maps %j to %j", (input, expected) => {
     expect(safeRedirect(input)).toBe(expected);
+  });
+});
+
+describe("safeRedirect second check", () => {
+  it("falls back when the URL parser resolves a path to another origin", () => {
+    vi.stubGlobal(
+      "URL",
+      class {
+        origin = "https://evil.example";
+      },
+    );
+    expect(safeRedirect("/looks-local")).toBe("/");
+    vi.unstubAllGlobals();
+  });
+
+  it("falls back when the URL parser refuses the path", () => {
+    vi.stubGlobal(
+      "URL",
+      vi.fn(() => {
+        throw new TypeError("Invalid URL");
+      }),
+    );
+    expect(safeRedirect("/looks-local")).toBe("/");
+    vi.unstubAllGlobals();
   });
 });

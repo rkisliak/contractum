@@ -12,6 +12,7 @@ from uuid import UUID
 import httpx
 import structlog
 from asgi_correlation_id import correlation_id
+from dc_core.problems import ProblemError
 from fastapi import Request
 from pydantic import SecretStr, ValidationError
 
@@ -103,6 +104,16 @@ class RemoteAuthorizer:
         problem = passthrough_problem(response.status_code, response.content)
         if problem is not None:
             raise problem
+        if response.status_code == 429 and path == _LOOKUP_PATH:
+            # The caller's own lookup budget: tell them to wait, not that authorization is down.
+            retry_after = response.headers.get("Retry-After", "")
+            raise ProblemError(
+                429,
+                "too-many-requests",
+                "Too Many Requests",
+                "Too many principal lookups. Try again later.",
+                headers={"Retry-After": retry_after} if retry_after.isdigit() else None,
+            )
         if response.status_code != 200:
             _log.warning("authz_bad_status", path=path, status=response.status_code)
             raise AuthorizerUnavailable(f"identity answered {response.status_code}")

@@ -805,7 +805,6 @@ async def test_lookup_with_nothing_sendable_asks_nothing() -> None:
     "answer",
     [
         httpx.Response(500),
-        httpx.Response(429),
         httpx.Response(200, content=b"{"),
         httpx.Response(200, json={"found": {"a": {"type": "service_account", "id": "sa:x"}}}),
     ],
@@ -888,7 +887,6 @@ async def test_known_with_no_refs_asks_nothing() -> None:
     "answer",
     [
         httpx.Response(500),
-        httpx.Response(429),
         httpx.Response(200, content=b"{"),
         httpx.Response(200, json={"known": [{"type": "service_account", "id": "sa:x"}]}),
         # A ref nobody asked about is a broken answer, never a confirmation.
@@ -921,3 +919,14 @@ async def test_the_fake_directory_knows_its_configured_ids_and_fails_closed() ->
     assert await fake.known_principals(PRINCIPAL, [live, _ref("user", 6)]) == frozenset({live})
     with pytest.raises(AuthorizerUnavailable):
         await FakePrincipalDirectory(outage=True).known_principals(PRINCIPAL, [live])
+
+
+async def test_a_spent_lookup_budget_is_a_429_with_its_retry_after() -> None:
+    http = make_client()
+    with respx.mock() as router:
+        router.post(LOOKUP).respond(429, headers={"Retry-After": "17"})
+        with pytest.raises(ProblemError) as caught:
+            await _authorizer(http).lookup_principals(PRINCIPAL, ["ann"])
+    await http.aclose()
+    assert (caught.value.status, caught.value.slug) == (429, "too-many-requests")
+    assert caught.value.headers == {"Retry-After": "17"}

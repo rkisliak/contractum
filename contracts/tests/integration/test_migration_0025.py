@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 from dc_contracts.migrate import SCRIPT_LOCATION, VERSION_TABLE
-from dc_core.migrations import run_alembic
+from dc_core.migrations import Command, run_alembic
 
 pytestmark = pytest.mark.integration
 
@@ -23,12 +23,12 @@ BEFORE = "0024_term_notice_type"
 AFTER = "0025_term_key_approved_since"
 
 
-def _run(url: str, command: str, revision: str = "head") -> None:
+def _run(url: str, command: Command, revision: str = "head") -> None:
     run_alembic(
         script_location=SCRIPT_LOCATION,
         version_table=VERSION_TABLE,
         url=url,
-        command=command,  # type: ignore[arg-type]
+        command=command,
         revision=revision,
     )
 

@@ -318,13 +318,13 @@ async def test_a_folder_purge_removes_candidate_data_and_never_blocks(
         # Purging the Organization removes its partition: candidates, keys and the partition row.
         purged = await stack.client.post(purge_url(chain.org), headers=admin)
         assert purged.status_code == 200, purged.text
-        for table in (
-            "glossary_candidate",
-            "glossary_candidate_key",
-            "glossary_candidate_evidence",
-            "glossary_detect_partition",
+        for query in (
+            "SELECT 1 FROM glossary_candidate",
+            "SELECT 1 FROM glossary_candidate_key",
+            "SELECT 1 FROM glossary_candidate_evidence",
+            "SELECT 1 FROM glossary_detect_partition",
         ):
-            assert sql(stack.contracts_db_url, f"SELECT 1 FROM {table}") == [], table  # noqa: S608
+            assert sql(stack.contracts_db_url, query) == [], query
 
 
 GLOSSARY = "/api/v1/glossary"

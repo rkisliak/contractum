@@ -34,7 +34,7 @@ from contractum._generated.api.contracts import (
     get_contract_version_api_v1_contracts_contracts_contract_id_versions_ref_get as _get_version,
 )
 from contractum._generated.api.contracts import (
-    get_contract_version_meanings_api_v1_contracts_contracts_contract_id_versions_ref_meanings_get as _get_meanings,  # noqa: E501
+    get_contract_version_meanings_api_v1_contracts_contracts_contract_id_versions_ref_meanings_get,
 )
 from contractum._generated.api.contracts import (
     get_contract_version_metadata_api_v1_contracts_contracts_contract_id_versions_ref_metadata_get as _get_metadata,  # noqa: E501
@@ -80,6 +80,10 @@ from contractum.errors import (
     NotFoundError,
     RateLimitedError,
     ServerError,
+)
+
+_get_meanings = (
+    get_contract_version_meanings_api_v1_contracts_contracts_contract_id_versions_ref_meanings_get
 )
 
 MAX_DOCUMENT_BYTES = 8 * 1024 * 1024

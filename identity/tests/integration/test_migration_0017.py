@@ -8,7 +8,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from dc_core.migrations import run_alembic
+from dc_core.migrations import Command, run_alembic
 from dc_identity.migrate import SCRIPT_LOCATION, VERSION_TABLE
 
 pytestmark = pytest.mark.integration
@@ -18,12 +18,12 @@ BEFORE = "0016_mail_step_up"
 STEWARD = "0017_data_steward_role"
 
 
-def _run(url: str, command: str, revision: str = "head") -> None:
+def _run(url: str, command: Command, revision: str = "head") -> None:
     run_alembic(
         script_location=SCRIPT_LOCATION,
         version_table=VERSION_TABLE,
         url=url,
-        command=command,  # type: ignore[arg-type]
+        command=command,
         revision=revision,
     )
 

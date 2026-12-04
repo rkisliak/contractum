@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from dc_contracts.notices import (
@@ -27,11 +27,12 @@ from dc_contracts.notices import (
 )
 from dc_contracts.settings import ContractsSettings
 from dc_core.events import subject_for
+from pydantic import SecretStr
 
 pytestmark = pytest.mark.unit
 
 DB = "postgresql+psycopg://nobody:nobody@127.0.0.1:1/never"
-SETTINGS = ContractsSettings(database_url=DB)  # type: ignore[arg-type]
+SETTINGS = ContractsSettings(database_url=SecretStr(DB))
 TERM = str(uuid.uuid4())
 APPROVED = "glossary_term.version_approved"
 WHEN = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
@@ -90,7 +91,9 @@ def _event(
 
 
 async def _handle(payload: bytes, subject: str) -> int:
-    return await handle_payload(_NoQuerySession, payload, subject=subject, settings=SETTINGS)  # type: ignore[arg-type]
+    return await handle_payload(
+        cast(Any, _NoQuerySession), payload, subject=subject, settings=SETTINGS
+    )
 
 
 def test_the_approval_action_has_the_term_handler() -> None:
@@ -211,7 +214,7 @@ async def test_1200_cards_are_written_in_three_statements_of_at_most_500() -> No
         for n in range(1200)
     ]
     created = await materialise_rows(
-        session,  # type: ignore[arg-type]
+        cast(Any, session),
         event_type=TERM_BREAKING_EVENT_TYPE,
         rows=rows,
         dedupe_key="event:x:term-breaking",
@@ -230,7 +233,7 @@ async def test_materialise_rows_keeps_one_row_per_card_and_writes_nothing_for_no
     session = _RecordingSession()
     card = str(uuid.uuid4())
     created = await materialise_rows(
-        session,  # type: ignore[arg-type]
+        cast(Any, session),
         event_type=TERM_BREAKING_EVENT_TYPE,
         rows=[(card, _contract(1), {"n": 1}), (card, _contract(2), {"n": 2})],
         dedupe_key="k",
@@ -241,7 +244,7 @@ async def test_materialise_rows_keeps_one_row_per_card_and_writes_nothing_for_no
     empty = _RecordingSession()
     assert (
         await materialise_rows(
-            empty,  # type: ignore[arg-type]
+            cast(Any, empty),
             event_type=TERM_BREAKING_EVENT_TYPE,
             rows=[],
             dedupe_key="k",
@@ -255,7 +258,7 @@ async def test_materialise_rows_keeps_one_row_per_card_and_writes_nothing_for_no
 async def test_materialise_rows_refuses_document_content() -> None:
     with pytest.raises(ValueError, match="must not carry"):
         await materialise_rows(
-            _RecordingSession(),  # type: ignore[arg-type]
+            cast(Any, _RecordingSession()),
             event_type=TERM_BREAKING_EVENT_TYPE,
             rows=[("card", _contract(1), {"description": "x"})],
             dedupe_key="k",

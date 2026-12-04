@@ -16,6 +16,7 @@ from dc_contracts.glossary.term_matches import (
     BindingRef,
     KeyHit,
     MatchedTerm,
+    MatchKind,
     binding_spec,
     column_keys,
     group_matches,
@@ -33,7 +34,9 @@ def _id(n: int) -> uuid.UUID:
     return uuid.UUID(int=n)
 
 
-def hit(key: str, n: int, *, state: str = "approved", kind: str = "name", name: str = "") -> KeyHit:
+def hit(
+    key: str, n: int, *, state: str = "approved", kind: MatchKind = "name", name: str = ""
+) -> KeyHit:
     name = name or f"Term {n}"
     return KeyHit(
         key=key,
@@ -43,7 +46,7 @@ def hit(key: str, n: int, *, state: str = "approved", kind: str = "name", name: 
             name=name,
             state=state,
             major=1,
-            matched_on=kind,  # type: ignore[arg-type]
+            matched_on=kind,
             meaning_preview="A meaning.",
             logical_type="string",
             classification="internal",

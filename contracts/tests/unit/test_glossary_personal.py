@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import uuid
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 
 import pytest
@@ -24,9 +25,9 @@ def _b64(text: str) -> str:
     return base64.urlsafe_b64encode(text.encode()).decode().rstrip("=")
 
 
-def _refused(decode: object, raw: str) -> None:
+def _refused(decode: Callable[[str], object], raw: str) -> None:
     with pytest.raises(ProblemError) as refused:
-        decode(raw)  # type: ignore[operator]
+        decode(raw)
     assert refused.value.status == 422
     assert refused.value.extensions["errors"][0]["pointer"] == "/query/cursor"
 

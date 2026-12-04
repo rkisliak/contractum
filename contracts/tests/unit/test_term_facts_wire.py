@@ -25,7 +25,7 @@ from dc_odcs import TERM_WIRE_MAX_BYTES, term_fact_key
 
 pytestmark = pytest.mark.unit
 
-BEARER = "caller-token"  # noqa: S105 - a test token, not a secret
+BEARER = "caller-token"
 FOLDER_ID = uuid.UUID("0b9f3d8e-6c1a-4f61-9a55-1f1d7f2a0c01")
 TERM_ID = "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee"
 FACTS = FolderFacts(

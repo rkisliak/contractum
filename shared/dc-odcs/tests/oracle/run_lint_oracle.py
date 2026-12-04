@@ -43,7 +43,7 @@ def main(paths: list[Path]) -> None:
     for path in paths:
         try:
             results[path.name] = lint(path)
-        except Exception as error:  # noqa: BLE001 - one bad file must not hide the others
+        except Exception as error:  # one bad file must not hide the others
             results[path.name] = {
                 "result": "error",
                 "checks": [],

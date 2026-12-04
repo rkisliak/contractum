@@ -155,7 +155,7 @@ def test_junit_adds_the_meaning_to_a_failure_and_a_property_per_bound_column() -
     from support.reports import bound_report, meaning
 
     report = bound_report(meaning("id"), meaning("amount", available=False), meaning("id"))
-    root = ET.fromstring(report_to_junit(report))  # noqa: S314  (our own output)
+    root = _parse(report_to_junit(report))
     properties = {p.get("name"): p.get("value") for p in root.iter("property")}
     assert properties == {
         "contractum.meaning.id": "Customer ID v1.2: Who placed the order.",
@@ -169,5 +169,5 @@ def test_junit_adds_the_meaning_to_a_failure_and_a_property_per_bound_column() -
 
 
 def test_junit_without_meanings_has_no_meaning_properties() -> None:
-    root = ET.fromstring(report_to_junit(all_statuses()))  # noqa: S314  (our own output)
+    root = _parse(report_to_junit(all_statuses()))
     assert not [p for p in root.iter("property") if "meaning" in (p.get("name") or "")]

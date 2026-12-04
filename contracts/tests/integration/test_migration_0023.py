@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 from dc_contracts.migrate import SCRIPT_LOCATION, VERSION_TABLE
-from dc_core.migrations import run_alembic
+from dc_core.migrations import Command, run_alembic
 
 pytestmark = pytest.mark.integration
 
@@ -27,12 +27,12 @@ GLOSSARY = "/api/v1/glossary"
 UNKNOWN = "019aaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa"
 
 
-def _run(url: str, command: str, revision: str = "head") -> None:
+def _run(url: str, command: Command, revision: str = "head") -> None:
     run_alembic(
         script_location=SCRIPT_LOCATION,
         version_table=VERSION_TABLE,
         url=url,
-        command=command,  # type: ignore[arg-type]
+        command=command,
         revision=revision,
     )
 

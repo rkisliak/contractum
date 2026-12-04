@@ -138,7 +138,8 @@ def test_every_part_has_its_own_nightly_job() -> None:
 
 
 def _projects() -> dict[str, list[str]]:
-    """Each Playwright project of ui/playwright.config.ts with its dependencies."""
+    """Each Playwright project of ui/playwright.config.ts with the projects a run of it brings
+    along: its dependencies and its teardown."""
     text = PLAYWRIGHT_CONFIG.read_text(encoding="utf-8")
     blocks = re.split(r'\n\s*name: "', text.split("projects: [", 1)[1])[1:]
     projects: dict[str, list[str]] = {}
@@ -146,6 +147,7 @@ def _projects() -> dict[str, list[str]]:
         name = block.split('"', 1)[0]
         deps = re.search(r"dependencies: \[([^\]]*)\]", block)
         projects[name] = re.findall(r'"([\w-]+)"', deps.group(1)) if deps else []
+        projects[name] += re.findall(r'\bteardown: "([\w-]+)"', block)
     return projects
 
 
@@ -170,7 +172,8 @@ def test_the_ui_e2e_matrix_runs_every_playwright_project_and_shard() -> None:
         total = totals.pop()
         assert {index for index, _ in seen} == set(range(1, total + 1)), selected
     covered = {project for selected in shards for project in selected}
-    covered |= {dep for project in covered for dep in projects[project]}
+    for _ in projects:  # a dependency brings its own dependencies and teardown
+        covered |= {dep for project in covered for dep in projects[project]}
     assert covered == set(projects)
     names = {entry["part"] for entry in entries}
     assert len(names) == len(entries)

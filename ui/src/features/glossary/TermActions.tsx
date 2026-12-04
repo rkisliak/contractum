@@ -109,7 +109,9 @@ export function TermActions({
             },
           },
         ]),
-    ...(pending !== null && pending.proposedBy === me.data?.principal_id
+    ...(pending !== null &&
+    pending.proposedBy === me.data?.principal_id &&
+    can("glossary:propose")
       ? [
           {
             label: glossaryCopy.proposals.withdraw,

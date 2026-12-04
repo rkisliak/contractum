@@ -148,6 +148,22 @@ describe("term page More actions", () => {
     ]);
   });
 
+  it("hides Withdraw proposal from a proposer who may no longer propose", async () => {
+    const actor = userEvent.setup();
+    renderTerm(
+      termFixture({
+        pending_proposal: {
+          version_id: "v-2",
+          version: "1.1",
+          proposed_by: ME,
+          proposed_at: "2026-12-01T09:00:00Z",
+        },
+      }),
+      { permissions: [...READER, "glossary:read"] },
+    );
+    expect(await menuItems(actor)).toEqual(["Copy term link"]);
+  });
+
   it("hides Withdraw proposal from anyone else", async () => {
     const actor = userEvent.setup();
     renderTerm(

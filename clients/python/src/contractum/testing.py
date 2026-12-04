@@ -31,7 +31,7 @@ from contractum.engine.quality import WHOLE_TABLE_REASONS
 from contractum.engine.sampling import apply_sampling, with_source_total
 from contractum.errors import UsageError
 from contractum.models import ColumnMeaning
-from contractum.odcs import SchemaObject, find_object, load_document
+from contractum.odcs import SchemaObject, find_object, load_document, schema_objects
 from contractum.report.model import (
     FIRST_N_SAMPLING,
     ContractInfo,
@@ -161,8 +161,18 @@ def run_test(
         lifecycle=lifecycle,
         started_at=started,
         duration_ms=int((time.monotonic() - clock) * 1000),
-        meanings=meanings if meanings is not None else getattr(contract, "meanings", ()),
+        meanings=_meanings_of(
+            document, obj, meanings if meanings is not None else getattr(contract, "meanings", ())
+        ),
     )
+
+
+def _meanings_of(
+    document: Mapping[str, Any], obj: SchemaObject, meanings: Sequence[ColumnMeaning]
+) -> tuple[ColumnMeaning, ...]:
+    """The meanings of the tested object's columns: another object may use the same column name."""
+    prefix = f"/schema/{schema_objects(document).index(obj)}/"
+    return tuple(meaning for meaning in meanings if meaning.pointer.startswith(prefix))
 
 
 @dataclasses.dataclass(frozen=True)

@@ -9,12 +9,15 @@ from typing import Any
 from uuid import UUID
 
 import httpx
+import pyarrow as pa
 import pytest
 import respx
 from support.fake_server import BASE, FakeContractum, FakeVersion, term_version_json
 
 from contractum import terms
 from contractum.client import Client
+from contractum.models import ColumnMeaning
+from contractum.testing import TestOptions, run_test
 
 CORPUS = Path(__file__).resolve().parents[1] / "fixtures" / "term_bindings.golden.json"
 TERM = "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee"
@@ -243,3 +246,34 @@ def test_offline_meanings_carry_the_recorded_versions() -> None:
     )
     found = terms.offline_meanings(document, [(UUID(TERM), 1, "1.4")])
     assert [(m.version, m.available) for m in found] == [("1.4", False), (None, False)]
+
+
+def test_a_report_carries_the_meanings_of_the_tested_object_only() -> None:
+    document = {
+        "apiVersion": "v3.1.0",
+        "kind": "DataContract",
+        "id": "urn:two",
+        "version": "1.0.0",
+        "status": "active",
+        "schema": [
+            {"name": name, "properties": [{"name": "id", "logicalType": "string"}]}
+            for name in ("orders", "customers")
+        ],
+    }
+    meanings = [
+        ColumnMeaning(
+            pointer=f"/schema/{index}/properties/0",
+            column="id",
+            term_id=UUID(TERM),
+            major=1,
+            available=False,
+        )
+        for index in (0, 1)
+    ]
+    report = run_test(
+        document,
+        pa.table({"id": ["a"]}),
+        options=TestOptions(object_name="customers"),
+        meanings=meanings,
+    )
+    assert [m.pointer for m in report.meanings] == ["/schema/1/properties/0"]

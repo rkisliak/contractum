@@ -88,8 +88,10 @@ A glossary snapshot holds ids, the state, the version numbers and the change typ
 the technical fields, the classification, the PII flag, the owner, a content digest and the two
 approval flags. It never holds a term's meaning, examples, synonyms or allowed values, or a
 decision reason. They stay in the term version row, and the repository test above fails when an
-allow-list names one. The notices consumer has no handler for these actions, so a glossary write
-notifies no subscriber.
+allow-list names one. The notices consumer handles one of these actions:
+`glossary_term.version_approved`. A breaking approval records a
+`glossary.term.breaking_approved` notice for each subscriber card pinned to a version that binds
+the previous major. No other glossary write notifies a subscriber.
 
 ### How does the relay deliver an event?
 

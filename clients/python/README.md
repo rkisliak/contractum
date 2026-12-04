@@ -10,10 +10,10 @@ Python, from pytest or from CI. The client is read-only and never writes to the 
 You need Python 3.11 or newer. `contractum` is not on a package index: every Contractum release
 attaches the wheel to its entry on the
 [GitHub Releases page](https://github.com/rkisliak/contractum/releases). This example pins
-release `v1.4.0`:
+release `v1.5.0`:
 
 ```bash
-WHEEL=https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl
+WHEEL=https://github.com/rkisliak/contractum/releases/download/v1.5.0/contractum-1.5.0-py3-none-any.whl
 uv tool install "$WHEEL"
 contractum --version
 ```

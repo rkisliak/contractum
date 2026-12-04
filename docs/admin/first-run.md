@@ -10,7 +10,7 @@ first admin, create folders, users and grants, and give pipelines access.
   and every Secret, the bootstrap admin secret included. This page calls the values file
   `my-values.yaml`.
 - Point `kubectl` and Helm 3.8 or newer at your cluster.
-- Pick a release. The examples on this page install release `1.4.0`. Every release is listed on
+- Pick a release. The examples on this page install release `1.5.0`. Every release is listed on
   the [GitHub Releases page](https://github.com/rkisliak/contractum/releases). The chart version
   is the same as the release version.
 
@@ -22,7 +22,7 @@ The Secret names on this page are the defaults of the chart's `secrets.*` values
 1. Install the release from the chart registry:
 
    ```bash
-   helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.4.0 \
+   helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.5.0 \
      -n contractum -f my-values.yaml
    ```
 

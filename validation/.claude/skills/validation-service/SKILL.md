@@ -149,7 +149,7 @@ Use when adding anything to `validation/src/dc_validation/`.
     contracts: a run is a pure function of the bytes and attachments it is sent.
 16. **Migrations**: follow the root `add-migration` skill with `validation/alembic.ini` and
     `python -m dc_validation.migrate check`.
-16. Verify: `uv run pytest -m unit validation`, `uv run pytest -m integration validation`,
+17. Verify: `uv run pytest -m unit validation`, `uv run pytest -m integration validation`,
     `uv run lint-imports`, then `bash scripts/ci.sh`; for sandbox or limit changes also
     `bash scripts/e2e.sh tests/e2e/test_phase5_hostile_rules.py`; for compatibility, seeded sets or
     batch routes also the semantic-check and rule-impact journeys

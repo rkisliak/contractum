@@ -15,13 +15,14 @@ The Contractum server keeps its own license. For every command and option, see t
 
 You need Python 3.11 or newer. `contractum` is not on a package index: every Contractum release
 attaches it to its entry on the GitHub Releases page. The examples on this page pin release
-`v1.4.0`. Testing a live database table needs release `v1.4.0` or later. To pick a release, see
+`v1.5.0`. Testing a live database table needs release `v1.4.0` or later, and column
+meanings and `catalog export` need `v1.5.0`. To pick a release, see
 [Contractum releases on GitHub](https://github.com/rkisliak/contractum/releases).
 
 Set the wheel URL once. The version in the URL is the pin:
 
 ```bash
-WHEEL=https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl
+WHEEL=https://github.com/rkisliak/contractum/releases/download/v1.5.0/contractum-1.5.0-py3-none-any.whl
 ```
 
 Then install it with the tool you use, and check the version:
@@ -35,12 +36,12 @@ uv add "contractum @ $WHEEL"              # as a library in a project
 contractum --version
 ```
 
-`contractum --version` prints the client version on its first line, such as `contractum 1.4.0`.
+`contractum --version` prints the client version on its first line, such as `contractum 1.5.0`.
 When a server is configured (a profile, `--url` or `CONTRACTUM_URL`), a second line shows the
-server's version, such as `server: 1.4.0`. The client reads it from the public
+server's version, such as `server: 1.5.0`. The client reads it from the public
 `GET /api/v1/identity/version` and waits at most 3 seconds. A server that does not answer shows
 `server: unavailable`, and the command still exits 0. The client and the server are released
-together with one version, so a client from release `v1.4.0` matches a server that runs `1.4.0`.
+together with one version, so a client from release `v1.5.0` matches a server that runs `1.5.0`.
 
 ### Check the download
 
@@ -48,21 +49,21 @@ To verify the files before you install them, download the wheel and `SHA256SUMS`
 release and compare them. With the GitHub CLI on Linux:
 
 ```bash
-gh release download v1.4.0 --pattern '*.whl' --pattern SHA256SUMS --repo rkisliak/contractum
+gh release download v1.5.0 --pattern '*.whl' --pattern SHA256SUMS --repo rkisliak/contractum
 sha256sum -c SHA256SUMS --ignore-missing
-uv tool install ./contractum-1.4.0-py3-none-any.whl
+uv tool install ./contractum-1.5.0-py3-none-any.whl
 ```
 
 On macOS, run `shasum -a 256 -c SHA256SUMS --ignore-missing` in place of the `sha256sum` line.
 
 - Without the GitHub CLI, `curl -fsSLO "$WHEEL"` and
-  `curl -fsSLO https://github.com/rkisliak/contractum/releases/download/v1.4.0/SHA256SUMS` fetch
+  `curl -fsSLO https://github.com/rkisliak/contractum/releases/download/v1.5.0/SHA256SUMS` fetch
   the same two files.
 - Every release also carries GitHub artifact attestations. This command proves that the
   repository's release workflow built the file:
 
   ```bash
-  gh attestation verify contractum-1.4.0-py3-none-any.whl -R rkisliak/contractum
+  gh attestation verify contractum-1.5.0-py3-none-any.whl -R rkisliak/contractum
   ```
 
 ### Add an extra
@@ -98,11 +99,11 @@ Every release also pushes a hardened image of the CLI to `ghcr.io/rkisliak/contr
 runs as a non-root user, with `contractum` as the entry point and `/work` as the working directory:
 
 ```bash
-docker run --rm ghcr.io/rkisliak/contractum-cli:1.4.0 --version
-docker run --rm -v "$PWD:/work:ro" ghcr.io/rkisliak/contractum-cli:1.4.0 test data/orders.parquet --contract payments.orders --frozen --offline
+docker run --rm ghcr.io/rkisliak/contractum-cli:1.5.0 --version
+docker run --rm -v "$PWD:/work:ro" ghcr.io/rkisliak/contractum-cli:1.5.0 test data/orders.parquet --contract payments.orders --frozen --offline
 ```
 
-- The tag is the platform version, such as `1.4.0`, or `1.4.0-rc.1` for a release candidate. A
+- The tag is the platform version, such as `1.5.0`, or `1.5.0-rc.1` for a release candidate. A
   stable release also moves `latest`. Pin a version in pipelines.
 - The image carries the `delta` and `sql` extras. It has no pandas, polars or database driver.
 - The image holds no credential. Pass `CONTRACTUM_URL` and `CONTRACTUM_TOKEN` when you run it,
@@ -113,13 +114,13 @@ docker run --rm -v "$PWD:/work:ro" ghcr.io/rkisliak/contractum-cli:1.4.0 test da
 
 Next to the Helm chart of the Contractum server, each release `vX.Y.Z` attaches these files:
 
-- the wheel, such as `contractum-1.4.0-py3-none-any.whl`
-- the source archive, such as `contractum-1.4.0.tar.gz`
+- the wheel, such as `contractum-1.5.0-py3-none-any.whl`
+- the source archive, such as `contractum-1.5.0.tar.gz`
 - `SHA256SUMS`, with the checksum of each attached file
 
-The package version is the platform version in PEP 440 form. Release `v1.4.0` carries
-`contractum-1.4.0-py3-none-any.whl`. The release candidate `v1.4.0-rc.1` carries
-`contractum-1.4.0rc1-py3-none-any.whl`.
+The package version is the platform version in PEP 440 form. Release `v1.5.0` carries
+`contractum-1.5.0-py3-none-any.whl`. The release candidate `v1.5.0-rc.1` carries
+`contractum-1.5.0rc1-py3-none-any.whl`.
 
 ### Install from a checkout
 
@@ -623,7 +624,7 @@ the release wheel as a test dependency of the project, pinned by its URL. Name t
 data needs, here `pandas` for a pandas DataFrame:
 
 ```bash
-uv add --dev "contractum[pandas] @ https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl"
+uv add --dev "contractum[pandas] @ https://github.com/rkisliak/contractum/releases/download/v1.5.0/contractum-1.5.0-py3-none-any.whl"
 ```
 
 Then ask the `contractum_contract` fixture for a contract:
@@ -745,7 +746,7 @@ jobs:
         env:
           CONTRACTUM_URL: ${{ vars.CONTRACTUM_URL }}
           CONTRACTUM_TOKEN: ${{ secrets.CONTRACTUM_TOKEN }}
-          WHEEL: https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl
+          WHEEL: https://github.com/rkisliak/contractum/releases/download/v1.5.0/contractum-1.5.0-py3-none-any.whl
         run: uvx --from "$WHEEL" contractum test data/orders.parquet --contract payments.orders --junit report.xml --markdown summary.md
       - name: Show the summary
         if: always() && hashFiles('summary.md') != ''
@@ -757,7 +758,7 @@ jobs:
 
 ```yaml
       - name: Test data against the pinned contract
-        run: docker run --rm -v "$PWD:/work:ro" ghcr.io/rkisliak/contractum-cli:1.4.0 test data/orders.parquet --contract payments.orders --frozen --offline
+        run: docker run --rm -v "$PWD:/work:ro" ghcr.io/rkisliak/contractum-cli:1.5.0 test data/orders.parquet --contract payments.orders --frozen --offline
 ```
 
 **GitLab CI:**
@@ -766,7 +767,7 @@ jobs:
 contract-test:
   image: python:3.14-slim
   variables:
-    WHEEL: https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl
+    WHEEL: https://github.com/rkisliak/contractum/releases/download/v1.5.0/contractum-1.5.0-py3-none-any.whl
   script:
     - pip install "$WHEEL"
     - contractum test data/orders.parquet --contract payments.orders --junit report.xml

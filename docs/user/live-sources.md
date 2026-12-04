@@ -9,11 +9,11 @@ Fabric), Snowflake and Databricks. For files, DataFrames, reports and exit codes
 
 The base package installs no database driver. Install the extra of your database from the wheel
 of release `v1.4.0` or later: older wheels have no database extras. The examples on this page
-pin `v1.4.0`, and the
+pin `v1.5.0`, and the
 [GitHub Releases page](https://github.com/rkisliak/contractum/releases) lists every release:
 
 ```bash
-WHEEL=https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl
+WHEEL=https://github.com/rkisliak/contractum/releases/download/v1.5.0/contractum-1.5.0-py3-none-any.whl
 uv tool install "contractum[postgres] @ $WHEEL"
 ```
 
@@ -831,7 +831,7 @@ notebook. The cluster must be able to download from `github.com`. Databricks res
 notebook's Python state after the install:
 
 ```python
-%pip install "contractum[databricks] @ https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl"
+%pip install "contractum[databricks] @ https://github.com/rkisliak/contractum/releases/download/v1.5.0/contractum-1.5.0-py3-none-any.whl"
 ```
 
 Then test the table in the next cell:

@@ -110,17 +110,30 @@ A migration Job still runs, and it finds nothing to do.
 - Settings saved in the web app are kept. The values in your values file stay the defaults under
   them (see [Runtime settings](settings.md)).
 
-### Upgrade to the release with the business glossary
+### Upgrade to 1.5.0 (business glossary)
 
-The release that adds the business glossary adds four migrations: `0017_data_steward_role` in
-the `identity` database, and `0020_glossary`, `0021_glossary_history_index` and
-`0022_glossary_personal_indexes` in the `contracts` database.
+Release `1.5.0` adds the business glossary and these migrations:
 
-- The `contracts` database needs the `pg_trgm` extension. On a managed PostgreSQL, allow it
-  before you upgrade (see [Managed PostgreSQL](deploy-kubernetes.md#managed-postgresql)). The
-  migration then creates it as the database owner.
-- Upgrade `identity` and `contracts` together, in one Helm release. The migration Job brings both
-  databases to the new schema before the new pods start. Do not upgrade one service alone.
+| Database | Migrations |
+|----------|------------|
+| `identity` | `0017_data_steward_role` |
+| `contracts` | `0020_glossary` to `0026_glossary_candidates` |
+| `validation` | `0011_seed_glossary_rule_set` and `0012_glossary_policy` |
+
+Before you upgrade:
+
+- The `contracts` database needs the `pg_trgm` extension. On a managed PostgreSQL, allow it first
+  (see [Managed PostgreSQL](deploy-kubernetes.md#managed-postgresql)). The migration then creates
+  it as the database owner.
+- Upgrade every service together, in one Helm release. Do not upgrade one service alone.
+- If you replaced the gateway with your own ingress, forward `/api/v1/glossary/` to
+  `contracts:8000`.
+- Do not use `helm upgrade --reuse-values`: it leaves out the new chart defaults, and the upgrade
+  fails. Pass your values file, or use `--reset-then-reuse-values`.
+
+After the upgrade, the platform rule set for glossary bindings warns first and starts to block
+publishing after the warn period, like every new platform rule set. A Global admin can pause it or
+move its date.
 
 ### Move the bundled Postgres and NATS to new volume owners
 

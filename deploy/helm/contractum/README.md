@@ -18,14 +18,25 @@ Create the Secrets, then install a released chart. Run the first command from a 
 repository, or create the Secrets with your secret manager instead:
 
 ```bash
-IMAGE=ghcr.io/rkisliak/contractum/identity:1.4.0 bash deploy/helm/contractum/scripts/create-secrets.sh
-helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.4.0 -n contractum -f my-values.yaml
+IMAGE=ghcr.io/rkisliak/contractum/identity:1.5.0 bash deploy/helm/contractum/scripts/create-secrets.sh
+helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.5.0 -n contractum -f my-values.yaml
 ```
 
-The example pins release `1.4.0`. Every release is listed on the
+The example pins release `1.5.0`. Every release is listed on the
 [GitHub Releases page](https://github.com/rkisliak/contractum/releases). The install notes print
 how to open the gateway and read the one-time admin secret. The next steps are in
 [First run](../../../docs/admin/first-run.md).
+
+## Glossary values
+
+Release 1.5.0 adds the business glossary. The gateway then routes `/api/v1/glossary/` to the
+contracts service, and the `contracts` database needs the `pg_trgm` extension.
+
+- `contracts.glossaryDetect.enabled` and `contracts.glossaryDetect.intervalSeconds`: the job that
+  finds candidate terms in published contracts.
+
+Before you upgrade, read
+[Upgrade to 1.5.0](../../../docs/admin/upgrade-backup.md#upgrade-to-150-business-glossary).
 
 ## Mail values
 

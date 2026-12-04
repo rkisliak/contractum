@@ -556,8 +556,8 @@ action wraps a scanner.
 | Tool | What it covers | Workflow and job | Gate | Results |
 |------|----------------|------------------|------|---------|
 | Trivy filesystem (report) | Vulnerabilities in `uv.lock` and `ui/pnpm-lock.yaml`, secrets, misconfiguration in Dockerfiles, Compose and Helm (with the check data in `infra/trivy`) | `security.yml`, `trivy-fs-report` | none (report) | code scanning, category `trivy-fs` |
-| Trivy filesystem (gate) | Fixable CRITICAL and HIGH vulnerabilities, secrets | `security.yml`, `trivy-fs-gate` | fails on any finding | job log |
-| Trivy image | Vulnerabilities and secrets in the 7 service images and the `contractum-cli` image | `security.yml`, `trivy-image (<image>)`, combined in `trivy-image-ok` | fails on a fixable CRITICAL or HIGH vulnerability or a secret | code scanning, category `trivy-image-<image>` |
+| Trivy filesystem (gate) | Fixable CRITICAL and HIGH vulnerabilities, secrets of any severity | `security.yml`, `trivy-fs-gate` | fails on any finding | job log |
+| Trivy image | Vulnerabilities and secrets in the 7 service images and the `contractum-cli` image | `security.yml`, `trivy-image (<image>)`, combined in `trivy-image-ok` | fails on a fixable CRITICAL or HIGH vulnerability, or a secret of any severity of any severity | code scanning, category `trivy-image-<image>` |
 | dependency review | New dependencies with advisories | `security.yml`, `dependency-review` (pull requests) | fails on high or above | job log |
 | CodeQL | Python and JavaScript/TypeScript, `security-extended` queries | `security.yml`, `codeql (<language>)` | code scanning rule | code scanning |
 | gitleaks | Secrets in the full git history | `security.yml`, `gitleaks` | fails on any finding | code scanning, category `gitleaks` (redacted) |

@@ -361,8 +361,15 @@ describe("dismissing a decision notice", () => {
 
   it("puts the row back when the dismissal is refused", async () => {
     let release: () => void = () => undefined;
+    let reads = 0;
     server.use(
-      http.get("*/api/v1/glossary/notices", () => HttpResponse.json(notices)),
+      // Only the first read answers: the refetch after the refusal stays pending, so the rows
+      // can come back only from the restored cache.
+      http.get("*/api/v1/glossary/notices", async () => {
+        reads += 1;
+        if (reads > 1) await new Promise<never>(() => undefined);
+        return HttpResponse.json(notices);
+      }),
       http.post("*/api/v1/glossary/notices/:id/dismiss", async () => {
         await new Promise<void>((done) => {
           release = done;
@@ -385,11 +392,9 @@ describe("dismissing a decision notice", () => {
     });
     release();
     await waitFor(() => {
-      expect(result.current.dismiss.isError).toBe(true);
-    });
-    await waitFor(() => {
       expect(result.current.list.data?.items).toHaveLength(2);
     });
+    expect(reads).toBe(2);
   });
 
   it("sends the dismissal even when no list was loaded", async () => {

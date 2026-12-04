@@ -92,8 +92,11 @@ jobs:
           tar -xzf "$tarball" -C "$RUNNER_TEMP/trivy-bin" trivy
           echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/trivy-bin/trivy" --version
-      - name: Trivy filesystem gate (fixable CRITICAL/HIGH vulnerabilities and secrets)
-        run: trivy fs --scanners vuln,secret --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile .trivyignore --format table .
+      # Two scans: the severity filter is for vulnerabilities only, a secret of any severity fails.
+      - name: Trivy filesystem gate (fixable CRITICAL/HIGH vulnerabilities)
+        run: trivy fs --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile .trivyignore --format table .
+      - name: Trivy filesystem gate (secrets)
+        run: trivy fs --scanners secret --exit-code 1 --ignorefile .trivyignore --format table .
 
   # Reports every finding to code scanning, then fails on a fixable CRITICAL or HIGH one or a
   # secret. Unfixed OS CVEs are ignored as noise nobody can act on, and the secret scanner proves
@@ -189,10 +192,15 @@ jobs:
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image-${{ matrix.name }}
-      - name: Trivy image gate (fixable CRITICAL/HIGH vulnerabilities and secrets)
+      # Two scans: the severity filter is for vulnerabilities only, a secret of any severity fails.
+      - name: Trivy image gate (fixable CRITICAL/HIGH vulnerabilities)
         env:
           IMAGE: contractum-ci/${{ matrix.name }}:scan
-        run: trivy image --scanners vuln,secret --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile .trivyignore --format table "$IMAGE"
+        run: trivy image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile .trivyignore --format table "$IMAGE"
+      - name: Trivy image gate (secrets)
+        env:
+          IMAGE: contractum-ci/${{ matrix.name }}:scan
+        run: trivy image --scanners secret --exit-code 1 --ignorefile .trivyignore --format table "$IMAGE"
 
   # The one required check for all image scans, so the ruleset does not name every image.
   trivy-image-ok:

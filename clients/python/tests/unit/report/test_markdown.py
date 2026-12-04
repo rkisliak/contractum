@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from support.reports import all_statuses, check, live_report, live_source, make_report, sample
 
+from contractum.report import markdown
 from contractum.report.markdown import report_to_markdown
 
 
@@ -207,3 +208,12 @@ def test_markdown_meanings_are_escaped_and_bounded() -> None:
     assert "&lt;b&gt;\\|\\`x\\`" in text
     assert "+1 more" in text
     assert "### Meanings" not in report_to_markdown(all_statuses())
+
+
+def test_free_text_makes_no_link_image_or_mention() -> None:
+    text = markdown._free("![x](https://evil.test/p) [go](www.evil.test) @someone")
+    # Every bracket and bang is escaped, so no link or image syntax is left.
+    assert text.count("[") == text.count("\\[") and text.count("]") == text.count("\\]")
+    assert text.count("!") == text.count("\\!")
+    assert "https://" not in text and "www." not in text
+    assert "@someone" not in text

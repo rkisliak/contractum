@@ -486,6 +486,8 @@ contractum test data/orders.parquet --contract payments.orders --json - | jq .su
   list. A CI script that checks `schema_version` must accept `"2"`.
 - `--junit PATH` writes JUnit XML, one test suite per tested object. Every CI system reads it.
 - `--markdown PATH` writes a summary sized for a pull-request comment.
+  Column names, messages and term meanings appear as plain text there: they make no link, image
+  or mention.
 
 The client writes report files atomically. Sample values in a report are bounded and follow the
 `--mask` setting, as in the table.

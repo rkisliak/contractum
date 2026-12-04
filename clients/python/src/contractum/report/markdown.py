@@ -50,6 +50,20 @@ def _cell(value: object, limit: int = MAX_CELL) -> str:
     )
 
 
+def _free(value: object, limit: int = MAX_CELL) -> str:
+    """A cell of text someone else wrote (never inside a code span): no links, images, bare
+    addresses or mentions, since the report goes into pull-request comments."""
+    return (
+        _cell(value, limit)
+        .replace("[", "\\[")
+        .replace("]", "\\]")
+        .replace("!", "\\!")
+        .replace("@", "@\u200b")
+        .replace("://", ":\u200b//")
+        .replace("www.", "www\u200b.")
+    )
+
+
 def _verdict(report: Report) -> str:
     return "PASSED" if report.ok else "FAILED"
 
@@ -101,9 +115,9 @@ def _table(
 ) -> list[str]:
     lines = ["| Status | Check | Column | Rule | Failing | Details |", "|---|---|---|---|---|---|"]
     for check in checks[:max_rows]:
-        details = _cell(_details(check, meanings), MAX_CELL + MAX_MEANING_CHARS)
+        details = _free(_details(check, meanings), MAX_CELL + MAX_MEANING_CHARS)
         lines.append(
-            f"| {STATUS_WORDS[check.status]} | `{_cell(check.id)}` | {_cell(check.column or '-')} "
+            f"| {STATUS_WORDS[check.status]} | `{_cell(check.id)}` | {_free(check.column or '-')} "
             f"| {_cell(check.rule)} | {_cell(failing_text(check))} | {details} |"
         )
     if len(checks) > max_rows:
@@ -162,8 +176,8 @@ def _meanings(report: Report, max_rows: int) -> list[str]:
         return []
     lines = ["### Meanings", "", "| Column | Meaning |", "|---|---|"]
     for meaning in report.meanings[:max_rows]:
-        column = _cell(meaning.column or meaning.pointer)
-        lines.append(f"| {column} | {_cell(meaning_text(meaning), MAX_MEANING_CHARS)} |")
+        column = _free(meaning.column or meaning.pointer)
+        lines.append(f"| {column} | {_free(meaning_text(meaning), MAX_MEANING_CHARS)} |")
     if len(report.meanings) > max_rows:
         lines.extend(["", f"+{len(report.meanings) - max_rows} more"])
     lines.append("")

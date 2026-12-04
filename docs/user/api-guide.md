@@ -809,6 +809,8 @@ POST /api/v1/glossary/folders/{folder_id}/imports?dry_run=false
 
 - The import is all or nothing. A file with any error imports nothing and answers 422
   `import-invalid`, with the same errors in `row_errors`.
+- Owner names are looked up within a per-minute limit. Above it, the check or the import is 429
+  `too-many-requests`. Wait for the seconds in `Retry-After`.
 - Otherwise the answer is 201 with `imported`, `import_id` and `term_ids`. Every term is
   `proposed` with version 1.0. You are its proposer, so someone else must approve it.
 - The audit trail records one event for the whole import. Each term's history shows the import.
@@ -1473,7 +1475,7 @@ mail test returns the same codes as its `outcome`. Each code and what to check i
 | `urn:dc:problem:validation-unavailable` | 503 | Validation cannot answer now. Nothing was published. Retry after the `Retry-After` time. |
 | `urn:dc:problem:rules-changed` | 409 | The attached rule sets changed during the publish. Nothing was published. Retry. |
 | `urn:dc:problem:baseline-changed` | 409 | The previous version or a linked contract changed during the publish. Nothing was published. Retry. |
-| `urn:dc:problem:glossary-changed` | 409 | A glossary term the document binds was approved or deprecated during the publish. Nothing was published. Retry. |
+| `urn:dc:problem:glossary-changed` | 409 | A glossary term the document binds was approved or deprecated during the publish, or a term was approved for one of its column names. Nothing was published. Retry. |
 | `urn:dc:problem:glossary-unavailable` | 503 | The glossary terms the document binds could not be checked. Nothing was published. Retry later. |
 | `urn:dc:problem:glossary-facts-too-large` | 422 | The glossary terms the document binds carry too much data for one check, for example terms with long allowed-value lists. Bind fewer terms or split the contract. |
 | `urn:dc:problem:validation-report-not-recorded` | 404 | This version was published before validation reports were stored. |

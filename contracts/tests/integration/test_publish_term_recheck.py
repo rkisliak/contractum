@@ -234,3 +234,30 @@ async def test_facts_over_the_wire_budget_are_422_and_nothing_is_written(
         assert refused.status_code == 422, refused.text
         assert refused.json()["type"] == "urn:dc:problem:glossary-facts-too-large"
         unpublished(stack, sql, draft)
+
+
+async def test_a_term_approved_for_a_column_between_the_gate_and_the_lock_is_409(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        bound = await approved_term(stack, chain.org, "Order Total")
+        # col0 is bound; the second column matches no term yet.
+        document = bound_yaml(bound) + b"      - name: gross_margin\n        logicalType: string\n"
+        contract, draft, etag = await stack.create_contract(chain.team, document)
+
+        async def approve() -> None:
+            await approved_term(stack, chain.org, "Gross Margin")
+
+        real_gate = stack.contracts_app.state.publish_gate
+        stack.contracts_app.state.publish_gate = RacingGate(real_gate, approve)
+        try:
+            raced = await stack.publish(contract, draft, etag)
+        finally:
+            stack.contracts_app.state.publish_gate = real_gate
+        assert raced.status_code == 409, raced.text
+        assert raced.json()["type"] == "urn:dc:problem:glossary-changed"
+        unpublished(stack, sql, draft)
+        # The retry is judged with the new term known.
+        retried = await stack.publish(contract, draft, etag)
+        assert retried.status_code == 201, retried.text

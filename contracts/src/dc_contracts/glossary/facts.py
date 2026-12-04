@@ -267,7 +267,11 @@ def _comparable(facts: TermFacts) -> dict[str, tuple[Any, Any]]:
 
 
 async def recheck_term_facts(
-    session: AsyncSession, facts: TermFacts, chain_ids: Sequence[uuid.UUID] | None = None
+    session: AsyncSession,
+    facts: TermFacts,
+    chain_ids: Sequence[uuid.UUID] | None = None,
+    *,
+    document: Any = None,
 ) -> bool:
     """Lock the bound terms ``FOR SHARE`` in id order and recompute; True when nothing changed.
 
@@ -278,7 +282,15 @@ async def recheck_term_facts(
     committed (READ COMMITTED). Two publishes binding the same term share the lock. Any difference
     in ``(state, version)`` counts, because the stored report and the where-used index must name
     the same versions.
+
+    With ``document`` the matching keys are resolved again too: a term approved for one of its
+    column names since the gate asked was not judged, so that counts as a change.
     """
+    chain = facts.chain_ids if chain_ids is None else tuple(chain_ids)
+    if document is not None:
+        keys = await resolve_term_keys(session, document, chain)
+        if not keys.keys() <= facts.keys.keys():
+            return False
     if not facts.term_ids:
         return True
     await session.execute(
@@ -287,7 +299,6 @@ async def recheck_term_facts(
         .order_by(GlossaryTerm.id)
         .with_for_update(read=True)
     )
-    chain = facts.chain_ids if chain_ids is None else tuple(chain_ids)
     now = await facts_for_bindings(session, facts.bindings, chain)
     return _comparable(now) == _comparable(facts)
 

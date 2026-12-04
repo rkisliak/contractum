@@ -591,8 +591,11 @@ async def publish_draft(
         )
     # (g4) BIND-03: the bound glossary terms must still resolve to what validation judged. The
     # term rows are locked FOR SHARE in id order, which waits for an approve or deprecate holding
-    # them FOR UPDATE; the facts are then recomputed and any (state, version) difference retries.
-    if term_facts is not None and not await recheck_term_facts(session, term_facts):
+    # them FOR UPDATE; the facts are then recomputed and any (state, version) difference retries,
+    # as does a term approved meanwhile for one of the document's column names.
+    if term_facts is not None and not await recheck_term_facts(
+        session, term_facts, document=parsed.document
+    ):
         raise ProblemError(
             409,
             "glossary-changed",

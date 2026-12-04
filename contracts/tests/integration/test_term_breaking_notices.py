@@ -310,3 +310,18 @@ async def test_1200_cards_are_written_in_three_statements_in_one_transaction(
             TERM_NOTICE,
         )[0]
         assert rows == {"n": 1200, "transactions": 1}
+
+
+async def test_a_binding_to_a_term_outside_the_folder_chain_is_told_nothing(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        sibling = await stack.team_in_org(chain.org, "sibling")
+        term, body = await approved_term(stack, sibling, "Sibling Total")
+        outside = await bound_contract(stack, chain.team, term)
+        await pinned_card(stack, chain.team, outside)
+        await stack.pump_notices()
+        await approve_change(stack, term, body, "Another meaning entirely.", "breaking")
+        await stack.pump_notices()
+        assert term_notices(stack, sql) == []

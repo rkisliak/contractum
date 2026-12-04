@@ -761,7 +761,10 @@ _TERM_AUDIENCE = text(
       AND v.state = 'published'
       AND s.version_id IN (
           SELECT b.version_id FROM contract_term_binding b
+          JOIN glossary_term t ON t.id = b.term_id
           WHERE b.term_id = CAST(:term_id AS uuid) AND b.term_major = CAST(:old_major AS integer)
+            -- Only a term of the contract's own folder chain was ever resolved for it.
+            AND (t.folder_id = b.folder_id OR t.folder_id = ANY(b.ancestor_ids))
       )
     GROUP BY s.card_id, s.contract_id, c.odcs_id
     ORDER BY s.card_id, s.contract_id

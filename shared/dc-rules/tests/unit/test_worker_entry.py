@@ -66,7 +66,8 @@ def test_limits_are_set_and_the_cpu_allowance_is_re_armed_per_job(
     before = len(stub.calls)
     rearm()
     which, (soft, hard) = stub.calls[before]
-    assert which == resource.RLIMIT_CPU and hard == resource.RLIM_INFINITY
+    assert which == resource.RLIMIT_CPU
+    assert hard == resource.RLIM_INFINITY
     assert soft >= 7  # process time so far plus a fresh allowance
 
 

@@ -130,7 +130,8 @@ def test_the_largest_request_contracts_sends_fits_the_run_body_cap() -> None:
     parsed = ValidationRunIn.model_validate(
         {"mode": "save", "media_type": "application/json", "document_b64": "", "term_facts": sample}
     )
-    assert parsed.term_facts is not None and len(parsed.term_facts) == 3
+    assert parsed.term_facts is not None
+    assert len(parsed.term_facts) == 3
 
 
 def test_one_byte_over_the_budget_is_never_sent() -> None:
@@ -152,7 +153,8 @@ def test_the_largest_request_with_matching_keys_fits_the_run_body_cap() -> None:
     parsed = ValidationRunIn.model_validate(
         {"mode": "save", "media_type": "application/json", "document_b64": "", "term_keys": sample}
     )
-    assert parsed.term_keys is not None and len(parsed.term_keys) == 4
+    assert parsed.term_keys is not None
+    assert len(parsed.term_keys) == 4
 
 
 def test_more_keys_than_the_cap_or_one_byte_over_the_budget_are_never_sent() -> None:

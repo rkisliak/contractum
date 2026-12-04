@@ -122,10 +122,12 @@ async def test_a_team_reader_lists_only_their_team_and_a_stranger_gets_an_empty_
             {"folder_id": w.org_a, "include_subtree": "true"},
         ):
             blind = await stack.client.get(LIST, params=params, headers=bearer(stranger))
-            assert blind.status_code == 200 and blind.json() == EMPTY
+            assert blind.status_code == 200
+            assert blind.json() == EMPTY
         for params in ({}, {"path": "org-a"}, {"parent_id": w.org_a}):
             blind = await stack.identity.get(FOLDERS, params=params, headers=bearer(stranger))
-            assert blind.status_code == 200 and blind.json() == EMPTY
+            assert blind.status_code == 200
+            assert blind.json() == EMPTY
 
 
 async def test_a_contract_above_team_level_is_invisible_to_grants_below_it(
@@ -194,12 +196,14 @@ async def test_a_block_cuts_a_root_grant_in_lists_but_not_a_grant_at_the_blocked
 
         assert set(await contracts_of(stack, gr)) == {w.c1, w.c2}
         gr_folders = set(await folders_of(stack, gr, limit=100))
-        assert w.org_b not in gr_folders and w.team3 not in gr_folders
+        assert w.org_b not in gr_folders
+        assert w.team3 not in gr_folders
         assert {w.org_a, w.team1, w.team2} <= gr_folders
         # D-29: a grant made at the blocked folder keeps applying at it and below
         assert await contracts_of(stack, br) == [w.c3]
         br_folders = set(await folders_of(stack, br, limit=100))
-        assert {w.org_b, w.team3} <= br_folders and w.org_a not in br_folders
+        assert {w.org_b, w.team3} <= br_folders
+        assert w.org_a not in br_folders
         # D-28: the global admin is never cut
         assert set(await contracts_of(stack, stack.admin_token)) >= {w.c1, w.c2, w.c3}
         admin_folders = set(await folders_of(stack, stack.admin_token, limit=100))
@@ -262,7 +266,8 @@ async def test_empty_scope_answers_an_empty_page_for_every_filter_and_runs_no_li
             response = await stack.client.get(LIST, params=params, headers=bearer(stranger))
             assert response.status_code == 200, response.text
             assert response.json() == EMPTY
-            assert "total" not in response.json() and "count" not in response.json()
+            assert "total" not in response.json()
+            assert "count" not in response.json()
 
 
 async def test_ordering_trimmed_pages_stay_in_id_order_while_items_are_inserted(
@@ -307,12 +312,14 @@ async def test_concurrency_a_revoked_grant_hides_the_items_on_the_very_next_page
 
         page1 = await stack.client.get(LIST, params={"limit": 2}, headers=bearer(reader))
         body1 = page1.json()
-        assert len(body1["items"]) == 2 and body1["next_cursor"] is not None
+        assert len(body1["items"]) == 2
+        assert body1["next_cursor"] is not None
         assert await folders_of(stack, reader) == [a.team]
 
         revoke(stack, grant)  # no authorization cache: the next request sees it at once
         page2 = await stack.client.get(
             LIST, params={"limit": 2, "cursor": body1["next_cursor"]}, headers=bearer(reader)
         )
-        assert page2.status_code == 200 and page2.json() == EMPTY
+        assert page2.status_code == 200
+        assert page2.json() == EMPTY
         assert await folders_of(stack, reader) == []

@@ -203,7 +203,8 @@ async def _identity_names(
         if account is not None:
             return account.name, None, None
     else:
-        assert ref.tenant_id is not None and ref.object_id is not None  # noqa: S101
+        assert ref.tenant_id is not None  # noqa: S101
+        assert ref.object_id is not None  # noqa: S101
         entra_user = await session.scalar(
             select(EntraUser).where(
                 EntraUser.tenant_id == ref.tenant_id, EntraUser.object_id == ref.object_id

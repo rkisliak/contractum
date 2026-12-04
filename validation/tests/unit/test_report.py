@@ -112,7 +112,8 @@ def test_a_failed_node_inside_an_errored_unit_stays_a_fail_with_the_rule_message
     assert errored_finding.outcome == "error"
     assert errored_finding.error_code == "type_error"
     assert errored_finding.message == ERROR_MESSAGES["type_error"]
-    assert failed.blocking and errored_finding.blocking  # blocking is unchanged
+    assert failed.blocking
+    assert errored_finding.blocking
 
 
 def test_a_failing_enforced_mandatory_error_rule_blocks_and_is_named() -> None:
@@ -580,7 +581,8 @@ def test_the_glossary_section_lists_bindings_in_document_order_without_meanings(
             "state": "unverifiable",
         },
     ]
-    assert report.ref_facts is not None and report.ref_facts.terms is not None
+    assert report.ref_facts is not None
+    assert report.ref_facts.terms is not None
     assert report.ref_facts.terms.model_dump() == {
         "approved": 1,
         "superseded": 1,

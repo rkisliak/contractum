@@ -177,7 +177,8 @@ async def test_organization_lists_are_read_inside_the_organization_and_curated_b
         builtin = (await walk(stack, tokens["outsider"]))[0]
         assert set(builtin) == ITEM_KEYS
         assert builtin["source"] == "builtin"
-        assert builtin["id"] is None and builtin["added_by"] is None
+        assert builtin["id"] is None
+        assert builtin["added_by"] is None
         assert builtin["added_at"] is None
 
         # A steward of the Organization adds a short form; the word is stored normalised.
@@ -190,9 +191,12 @@ async def test_organization_lists_are_read_inside_the_organization_and_curated_b
         assert added.status_code == 201, added.text
         row = added.json()
         assert set(row) == ITEM_KEYS
-        assert row["abbr"] == "rmt" and row["expansion"] == "remittance"
-        assert row["source"] == "organization" and row["organization_id"] == acme.org
-        assert row["added_by"] == world.ids["acme_steward"] and row["added_at"]
+        assert row["abbr"] == "rmt"
+        assert row["expansion"] == "remittance"
+        assert row["source"] == "organization"
+        assert row["organization_id"] == acme.org
+        assert row["added_by"] == world.ids["acme_steward"]
+        assert row["added_at"]
         acme_rmt = ("rmt", "remittance", acme.org)
 
         events = abbreviation_events(stack, sql)
@@ -344,7 +348,8 @@ async def test_organization_lists_are_read_inside_the_organization_and_curated_b
         removal = events[-1]
         assert removal["aggregate_id"] == acme_rmt_id
         assert removal["scope"] == [stack.root_id, acme.org]
-        assert removal["after"] is None and removal["before"]["abbr"] == "rmt"
+        assert removal["after"] is None
+        assert removal["before"]["abbr"] == "rmt"
         assert events[1]["scope"] == [stack.root_id, globex.org]
         assert pairs(await walk(stack, tokens["acme_reader"])) == merged(acme_pmt)
         assert pairs(await walk(stack, tokens["globex_reader"])) == merged(globex_rmt)

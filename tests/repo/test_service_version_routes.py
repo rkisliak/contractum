@@ -21,5 +21,7 @@ async def test_the_version_route_is_public_and_cacheable(
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["service"] == service
-    assert body["version"] and body["commit"] and body["built_at"]
+    assert body["version"]
+    assert body["commit"]
+    assert body["built_at"]
     assert response.headers["cache-control"] == "public, max-age=60"

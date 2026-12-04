@@ -143,12 +143,17 @@ async def test_a_term_is_proposed_approved_and_answers_at_its_stable_address(
         term = proposed.json()
         term_id, proposal = term["id"], term["proposal"]
         assert proposed.headers["Location"] == f"{GLOSSARY}/terms/{term_id}"
-        assert term["state"] == "proposed" and term["folder_id"] == chain.team
-        assert term["current_version"] is None and term["stable_url"] is None
+        assert term["state"] == "proposed"
+        assert term["folder_id"] == chain.team
+        assert term["current_version"] is None
+        assert term["stable_url"] is None
         assert term["review_by"] is None
-        assert proposal["state"] == "proposed" and proposal["version"] == "1.0"
-        assert proposal["change_type"] == "new" and proposal["stable_url"] is None
-        assert proposal["meaning"] == MEANING and proposal["synonyms"] == [SYNONYM]
+        assert proposal["state"] == "proposed"
+        assert proposal["version"] == "1.0"
+        assert proposal["change_type"] == "new"
+        assert proposal["stable_url"] is None
+        assert proposal["meaning"] == MEANING
+        assert proposal["synonyms"] == [SYNONYM]
         assert proposal["owner"] == {"type": "user", "id": editor_id}
         assert proposal["proposed_by"] == editor_id
         events = outbox(stack, sql)
@@ -166,12 +171,15 @@ async def test_a_term_is_proposed_approved_and_answers_at_its_stable_address(
         assert approved.status_code == 200, approved.text
         head = approved.json()
         today = datetime.now(UTC).date()
-        assert head["state"] == "approved" and head["proposal"] is None
+        assert head["state"] == "approved"
+        assert head["proposal"] is None
         assert head["review_by"] == add_months(today, 12).isoformat()
         assert head["stable_url"] == f"{GLOSSARY}/terms/{term_id}/versions/1"
         current = head["current_version"]
-        assert current["id"] == proposal["id"] and current["version"] == "1.0"
-        assert current["state"] == "approved" and current["decided_by"] == steward_id
+        assert current["id"] == proposal["id"]
+        assert current["version"] == "1.0"
+        assert current["state"] == "approved"
+        assert current["decided_by"] == steward_id
         assert current["self_approved"] is False
         events = outbox(stack, sql)
         assert len(events) == events_before + 2
@@ -189,7 +197,8 @@ async def test_a_term_is_proposed_approved_and_answers_at_its_stable_address(
             exact = await get(stack, f"/terms/{term_id}/versions/1.0", token)
             assert by_major.status_code == 200, by_major.text
             assert by_major.json() == exact.json()
-            assert by_major.json()["major"] == 1 and by_major.json()["term_state"] == "approved"
+            assert by_major.json()["major"] == 1
+            assert by_major.json()["term_state"] == "approved"
             assert by_major.json()["stable_url"] == f"{GLOSSARY}/terms/{term_id}/versions/1"
         for ref in ("2", "1.1", "x", "01", "1.0.0", "0", "-1", "1.", "9999999999"):
             assert_problem(

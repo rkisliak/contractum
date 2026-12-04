@@ -889,9 +889,8 @@ def test_pull_records_the_resolved_term_versions_and_lock_version_2(
         {"term_id": TERM, "major": 1, "version": "1.3"},
         {"term_id": TERM_B, "major": 2, "version": "2.1"},
     ]
-    assert [t for t in targets if t.endswith("/meanings")] and all(
-        r.method == "GET" and r.url.host == "contractum.example" for r in server.requests
-    )
+    assert [t for t in targets if t.endswith("/meanings")]
+    assert all(r.method == "GET" and r.url.host == "contractum.example" for r in server.requests)
     loaded = lock_module.load_lock(lock_path)
     assert loaded.lock_version == 2
     assert loaded.contracts[0].terms[0].version == "1.3"

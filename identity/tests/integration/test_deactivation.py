@@ -170,7 +170,8 @@ async def test_deactivation_stops_jwt_refresh_token_and_pat_in_one_event(
         assert (await w.folder(pat["token"], w.team)).status_code == 200
         refresh_before = w.unrevoked_refresh_ids(u.id)
         credentials_before = w.credential_ids(u.id)
-        assert len(refresh_before) == 1 and len(credentials_before) == 1
+        assert len(refresh_before) == 1
+        assert len(credentials_before) == 1
 
         resp = await w.deactivate(w.admin, u.id)
         events = w.outbox("user.deactivated")
@@ -190,9 +191,12 @@ async def test_deactivation_stops_jwt_refresh_token_and_pat_in_one_event(
         "credentials": 1,
         "credential_ids": credentials_before,
     }
-    assert events[0]["after"]["is_active"] is False and events[0]["before"]["is_active"] is True
+    assert events[0]["after"]["is_active"] is False
+    assert events[0]["before"]["is_active"] is True
     _, public_id, secret = pat["token"].split("_", 2)
-    assert pat["token"] not in wire and public_id not in wire and secret not in wire
+    assert pat["token"] not in wire
+    assert public_id not in wire
+    assert secret not in wire
     assert refresh not in wire
     assert folder_by_jwt.status_code == 401, folder_by_jwt.text
     assert check_by_jwt.status_code == 401, check_by_jwt.text
@@ -219,11 +223,14 @@ async def test_the_event_lists_every_one_of_25_pats_and_3_refresh_tokens(
     assert resp.status_code == 200, resp.text
     assert len(events) == 1
     revoked = events[0]["after"]["revoked"]
-    assert revoked["credentials"] == 25 and len(credentials_before) == 25
+    assert revoked["credentials"] == 25
+    assert len(credentials_before) == 25
     assert revoked["credential_ids"] == credentials_before
-    assert revoked["refresh_tokens"] == 3 and len(refresh_before) == 3
+    assert revoked["refresh_tokens"] == 3
+    assert len(refresh_before) == 3
     assert revoked["refresh_token_ids"] == refresh_before
-    assert set(pat_statuses) == {401} and set(refresh_statuses) == {401}
+    assert set(pat_statuses) == {401}
+    assert set(refresh_statuses) == {401}
 
 
 async def test_rotated_and_expired_unrevoked_refresh_tokens_are_listed_too(
@@ -277,16 +284,20 @@ async def test_deactivate_and_reactivate_are_idempotent_and_never_revive_secrets
         reactivated_again = await w.reactivate(w.admin, u.id)
         reactivated_events_after = w.outbox("user.reactivated")
 
-    assert first.status_code == 200 and first.json()["is_active"] is False
-    assert again.status_code == 200 and again.json()["is_active"] is False
+    assert first.status_code == 200
+    assert first.json()["is_active"] is False
+    assert again.status_code == 200
+    assert again.json()["is_active"] is False
     assert len(deactivated_events) == 1
-    assert reactivated.status_code == 200 and reactivated.json()["is_active"] is True
+    assert reactivated.status_code == 200
+    assert reactivated.json()["is_active"] is True
     assert len(reactivated_events) == 1
     assert reads_team.status_code == 200, reads_team.text  # the grant is restored
     assert rotated.status_code == 200, rotated.text
     assert old_pat.status_code == 401
     assert old_refresh.status_code == 401
-    assert reactivated_again.status_code == 200 and reactivated_again.json()["is_active"] is True
+    assert reactivated_again.status_code == 200
+    assert reactivated_again.json()["is_active"] is True
     assert len(reactivated_events_after) == 1
 
 
@@ -318,7 +329,8 @@ async def test_the_last_active_global_admin_cannot_be_deactivated(
     assert refused.status_code == 409, refused.text
     assert _slug(refused) == "last-global-admin"
     assert still.status_code == 200
-    assert gone.status_code == 200 and g_after.status_code == 401
+    assert gone.status_code == 200
+    assert g_after.status_code == 401
     assert by_g.status_code == 200, by_g.text
     assert g_still.status_code == 200
 
@@ -345,13 +357,17 @@ async def test_only_an_interactive_global_admin_may_deactivate_or_reactivate(
         state = w.sql(w.env.db_url, "SELECT is_active FROM users WHERE id = %s", target.id)[0]
         events = w.outbox("user.deactivated")
 
-    assert by_org_admin.status_code == 403 and reactivate_by_org_admin.status_code == 403
-    assert by_pat.status_code == 403 and _slug(by_pat) == "interactive-session-required"
+    assert by_org_admin.status_code == 403
+    assert reactivate_by_org_admin.status_code == 403
+    assert by_pat.status_code == 403
+    assert _slug(by_pat) == "interactive-session-required"
     assert reactivate_by_pat.status_code == 403
     assert _slug(reactivate_by_pat) == "interactive-session-required"
-    assert unknown.status_code == 404 and unknown_re.status_code == 404
+    assert unknown.status_code == 404
+    assert unknown_re.status_code == 404
     assert anonymous.status_code == 401
-    assert state["is_active"] is True and events == []
+    assert state["is_active"] is True
+    assert events == []
 
 
 # --- Session cutoff: nothing issued at or before a reactivation works after it (D-75, T-04-53) ----
@@ -425,7 +441,8 @@ async def test_a_user_that_was_never_deactivated_keeps_its_jwt_and_refresh_token
         rotated = await w.refresh(body["refresh_token"])
 
     assert cutoff[0]["sessions_valid_after"] is None
-    assert folder.status_code == 200 and rotated.status_code == 200
+    assert folder.status_code == 200
+    assert rotated.status_code == 200
 
 
 async def test_the_cutoff_column_exists_on_users_entra_users_and_registrations(
@@ -527,7 +544,8 @@ async def test_deactivating_an_entra_user_is_immediate_even_with_a_warm_director
         events_after_again = w.outbox("entra_user.deactivated")
 
     assert resp.status_code == 200, resp.text
-    assert resp.json()["is_active"] is False and resp.json()["id"] == entra_user_id
+    assert resp.json()["is_active"] is False
+    assert resp.json()["id"] == entra_user_id
     assert len(events) == 1
     assert set(events[0]["after"]["revoked"]) == REVOKED_KEYS
     assert events[0]["after"]["revoked"] == {
@@ -536,12 +554,16 @@ async def test_deactivating_an_entra_user_is_immediate_even_with_a_warm_director
         "credentials": 1,
         "credential_ids": credential_ids,
     }
-    assert events[0]["after"]["is_active"] is False and events[0]["before"]["is_active"] is True
+    assert events[0]["after"]["is_active"] is False
+    assert events[0]["before"]["is_active"] is True
     _, public_id, secret = pat["token"].split("_", 2)
-    assert pat["token"] not in wire and public_id not in wire and secret not in wire
+    assert pat["token"] not in wire
+    assert public_id not in wire
+    assert secret not in wire
     assert by_jwt.status_code == 401, by_jwt.text
     assert by_pat.status_code == 401, by_pat.text
-    assert again.status_code == 200 and again.json()["is_active"] is False
+    assert again.status_code == 200
+    assert again.json()["is_active"] is False
     assert len(events_after_again) == 1
 
 
@@ -576,8 +598,10 @@ async def test_a_reactivated_entra_user_needs_a_token_issued_after_it_and_never_
         again = await _post(w, f"/entra/users/{eid}/reactivate", w.admin)
         events_again = w.outbox("entra_user.reactivated")
 
-    assert reactivated.status_code == 200 and reactivated.json()["is_active"] is True
-    assert len(events) == 1 and len(events_again) == 1
+    assert reactivated.status_code == 200
+    assert reactivated.json()["is_active"] is True
+    assert len(events) == 1
+    assert len(events_again) == 1
     assert cutoff[0]["sessions_valid_after"] is not None
     assert old_after.status_code == 401, old_after.text
     assert fresh_after.status_code == 200, fresh_after.text
@@ -620,7 +644,8 @@ async def test_only_an_interactive_global_admin_deactivates_an_entra_user(
     assert {_slug(r) for r in by_pat} == {"interactive-session-required"}
     assert anonymous.status_code == 401
     assert [r.status_code for r in unknown] == [404, 404]
-    assert state["is_active"] is True and events == []
+    assert state["is_active"] is True
+    assert events == []
 
 
 async def test_deactivating_a_directly_registered_service_principal_beats_a_registered_group(
@@ -660,18 +685,23 @@ async def test_deactivating_a_directly_registered_service_principal_beats_a_regi
         again_re = await _post(w, f"/entra/service-principals/{rid}/reactivate", w.admin)
         reactivated_events_again = w.outbox("entra_registration.reactivated")
 
-    assert resp.status_code == 200 and resp.json()["is_active"] is False, resp.text
-    assert len(events) == 1 and len(events_again) == 1
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["is_active"] is False, resp.text
+    assert len(events) == 1
+    assert len(events_again) == 1
     assert events[0]["after"]["revoked"] == {
         "refresh_tokens": 0,
         "refresh_token_ids": [],
         "credentials": 0,
         "credential_ids": [],
     }
-    assert by_old.status_code == 401 and by_new.status_code == 401
+    assert by_old.status_code == 401
+    assert by_new.status_code == 401
     assert again.status_code == 200
-    assert reactivated.status_code == 200 and reactivated.json()["is_active"] is True
-    assert len(reactivated_events) == 1 and len(reactivated_events_again) == 1
+    assert reactivated.status_code == 200
+    assert reactivated.json()["is_active"] is True
+    assert len(reactivated_events) == 1
+    assert len(reactivated_events_again) == 1
     assert cutoff[0]["sessions_valid_after"] is not None
     assert old_after.status_code == 401, old_after.text
     assert fresh_after.status_code == 200, fresh_after.text
@@ -717,7 +747,8 @@ async def test_deactivating_a_just_in_time_service_principal_row_blocks_it_despi
         fresh_after = await _sp_folder(w, fake_issuer, sp2, w.team)
 
     assert by_other_org.status_code == 404, by_other_org.text
-    assert resp.status_code == 200 and resp.json()["is_active"] is False, resp.text
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["is_active"] is False, resp.text
     assert len(events) == 1
     assert set(events[0]["after"]["revoked"]) == REVOKED_KEYS
     assert blocked.status_code == 401, blocked.text
@@ -793,7 +824,8 @@ async def test_service_principal_routes_refuse_pats_unknown_ids_and_group_rows(
     assert [r.status_code for r in unknown] == [404, 404]
     assert [r.status_code for r in group_row] == [404, 404]
     assert anonymous.status_code == 401
-    assert state["is_active"] is True and events == []
+    assert state["is_active"] is True
+    assert events == []
 
 
 # --- Service accounts (Plan 14: D-75, D-76, D-79, T-04-56, T-04-57) -----------------------------
@@ -860,8 +892,10 @@ async def test_deactivating_a_service_account_revokes_every_key_for_good(
         reactivated_events_again = w.outbox("service_account.reactivated")
 
     assert by_other_org.status_code == 404, by_other_org.text
-    assert resp.status_code == 200 and resp.json()["is_active"] is False, resp.text
-    assert len(events) == 1 and len(events_again) == 1
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["is_active"] is False, resp.text
+    assert len(events) == 1
+    assert len(events_again) == 1
     assert events[0]["after"]["revoked"] == {
         "refresh_tokens": 0,
         "refresh_token_ids": [],
@@ -870,13 +904,19 @@ async def test_deactivating_a_service_account_revokes_every_key_for_good(
     }
     for token in (k1["token"], k2["token"]):
         _, public_id, secret = token.split("_", 2)
-        assert token not in wire and public_id not in wire and secret not in wire
-    assert by_k1.status_code == 401 and by_k2.status_code == 401
+        assert token not in wire
+        assert public_id not in wire
+        assert secret not in wire
+    assert by_k1.status_code == 401
+    assert by_k2.status_code == 401
     assert again.status_code == 200
     assert refused_key.status_code == 409, refused_key.text
-    assert reactivated.status_code == 200 and reactivated.json()["is_active"] is True
-    assert len(reactivated_events) == 1 and len(reactivated_events_again) == 1
-    assert old_k1.status_code == 401 and old_k2.status_code == 401
+    assert reactivated.status_code == 200
+    assert reactivated.json()["is_active"] is True
+    assert len(reactivated_events) == 1
+    assert len(reactivated_events_again) == 1
+    assert old_k1.status_code == 401
+    assert old_k2.status_code == 401
     assert new_key.status_code == 201, new_key.text
     assert works.status_code == 200, works.text
     assert again_re.status_code == 200
@@ -897,7 +937,8 @@ async def test_a_root_owned_service_account_is_deactivated_by_a_global_admin_onl
         by_admin = await _post(w, f"/service-accounts/{sa['id']}/deactivate", w.admin)
 
     assert by_org_admin.status_code == 404, by_org_admin.text
-    assert by_admin.status_code == 200 and by_admin.json()["is_active"] is False
+    assert by_admin.status_code == 200
+    assert by_admin.json()["is_active"] is False
 
 
 async def test_service_account_routes_refuse_pats_and_unknown_ids(
@@ -939,4 +980,5 @@ async def test_service_account_routes_refuse_pats_and_unknown_ids(
     assert [r.status_code for r in other_pat] == [404, 404]
     assert [r.status_code for r in unknown] == [404, 404]
     assert anonymous.status_code == 401
-    assert state["is_active"] is True and events == []
+    assert state["is_active"] is True
+    assert events == []

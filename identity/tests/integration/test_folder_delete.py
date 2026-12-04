@@ -430,7 +430,8 @@ async def test_root_is_422_and_the_port_is_never_called(
             assert resp.json()["type"] == "urn:dc:problem:validation-error"
         check = await client.get(f"{FOLDERS}/{root}/deletion-check", headers=auth(token))
         assert check.status_code == 422
-    assert port.counted == [] and port.purged == []
+    assert port.counted == []
+    assert port.purged == []
     assert count(sql, env, "SELECT count(*) AS n FROM folder WHERE kind = 'root'") == 1
 
 
@@ -484,7 +485,8 @@ async def test_refusals_anonymous_team_admin_and_a_stranger(
         read_only = pat.json()["token"]
         refused = await client.delete(url, headers=auth(read_only))
         assert refused.status_code == 403, refused.text
-    assert port.counted == [] and port.purged == []
+    assert port.counted == []
+    assert port.purged == []
     assert count(sql, env, "SELECT count(*) AS n FROM folder WHERE id = %s", uuid.UUID(team)) == 1
 
 

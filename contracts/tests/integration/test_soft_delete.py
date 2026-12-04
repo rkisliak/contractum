@@ -559,7 +559,8 @@ async def test_referenced_cross_org_visible_and_hidden_referrers_are_split_by_th
         body = refused.json()
         assert body["referrers"] == [{"contract_id": visible_ref, "odcs_id": visible_odcs}]
         assert body["hidden_referrer_count"] == 1
-        assert third.org not in refused.text and third.team not in refused.text
+        assert third.org not in refused.text
+        assert third.team not in refused.text
 
 
 async def test_referenced_publish_indexes_one_row_per_link_and_drafts_index_nothing(
@@ -690,7 +691,8 @@ async def test_referenced_file_name_link_to_a_foreign_odcs_id_follows_the_local_
         assert refused.status_code == 409, refused.text
         assert refused.json()["referrers"] == []
         assert refused.json()["hidden_referrer_count"] == 1
-        assert referrer not in refused.text and referrer_odcs not in refused.text
+        assert referrer not in refused.text
+        assert referrer_odcs not in refused.text
 
         # B now owns a contract with that ODCS id: the link resolves locally
         namesake, _draft, _etag = await stack.create_contract(other.team, doc(target_odcs))

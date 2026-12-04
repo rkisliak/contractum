@@ -575,8 +575,10 @@ def test_only_org_and_global_admins_hold_the_service_account_permissions() -> No
 
 def test_service_account_deactivate_is_an_interactive_folder_write_held_by_the_org_admin() -> None:
     spec = PERMISSIONS["service-account:deactivate"]
-    assert spec.target == "folder" and spec.access == "write"
-    assert spec.visible_via == "service-account:read" and spec.interactive_only is True
+    assert spec.target == "folder"
+    assert spec.access == "write"
+    assert spec.visible_via == "service-account:read"
+    assert spec.interactive_only is True
     assert "service-account:deactivate" in ROLE_PERMISSIONS[Role.ORG_ADMIN]
     assert "service-account:deactivate" in ROLE_PERMISSIONS[Role.GLOBAL_ADMIN]
     holders = {r for r, perms in ROLE_PERMISSIONS.items() if "service-account:deactivate" in perms}

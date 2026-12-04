@@ -260,7 +260,8 @@ async def test_the_summary_counts_per_kind_and_state_and_holds_no_names() -> Non
         "unverifiable": 0,
     }
     dumped = summary.model_dump_json()
-    assert "alice" not in dumped and "orders" not in dumped
+    assert "alice" not in dumped
+    assert "orders" not in dumped
 
 
 async def test_a_cached_team_answer_is_reused_without_asking_identity() -> None:

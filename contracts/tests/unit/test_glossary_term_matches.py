@@ -98,9 +98,11 @@ def test_at_most_five_terms_per_column_and_more_only_past_five() -> None:
     keys = column_keys(columns)
     exactly = [hit("account code", n) for n in range(MAX_TERMS_PER_COLUMN)]
     [match] = group_matches(columns, keys, exactly)
-    assert len(match.terms) == MAX_TERMS_PER_COLUMN and match.more is False
+    assert len(match.terms) == MAX_TERMS_PER_COLUMN
+    assert match.more is False
     [over] = group_matches(columns, keys, [*exactly, hit("account code", 99)])
-    assert len(over.terms) == MAX_TERMS_PER_COLUMN and over.more is True
+    assert len(over.terms) == MAX_TERMS_PER_COLUMN
+    assert over.more is True
 
 
 def test_columns_keep_their_order_share_a_key_and_drop_when_unmatched() -> None:
@@ -218,16 +220,22 @@ def test_an_unknown_or_hidden_term_and_an_unapproved_major_say_only_not_availabl
     ):
         assert spec.status == "not_available"
         assert (spec.term_id, spec.major) == (_id(7), 3)
-        assert spec.name is None and spec.state is None and spec.version is None
-        assert spec.meaning is None and spec.allowed_values is None
+        assert spec.name is None
+        assert spec.state is None
+        assert spec.version is None
+        assert spec.meaning is None
+        assert spec.allowed_values is None
 
 
 def test_a_visible_term_outside_the_chain_names_itself_only() -> None:
     spec = binding_spec(BindingRef(_id(7), 1), _term(), _version(), in_chain=False)
     assert spec.status == "outside_chain"
     assert spec.name == "Customer ID"
-    assert spec.state is None and spec.version is None and spec.meaning is None
-    assert spec.logical_type is None and spec.classification is None
+    assert spec.state is None
+    assert spec.version is None
+    assert spec.meaning is None
+    assert spec.logical_type is None
+    assert spec.classification is None
 
 
 @pytest.mark.parametrize(

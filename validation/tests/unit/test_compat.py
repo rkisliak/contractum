@@ -212,7 +212,8 @@ def test_version_text_accepts_only_plain_version_characters() -> None:
     assert version_text("1 2") is None
     # The display cap is the shared wire cap (CR-02): long CI build metadata is still shown.
     long_build = "1.0.0+build.20261113.sha." + "0123456789abcdef" * 2 + "012345678"
-    assert len(long_build) == 66 and version_text(long_build) == long_build
+    assert len(long_build) == 66
+    assert version_text(long_build) == long_build
     assert version_text("x" * MAX_VERSION_CHARS) == "x" * MAX_VERSION_CHARS
     assert version_text("x" * (MAX_VERSION_CHARS + 1)) is None
     assert version_text(None) is None

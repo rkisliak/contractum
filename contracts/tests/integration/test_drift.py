@@ -126,12 +126,15 @@ async def test_drift_lists_drifted_and_at_risk_contracts_and_counts_compliant_on
             "unparseable": 0,
             "hidden": 0,
         }
-        assert body["total_in_scope"] == 3 and body["next_cursor"] is None
+        assert body["total_in_scope"] == 3
+        assert body["next_cursor"] is None
         by_id = {item["contract_id"]: item for item in body["items"]}
         assert set(by_id) == {w["a"], w["b"]}, "compliant contracts are counted, not listed"
         a, b = by_id[w["a"]], by_id[w["b"]]
-        assert a["status"] == "drifted" and b["status"] == "at_risk"
-        assert a["latest_semver"] == "1.0.0" and a["folder_id"] == w["t1"]
+        assert a["status"] == "drifted"
+        assert b["status"] == "at_risk"
+        assert a["latest_semver"] == "1.0.0"
+        assert a["folder_id"] == w["t1"]
         # A was published while v1 was in warn: its pin says so; v1 is enforced now.
         [pin] = [p for p in a["pinned_rule_sets"] if p["rule_set_id"] == w["rule_set"]]
         assert (pin["version"], pin["mode"], pin["source"]) == (1, "warn", "mandatory")
@@ -144,7 +147,8 @@ async def test_drift_lists_drifted_and_at_risk_contracts_and_counts_compliant_on
         # CR-01: the Policy Manager may not read content, so every pointer is withheld.
         for item in (a, b):
             for failing in item["failing_rules"]:
-                assert failing["pointers"] == [] and failing["pointers_withheld"] is True
+                assert failing["pointers"] == []
+                assert failing["pointers_withheld"] is True
         # Purely informational: one audit row, no notice, no contract or version row changed.
         after = footprint(sql, stack)
         assert after[0]["outbox"] == before[0]["outbox"] + 1
@@ -215,7 +219,8 @@ async def test_an_org_admin_reads_drift_and_a_consumer_or_another_org_gets_404(
         [drifted] = [i for i in allowed.json()["items"] if i["contract_id"] == w["a"]]
         assert drifted["failing_rules"]
         for failing in drifted["failing_rules"]:
-            assert failing["pointers"] == ["/schema/0"] and failing["pointers_withheld"] is False
+            assert failing["pointers"] == ["/schema/0"]
+            assert failing["pointers_withheld"] is False
 
         refused = await stack.client.get(
             DRIFT, params={"folder_id": w["org"]}, headers=bearer(consumer)

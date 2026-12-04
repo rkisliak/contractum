@@ -76,7 +76,8 @@ def test_property_paths_walk_nested_and_item_properties_depth_first() -> None:
     assert by_column["shipping.geo.lat"].steps == ("shipping", "geo", "lat")
     assert by_column["shipping.geo.lat"].depth == 3
     assert by_column["tags[]"].steps == ("tags", None)
-    assert by_column["tags[]"].is_items and by_column["tags[]"].in_list
+    assert by_column["tags[]"].is_items
+    assert by_column["tags[]"].in_list
     assert by_column["lines[].sku"].steps == ("lines", None, "sku")
     assert not by_column["shipping.city"].in_list
     assert not by_column["order_id"].is_items

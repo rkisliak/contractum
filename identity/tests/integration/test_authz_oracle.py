@@ -525,7 +525,8 @@ async def assert_matches_oracle(db_url: str, loaded: Loaded) -> None:
                         assert decision.outcome.value == want_outcome, where
                         if want_outcome == "allow" and permission in PERMISSIONS_UNDER_TEST:
                             assert decision.permissions == held, where
-                            assert decision.folder is not None and decision.folder.id == folder_id
+                            assert decision.folder is not None
+                            assert decision.folder.id == folder_id
                     elif want_outcome == "allow":
                         # A PAT or key the owner's grants allow still may not do this (D-79).
                         with pytest.raises(ProblemError) as refused:
@@ -743,13 +744,17 @@ def test_scope_a_root_consumer_behind_a_blocked_org_is_cut_but_the_admin_is_not(
     loaded = load_scenario(rbac_db, scenario)
     org, team = loaded.folder_ids[1], loaded.folder_ids[3]
     admin = _scope_for(rbac_db, loaded, "fake:u1", "contract:read-published")
-    assert admin.all and admin.excluded_subtrees == frozenset() and not admin.folder_ids
+    assert admin.all
+    assert admin.excluded_subtrees == frozenset()
+    assert not admin.folder_ids
     consumer = _scope_for(rbac_db, loaded, "fake:u2", "contract:read-published")
-    assert consumer.all and consumer.excluded_subtrees == {org}
+    assert consumer.all
+    assert consumer.excluded_subtrees == {org}
     assert not consumer.covers(team, loaded.tree.chain(team))
     assert consumer.covers(loaded.folder_ids[0], loaded.tree.chain(loaded.folder_ids[0]))
     reader = _scope_for(rbac_db, loaded, "fake:u3", "contract:read")
-    assert not reader.all and reader.folder_ids == {team}  # exact expansion, no wire id list
+    assert not reader.all
+    assert reader.folder_ids == {team}
     nothing = _scope_for(rbac_db, loaded, "fake:u1", "folder:list")
     assert nothing.is_empty  # a non-folder permission never yields a scope
 
@@ -768,7 +773,8 @@ def test_scope_a_grant_inside_a_blocked_subtree_is_listed_exactly_next_to_a_root
     scope = _scope_for(rbac_db, loaded, "fake:u1", "folder:read")
     org = loaded.folder_ids[1]
     below = set(loaded.folder_ids[1:])
-    assert scope.all and scope.excluded_subtrees == {org}
+    assert scope.all
+    assert scope.excluded_subtrees == {org}
     assert scope.folder_ids == below  # the org and everything under it, added back exactly
 
 
@@ -840,10 +846,12 @@ def test_data_steward_grants_at_every_folder_kind_equal_the_oracle(rbac_db: str)
 
     ids = loaded.folder_ids
     combined = _scope_for(rbac_db, loaded, "fake:u2", "contract:read")
-    assert not combined.all and combined.folder_ids == {ids[3]}
+    assert not combined.all
+    assert combined.folder_ids == {ids[3]}
     metadata = _scope_for(rbac_db, loaded, "fake:u2", "contract:read-metadata")
     assert metadata.folder_ids == set(ids[1:])
     steward_at_root = _scope_for(rbac_db, loaded, "fake:u1", "glossary:approve")
-    assert steward_at_root.all and steward_at_root.excluded_subtrees == frozenset()
+    assert steward_at_root.all
+    assert steward_at_root.excluded_subtrees == frozenset()
     own = _scope_for(rbac_db, loaded, "fake:u1", "glossary:approve-own")
     assert own.is_empty  # only the Global admin approves its own proposals

@@ -19,7 +19,8 @@ RESPONDER = Path(__file__).resolve().parents[2] / "gateway" / "problem-responder
 
 def _load() -> ModuleType:
     spec = importlib.util.spec_from_file_location("gateway_problem_responder", RESPONDER)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -49,9 +50,12 @@ def _assert_problem(response: httpx.Response, status: int, slug: str) -> dict[st
     assert response.headers["x-content-type-options"] == "nosniff"
     body: dict[str, Any] = response.json()
     assert body["type"] == f"urn:dc:problem:{slug}"
-    assert isinstance(body["title"], str) and body["title"]
-    assert body["status"] == status and isinstance(body["status"], int)
-    assert isinstance(body["detail"], str) and body["detail"]
+    assert isinstance(body["title"], str)
+    assert body["title"]
+    assert body["status"] == status
+    assert isinstance(body["status"], int)
+    assert isinstance(body["detail"], str)
+    assert body["detail"]
     return body
 
 
@@ -128,13 +132,15 @@ async def test_the_body_never_reflects_path_query_or_other_headers(
 async def test_unrouted_path_body_does_not_echo_the_path(client: httpx.AsyncClient) -> None:
     response = await client.get("/internal/v1/events?token=zzz-secret")
     _assert_problem(response, 404, "not-found")
-    assert "internal" not in response.text and "zzz-secret" not in response.text
+    assert "internal" not in response.text
+    assert "zzz-secret" not in response.text
 
 
 def test_responder_depends_on_the_standard_library_only() -> None:
     text = RESPONDER.read_text(encoding="utf-8")
     assert "fastapi" not in text
-    assert "import dc_" not in text and "from dc_" not in text
+    assert "import dc_" not in text
+    assert "from dc_" not in text
 
 
 async def test_an_undashed_uuid_request_id_comes_back_dashed(client: httpx.AsyncClient) -> None:

@@ -83,8 +83,10 @@ async def test_set_read_inherit_stricter_only_and_audit(make_stack: Any) -> None
         answer = await put(stack, chain.org, "matching")
         assert answer.status_code == 200, answer.text
         own = answer.json()["own"]
-        assert own["mode"] == "matching" and own["every_enforce_at"] is None
-        assert own["grace_days"] == 14 and own["revision"] == 1
+        assert own["mode"] == "matching"
+        assert own["every_enforce_at"] is None
+        assert own["grace_days"] == 14
+        assert own["revision"] == 1
         stamped = datetime.fromisoformat(own["matching_enforce_at"])
         assert before + timedelta(days=13) < stamped < before + timedelta(days=15)
 
@@ -105,7 +107,8 @@ async def test_set_read_inherit_stricter_only_and_audit(make_stack: Any) -> None
 
         # re-setting the same mode is a no-op without an event
         again = await put(stack, chain.org, "matching")
-        assert again.status_code == 200 and again.json()["own"]["revision"] == 1
+        assert again.status_code == 200
+        assert again.json()["own"]["revision"] == 1
         # strengthening keeps matching_enforce_at
         stronger = await put(stack, chain.org, "every")
         assert stronger.status_code == 200, stronger.text

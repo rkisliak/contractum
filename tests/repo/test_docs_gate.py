@@ -32,7 +32,8 @@ HOOKS = (ROOT / ".githooks" / "pre-commit", ROOT / ".githooks" / "commit-msg")
 
 def _load(name: str, path: Path) -> ModuleType:
     spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
@@ -240,7 +241,8 @@ def test_trailer_accepted(trailer: str) -> None:
 def test_trailer_refused(trailer: str, why: str) -> None:
     accepted, refusals = gate.trailer_verdict([_message(trailer)])
     assert not accepted
-    assert len(refusals) == 1 and why in refusals[0]
+    assert len(refusals) == 1
+    assert why in refusals[0]
 
 
 def test_trailer_must_be_in_the_last_paragraph() -> None:
@@ -515,7 +517,8 @@ def test_stale_only_mode(scratch_repo: Path, capsys: pytest.CaptureFixture[str])
     out = capsys.readouterr().out
     assert "docs/page.md:3: [stale-claim]" in out
     assert "v1.0.0" in out
-    assert "How to pass" in out and "StaleRelease.yml" in out
+    assert "How to pass" in out
+    assert "StaleRelease.yml" in out
 
 
 def test_commit_msg_mode(scratch_repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

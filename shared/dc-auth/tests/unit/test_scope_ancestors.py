@@ -140,7 +140,8 @@ async def test_the_oracle_fake_answers_the_same_scope_and_ancestors() -> None:
     assert allowed.folder.ancestor_ids == (ROOT, ACME, PAYMENTS, LEDGER)
     assert allowed.folder.organization_id == ACME
     refused = await fake.check(PRINCIPAL, PERMISSION, FRAUD)
-    assert refused.outcome is Outcome.NOT_FOUND and refused.folder is None
+    assert refused.outcome is Outcome.NOT_FOUND
+    assert refused.folder is None
 
 
 async def test_the_oracle_fake_fails_closed_in_an_outage() -> None:

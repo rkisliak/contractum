@@ -149,7 +149,8 @@ async def test_set_warns_then_enforce_now_and_repeating_either_changes_nothing(
         assert rows[0]["after"]["version_no"] == 1
         assert rows[0]["after"]["restored_version_no"] is None
         assert rows[0]["after"]["enforce_at"] is not None
-        assert "condition" not in json.dumps(rows[0]) and "Message" not in json.dumps(rows[0])
+        assert "condition" not in json.dumps(rows[0])
+        assert "Message" not in json.dumps(rows[0])
 
         entry = await view(stack, chain.team, ted, rule_set_id)
         assert entry["mandatory"] is True
@@ -270,7 +271,8 @@ async def test_clear_records_the_enforced_version_and_set_restores_it_at_once(
         assert cleared_events[0]["after"]["enforced_version_no"] == 1
         assert cleared_events[0]["after"]["warn_version_nos"] == [2, 3]
         entry = await view(stack, chain.team, ted, rule_set_id)
-        assert entry["mandatory"] is False and entry["resolved"] == []
+        assert entry["mandatory"] is False
+        assert entry["resolved"] == []
         # A second clear changes nothing.
         assert (await mandate(stack, rule_set_id, pam, False)).status_code == 200
         assert len(events(stack, "ruleset.mandatory_cleared")) == 1
@@ -280,9 +282,12 @@ async def test_clear_records_the_enforced_version_and_set_restores_it_at_once(
         stamps = enforce_at(stack, rule_set_id)
         # v1 is enforced immediately; v2 and v3 start a new grace period.
         now = stack.validation_sql("SELECT now() AS now")[0]["now"]
-        assert stamps[1] is not None and stamps[1] <= now
-        assert stamps[2] is not None and stamps[2] > now
-        assert stamps[3] is not None and stamps[3] > now
+        assert stamps[1] is not None
+        assert stamps[1] <= now
+        assert stamps[2] is not None
+        assert stamps[2] > now
+        assert stamps[3] is not None
+        assert stamps[3] > now
         row = stack.validation_sql(
             "SELECT cleared_enforced_version_no FROM rule_set WHERE id = %s", rule_set_id
         )[0]
@@ -311,7 +316,8 @@ async def test_clearing_when_nothing_was_enforced_makes_the_next_set_a_first_tim
         assert row["cleared_enforced_version_no"] is None
         assert (await mandate(stack, rule_set_id, pam)).status_code == 200
         stamps = enforce_at(stack, rule_set_id)
-        assert stamps[1] is None and stamps[2] is not None
+        assert stamps[1] is None
+        assert stamps[2] is not None
         assert modes(await view(stack, chain.team, ted, rule_set_id)) == [(2, "warn")]
 
 
@@ -364,7 +370,8 @@ async def test_only_a_manager_at_the_rule_set_folder_or_above_can_change_enforce
 
         # Nothing changed: still mandatory with its original date, no clear event.
         entry = await view(stack, chain.team, ted, rule_set_id)
-        assert entry["mandatory"] is True and modes(entry) == [(1, "warn")]
+        assert entry["mandatory"] is True
+        assert modes(entry) == [(1, "warn")]
         assert events(stack, "ruleset.mandatory_cleared") == []
         assert events(stack, "ruleset.enforced_early") == []
 
@@ -382,7 +389,8 @@ async def test_a_block_inheritance_flag_does_not_stop_a_mandatory_set(make_stack
         assert blocked.status_code == 200, blocked.text
         # The team editor keeps its own grant at T and still sees the org set as mandatory.
         entry = await view(stack, chain.team, ted, rule_set_id)
-        assert entry["mandatory"] is True and modes(entry) == [(1, "warn")]
+        assert entry["mandatory"] is True
+        assert modes(entry) == [(1, "warn")]
 
 
 async def test_a_set_held_at_the_folder_itself_applies_and_an_empty_chain_resolves_nothing(
@@ -421,7 +429,8 @@ async def test_an_archived_folder_refuses_mandate_changes_and_still_reads(make_s
         assert response.status_code == 409, response.text
         assert response.json()["type"] == "urn:dc:problem:folder-archived"
         early = await enforce_now(stack, rule_set_id, 1, pam)
-        assert early.status_code == 409 and early.json()["type"].endswith("folder-archived")
+        assert early.status_code == 409
+        assert early.json()["type"].endswith("folder-archived")
         assert (await view(stack, chain.team, ted, rule_set_id))["mandatory"] is True
 
 
@@ -454,7 +463,8 @@ async def test_a_manager_moves_a_warning_version_later_and_to_the_past_and_it_is
         assert past.status_code == 200, past.text
         assert modes(await view(stack, chain.team, ted, rule_set_id)) == [(1, "enforce")]
         stored = enforce_at(stack, rule_set_id)[1]
-        assert stored is not None and datetime.now(UTC) - stored < timedelta(minutes=1)
+        assert stored is not None
+        assert datetime.now(UTC) - stored < timedelta(minutes=1)
         assert len(events(stack, "ruleset.enforcement_rescheduled")) == 2
         assert events(stack, "ruleset.enforcement_rescheduled")[1]["after"]["mode"] == "enforce"
 

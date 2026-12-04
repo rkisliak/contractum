@@ -614,7 +614,8 @@ async def test_no_contracts_connection_is_idle_in_transaction_during_an_attach(
         attached = await attach(stack, contract, global_set, ed)
 
         assert attached.status_code == 201, attached.text
-        assert seen and set(seen) == {0}
+        assert seen
+        assert set(seen) == {0}
 
 
 # -- WR-06: attachments are capped at attach time, not discovered at publish ----------------------

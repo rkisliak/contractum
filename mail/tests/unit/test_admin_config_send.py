@@ -165,7 +165,8 @@ def test_a_stored_setup_resolves_to_the_stored_destination_and_the_opened_passwo
     effective = resolve_effective(
         _settings(smtp_timeout_s=7), _fetched(_stored(mail_key)), PrivateKeyRing(key_dir)
     )
-    assert effective.source == "admin" and effective.provider == "smtp"
+    assert effective.source == "admin"
+    assert effective.provider == "smtp"
     connection = effective.connection
     assert connection is not None
     assert (connection.host, connection.port, connection.tls, connection.username) == (
@@ -235,8 +236,10 @@ def test_a_stored_graph_setup_opens_its_client_secret(
     )
     config = {"revision": 1, "provider": "graph", "graph": graph, "secret": envelope}
     effective = resolve_effective(_settings(), _fetched(config), PrivateKeyRing(key_dir))
-    assert effective.source == "admin" and effective.provider == "graph"
-    assert effective.connection is None and effective.secret == "graph-secret"  # noqa: S105
+    assert effective.source == "admin"
+    assert effective.provider == "graph"
+    assert effective.connection is None
+    assert effective.secret == "graph-secret"
     no_graph = {**config, "graph": None}
     with pytest.raises(EffectiveConfigError):
         resolve_effective(_settings(), _fetched(no_graph), PrivateKeyRing(key_dir))

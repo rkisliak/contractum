@@ -100,7 +100,8 @@ async def test_tls_with_a_matching_name_logs_in_and_delivers_to_the_pinned_addre
     result = await _send(_connection(sink, mode))
     assert result == MailSendOut(accepted=1, refused=0)
     ((sender, rcpts, data),) = sink.messages
-    assert sender == "dc@example.test" and rcpts == ["a@example.test"]
+    assert sender == "dc@example.test"
+    assert rcpts == ["a@example.test"]
     assert b"Subject: subject" in data
     assert sink.peers == ["127.0.0.1"]
     assert NAME not in no_reverse_lookup  # the name was never resolved: the socket is pinned
@@ -304,7 +305,8 @@ async def test_an_admin_host_whose_answer_turned_denied_is_refused_before_any_co
     with pytest.raises(DeliveryFailed) as caught:  # the answer changed before the next send
         await deliver(effective, MESSAGE, _transports())
     assert caught.value.code == "connection-failed"
-    assert len(spy.calls) == 1 and sink.peers == []
+    assert len(spy.calls) == 1
+    assert sink.peers == []
 
 
 async def test_an_admin_host_on_a_port_off_the_list_never_reaches_the_sender(
@@ -316,7 +318,8 @@ async def test_an_admin_host_on_a_port_off_the_list_never_reaches_the_sender(
     effective = EffectiveMailConfig(source="admin", provider="smtp", connection=connection)
     with pytest.raises(DeliveryFailed) as caught:
         await deliver(effective, MESSAGE, _transports())
-    assert caught.value.code == "connection-failed" and spy.calls == []
+    assert caught.value.code == "connection-failed"
+    assert spy.calls == []
 
 
 @pytest.mark.usefixtures("trust_test_ca")

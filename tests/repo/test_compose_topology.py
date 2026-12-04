@@ -128,7 +128,8 @@ def test_no_service_waits_on_another_with_a_fixed_delay(config: dict[str, Any]) 
 @pytest.mark.parametrize("service", LONG_RUNNING_WITH_HEALTHCHECK)
 def test_long_running_services_define_healthchecks(config: dict[str, Any], service: str) -> None:
     healthcheck = _services(config)[service].get("healthcheck")
-    assert healthcheck and healthcheck.get("test"), service
+    assert healthcheck, service
+    assert healthcheck.get("test"), service
 
 
 @pytest.mark.parametrize("service", ["postgres", "nats"])

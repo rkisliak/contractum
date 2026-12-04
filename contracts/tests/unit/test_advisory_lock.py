@@ -118,7 +118,8 @@ async def test_a_failed_release_is_logged_under_the_callers_event_and_not_raised
     conn = _Conn(fail=OSError("reset"))
     with capture_logs() as logs:
         await close_session_lock(cast(Any, conn), "k", "card_notifier_unlock_failed")
-    assert conn.invalidated and conn.closed
+    assert conn.invalidated
+    assert conn.closed
     assert logs == [
         {"event": "card_notifier_unlock_failed", "error": "OSError", "log_level": "warning"}
     ]

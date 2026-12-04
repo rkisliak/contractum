@@ -1054,7 +1054,15 @@ async def test_entra_step_up_path(
         assert started.status_code == 200, started.text
         id_token = await entra_id_token(started.json()["nonce"])
         claims = _unverified_claims(id_token)
-        assert claims.get("oid") == ALICE_OID and "scp" not in claims and "auth_time" in claims, (
+        assert claims.get("oid") == ALICE_OID, (
+            "the mock did not mint Alice's step-up ID token: restart mock-oidc so it reads the"
+            " stepup-alice mapping of infra/mock-oidc/config.json"
+        )
+        assert "scp" not in claims, (
+            "the mock did not mint Alice's step-up ID token: restart mock-oidc so it reads the"
+            " stepup-alice mapping of infra/mock-oidc/config.json"
+        )
+        assert "auth_time" in claims, (
             "the mock did not mint Alice's step-up ID token: restart mock-oidc so it reads the"
             " stepup-alice mapping of infra/mock-oidc/config.json"
         )

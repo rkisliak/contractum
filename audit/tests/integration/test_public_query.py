@@ -242,7 +242,8 @@ async def test_no_token_is_401_problem_and_never_asks_identity(app: Any, asgi_cl
             response = await client.get(EVENTS)
     assert response.status_code == 401
     assert response.headers["content-type"].startswith("application/problem+json")
-    assert not check.called and not folders.called
+    assert not check.called
+    assert not folders.called
 
 
 @pytest.mark.parametrize("failure", ["status", "connect"])

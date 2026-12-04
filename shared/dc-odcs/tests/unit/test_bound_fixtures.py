@@ -97,7 +97,8 @@ def test_each_golden_property_is_the_documented_shape_per_version(item: dict[str
             term["major"],
         )
     # 3.1.0 has no enum and no property synonyms; allowed values become an invalidValues check.
-    assert "enum" not in v31 and "synonyms" not in v31
+    assert "enum" not in v31
+    assert "synonyms" not in v31
     if term["allowed_values"]:
         assert v32["enum"] == [{"value": value} for value in term["allowed_values"]]
         assert v31["quality"] == [

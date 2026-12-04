@@ -178,14 +178,17 @@ def test_the_schema_comes_from_the_table_struct_type_with_nullability(
     loaded = load_dataset(source, table="orders", schema_only=True)
 
     schema = loaded.schema
-    assert schema.field("id").type == pa.int64() and not schema.field("id").nullable
+    assert schema.field("id").type == pa.int64()
+    assert not schema.field("id").nullable
     assert schema.field("amount").type == pa.decimal128(12, 2)
     assert schema.field("created").type == pa.timestamp("us", tz="UTC")
     assert not schema.field("address").type.field("city").nullable
     assert session.opened == ["`main`.`sales`.`orders`"]
-    assert session.statements == [] and session.collected == []
+    assert session.statements == []
+    assert session.collected == []
     assert loaded.location == "databricks:///main/sales.orders"
-    assert loaded.source is not None and loaded.source.columns_from == "Spark table schema"
+    assert loaded.source is not None
+    assert loaded.source.columns_from == "Spark table schema"
 
 
 def test_a_sample_is_one_gate_checked_statement_collected_with_to_arrow(
@@ -215,7 +218,8 @@ def test_a_session_without_to_arrow_collects_through_pandas(
     result = source.read(source.resolve(["orders"]), ["id", "amount"], SampleLimits(10, 10))
 
     assert session.collected == ["toPandas"]
-    assert result.rows_read == 3 and not result.partial
+    assert result.rows_read == 3
+    assert not result.partial
     assert result.table.column("id").to_pylist() == [1, 2, 3]
 
 

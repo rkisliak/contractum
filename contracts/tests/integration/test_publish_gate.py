@@ -683,7 +683,8 @@ async def test_a_consumer_sees_the_pins_of_a_version_in_its_metadata_and_in_the_
         assert [pin["name"] for pin in body["pinned_rule_sets"]] == PLATFORM_PIN_NAMES
         assert body["engine_version"] == row["engine_version"]
         assert body["schema_sha"] == row["schema_sha"]
-        assert body["engine_version"] and body["schema_sha"]
+        assert body["engine_version"]
+        assert body["schema_sha"]
         assert listed.status_code == 200, listed.text
         assert [{k: i[k] for k in PIN_FIELDS} for i in listed.json()["items"]] == [
             {k: body[k] for k in PIN_FIELDS}

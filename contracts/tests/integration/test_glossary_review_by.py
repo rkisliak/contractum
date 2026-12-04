@@ -294,7 +294,8 @@ async def test_the_overdue_list_shows_owners_and_stewards_their_terms_most_overd
         assert alpha["version"] == "1.0"
         assert alpha["folder_id"] == world.folders["acme_team"]
         assert alpha["name"] == "Alpha"
-        assert alpha["last_confirmed_at"] is None and alpha["last_confirmed_by"] is None
+        assert alpha["last_confirmed_at"] is None
+        assert alpha["last_confirmed_by"] is None
 
         # A member of the owner group.
         member_items = await walk(stack, people["member"].token)

@@ -160,7 +160,8 @@ async def test_a_breaking_approval_notifies_only_the_cards_pinned_to_the_previou
         (notice,) = term_notices(stack, sql, bound_card)
         approval = last_approval(stack, sql)
         assert notice["dedupe_key"] == f"event:{approval['event_id']}:term-breaking"
-        assert notice["contract_id"] == first and notice["version_id"] is None
+        assert notice["contract_id"] == first
+        assert notice["version_id"] is None
         assert notice["payload"] == {
             "contract": {"id": first, "odcs_id": odcs_of(stack, sql, first)},
             "term_id": term,

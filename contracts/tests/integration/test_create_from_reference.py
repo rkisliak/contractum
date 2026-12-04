@@ -374,7 +374,8 @@ async def test_copy_of_a_published_version_keeps_the_bytes_and_replaces_only_the
         assert after["origin_contract_id"] == source["contract"]
         assert after["origin_version_id"] == source["v110"]
         assert after["origin_version_state"] == "published"
-        assert "raw_document" not in after and "document" not in after
+        assert "raw_document" not in after
+        assert "document" not in after
         assert len(events) == 2  # the source contract's create and the copy's
 
 

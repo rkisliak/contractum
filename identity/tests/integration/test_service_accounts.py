@@ -253,7 +253,8 @@ async def test_listing_reading_and_renaming_follow_the_owner_s_visibility(
         assert empty.json() == {"items": [], "next_cursor": None}
 
         own = await w.client.get(f"{SERVICE_ACCOUNTS}/{sa_a['id']}", headers=auth(w.oa))
-        assert own.status_code == 200 and own.json()["name"] == "a-bot"
+        assert own.status_code == 200
+        assert own.json()["name"] == "a-bot"
         foreign = await w.client.get(f"{SERVICE_ACCOUNTS}/{sa_b['id']}", headers=auth(w.oa))
         assert foreign.status_code == 404
         unknown = await w.client.get(
@@ -389,7 +390,8 @@ async def test_a_third_active_key_is_refused_and_a_revoked_or_expired_key_frees_
         sa = await create_service_account(w.client, w.admin, w.root, "bot")
         first = await _key(w, sa["id"], "k1")
         second = await _key(w, sa["id"], "k2")
-        assert first.status_code == 201 and second.status_code == 201
+        assert first.status_code == 201
+        assert second.status_code == 201
         third = await _key(w, sa["id"], "k3")
         assert third.status_code == 409, third.text
         assert slug_of(third) == "credential-limit-reached"
@@ -428,13 +430,16 @@ async def test_a_key_expiry_is_mandatory_and_capped(
     async with open_world() as w:
         sa = await create_service_account(w.client, w.admin, w.root, "bot")
         too_far = await _key(w, sa["id"], "k", days=366)
-        assert too_far.status_code == 422 and slug_of(too_far) == "expiry-out-of-range"
+        assert too_far.status_code == 422
+        assert slug_of(too_far) == "expiry-out-of-range"
         past = await _key(w, sa["id"], "k", days=-1)
-        assert past.status_code == 422 and slug_of(past) == "expiry-out-of-range"
+        assert past.status_code == 422
+        assert slug_of(past) == "expiry-out-of-range"
         missing = await w.client.post(
             f"{SERVICE_ACCOUNTS}/{sa['id']}/keys", json={"name": "k"}, headers=auth(w.admin)
         )
-        assert missing.status_code == 422 and slug_of(missing) == "validation-error"
+        assert missing.status_code == 422
+        assert slug_of(missing) == "validation-error"
         assert _live_keys(w, sa["id"]) == 0
 
 
@@ -449,8 +454,10 @@ async def test_listing_keys_flags_expiring_soon_and_shows_last_use_but_no_secret
         assert listed.status_code == 200, listed.text
         items = {i["name"]: i for i in listed.json()["items"]}
         assert set(items) == {"soon", "later"}
-        assert items["soon"]["status"] == "active" and items["soon"]["expiring_soon"] is True
-        assert items["later"]["status"] == "active" and items["later"]["expiring_soon"] is False
+        assert items["soon"]["status"] == "active"
+        assert items["soon"]["expiring_soon"] is True
+        assert items["later"]["status"] == "active"
+        assert items["later"]["expiring_soon"] is False
         for item in items.values():
             assert set(item) == {
                 "id",
@@ -807,7 +814,8 @@ async def test_a_limit_of_one_refuses_the_second_key_with_token_limit_reached(
         refused = await _key(w, sa["id"], "k2")
         assert refused.status_code == 409
         assert slug_of(refused) == "token-limit-reached"
-        assert refused.json()["limit"] == 1 and refused.json()["active_count"] == 1
+        assert refused.json()["limit"] == 1
+        assert refused.json()["active_count"] == 1
         assert _live_keys(w, sa["id"]) == 1
 
 

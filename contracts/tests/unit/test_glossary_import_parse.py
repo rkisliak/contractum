@@ -87,7 +87,9 @@ def test_a_csv_with_bom_quotes_and_lists_parses_into_rows() -> None:
     assert first.synonyms == ("Client ID", "Cust ID")
     assert first.examples == ("C-1", "C-2")
     assert first.pii is True
-    assert first.format is None and first.unit is None and first.allowed_values == ()
+    assert first.format is None
+    assert first.unit is None
+    assert first.allowed_values == ()
     assert first.related_terms == ("Account", "019b2c4d-7e8f-7a1b-9c2d-3e4f5a6b7c8d")
     assert second.pii is False
     assert second.format == "decimal(10;2)"
@@ -164,7 +166,8 @@ def test_header_problems_name_the_column_never_a_cell_value() -> None:
     parsed = csv_parse(
         "owner,pii,classification,logical_type,meaning,name\nana,no,public,string,M,Basket\n"
     )
-    assert parsed.errors == () and parsed.rows[0].data.name == "Basket"
+    assert parsed.errors == ()
+    assert parsed.rows[0].data.name == "Basket"
 
 
 def test_the_row_cap_and_the_cell_size_limit() -> None:

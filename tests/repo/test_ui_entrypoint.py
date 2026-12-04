@@ -224,4 +224,5 @@ def test_every_header_line_in_both_files_carries_always(tmp_path: Path) -> None:
     assert _run(tmp_path, ENTRA).returncode == 0
     for name in ("headers.conf", "headers-bridge.conf"):
         for line in (tmp_path / name).read_text().splitlines():
-            assert line.startswith("add_header ") and line.endswith(" always;"), (name, line)
+            assert line.startswith("add_header "), (name, line)
+            assert line.endswith(" always;"), (name, line)

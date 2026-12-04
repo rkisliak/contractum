@@ -216,7 +216,8 @@ async def test_invalid_names_are_422_and_never_echoed(
         # The whole answer is searched. x, q, h, o, p, r, l, i and n are not hex digits, so neither
         # marker turns up by chance in the random request id.
         echoed = resp.text
-        assert "xq-echo-probe" not in echoed and "line" not in echoed
+        assert "xq-echo-probe" not in echoed
+        assert "line" not in echoed
         assert payload["display_name"].strip() == "" or payload["display_name"] not in echoed
     assert _events(sql, env) == []
 

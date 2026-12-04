@@ -322,7 +322,8 @@ async def test_published_only_reader_sees_the_published_name_and_attribution_not
         reader_one = await stack.client.get(f"{TEMPLATES}/{template_id}", headers=bearer(gr_token))
         reader_list = await listing(stack, gr_token)
         manager_one = await stack.client.get(f"{TEMPLATES}/{template_id}", headers=bearer(pm_token))
-        assert reader_one.status_code == 200 and reader_list.status_code == 200
+        assert reader_one.status_code == 200
+        assert reader_list.status_code == 200
         listed = reader_list.json()["items"][0]
         for body in (reader_one.json(), listed):
             assert body["draft_redacted"] is True

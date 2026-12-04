@@ -288,7 +288,8 @@ async def test_the_about_flags_the_password_and_leaks_nothing_secret(
     async with asgi_client(_app(fake_issuer, settings)) as client:
         response = await client.get(ABOUT, headers=_headers(fake_issuer))
     smtp = response.json()["setting_defaults"]["mail"]["smtp"]
-    assert smtp["password_set"] is True and smtp["username"] == "mailer"
+    assert smtp["password_set"] is True
+    assert smtp["username"] == "mailer"
     for needle in (PASSWORD, "PRIVATE KEY", "BEGIN", "ciphertext"):
         assert needle not in response.text
 

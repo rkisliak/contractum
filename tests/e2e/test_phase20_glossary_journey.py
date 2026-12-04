@@ -770,7 +770,8 @@ async def test_a_steward_checks_and_imports_a_csv_of_proposals(journey: Journey)
 
     checked = _ok(await gw.post(url, content=f"{header}\n{good}\n{bad}\n", headers=headers))
     assert (checked["dry_run"], checked["rows"], checked["ready"]) == (True, 2, 1), checked
-    assert checked["imported"] == 0 and checked["import_id"] is None, checked
+    assert checked["imported"] == 0, checked
+    assert checked["import_id"] is None, checked
     assert checked["term_ids"] == [], checked
     assert [(e["row"], e["field"]) for e in checked["errors"]] == [(2, "owner")], checked
     assert f"nobody-{j.run}" not in json.dumps(checked)

@@ -29,7 +29,8 @@ INTERNAL_ID = re.compile(r"\bD-(?:[A-Z]+-)*\d+\b|\b[A-Z]{2,}-\d{2,}\b|\b\d{6}-[a
 @pytest.fixture(scope="module")
 def gen() -> ModuleType:
     spec = importlib.util.spec_from_file_location("gen_http_reference_under_test", GENERATOR)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

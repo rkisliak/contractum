@@ -187,6 +187,8 @@ def test_an_ip_literal_never_matches_an_entry_even_an_equal_one() -> None:
 
 def test_the_port_list_is_a_closed_list() -> None:
     assert DEFAULT_SMTP_PORTS == (25, 465, 587, 2525)
-    assert smtp_port_allowed(587) is True and smtp_port_allowed(1025) is False
-    assert smtp_port_allowed(2525, DEFAULT_SMTP_PORTS) and not smtp_port_allowed(2524)
+    assert smtp_port_allowed(587) is True
+    assert smtp_port_allowed(1025) is False
+    assert smtp_port_allowed(2525, DEFAULT_SMTP_PORTS)
+    assert not smtp_port_allowed(2524)
     assert smtp_port_allowed(1025, [1025]) is True

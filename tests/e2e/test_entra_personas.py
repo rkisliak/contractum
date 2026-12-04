@@ -80,7 +80,8 @@ def _claims(persona: str) -> dict[str, Any]:
         if last is not None and last.status_code == 200:
             break
         time.sleep(1.0)
-    assert last is not None and last.status_code == 200, f"no token for persona {persona}"
+    assert last is not None, f"no token for persona {persona}"
+    assert last.status_code == 200, f"no token for persona {persona}"
     decoded: dict[str, Any] = jwt.decode(
         last.json()["access_token"], options={"verify_signature": False}
     )
@@ -189,7 +190,8 @@ async def test_the_spa_persona_completes_authorization_code_pkce_and_identity_ac
     assert f"{location.scheme}://{location.netloc}{location.path}" == REDIRECT_URI
     query = parse_qs(location.query)
     assert query["state"] == [state]
-    assert query["code"] and query["code"][0]
+    assert query["code"]
+    assert query["code"][0]
 
     exchange = await gateway.post(
         "/entra/token",
@@ -204,7 +206,8 @@ async def test_the_spa_persona_completes_authorization_code_pkce_and_identity_ac
     )
     assert exchange.status_code == 200, exchange.text
     body = exchange.json()
-    assert body["access_token"] and body["id_token"]
+    assert body["access_token"]
+    assert body["id_token"]
 
     claims: dict[str, Any] = jwt.decode(body["access_token"], options={"verify_signature": False})
     assert claims["iss"] == _expected_issuer()

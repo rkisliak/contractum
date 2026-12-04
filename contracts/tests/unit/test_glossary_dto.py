@@ -122,7 +122,8 @@ def test_the_content_digest_is_stable_and_covers_every_field() -> None:
     digests = {
         TermContent(**{**base.__dict__, key: value}).digest() for key, value in changed.items()
     }
-    assert len(digests) == len(changed) and base.digest() not in digests
+    assert len(digests) == len(changed)
+    assert base.digest() not in digests
 
 
 def test_the_stable_url_names_the_major_only() -> None:

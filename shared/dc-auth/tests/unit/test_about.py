@@ -80,7 +80,8 @@ async def test_a_callable_default_is_evaluated_on_every_request_with_the_running
         second = await client.get(ABOUT, headers=headers)
     assert first.json()["setting_defaults"] == {"mail": {"key_ids": ["aa"]}}
     assert second.json()["setting_defaults"] == {"mail": {"key_ids": ["aa", "bb"]}}
-    assert len(calls) == 2 and all(call is app for call in calls)
+    assert len(calls) == 2
+    assert all(call is app for call in calls)
 
 
 async def test_a_caller_without_settings_read_gets_no_build_info(

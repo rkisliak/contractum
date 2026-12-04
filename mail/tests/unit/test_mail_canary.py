@@ -207,7 +207,8 @@ async def test_the_canary_is_not_printed_or_logged_through_the_standard_library_
 
 def test_the_helper_needles_cover_the_usual_encodings() -> None:
     needles = _needles("canary-mail-x")
-    assert needles[0] == "canary-mail-x" and len(set(needles)) >= 3
+    assert needles[0] == "canary-mail-x"
+    assert len(set(needles)) >= 3
     envelope = seal(
         rsa.generate_private_key(public_exponent=65537, key_size=3072).public_key(),
         "smtp_password",

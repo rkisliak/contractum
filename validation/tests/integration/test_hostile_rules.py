@@ -403,7 +403,8 @@ async def test_a_catastrophic_regex_publishes_and_answers_within_the_budget_at_e
         saved = await stack.put_draft(
             rule_set_id, json.dumps({"rules": [rule]}), '"r0"', token=pam, content_type="text/yaml"
         )
-        assert saved.status_code == 200 and saved.json()["check"]["ok"] is True, saved.text
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["check"]["ok"] is True, saved.text
         published = await stack.publish(rule_set_id, saved.headers["ETag"], token=pam)
         assert published.status_code == 201, published.text
         mandated = await stack.client.put(

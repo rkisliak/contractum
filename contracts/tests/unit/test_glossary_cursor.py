@@ -168,7 +168,8 @@ def test_an_organization_list_adds_and_overrides_short_forms() -> None:
 def test_a_key_never_outgrows_the_index() -> None:
     # U+FDFA expands to 18 characters under NFKC: 120 of them would give a key of about 2280.
     rows = build_term_keys(version("\ufdfa" * 120, ["--"]), {}, organization_id=None)
-    assert rows and all(0 < len(row.key) <= MAX_KEY_CHARS for row in rows)
+    assert rows
+    assert all(0 < len(row.key) <= MAX_KEY_CHARS for row in rows)
     assert all(row.key == row.key.strip() for row in rows)
     # A synonym with no letter or number has no key.
     assert [row.kind for row in rows] == ["name"]

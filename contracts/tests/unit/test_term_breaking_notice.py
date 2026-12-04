@@ -204,7 +204,8 @@ def test_a_digest_payload_carries_identifiers_majors_and_semver_only() -> None:
     ((_, _, payload),) = plan_term_notices(rows, term_id=uuid.UUID(TERM), new_major=2)
     assert set(payload) == {"contract", "term_id", "old_major", "new_major", "contracts", "more"}
     assert set(payload["contracts"][0]) == {"contract_id", "odcs_id", "versions"}
-    assert "name" not in json.dumps(payload) and "meaning" not in json.dumps(payload)
+    assert "name" not in json.dumps(payload)
+    assert "meaning" not in json.dumps(payload)
 
 
 async def test_1200_cards_are_written_in_three_statements_of_at_most_500() -> None:

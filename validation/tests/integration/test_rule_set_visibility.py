@@ -245,7 +245,8 @@ async def test_an_empty_folder_lists_nothing_and_platform_sets_come_first(
         assert names(listed) == ["Structural", "Aardvark"]
         platform = listed.json()["items"][0]
         assert platform["scope"] == "platform"
-        assert platform["folder_id"] is None and platform["folder_kind"] is None
+        assert platform["folder_id"] is None
+        assert platform["folder_kind"] is None
         one = await stack.get(f"{url}/{platform_id}", token=pam)
         assert one.status_code == 200, one.text
 

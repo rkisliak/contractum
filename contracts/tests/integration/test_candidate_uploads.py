@@ -98,7 +98,8 @@ async def test_a_steward_checks_then_stores_a_catalog_file_and_replaces_its_tabl
         stored = await upload(stack, chain.team, steward, GOLDEN.read_bytes(), dry_run=False)
         assert stored.status_code == 201, stored.text
         result = stored.json()
-        assert result["added"] == 7 and result["upload_id"]
+        assert result["added"] == 7
+        assert result["upload_id"]
         assert detector._wake.is_set()  # the detector runs its next pass now
         rows = sql(
             stack.contracts_db_url,
@@ -113,7 +114,8 @@ async def test_a_steward_checks_then_stores_a_catalog_file_and_replaces_its_tabl
         assert (email["key"], email["type_family"]) == ("email", "string")
         assert email["physical_type"] == "varchar(320)"
         # Only names and types are kept: no comment, no nullability, no type guess.
-        assert email["description"] is None and email["logical_type"] is None
+        assert email["description"] is None
+        assert email["logical_type"] is None
         assert "Primary contact email" not in json.dumps([str(r) for r in rows])
         dirty = sql(
             stack.contracts_db_url,
@@ -140,7 +142,8 @@ async def test_a_steward_checks_then_stores_a_catalog_file_and_replaces_its_tabl
             "replaced",
             "tables",
         }
-        assert event["after"]["rows"] == 7 and event["after"]["tables"] == 2
+        assert event["after"]["rows"] == 7
+        assert event["after"]["tables"] == 2
         assert "customer" not in json.dumps(event["after"])
 
         # A newer upload of one table replaces only that table's columns of this folder.

@@ -108,7 +108,8 @@ def test_the_worker_process_announces_itself_and_answers_a_job_with_markers() ->
         text=True,
     )
     try:
-        assert proc.stdin is not None and proc.stdout is not None
+        assert proc.stdin is not None
+        assert proc.stdout is not None
         ready = WorkerReady.model_validate_json(proc.stdout.readline())
         assert ready.engine_version == engine_version()
         assert ready.dsl_version == "cel-2"

@@ -358,7 +358,8 @@ def test_a_missing_table_names_the_grants(open_source: Callable[..., Opened]) ->
         source.resolve(["invoices"])
 
     assert caught.value.code == "not-found"
-    assert "USAGE" in (caught.value.hint or "") and "SELECT" in (caught.value.hint or "")
+    assert "USAGE" in (caught.value.hint or "")
+    assert "SELECT" in (caught.value.hint or "")
 
 
 _HOSTILE = [

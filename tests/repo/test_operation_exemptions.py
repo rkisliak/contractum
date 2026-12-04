@@ -55,7 +55,8 @@ API04_AREAS = (
 
 def _load_merge() -> ModuleType:
     spec = importlib.util.spec_from_file_location("gateway_api_docs_merge", MERGE)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -158,6 +159,7 @@ def test_every_exemption_is_a_merged_operation_with_a_reason(
         assert isinstance(reason, str), operation_id
         text = reason.strip()
         assert text, f"{operation_id}: empty reason"
-        assert len(text.split()) >= 4 and text.endswith("."), (
+        assert len(text.split()) >= 4, (
             f"{operation_id}: the reason must be a sentence, got {reason!r}"
         )
+        assert text.endswith("."), f"{operation_id}: the reason must be a sentence, got {reason!r}"

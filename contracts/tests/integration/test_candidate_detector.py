@@ -137,7 +137,8 @@ async def test_the_batch_budget_and_the_watermark(make_stack: MakeStack, sql: Sq
         )
         assert await det.scan_once() == 1
         after = evidence(stack, sql, first)
-        assert len(after) == 2 and before.isdisjoint({row["id"] for row in after})
+        assert len(after) == 2
+        assert before.isdisjoint({row["id"] for row in after})
 
         # A deleted contract loses its evidence and its partition is grouped again.
         await det.detect_once()

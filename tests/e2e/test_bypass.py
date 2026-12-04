@@ -168,12 +168,15 @@ async def test_a_non_admin_gets_an_empty_page_from_list_and_search_and_403_from_
     headers = {"Authorization": f"Bearer {non_admin_token}"}
     empty = {"items": [], "next_cursor": None}
     folders = await internal("identity").get(FOLDERS, headers=headers)
-    assert folders.status_code == 200 and folders.json() == empty
+    assert folders.status_code == 200
+    assert folders.json() == empty
     contracts = internal("contracts")
     listed = await contracts.get(CONTRACTS, headers=headers)
-    assert listed.status_code == 200 and listed.json() == empty
+    assert listed.status_code == 200
+    assert listed.json() == empty
     searched = await contracts.get(CONTRACTS, params={"q": "Bypass"}, headers=headers)
-    assert searched.status_code == 200 and searched.json() == empty
+    assert searched.status_code == 200
+    assert searched.json() == empty
     # The audit read is not a list of the caller's own data: it stays admin-only.
     _assert_problem(
         await internal("audit").get(EVENTS, headers=headers), 403, "urn:dc:problem:forbidden"

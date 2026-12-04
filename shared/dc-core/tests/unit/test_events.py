@@ -113,7 +113,8 @@ def test_build_envelope_round_trips_through_json_with_strings_for_uuids_and_date
 
 def test_encode_envelope_is_compact_utf8() -> None:
     raw = encode_envelope(build_envelope(_row(after={"name": "Zoë"}), service="probe"))
-    assert b", " not in raw and b": " not in raw
+    assert b", " not in raw
+    assert b": " not in raw
     assert "Zoë".encode() in raw
 
 

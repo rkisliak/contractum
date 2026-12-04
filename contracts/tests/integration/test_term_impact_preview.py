@@ -255,6 +255,8 @@ async def test_paging_visits_every_visible_candidate_once(make_stack: MakeStack)
                 empty = await impact_page(
                     session, found, version, current, FolderScope(all=False), None, 2
                 )
-            assert empty.bound == [] and empty.new_matches == [] and empty.next_cursor is None
+            assert empty.bound == []
+            assert empty.new_matches == []
+            assert empty.next_cursor is None
         finally:
             await engine.dispose()

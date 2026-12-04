@@ -186,7 +186,8 @@ def test_a_long_source_line_keeps_its_last_field_and_stays_bounded() -> None:
         ).splitlines()
         if row.startswith("- **Source:**")
     )
-    assert len(line) < MAX_SOURCE + 20 and line.endswith("...")
+    assert len(line) < MAX_SOURCE + 20
+    assert line.endswith("...")
 
 
 def test_markdown_lists_meanings_and_what_a_failing_column_should_mean() -> None:
@@ -213,7 +214,9 @@ def test_markdown_meanings_are_escaped_and_bounded() -> None:
 def test_free_text_makes_no_link_image_or_mention() -> None:
     text = markdown._free("![x](https://evil.test/p) [go](www.evil.test) @someone")
     # Every bracket and bang is escaped, so no link or image syntax is left.
-    assert text.count("[") == text.count("\\[") and text.count("]") == text.count("\\]")
+    assert text.count("[") == text.count("\\[")
+    assert text.count("]") == text.count("\\]")
     assert text.count("!") == text.count("\\!")
-    assert "https://" not in text and "www." not in text
+    assert "https://" not in text
+    assert "www." not in text
     assert "@someone" not in text

@@ -130,7 +130,8 @@ async def test_me_and_capabilities_answer_for_a_jwt_a_read_only_pat_and_a_key(
         me = await gateway.get(ME, headers=admin)
         assert me.status_code == 200, me.text
         assert me.json()["principal_id"].startswith("local:")
-        assert me.json()["via"] == "jwt" and me.json()["interactive"] is True
+        assert me.json()["via"] == "jwt"
+        assert me.json()["interactive"] is True
         at_root = await gateway.get(CAPABILITIES, params={"folder_id": root["id"]}, headers=admin)
         at_org = await gateway.get(CAPABILITIES, params={"folder_id": org["id"]}, headers=admin)
         global_caps = await gateway.get(CAPABILITIES, headers=admin)
@@ -148,7 +149,8 @@ async def test_me_and_capabilities_answer_for_a_jwt_a_read_only_pat_and_a_key(
         pat_global = await gateway.get(CAPABILITIES, headers=pat)
         for response in (pat_me, pat_org, pat_global):
             assert response.status_code == 200, response.text
-        assert pat_me.json()["via"] == "pat" and pat_me.json()["read_only"] is True
+        assert pat_me.json()["via"] == "pat"
+        assert pat_me.json()["read_only"] is True
         assert pat_me.json()["principal_id"] == me.json()["principal_id"]
         assert pat_me.json()["principal_type"] == "user"
         for body in (pat_org.json(), pat_global.json(), pat_me.json()):
@@ -167,7 +169,8 @@ async def test_me_and_capabilities_answer_for_a_jwt_a_read_only_pat_and_a_key(
         for response in (sa_me, sa_org, sa_global):
             assert response.status_code == 200, response.text
         assert sa_me.json()["principal_type"] == "service_account"
-        assert sa_me.json()["via"] == "key" and sa_me.json()["interactive"] is False
+        assert sa_me.json()["via"] == "key"
+        assert sa_me.json()["interactive"] is False
         assert sa_me.json()["principal_id"] == account["principal_id"]
         assert sa_org.json()["roles"] == ["org_admin"]
         assert "folder:read" in sa_org.json()["permissions"]

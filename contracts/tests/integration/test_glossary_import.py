@@ -177,7 +177,8 @@ async def test_a_steward_checks_a_file_then_imports_it_as_proposals_with_one_eve
             "imported": 0,
             "errors": [],
         }
-        assert answer["import_id"] is None and answer["term_ids"] == []
+        assert answer["import_id"] is None
+        assert answer["term_ids"] == []
         assert {
             "row": 3,
             "similar_term_id": customer["id"],
@@ -232,7 +233,8 @@ async def test_a_steward_checks_a_file_then_imports_it_as_proposals_with_one_eve
             3,
         )
         term_ids = result["term_ids"]
-        assert len(term_ids) == 3 and result["errors"] == []
+        assert len(term_ids) == 3
+        assert result["errors"] == []
         terms, versions, events = counts(stack, sql)
         assert (terms, versions, events) == (before[0] + 3, before[1] + 3, before[2] + 1)
 
@@ -258,7 +260,8 @@ async def test_a_steward_checks_a_file_then_imports_it_as_proposals_with_one_eve
             assert row["proposed_by"] == steward_id
             assert (row["owner_type"], row["owner_id"]) == ("local_group", payments)
         basket, customer_ids, order = rows  # ordered by name
-        assert basket["pii"] is True and basket["synonyms"] == ["Cart Line", "Basket Row"]
+        assert basket["pii"] is True
+        assert basket["synonyms"] == ["Cart Line", "Basket Row"]
         assert basket["related"] == [customer["id"]] == order["related"]
         assert customer_ids["related"] == []
 
@@ -387,7 +390,8 @@ async def test_the_import_event_lists_at_most_200_term_ids(make_stack: MakeStack
         )
         assert imported.status_code == 201, imported.text
         result = imported.json()
-        assert result["imported"] == 201 and len(result["term_ids"]) == 201
+        assert result["imported"] == 201
+        assert len(result["term_ids"]) == 201
         event = sql(
             stack.contracts_db_url,
             "SELECT after FROM outbox WHERE aggregate_id = %s",

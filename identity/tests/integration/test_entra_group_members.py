@@ -25,7 +25,8 @@ def _load_registration_helpers() -> Any:
         return sys.modules[name]
     path = Path(__file__).with_name("test_entra_registrations.py")
     spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)

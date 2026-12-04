@@ -194,7 +194,8 @@ async def test_only_visible_terms_of_the_chain_appear_at_most_five(make_stack: M
             )
         rows = await items(stack, reader, "account code", chain.org)
         assert len(rows) == 5
-        assert rows[0]["id"] == exact and rows[0]["reason"] == "same_name"
+        assert rows[0]["id"] == exact
+        assert rows[0]["reason"] == "same_name"
         assert all(row["reason"] == "similar_to" for row in rows[1:])
 
 

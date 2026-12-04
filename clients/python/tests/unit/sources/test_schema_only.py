@@ -249,7 +249,8 @@ def test_load_dataset_returns_an_empty_table_with_the_schema(tmp_path: Path) -> 
     from_path = load_dataset(path, schema_only=True)
     from_object = load_dataset(ARROW_SCHEMA, schema_only=True)
 
-    assert from_path.schema_only and from_object.schema_only
+    assert from_path.schema_only
+    assert from_object.schema_only
     assert from_path.table.num_rows == 0
     assert from_path.schema.names == ARROW_SCHEMA.names[: len(from_path.schema.names)]
     assert from_object.kind == "arrow"

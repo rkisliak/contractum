@@ -43,7 +43,8 @@ def test_an_always_true_rules_fail_fixture_is_reported_as_misbehaving(kit: Kit) 
     [problem] = report.rules[0].problems
     assert problem.code == "fixture_misbehaved"
     assert (problem.fixture_kind, problem.fixture_index) == ("fail", 0)
-    assert problem.detail is not None and "pass" in problem.detail
+    assert problem.detail is not None
+    assert "pass" in problem.detail
     assert problem.error_code is None
 
 
@@ -91,12 +92,14 @@ def test_compile_problems_are_named_and_hide_nothing_else(kit: Kit) -> None:
     assert kit.codes(not_bool) == ["not_boolean"]
     # author feedback is present and bounded
     [problem] = syntax.rules[0].problems
-    assert problem.detail is not None and len(problem.detail) <= 300
+    assert problem.detail is not None
+    assert len(problem.detail) <= 300
 
 
 def test_set_level_problems_are_reported_apart_from_rules(kit: Kit) -> None:
     empty = kit.check(kit.content())
-    assert not empty.ok and [p.code for p in empty.rule_set_problems] == ["empty_rule_set"]
+    assert not empty.ok
+    assert [p.code for p in empty.rule_set_problems] == ["empty_rule_set"]
 
     many = [kit.rule(key=f"r{i}", passing=[], failing=[]) for i in range(201)]
     over = static_problems(kit.content(*many), Limits())
@@ -146,11 +149,13 @@ def test_the_same_document_as_pass_and_fail_always_misbehaves_once(kit: Kit) -> 
     doc = kit.table("id", "name")
     report = kit.check(kit.content(kit.rule(passing=[doc], failing=[doc])))
     [problem] = report.rules[0].problems
-    assert problem.code == "fixture_misbehaved" and problem.fixture_kind == "fail"
+    assert problem.code == "fixture_misbehaved"
+    assert problem.fixture_kind == "fail"
     doc = kit.table("id", "id")
     report = kit.check(kit.content(kit.rule(passing=[doc], failing=[doc])))
     [problem] = report.rules[0].problems
-    assert problem.code == "fixture_misbehaved" and problem.fixture_kind == "pass"
+    assert problem.code == "fixture_misbehaved"
+    assert problem.fixture_kind == "pass"
 
 
 def test_five_fixtures_of_a_kind_are_accepted_and_six_are_too_many(kit: Kit) -> None:
@@ -277,7 +282,8 @@ def test_unit_ids_are_stable_and_a_missing_answer_fails_the_rule_closed(kit: Kit
     assert [u.id for u in units] == list(range(len(units)))
     assert [u.kind for u in units] == ["compile", "fixture", "fixture", "probe"]
     report = assemble_check(content, [], {})  # the sandbox returned nothing at all
-    assert not report.ok and not report.rules[0].ok
+    assert not report.ok
+    assert not report.rules[0].ok
 
 
 def test_a_compile_unit_that_errored_fails_the_rule_once_with_its_error_code(kit: Kit) -> None:

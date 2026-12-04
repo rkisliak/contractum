@@ -361,7 +361,8 @@ async def test_an_identical_save_releases_the_rule_set_lock_before_the_advisory_
 
         assert whole.status_code == 200, whole.text
         assert one.status_code == 200, one.text
-        assert whole.headers["ETag"] == etag and one.headers["ETag"] == etag  # both were no-ops
+        assert whole.headers["ETag"] == etag
+        assert one.headers["ETag"] == etag
         assert whole.json()["check"]["ok"] is True
         assert probes == [(0, True), (0, True)]
 

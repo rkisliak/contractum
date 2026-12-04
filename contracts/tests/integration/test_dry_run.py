@@ -148,15 +148,19 @@ async def test_a_policy_manager_dry_runs_a_draft_and_sees_which_team_contract_wo
         by_id = {item["contract_id"]: item for item in body["items"]}
         assert set(by_id) == {w["a"], w["b"]}
         a, b = by_id[w["a"]], by_id[w["b"]]
-        assert a["would_block"] is True and b["would_block"] is False
-        assert a["folder_id"] == w["t1"] and b["folder_id"] == w["t2"]
-        assert a["latest_semver"] == "1.0.0" and a["name"] == "Orders"
+        assert a["would_block"] is True
+        assert b["would_block"] is False
+        assert a["folder_id"] == w["t1"]
+        assert b["folder_id"] == w["t2"]
+        assert a["latest_semver"] == "1.0.0"
+        assert a["name"] == "Orders"
         assert a["counts"] == {"fail": 1, "error": 0, "warn": 0}
         [failing] = a["failing_rules"]
         assert failing["rule_key"] == "no-legacy"
         assert failing["message"] == "No legacy property."
         # CR-01: a Policy Manager holds no contract:read, so where the rule matched is withheld.
-        assert failing["pointers"] == [] and failing["pointers_total"] == 0
+        assert failing["pointers"] == []
+        assert failing["pointers_total"] == 0
         assert failing["pointers_withheld"] is True
         assert b["failing_rules"] == []
         # Only metadata, outcomes, rule keys, messages and pointers: never document fields.
@@ -228,11 +232,14 @@ async def test_pointers_are_returned_only_where_the_caller_holds_contract_read(
         assert response.status_code == 200, response.text
         by_id = {item["contract_id"]: item for item in response.json()["items"]}
         [readable] = by_id[w["a"]]["failing_rules"]
-        assert readable["pointers"] == ["/schema/0"] and readable["pointers_total"] == 1
+        assert readable["pointers"] == ["/schema/0"]
+        assert readable["pointers_total"] == 1
         assert readable["pointers_withheld"] is False
         [withheld] = by_id[c]["failing_rules"]
-        assert withheld["rule_key"] == "no-legacy" and by_id[c]["would_block"] is True
-        assert withheld["pointers"] == [] and withheld["pointers_withheld"] is True
+        assert withheld["rule_key"] == "no-legacy"
+        assert by_id[c]["would_block"] is True
+        assert withheld["pointers"] == []
+        assert withheld["pointers_withheld"] is True
 
 
 class NoContentScope:
@@ -368,7 +375,8 @@ async def test_exactly_a_page_is_one_page_and_one_more_is_a_second_page_of_one(
         body = {"rule_set_id": w["rule_set"], "version": "draft"}
 
         [only] = await walk(stack, w["pm"], **body)
-        assert len(only["items"]) == 2 and only["next_cursor"] is None
+        assert len(only["items"]) == 2
+        assert only["next_cursor"] is None
         assert only["total_in_scope"] == 2
 
         c = await published(stack, w["t2"], "id", "other")
@@ -580,7 +588,8 @@ async def test_bodies_too_large_or_invalid_are_refused_before_any_contract_query
             refused = await dry_run(stack, pm, **bad)
             assert refused.status_code == 422, (bad, refused.text)
             assert refused.json()["type"] == "urn:dc:problem:validation-error"
-            assert "latest" not in refused.text and "not-a-uuid" not in refused.text
+            assert "latest" not in refused.text
+            assert "not-a-uuid" not in refused.text
 
         bad_cursor = await dry_run(stack, pm, rule_set_id=rs, version="draft", cursor="nope")
         assert bad_cursor.status_code == 422, bad_cursor.text

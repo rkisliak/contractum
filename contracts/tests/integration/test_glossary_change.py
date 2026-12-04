@@ -199,8 +199,10 @@ async def test_a_change_is_classified_and_numbered_from_the_current_approved_ver
         assert body["current_version"]["id"] == first_id
         assert body["current_version"]["meaning"] == MEANING
         proposal = body["proposal"]
-        assert proposal["version"] == "1.1" and proposal["state"] == "proposed"
-        assert proposal["computed_change"] == "minor" and proposal["change_type"] == "minor"
+        assert proposal["version"] == "1.1"
+        assert proposal["state"] == "proposed"
+        assert proposal["computed_change"] == "minor"
+        assert proposal["change_type"] == "minor"
         assert proposal["reason_codes"] == ["meaning_changed"]
         assert proposal["classification_lowered"] is False
         assert proposal["stable_url"] is None
@@ -218,7 +220,8 @@ async def test_a_change_is_classified_and_numbered_from_the_current_approved_ver
 
         # While it is pending the stable address still answers the approved version.
         pinned = await get(stack, f"/terms/{term_id}/versions/1", editor)
-        assert pinned.json()["version"] == "1.0" and pinned.json()["meaning"] == MEANING
+        assert pinned.json()["version"] == "1.0"
+        assert pinned.json()["meaning"] == MEANING
         assert (await get(stack, f"/terms/{term_id}", steward)).json()["proposal"]["id"] == (
             proposal["id"]
         )
@@ -248,7 +251,8 @@ async def test_a_change_is_classified_and_numbered_from_the_current_approved_ver
             "1.1"
         )
         old = await get(stack, f"/terms/{term_id}/versions/1.0", editor)
-        assert old.json()["state"] == "superseded" and old.json()["meaning"] == MEANING
+        assert old.json()["state"] == "superseded"
+        assert old.json()["meaning"] == MEANING
         approve_event = outbox(stack, sql)[-1]
         assert approve_event["action"] == "glossary_term.version_approved"
         assert approve_event["after"]["current_version_id"] == proposal["id"]
@@ -283,7 +287,8 @@ async def test_a_change_is_classified_and_numbered_from_the_current_approved_ver
         )
         assert typed_change.status_code == 201, typed_change.text
         breaking = typed_change.json()["proposal"]
-        assert breaking["version"] == "3.0" and breaking["computed_change"] == "breaking"
+        assert breaking["version"] == "3.0"
+        assert breaking["computed_change"] == "breaking"
         events_before = len(outbox(stack, sql))
         rows_before = version_rows(stack, sql, term_id)
         assert_problem(
@@ -569,7 +574,8 @@ async def test_only_a_global_admin_approves_a_lower_classification_always_flagge
         approved = await post(stack, f"/proposals/{proposal['id']}/approve", stack.admin_token)
         assert approved.status_code == 200, approved.text
         current = approved.json()["current_version"]
-        assert current["version"] == "2.0" and current["classification"] == "internal"
+        assert current["version"] == "2.0"
+        assert current["classification"] == "internal"
         assert current["classification_lowered"] is True
         assert current["self_approved"] is False
         row = sql(

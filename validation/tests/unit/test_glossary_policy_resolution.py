@@ -44,7 +44,8 @@ def row(
 def test_no_rows_means_both_levels_are_inactive() -> None:
     policy = resolve_glossary_policy([], NOW)
     assert policy == NO_POLICY
-    assert policy.matching == INACTIVE and policy.every == INACTIVE
+    assert policy.matching == INACTIVE
+    assert policy.every == INACTIVE
     assert not policy.active
     assert effective_mode(policy) is None
 
@@ -54,11 +55,13 @@ def test_matching_at_the_org_and_every_at_the_team_are_both_active() -> None:
     policy = resolve_glossary_policy(
         [row(ORG, "matching", t1, grace=7), row(TEAM, "every", t2, t2, grace=10)], NOW
     )
-    assert policy.matching.active and policy.matching.enforced
+    assert policy.matching.active
+    assert policy.matching.enforced
     assert policy.matching.enforce_at == t1
     assert policy.matching.grace_days == 7
     assert policy.matching.source_folder_id == ORG
-    assert policy.every.active and not policy.every.enforced
+    assert policy.every.active
+    assert not policy.every.enforced
     assert policy.every.enforce_at == t2
     assert policy.every.grace_days == 10
     assert policy.every.source_folder_id == TEAM
@@ -70,9 +73,11 @@ def test_the_earliest_enforce_at_per_level_decides() -> None:
     policy = resolve_glossary_policy(
         [row(ORG, "every", late, late, grace=3), row(TEAM, "every", early, early, grace=5)], NOW
     )
-    assert policy.every.enforce_at == early and policy.every.enforced
+    assert policy.every.enforce_at == early
+    assert policy.every.enforced
     assert policy.every.source_folder_id == TEAM
-    assert policy.matching.enforce_at == early and policy.matching.grace_days == 5
+    assert policy.matching.enforce_at == early
+    assert policy.matching.grace_days == 5
 
 
 def test_a_weaker_child_row_never_lowers_the_effective_level() -> None:
@@ -80,7 +85,8 @@ def test_a_weaker_child_row_never_lowers_the_effective_level() -> None:
     policy = resolve_glossary_policy(
         [row(ORG, "every", at, at), row(TEAM, "matching", NOW + timedelta(days=30))], NOW
     )
-    assert policy.every.active and policy.every.enforced
+    assert policy.every.active
+    assert policy.every.enforced
     assert policy.matching.enforce_at == at
     assert effective_mode(policy) == "every"
 
@@ -88,7 +94,8 @@ def test_a_weaker_child_row_never_lowers_the_effective_level() -> None:
 def test_a_level_is_enforced_exactly_at_its_time() -> None:
     assert resolve_glossary_policy([row(ORG, "matching", NOW)], NOW).matching.enforced
     later = resolve_glossary_policy([row(ORG, "matching", NOW + timedelta(microseconds=1))], NOW)
-    assert later.matching.active and not later.matching.enforced
+    assert later.matching.active
+    assert not later.matching.enforced
     assert effective_mode(later) == "matching"
 
 

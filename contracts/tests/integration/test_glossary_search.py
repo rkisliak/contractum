@@ -201,7 +201,8 @@ async def test_search_finds_names_with_typos_synonyms_abbreviations_and_meanings
         assert client[0]["matched"] == {"kind": "synonym", "value": "Client"}
         # The meaning, through the English text search ("customers" is "customer").
         by_meaning = {i["id"]: i for i in (await page(stack, reader, q="customers"))["items"]}
-        assert holder["id"] in by_meaning and customer["id"] in by_meaning
+        assert holder["id"] in by_meaning
+        assert customer["id"] in by_meaning
         assert by_meaning[holder["id"]]["matched"] is None
         # Nothing similar is nothing.
         assert await names(stack, reader, q="zzzzqqqq") == []
@@ -219,13 +220,16 @@ async def test_search_finds_names_with_typos_synonyms_abbreviations_and_meanings
         # The list item: the head version's summary with a meaning preview.
         order = next(i for i in (await page(stack, reader))["items"] if i["name"] == "Order Date")
         assert order["meaning_preview"] == LONG_MEANING[:200]
-        assert order["state"] == "approved" and order["overdue"] is False
-        assert order["folder_id"] == chain.team and order["logical_type"] == "string"
+        assert order["state"] == "approved"
+        assert order["overdue"] is False
+        assert order["folder_id"] == chain.team
+        assert order["logical_type"] == "string"
         assert order["organization_id"] == chain.org
         # A company-wide term at ROOT has no Organization: a reader knows it by that alone.
         await create(stack, stack.root_id, term_body("Region Code", owner))
         region = next(i for i in (await page(stack, reader))["items"] if i["name"] == "Region Code")
-        assert region["folder_id"] == stack.root_id and region["organization_id"] is None
+        assert region["folder_id"] == stack.root_id
+        assert region["organization_id"] is None
         assert set(order) == {
             "id",
             "name",
@@ -250,7 +254,8 @@ async def test_search_finds_names_with_typos_synonyms_abbreviations_and_meanings
             customer["id"],
         )
         overdue = (await page(stack, reader, q="cust id"))["items"][0]
-        assert overdue["overdue"] is True and overdue["review_by"] == yesterday.isoformat()
+        assert overdue["overdue"] is True
+        assert overdue["review_by"] == yesterday.isoformat()
 
 
 async def test_filters_letters_and_trimming(make_stack: MakeStack, sql: Sql) -> None:
@@ -372,7 +377,8 @@ async def test_pages_neither_repeat_nor_skip_rows_across_inserts(make_stack: Mak
 
         for params in ({}, {"q": "date"}):
             first = await page(stack, reader, limit=2, **params)
-            assert len(first["items"]) == 2 and first["next_cursor"]
+            assert len(first["items"]) == 2
+            assert first["next_cursor"]
             cursor = first["next_cursor"]
             prefix = "r:" if params else "n:"
             decoded = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()

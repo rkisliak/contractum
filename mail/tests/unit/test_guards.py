@@ -165,6 +165,8 @@ async def test_a_refusal_names_neither_the_host_nor_an_address(
         with pytest.raises(DeliveryFailed) as caught:
             await _resolve(secret_host, resolver)
         text = repr(caught.value) + str(caught.value) + repr(caught.value.__cause__)
-        assert secret_host not in text and "169.254" not in text
+        assert secret_host not in text
+        assert "169.254" not in text
         assert caught.value.__context__ is None or caught.value.__suppress_context__
-    assert secret_host not in caplog.text and "169.254" not in caplog.text
+    assert secret_host not in caplog.text
+    assert "169.254" not in caplog.text

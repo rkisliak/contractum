@@ -150,9 +150,11 @@ async def test_paging_and_bad_cursors(make_stack: MakeStack) -> None:
         await detect(stack)
 
         first = await listing(stack, stack.admin_token, limit=2)
-        assert len(first["items"]) == 2 and first["next_cursor"]
+        assert len(first["items"]) == 2
+        assert first["next_cursor"]
         rest = await listing(stack, stack.admin_token, limit=2, cursor=first["next_cursor"])
-        assert len(rest["items"]) == 1 and rest["next_cursor"] is None
+        assert len(rest["items"]) == 1
+        assert rest["next_cursor"] is None
         ids = [i["id"] for i in first["items"] + rest["items"]]
         assert ids == sorted(ids)
 

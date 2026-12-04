@@ -149,7 +149,8 @@ async def test_an_editor_sees_a_superseded_major_and_a_deprecated_term(
         calm = await stack.client.get(
             f"{CONTRACTS}/contracts/{untouched}/glossary-updates", headers=bearer(editor)
         )
-        assert calm.status_code == 200 and calm.json()["updates"] == []
+        assert calm.status_code == 200
+        assert calm.json()["updates"] == []
 
         listed = await home(stack, editor)
         assert [item["contract_id"] for item in listed] == [contract]

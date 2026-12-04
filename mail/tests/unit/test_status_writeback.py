@@ -127,7 +127,8 @@ async def test_a_failing_status_route_changes_nothing_and_is_logged_by_class_onl
     await reporter.stop()
     reasons = [e["reason"] for e in logs if e["event"] == "mail_status_failed"]
     assert reasons == ["ConnectError", "status-503"]
-    assert "secret-host" not in repr(logs) and "bearer-canary" not in repr(logs)
+    assert "secret-host" not in repr(logs)
+    assert "bearer-canary" not in repr(logs)
 
 
 async def test_report_returns_at_once_while_the_route_is_slow() -> None:
@@ -225,7 +226,8 @@ async def test_a_send_reports_its_outcome_to_identity_with_the_callers_bearer(
         FakeSmtp.refuse_passwords = frozenset({"pw-1"})
         failed = await client.post(SEND, json=BODY, headers=headers)
         await app.state.status_reporter.join()
-    assert ok.status_code == 200 and failed.status_code == 503
+    assert ok.status_code == 200
+    assert failed.status_code == 503
     assert _posts(identity) == [
         (headers["Authorization"], "accepted"),
         (headers["Authorization"], "credentials-rejected"),

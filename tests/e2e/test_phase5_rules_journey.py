@@ -310,7 +310,8 @@ async def test_the_phase_goal_mandatory_and_attached_rules_gate_publishing_throu
         assert advisory["status"] == "completed", advisory
         warned = _findings(advisory, "no-marker-props")
         assert len(warned) == 1, advisory
-        assert warned[0]["mode"] == "warn" and warned[0]["blocking"] is False, warned
+        assert warned[0]["mode"] == "warn", warned
+        assert warned[0]["blocking"] is False, warned
         assert warned[0]["rule_set"]["name"] == naming_name, warned
         assert advisory["summary"]["publishable"] is True, advisory
 
@@ -320,7 +321,8 @@ async def test_the_phase_goal_mandatory_and_attached_rules_gate_publishing_throu
         meta_1 = await _metadata(gateway, ed, contract_id, "1.0.0")
         assert meta_1["validation_run_id"], meta_1
         warn_pin = _pin(meta_1, naming_name)
-        assert warn_pin["version"] == 1 and warn_pin["mode"] == "warn", warn_pin
+        assert warn_pin["version"] == 1, warn_pin
+        assert warn_pin["mode"] == "warn", warn_pin
         assert warn_pin["source"] == "mandatory", warn_pin
 
         # --- the Policy Manager moves the warn date (any date, audited), then enforces now ---
@@ -350,7 +352,8 @@ async def test_the_phase_goal_mandatory_and_attached_rules_gate_publishing_throu
         assert saved_2.status_code == 200, saved_2.text
         draft_2 = saved_2.json()["draft"]
         blocking_now = _findings(saved_2.json()["validation"], "no-marker-props")
-        assert blocking_now[0]["mode"] == "enforce" and blocking_now[0]["blocking"] is True
+        assert blocking_now[0]["mode"] == "enforce"
+        assert blocking_now[0]["blocking"] is True
         refused = await _publish(gateway, ed, contract_id, draft_2)
         report = _blocked(refused)  # contract-validation-failed
         finding = _findings(report, "no-marker-props")[0]
@@ -360,7 +363,8 @@ async def test_the_phase_goal_mandatory_and_attached_rules_gate_publishing_throu
         assert finding["rule_set"]["folder_kind"] == "root", finding
         assert finding["rule_set"]["folder_id"] == root_id, finding
         assert finding["location"]["pointer"] == "/schema/0/properties/0", finding
-        assert finding["source"] == "mandatory" and finding["mode"] == "enforce", finding
+        assert finding["source"] == "mandatory", finding
+        assert finding["mode"] == "enforce", finding
 
         # --- the editor fixes the contract; publish succeeds with the pinned versions ---------
         fixed_2 = await _save(
@@ -373,9 +377,11 @@ async def test_the_phase_goal_mandatory_and_attached_rules_gate_publishing_throu
         assert published_2.json()["semver"] == "1.1.0"
         meta_2 = await _metadata(gateway, ed, contract_id, "1.1.0")
         enforce_pin = _pin(meta_2, naming_name)
-        assert enforce_pin["version"] == 1 and enforce_pin["mode"] == "enforce", enforce_pin
+        assert enforce_pin["version"] == 1, enforce_pin
+        assert enforce_pin["mode"] == "enforce", enforce_pin
         platform_pin = _pin(meta_2, "odcs-structural")
-        assert platform_pin["version"] == 1 and platform_pin["scope"] == "platform", platform_pin
+        assert platform_pin["version"] == 1, platform_pin
+        assert platform_pin["scope"] == "platform", platform_pin
         assert platform_pin["mode"] == "enforce", platform_pin
 
         # --- the editor attaches a ROOT rule set with an error rule ---------------------------
@@ -426,7 +432,8 @@ async def test_the_phase_goal_mandatory_and_attached_rules_gate_publishing_throu
         assert published_3.status_code == 201, published_3.text
         meta_3 = await _metadata(gateway, ed, contract_id, "1.2.0")
         extras_pin = _pin(meta_3, extras_name)
-        assert extras_pin["source"] == "explicit" and extras_pin["version"] == 1, extras_pin
+        assert extras_pin["source"] == "explicit", extras_pin
+        assert extras_pin["version"] == 1, extras_pin
         assert _pin(meta_3, naming_name)["mode"] == "enforce"
 
         # --- on-demand validation: an upload (reader) and the stored draft (Policy Manager) ---

@@ -100,7 +100,8 @@ async def test_login_stores_the_summary_and_the_access_jti_never_the_raw_agent(
         jti = jwt.decode(body["access_token"], options={"verify_signature": False})["jti"]
         assert row["access_jti"] == jti
         dump = str(sql(s.env.db_url, "SELECT * FROM refresh_tokens"))
-        assert "Mozilla" not in dump and "AppleWebKit" not in dump
+        assert "Mozilla" not in dump
+        assert "AppleWebKit" not in dump
 
 
 async def test_refresh_copies_the_summary_and_stores_the_new_access_jti(

@@ -204,7 +204,8 @@ async def test_a_related_terms_change_is_minor_and_the_pending_change_is_shown_t
         body = term_body("Order", editor_id)
         order = await approved(stack, chain.team, editor, steward, body)
         order_id = order["id"]
-        assert order["related"] == [] and order["pending_proposal"] is None
+        assert order["related"] == []
+        assert order["pending_proposal"] is None
 
         # Nobody sees a pending change yet.
         for token in (editor, steward, reader):
@@ -217,7 +218,8 @@ async def test_a_related_terms_change_is_minor_and_the_pending_change_is_shown_t
         assert check["provisional_version"] == "1.1"
         proposed = await ok(post(stack, f"/terms/{order_id}/proposals", editor, change), 201)
         version = proposed["proposal"]
-        assert version["computed_change"] == "minor" and version["version"] == "1.1"
+        assert version["computed_change"] == "minor"
+        assert version["version"] == "1.1"
         # The answer shows the approved version's related terms (none yet).
         assert proposed["related"] == []
 
@@ -231,7 +233,8 @@ async def test_a_related_terms_change_is_minor_and_the_pending_change_is_shown_t
                 "proposed_at": version["proposed_at"],
             }
         read = await ok(get(stack, f"/terms/{order_id}", reader))
-        assert read["pending_proposal"] is None and read["proposal"] is None
+        assert read["pending_proposal"] is None
+        assert read["proposal"] is None
 
         approved_change = await ok(post(stack, f"/proposals/{version['id']}/approve", steward))
         assert approved_change["current_version"]["version"] == "1.1"

@@ -304,10 +304,12 @@ def test_every_version_in_a_warn_window_is_reported_and_nothing_else(
         enforced = enforced_version_no(rule_set, NOW)
         assert [e.version_no for e in enforce] == ([] if enforced is None else [enforced])
         for entry in enforce:
-            assert entry.enforce_at is not None and entry.enforce_at <= NOW
+            assert entry.enforce_at is not None
+            assert entry.enforce_at <= NOW
         floor = enforced if enforced is not None else 0
         for entry in warn:
-            assert entry.enforce_at is not None and entry.enforce_at > NOW
+            assert entry.enforce_at is not None
+            assert entry.enforce_at > NOW
             assert entry.version_no > floor
         expected_warn = {
             v.version_no
@@ -356,7 +358,8 @@ def test_clear_then_set_never_lowers_the_enforced_version(
     enforce = [e for e in entries if e.mode == "enforce"]
     assert len(enforce) == 1
     assert enforce[0].version_no >= enforced
-    assert enforce[0].enforce_at is not None and enforce[0].enforce_at <= reset_at
+    assert enforce[0].enforce_at is not None
+    assert enforce[0].enforce_at <= reset_at
     newer = {v.version_no for v in versions if v.version_no > enforced}
     assert {e.version_no for e in entries if e.mode == "warn"} == newer
     # Governance never drops while the new grace runs, and older versions stay out.

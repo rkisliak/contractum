@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Combined SDK coverage, the single definition used locally and by the sonarqube job (D-48).
+# Combined SDK coverage, the single definition used locally and by the sdk-coverage job of ci.yml (D-48).
 #
 # The SDK coverage figure is the unit, the integration and the live runs measured together and
 # combined: code that only the integration tests reach (the HTTP transport against the real

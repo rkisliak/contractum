@@ -241,7 +241,16 @@ def test_the_workflow_triggers_are_unchanged() -> None:
 
 def test_the_job_sets_in_the_workflow_match_the_script() -> None:
     jobs = _jobs()
-    assert set(jobs) == cc.ALWAYS_JOBS | cc.CODE_JOBS | cc.DOCS_ONLY_JOBS | {"ci-ok"}
+    ci_ok_jobs = cc.ALWAYS_JOBS | cc.CODE_JOBS | cc.DOCS_ONLY_JOBS
+    assert set(jobs) == ci_ok_jobs | cc.OWN_CHECK_JOBS | {"ci-ok"}
+    # sonarqube fails, rather than skips, when a job that measures coverage did not succeed.
+    sonar = jobs["sonarqube"]
+    assert sonar["if"].startswith("always() && ")
+    assert set(sonar["needs"]) == {"changes", "python-unit", "python-integration", "ui"} | {
+        "sdk-coverage"
+    }
+    assert "needs.*.result" in sonar["steps"][0]["env"]["RESULTS"]
+    assert sonar["steps"][0]["run"].count("success") == len(sonar["needs"])
 
 
 def test_the_changes_job_diffs_the_full_history_without_a_third_party_action() -> None:

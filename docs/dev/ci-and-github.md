@@ -31,8 +31,8 @@ These jobs use the automatic `GITHUB_TOKEN`:
 
 | Workflow | Trigger | Jobs | What it checks or publishes |
 |----------|---------|------|-----------------------------|
-| Continuous Integration (`ci.yml`) | pull request, push to `main`, manual | `changes`, `docs-repo-tests`, `python-lint`, `python-unit`, `python-integration`, `ui`, `docker-build (<image>)`, `ci-ok` | The jobs of `scripts/ci.sh` without the end-to-end step. Lock check, ruff, mypy and import rules; unit tests; integration tests on the runner's Docker, in three parallel groups (`contracts`, `identity` and the rest); the UI static checks (`pnpm ci:static`). Every image builds and none is pushed. A docs-only change skips the code jobs (see [The docs-only skip](#the-docs-only-skip)). `ci-ok` is the single combined result |
-| Security (`security.yml`) | pull request, push to `main`, daily 04:23 UTC, manual | `trivy-fs-report`, `trivy-fs-gate`, `trivy-image (<image>)`, `trivy-image-ok`, `dependency-review`, `codeql (<language>)`, `gitleaks`, `pip-audit`, `pnpm-audit`, `sonarqube` | The scanners in [Security scanners](#security-scanners). `dependency-review` runs on pull requests only. `sonarqube` runs when `SONAR_ENABLED` is `true` |
+| Continuous Integration (`ci.yml`) | pull request, push to `main`, manual | `changes`, `docs-repo-tests`, `python-lint`, `python-unit`, `python-integration`, `ui`, `docker-build (<image>)`, `ci-ok`, `sdk-coverage`, `sonarqube` | The jobs of `scripts/ci.sh` without the end-to-end step. Lock check, ruff, mypy and import rules; unit tests; integration tests on the runner's Docker, in three parallel groups (`contracts`, `identity` and the rest); the UI checks with coverage floors (`pnpm ci:full`). `sdk-coverage` and `sonarqube` run when `SONAR_ENABLED` is `true`: `sonarqube` scans with the coverage the test jobs measured. Every image builds and none is pushed. A docs-only change skips the code jobs (see [The docs-only skip](#the-docs-only-skip)). `ci-ok` is the single combined result |
+| Security (`security.yml`) | pull request, push to `main`, daily 04:23 UTC, manual | `trivy-fs-report`, `trivy-fs-gate`, `trivy-image (<image>)`, `trivy-image-ok`, `dependency-review`, `codeql (<language>)`, `gitleaks`, `pip-audit`, `pnpm-audit` | The scanners in [Security scanners](#security-scanners). `dependency-review` runs on pull requests only. |
 | E2E Nightly (`e2e-nightly.yml`) | nightly 01:41 UTC, manual (input `full`), called by Release | `gate`, `checks`, `ui-static`, `ui-e2e (<part>)`, `py-e2e`, `operation-coverage` | `CI_E2E=1 bash scripts/ci.sh`, or the full gate when `full` is ticked. Each part of the script (`CI_PART`) is its own parallel job (see [Run the nightly end-to-end tests](#run-the-nightly-end-to-end-tests)) |
 | DAST Nightly (`dast-nightly.yml`) | nightly 03:17 UTC, manual, called by Release | `gate`, `dast` | Starts the Compose test stack, then runs Schemathesis over the merged OpenAPI document and OWASP ZAP (baseline and API scan). Fails on a Schemathesis failure or a High alert that is not ignored |
 | SDK (`sdk.yml`) | pull request and push to `main` that touch `clients/python/**`, `ui/openapi/**`, `docs/user/reference/**`, `docs/user/sdk-cli.md` or the workflow; nightly 02:47 UTC; manual | `sdk-lint`, `sdk-unit (python <version>)`, `sdk-os (<os>)`, `sdk-lowest`, `sdk-latest`, `sdk-extras`, `sdk-extra-only (<extra>, python <version>)`, `sdk-unit-coverage`, `sdk-integration`, `sdk-live (python <version>)`, `sdk-package`, `sdk-ok` | The SDK and CLI in `clients/python`. See [The SDK jobs](#the-sdk-jobs) |
@@ -390,7 +390,7 @@ Two environment variables turn a quiet skip into a failure:
 
 On Linux, mssql-python ships its own ODBC driver but needs three system libraries when it
 connects. These jobs install them first: `sdk-live`, `sdk-integration`, the `sqlserver` jobs of
-`sdk-extra-only` and the SDK coverage step of the `sonarqube` job.
+`sdk-extra-only` and the `sdk-coverage` job of `ci.yml`.
 
 ```sh
 sudo apt-get install -y --no-install-recommends libltdl7 libkrb5-3 libgssapi-krb5-2
@@ -413,9 +413,9 @@ script or a profile that the product uses.
 
 | Name | Kind | Used by | Effect |
 |------|------|---------|--------|
-| `SONAR_ENABLED` | variable | `security.yml` `sonarqube` | `true` turns the SonarQube Cloud job on. Unset: the job is skipped |
-| `SONAR_ORGANIZATION`, `SONAR_PROJECT_KEY` | variables | `security.yml` `sonarqube` | The SonarQube Cloud organization and project keys |
-| `SONAR_TOKEN` | secret | `security.yml` `sonarqube` | The SonarQube Cloud token. The only repository secret any workflow reads |
+| `SONAR_ENABLED` | variable | `ci.yml` `sonarqube` | `true` turns the SonarQube Cloud job on. Unset: the job is skipped |
+| `SONAR_ORGANIZATION`, `SONAR_PROJECT_KEY` | variables | `ci.yml` `sonarqube` | The SonarQube Cloud organization and project keys |
+| `SONAR_TOKEN` | secret | `ci.yml` `sonarqube` | The SonarQube Cloud token. The only repository secret any workflow reads |
 | `DOCS_PAGES_ENABLED` | variable | `docs.yml` `pages-deploy` | `true` deploys the docs site to GitHub Pages on every push to `main` and on a manual run of `docs` on `main` |
 
 ### Set up the docs site on GitHub Pages
@@ -563,7 +563,7 @@ action wraps a scanner.
 | gitleaks | Secrets in the full git history | `security.yml`, `gitleaks` | fails on any finding | code scanning, category `gitleaks` (redacted) |
 | pip-audit | Known vulnerabilities in the locked Python dependencies. The server workspace `uv.lock` and the `clients/python/uv.lock` of the `contractum` package, with all its optional extras, are audited separately | `security.yml`, `pip-audit` | fails on any vulnerability not in `.pip-audit-ignore` | job log |
 | pnpm audit | Known vulnerabilities in the UI production dependencies | `security.yml`, `pnpm-audit` | fails on high or critical | job log |
-| SonarQube Cloud | Code quality, security hotspots, coverage | `security.yml`, `sonarqube`, **only when `SONAR_ENABLED` is `true`** | the SonarQube Cloud quality gate on new code; the job waits for it and fails with it | SonarQube Cloud |
+| SonarQube Cloud | Code quality, security hotspots, coverage | `ci.yml`, `sonarqube`, **only when `SONAR_ENABLED` is `true`** | the SonarQube Cloud quality gate on new code; the job waits for it and fails with it | SonarQube Cloud |
 | Schemathesis | Every operation of the merged OpenAPI document, fuzzed as the Global admin: server errors and response conformance | `dast-nightly.yml`, `dast` | fails on any failing check | `schemathesis.log` in the artifact |
 | OWASP ZAP baseline | Passive scan of the UI | `dast-nightly.yml`, `dast` | `scripts/zap_gate.py`: any High alert not ignored | `zap-baseline.html` and `.json` in the artifact |
 | OWASP ZAP API scan | Active scan of the merged OpenAPI document with the admin token | `dast-nightly.yml`, `dast` | same | `zap-api.html` and `.json` in the artifact |
@@ -758,8 +758,8 @@ a repository:
    secret `SONAR_TOKEN` in **Settings > Secrets and variables > Actions > Secrets**.
 4. On the same page, under **Variables**, add `SONAR_ORGANIZATION` (the organization key) and
    `SONAR_PROJECT_KEY` (the project key).
-5. Set the repository variable `SONAR_ENABLED` to `true`. The job then runs on pull requests (not
-   from forks), on `main` and nightly. Check the first run: the coverage paths in
+5. Set the repository variable `SONAR_ENABLED` to `true`. The jobs `sdk-coverage` and `sonarqube` then run on pull requests (not
+   from forks) and on `main`, except for docs-only changes. Check the first run: the coverage paths in
    `sonar-project.properties` must resolve to source files, or the coverage column stays empty.
 6. Add `sonarqube` as a required status check in the `main` ruleset.
 7. Add `SONAR_TOKEN` under **Settings > Secrets and variables > Dependabot** too. Dependabot pull
@@ -769,7 +769,7 @@ The job reads `SONAR_TOKEN` and no other secret. Until step 5, every run skips t
 
 ### Coverage reports for SonarQube
 
-The job produces three coverage reports before the scan, and a local scan needs the same files
+CI produces three coverage reports before the scan, and a local scan needs the same files
 first. None of them is committed.
 
 - **Server (Python):** run the unit and integration tests under coverage, from the repository

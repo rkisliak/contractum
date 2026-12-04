@@ -3,8 +3,8 @@
 # not through wrapper actions. Code scanning gets Trivy and gitleaks results (SARIF), CodeQL runs
 # as advanced setup, and dependency review checks the dependency changes of every pull request.
 # pip-audit (PyPA, against the uv lock) and `pnpm audit` (ui, production, high) gate known
-# vulnerable dependencies. The sonarqube job is prepared but inactive until the repository
-# variable SONAR_ENABLED is 'true'. The nightly DAST (Schemathesis and OWASP ZAP) lives in
+# vulnerable dependencies. The sonarqube job runs when the repository variable
+# SONAR_ENABLED is 'true'. The nightly DAST (Schemathesis and OWASP ZAP) lives in
 # dast-nightly.yml. Ignore lists and how to run each tool locally: docs/dev/ci-and-github.md.
 name: Security
 
@@ -95,8 +95,9 @@ jobs:
       - name: Trivy filesystem gate (fixable CRITICAL/HIGH vulnerabilities and secrets)
         run: trivy fs --scanners vuln,secret --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile .trivyignore --format table .
 
-  # Report only. Unfixed OS CVEs are ignored as noise nobody can act on, and the secret scanner
-  # proves that no secret is baked into an image. The builds reuse the gha cache scopes of ci.yml.
+  # Reports every finding to code scanning, then fails on a fixable CRITICAL or HIGH one or a
+  # secret. Unfixed OS CVEs are ignored as noise nobody can act on, and the secret scanner proves
+  # that no secret is baked into an image. The builds reuse the gha cache scopes of ci.yml.
   trivy-image:
     name: trivy-image (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -188,6 +189,26 @@ jobs:
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image-${{ matrix.name }}
+      - name: Trivy image gate (fixable CRITICAL/HIGH vulnerabilities and secrets)
+        env:
+          IMAGE: contractum-ci/${{ matrix.name }}:scan
+        run: trivy image --scanners vuln,secret --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile .trivyignore --format table "$IMAGE"
+
+  # The one required check for all image scans, so the ruleset does not name every image.
+  trivy-image-ok:
+    name: trivy-image-ok
+    needs: [trivy-image]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every image scan passed
+        env:
+          RESULT: ${{ needs.trivy-image.result }}
+        run: |
+          echo "trivy-image: $RESULT"
+          [ "$RESULT" = "success" ]
 
   dependency-review:
     name: dependency-review
@@ -417,3 +438,4 @@ jobs:
           args: >
             -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
             -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+            -Dsonar.qualitygate.wait=true

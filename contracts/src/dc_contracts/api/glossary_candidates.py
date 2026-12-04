@@ -254,6 +254,10 @@ async def get_glossary_candidate(
 
 def _detail_out(detail: candidates.CandidateDetail) -> GlossaryCandidateOut:
     meaning = (detail.meaning_name, detail.meaning_definition, detail.meaning_logical_type)
+    # The fixed meaning and the links are curators' working notes: a term not yet approved
+    # must not show to someone who only reads a column's contract.
+    if not detail.can_act:
+        meaning = (None, None, None)
     return GlossaryCandidateOut.model_validate(
         {
             **asdict(detail.summary),
@@ -263,8 +267,8 @@ def _detail_out(detail: candidates.CandidateDetail) -> GlossaryCandidateOut:
                 if meaning == (None, None, None)
                 else {"name": meaning[0], "definition": meaning[1], "logical_type": meaning[2]}
             ),
-            "merged_into_id": detail.merged_into_id,
-            "term_id": detail.term_id,
+            "merged_into_id": detail.merged_into_id if detail.can_act else None,
+            "term_id": detail.term_id if detail.can_act else None,
             "can_act": detail.can_act,
         }
     )
@@ -409,6 +413,8 @@ def _partition_facts(request: Request) -> tuple[candidates.CandidateScopes, tupl
     facts = current_decision(request).folder
     if facts is None:
         raise not_found()
+    if facts.archived:
+        raise _archived()
     scopes: candidates.CandidateScopes = request.state.candidate_scopes
     return scopes, facts.ancestor_ids
 
@@ -425,7 +431,10 @@ async def _answer(
 _ACTION_RESPONSES: dict[int | str, dict[str, object]] = {
     403: {"description": "The caller sees the candidate but may not curate its Organization"},
     404: {"description": "Candidate not found, or not visible to the caller"},
-    409: {"description": "The candidate was dismissed, merged or promoted already"},
+    409: {
+        "description": "The candidate was dismissed, merged or promoted already, or the "
+        "Organization folder is archived"
+    },
     503: {"description": "Authorization is temporarily unavailable"},
 }
 

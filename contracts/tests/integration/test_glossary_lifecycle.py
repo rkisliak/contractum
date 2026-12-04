@@ -569,3 +569,44 @@ async def test_every_write_lands_once_with_its_own_action(make_stack: MakeStack,
             assert str(event["aggregate_id"]) == term["id"]
             assert [str(f) for f in event["scope_path"]][-1] == chain.team
             assert_no_content(event)
+
+
+async def test_writes_never_confirm_a_proposal_the_caller_may_not_see(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        editor, editor_id = stack.token("editor")
+        reader, reader_id = stack.token("reader")
+        steward, steward_id = stack.token("steward")
+        stack.grant_sql(editor_id, "team_editor", chain.team)
+        stack.grant_sql(reader_id, "team_reader", chain.team)
+        stack.grant_sql(steward_id, "data_steward", chain.org)
+        base = term_body("Hidden ID", editor_id)
+        pending = await proposed_term(stack, chain.team, editor, base)
+        released = await approved_term(
+            stack, chain.team, editor, steward, term_body("Seen ID", editor_id)
+        )
+        change = await post(
+            stack,
+            f"/terms/{released['id']}/proposals",
+            editor,
+            term_body("Seen ID", editor_id, unit="x"),
+        )
+        assert change.status_code == 201, change.text
+
+        assert (await get(stack, f"/terms/{pending['id']}", reader)).status_code == 404
+        hidden: list[tuple[str, dict[str, Any] | None]] = [
+            (f"/terms/{pending['id']}/proposals", base),
+            (f"/terms/{pending['id']}/change-check", base),
+            (f"/proposals/{pending['proposal']['id']}/withdraw", None),
+            (f"/proposals/{change.json()['proposal']['id']}/withdraw", None),
+        ]
+        for path, body in hidden:
+            assert_problem(await post(stack, path, reader, body), 404, "not-found")
+        # A term the reader does see still answers 403 to a write.
+        assert_problem(
+            await post(stack, f"/terms/{released['id']}/change-check", reader, base),
+            403,
+            "forbidden",
+        )

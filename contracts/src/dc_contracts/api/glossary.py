@@ -59,7 +59,14 @@ from typing import Annotated, Literal
 
 from dc_auth.authorizer import AuthorizerUnavailable, FolderFacts, GranteeAuthorizer, Outcome
 from dc_auth.authz_wire import PrincipalRef
-from dc_auth.deps import UnitOfWorkDep, current_decision, recorded_refusal, require
+from dc_auth.deps import (
+    UnitOfWorkDep,
+    authenticate,
+    current_decision,
+    recorded_refusal,
+    require,
+)
+from dc_auth.principal import Principal
 from dc_core.app import read_session
 from dc_core.body import read_body_capped
 from dc_core.policy import PolicyRouter
@@ -149,14 +156,12 @@ from dc_contracts.glossary.service import (
     not_found,
     plan_change,
     precheck_change,
-    proposal_folder,
     propose_change,
     propose_term,
     refuse_visible_name_conflict,
     reject_proposal,
     resolve_version_ref,
     stable_url,
-    term_folder,
     term_not_approved,
     utc_today,
     visible_related_terms,
@@ -1052,6 +1057,52 @@ async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
     return folder_id
 
 
+# --- route target resolvers ---------------------------------------------------------------------
+
+
+async def term_folder(
+    term_id: uuid.UUID,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+    _principal: Annotated[Principal, Depends(authenticate)],
+) -> uuid.UUID:
+    """Route target resolver: the folder that holds the term.
+
+    An unknown term and one the caller may not see are the same 404, answered before the policy
+    asks for the write permission, so its 403 never confirms a hidden id.
+    """
+    term, _ = await _visible_term(request, session, term_id)
+    return term.folder_id
+
+
+async def proposal_folder(
+    version_id: uuid.UUID,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(read_session)],
+    _principal: Annotated[Principal, Depends(authenticate)],
+) -> uuid.UUID:
+    """Route target resolver: the folder of the term a version belongs to.
+
+    As :func:`term_folder`; a version that was never released also needs ``glossary:read``.
+    """
+    row = (
+        await session.execute(
+            select(GlossaryTerm, GlossaryTermVersion.state)
+            .join(GlossaryTermVersion, GlossaryTermVersion.term_id == GlossaryTerm.id)
+            .where(GlossaryTermVersion.id == version_id)
+        )
+    ).one_or_none()
+    if row is None:
+        raise not_found()
+    term, version_state = row
+    scopes = await load_term_scopes(request)
+    if version_state not in RELEASED_VERSION_STATES and not can_read_proposals(term, scopes):
+        raise await recorded_refusal(request, READ, term.folder_id)
+    if not is_term_visible(term, scopes):
+        raise await recorded_refusal(request, decisive_permission(term), term.folder_id)
+    return term.folder_id
+
+
 @router.post(
     "/folders/{folder_id}/terms",
     summary="Propose a glossary term",
@@ -1928,7 +1979,10 @@ async def confirm_glossary_term(
         actor_id=uow.actor.id,
         review_by=body.review_by if body is not None else None,
         today=utc_today(),
+        owned_version_id=term.current_version_id if owns else None,
     )
+    # The version as it is under the lock: an approval may have replaced the one read above.
+    current = await load_version(session, confirmed.current_version_id)
     await uow.commit()
     return await _term_answer(uow.session, _Scopes(request, scopes), confirmed, current, None)
 

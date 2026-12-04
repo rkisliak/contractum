@@ -706,6 +706,8 @@ POST /api/v1/glossary/terms/{term_id}/confirm
 - A Data Steward or Global admin who is not the owner needs an interactive sign-in (403
   `interactive-session-required`). A read-only personal access token never confirms.
 - Only an approved term can be confirmed (409 `term-not-approved`).
+- If you may confirm only as the owner and an approval changes the term at the same moment, the
+  answer is 403 `forbidden`. Open the term again.
 
 ### Your proposals and their outcome
 
@@ -1121,6 +1123,8 @@ type and columns come only from the columns you may see.
   - `meaning` holds the name, definition and logical type a Data Steward fixed (or `null`).
   - `merged_into_id` points at the candidate that took its columns, `term_id` at the term it
     became.
+  - `meaning`, `merged_into_id` and `term_id` are a curator's working notes. They are `null`
+    unless `can_act` is `true`.
   - `can_act` is `true` when you may decide on the candidate (see below).
 
 #### Upload a column list
@@ -1195,6 +1199,7 @@ is one audit event without the texts.
 - A decision on a candidate that is not open is 409 `candidate-closed`. If you can see the
   candidate but may not curate its Organization, the answer is 403. A candidate you cannot see is
   404, like an unknown id.
+- In an archived Organization, every decision is 409 `folder-archived`.
 
 ## Read the audit trail
 

@@ -224,6 +224,19 @@ async def test_authority_and_404_parity_on_every_action(make_stack: MakeStack, s
         stack.grant_sql(outsider_id, "data_steward", other.org)
         detail = await stack.client.get(f"{CANDIDATES}/{email}", headers=bearer(reader))
         assert detail.json()["can_act"] is False
+        # A curator's notes show only to curators.
+        curator, curator_id = stack.token("curator")
+        stack.grant_sql(curator_id, "data_steward", chain.org)
+        fixed = await stack.client.patch(
+            f"{CANDIDATES}/{email}",
+            json={"definition": "A draft only curators read."},
+            headers=bearer(curator),
+        )
+        assert fixed.json()["meaning"]["definition"] == "A draft only curators read."
+        seen_by_reader = await stack.client.get(f"{CANDIDATES}/{email}", headers=bearer(reader))
+        assert seen_by_reader.json()["meaning"] is None
+        assert seen_by_reader.json()["term_id"] is None
+        assert seen_by_reader.json()["merged_into_id"] is None
         actions: list[tuple[str, str, dict[str, Any]]] = [
             ("PATCH", "", {"name": "Customer Email"}),
             ("POST", "/merge", {"into_candidate_id": ids["order total"]}),
@@ -366,3 +379,26 @@ async def test_promote_creates_a_proposed_term_and_nothing_more(
             headers=bearer(steward),
         )
         assert_problem(refused, 409, "folder-archived")
+
+
+async def test_an_archived_organization_takes_no_decision(make_stack: MakeStack, sql: Sql) -> None:
+    async with make_stack() as stack:
+        chain, _, ids = await setup(stack)
+        email = ids["customer email"]
+        steward, steward_id = stack.token("steward")
+        stack.grant_sql(steward_id, "data_steward", chain.org)
+        archived = await stack.identity.post(
+            f"/api/v1/identity/folders/{chain.org}/archive", headers=bearer(stack.admin_token)
+        )
+        assert archived.status_code == 200, archived.text
+        before = sql(stack.contracts_db_url, "SELECT count(*) AS n FROM outbox")
+        for method, suffix, body in (
+            ("PATCH", "", {"name": "Customer Email"}),
+            ("POST", "/merge", {"into_candidate_id": ids["order total"]}),
+            ("POST", "/dismiss", {"reason": "no"}),
+        ):
+            refused = await stack.client.request(
+                method, f"{CANDIDATES}/{email}{suffix}", json=body, headers=bearer(steward)
+            )
+            assert_problem(refused, 409, "folder-archived")
+        assert sql(stack.contracts_db_url, "SELECT count(*) AS n FROM outbox") == before

@@ -23,6 +23,7 @@ from typing import Any
 
 import httpx
 import pytest
+from dc_contracts.api import glossary as glossary_api
 
 pytestmark = pytest.mark.integration
 
@@ -545,3 +546,37 @@ async def test_everyone_else_is_refused_and_the_state_and_date_are_checked(
                 "service-unavailable",
             )
         assert events(stack, sql, alpha) == before
+
+
+async def test_an_owner_who_loses_the_term_before_the_lock_does_not_confirm_it(
+    make_stack: MakeStack, sql: Sql, frozen_today: date, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with make_stack() as stack:
+        world = await build_world(stack, sql)
+        owner = world.people["owner"]
+        alpha = world.terms["Alpha"]
+        read_grantees = glossary_api._grantees
+
+        async def approve_in_between(request: Any) -> frozenset[tuple[str, str]]:
+            found = await read_grantees(request)
+            # A change is proposed and approved after the owner was matched.
+            change = await ok(
+                post(
+                    stack,
+                    f"/terms/{alpha}/proposals",
+                    owner.token,
+                    {
+                        **term_body("Alpha", {"type": "user", "id": owner.principal_id}),
+                        "unit": "x",
+                    },
+                ),
+                201,
+            )
+            await ok(
+                post(stack, f"/proposals/{change['proposal']['id']}/approve", stack.admin_token)
+            )
+            return found
+
+        monkeypatch.setattr(glossary_api, "_grantees", approve_in_between)
+        assert_problem(await post(stack, f"/terms/{alpha}/confirm", owner.token), 403, "forbidden")
+        assert "glossary_term.review_confirmed" not in events(stack, sql, alpha)

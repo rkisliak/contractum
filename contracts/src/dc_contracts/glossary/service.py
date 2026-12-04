@@ -48,16 +48,14 @@ import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime
-from typing import Annotated, Any, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from dc_auth.authorizer import AuthorizerUnavailable, FolderFacts
 from dc_auth.authz_wire import PrincipalRef
 from dc_auth.principal import Principal
-from dc_core.app import read_session
 from dc_core.problems import ProblemError
 from dc_core.uow import UnitOfWork
 from dc_odcs.terms import name_initial, normalise_name
-from fastapi import Depends
 from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -132,34 +130,6 @@ def field_error(pointer: str, detail: str) -> ProblemError:
 def stable_url(term_id: uuid.UUID, major: int) -> str:
     """The address a contract keeps for a term version: newest approved minor of ``major``."""
     return f"{API_PREFIX}/terms/{term_id}/versions/{major}"
-
-
-async def term_folder(
-    term_id: uuid.UUID, session: Annotated[AsyncSession, Depends(read_session)]
-) -> uuid.UUID:
-    """Route target resolver: the folder that holds the term (unknown id -> the same 404)."""
-    folder_id = (
-        await session.execute(select(GlossaryTerm.folder_id).where(GlossaryTerm.id == term_id))
-    ).scalar_one_or_none()
-    if folder_id is None:
-        raise not_found()
-    return folder_id
-
-
-async def proposal_folder(
-    version_id: uuid.UUID, session: Annotated[AsyncSession, Depends(read_session)]
-) -> uuid.UUID:
-    """Route target resolver: the folder of the term a version belongs to (unknown -> 404)."""
-    folder_id = (
-        await session.execute(
-            select(GlossaryTerm.folder_id)
-            .join(GlossaryTermVersion, GlossaryTermVersion.term_id == GlossaryTerm.id)
-            .where(GlossaryTermVersion.id == version_id)
-        )
-    ).scalar_one_or_none()
-    if folder_id is None:
-        raise not_found()
-    return folder_id
 
 
 async def locked_term(session: AsyncSession, term_id: uuid.UUID) -> GlossaryTerm:
@@ -1098,6 +1068,7 @@ async def confirm_review(
     actor_id: str,
     review_by: date | None,
     today: date,
+    owned_version_id: uuid.UUID | None = None,
 ) -> GlossaryTerm:
     """Confirm an approved term is still valid: a new review date, no new version.
 
@@ -1106,11 +1077,21 @@ async def confirm_review(
     proposed, rejected, withdrawn or deprecated term), sets ``review_by`` to the chosen date or
     12 months from today (a past date is a 422), stamps ``last_confirmed_at`` and
     ``last_confirmed_by``, and records one ``review_confirmed`` event.
+
+    ``owned_version_id`` is the version that made the caller the owner, when that is their only
+    authority: if an approval replaced it before the lock, the answer is 403.
     """
     session = uow.session
     term = await locked_term(session, term_id)
     if term.state != "approved":
         raise term_not_approved()
+    if owned_version_id is not None and term.current_version_id != owned_version_id:
+        raise ProblemError(
+            403,
+            "forbidden",
+            "Forbidden",
+            "The term changed while you confirmed it. Open it again.",
+        )
     next_review = review_date(review_by, today)
     before = term_snapshot(term)
     term.review_by = next_review

@@ -140,6 +140,10 @@ Per-area detail lives next to the ui-frontend skill, in `.claude/skills/ui-front
   `@playwright/test` version (`tests/repo/test_compose_topology.py` checks it). The nginx runtime
   image is the `runtime` stage of `infra/docker/ui.Dockerfile`.
 
+`pnpm-workspace.yaml` holds `dompurify` at 3.5.1 over `monaco-editor`'s own pin, and a plugin in
+`vite.config.ts` replaces the copy Monaco ships in its sources. Drop both once Monaco requires a
+patched DOMPurify.
+
 ## Known exceptions
 
 - **CSP `style-src 'unsafe-inline'`.** Radix primitives and Monaco set inline `style`

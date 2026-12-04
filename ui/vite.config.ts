@@ -33,6 +33,34 @@ function devRuntimeConfig(): Plugin {
   };
 }
 
+// Monaco ships its own copy of DOMPurify inside its sources, so upgrading the dependency alone
+// leaves the old code in the bundle (GHSA-hrxw-jjj6-2g2j). Its one import of that copy is resolved
+// to the `dompurify` package instead, which pnpm-workspace.yaml holds at a patched version. The
+// build fails if Monaco moves the import, so the old copy cannot come back unnoticed.
+function patchedMonacoSanitizer(): Plugin {
+  let replaced = false;
+  return {
+    name: "dc-monaco-dompurify",
+    apply: "build",
+    enforce: "pre",
+    resolveId(source, importer) {
+      if (
+        source !== "./dompurify/dompurify.js" ||
+        !importer?.includes("/monaco-editor/")
+      )
+        return null;
+      replaced = true;
+      return this.resolve("dompurify", importer, { skipSelf: true });
+    },
+    buildEnd() {
+      if (!replaced)
+        this.error(
+          "Monaco's DOMPurify import moved; update dc-monaco-dompurify",
+        );
+    },
+  };
+}
+
 // The image's build identity for the "Versions" dialog (src/buildInfo.ts): the GIT_SHA and
 // BUILD_TIME build arguments of infra/docker/ui.Dockerfile ("dev" locally). The platform version is
 // not part of the bundle: it comes from config.json at runtime (DC_UI_VERSION), so one build can be
@@ -48,6 +76,7 @@ export default defineConfig({
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
     devRuntimeConfig(),
+    patchedMonacoSanitizer(),
   ],
   resolve: {
     alias: { "@": resolve(import.meta.dirname, "src") },
@@ -71,6 +100,7 @@ export default defineConfig({
               test: (id: string) =>
                 id.includes("/node_modules/") &&
                 !id.includes("monaco") &&
+                !id.includes("dompurify") &&
                 !id.includes("@azure/msal") &&
                 !id.includes("yaml") &&
                 !id.includes("jsonc-parser"),

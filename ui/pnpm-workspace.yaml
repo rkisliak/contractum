@@ -3,3 +3,7 @@
 minimumReleaseAge: 120 # applies to transitive packages too
 blockExoticSubdeps: true
 strictDepBuilds: true # install fails if any dependency has an unapproved build script
+# monaco-editor pins an old DOMPurify exactly (GHSA-hrxw-jjj6-2g2j, fixed in 3.5.0). Drop this when
+# monaco-editor requires a patched version itself, with the plugin in vite.config.ts.
+overrides:
+  dompurify: 3.5.1

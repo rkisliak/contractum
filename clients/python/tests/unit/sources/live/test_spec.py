@@ -145,7 +145,7 @@ def test_every_kind_has_a_query_allow_list() -> None:
         ("", "--source is empty"),
         ("   ", "--source is empty"),
         ("postgresql://db\x00.example/shop", "control or formatting character"),
-        ("postgresql://db.example/sh‮op", "control or formatting character"),
+        ("postgresql://db.example/sh\u202eop", "control or formatting character"),
         ("postgresql://u%00x@db.example/shop", "user name of --source"),
         ("postgresql://db.example/sh%00op", "path of --source"),
         ("postgresql://db.example/shop?sslrootcert=%07", "query key 'sslrootcert'"),
@@ -354,7 +354,7 @@ def test_a_table_name_splits_quote_aware(text: str, parts: tuple[str, ...]) -> N
         ("ord\x00ers", "control or formatting"),
         ("ord\x07ers", "control or formatting"),
         ("ord\x85ers", "control or formatting"),
-        ("ord‮ers", "control or formatting"),
+        ("ord\u202eers", "control or formatting"),
         ("ord​ers", "control or formatting"),
         ("ord ers", "control or formatting"),
     ],
@@ -392,4 +392,4 @@ def test_the_postgres_source_splits_with_split_name() -> None:
     with pytest.raises(UsageError, match="another database"):
         source._split("other.sales.orders")
     with pytest.raises(UsageError, match="control or formatting"):
-        source._split("ord‮ers")
+        source._split("ord\u202eers")

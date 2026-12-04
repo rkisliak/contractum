@@ -182,7 +182,7 @@ _HOSTILE = [
     pytest.param("--x", id="line-comment"),
     pytest.param("orders/* c */", id="block-comment"),
     pytest.param("'; DELETE FROM orders; --", id="quote-escape"),
-    pytest.param("orders‮", id="bidi-override"),
+    pytest.param("orders\u202e", id="bidi-override"),
 ]
 
 

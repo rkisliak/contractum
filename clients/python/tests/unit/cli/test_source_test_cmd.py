@@ -271,7 +271,7 @@ def test_the_listed_tables_and_every_detail_are_escaped(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     structure = ProbeStage("structure", True, "2 tables or views in schema public")
-    tables = ("orders", "evil\x1b[2J‮table")
+    tables = ("orders", "evil\x1b[2J\u202etable")
     opened(_ProbeSource(ProbeResult((*_OK, structure), tables)))
 
     outcome = _run([URL], capsys, monkeypatch)
@@ -279,7 +279,7 @@ def test_the_listed_tables_and_every_detail_are_escaped(
     assert outcome.code == 0
     assert outcome.stdout.splitlines()[3:] == ["  orders", "  evil\\x1b[2J\\u202etable"]
     assert "\x1b" not in outcome.output
-    assert "‮" not in outcome.output
+    assert "\u202e" not in outcome.output
 
 
 def test_a_secret_in_a_detail_or_hint_is_redacted(

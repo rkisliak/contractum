@@ -368,7 +368,7 @@ _HOSTILE = [
     pytest.param("a.b.c.d", id="four-parts"),
     pytest.param("x" * 200, id="over-long"),
     pytest.param("x\x00y", id="nul"),
-    pytest.param("orders‮", id="bidi-override"),
+    pytest.param("orders\u202e", id="bidi-override"),
     pytest.param("IDENTIFIER('x')", id="dynamic-identifier"),
 ]
 

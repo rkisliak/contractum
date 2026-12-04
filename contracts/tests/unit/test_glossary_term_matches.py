@@ -252,3 +252,10 @@ def test_a_resolved_binding_carries_the_pinned_spec(
     assert (spec.logical_type, spec.format, spec.classification) == ("string", "uuid", "internal")
     assert spec.allowed_values == ("a", "b")
     assert spec.unit is None
+
+
+def test_a_column_name_that_expands_beyond_a_key_matches_nothing_instead_of_failing() -> None:
+    long_name = "ﷺ" * 400
+    keys = column_keys([long_name, "customer_id"])
+    assert list(keys) == ["customer id"]
+    assert group_matches([long_name], keys, []) == []

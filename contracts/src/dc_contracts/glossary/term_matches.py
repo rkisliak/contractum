@@ -2,8 +2,8 @@
 
 **The rule.** A column matches a term when the column name's key equals one of the term's stored
 keys (``glossary_term_key.key``: the name, a synonym or an abbreviation spelling built with the
-term's own Organization list). The column key is ``dc_odcs.terms.normalise_name`` cut exactly like
-the stored keys (``keys.term_key``), so both sides use the one shared normaliser. The match is
+term's own Organization list). The column key is ``dc_odcs.terms.match_key``: the shared
+normaliser, cut exactly like the stored keys, and empty for a name too long to key. The match is
 exact key equality, never a trigram or any other fuzzy comparison, because the publish gate of a
 later release enforces the same match and the editor's warning must agree with it.
 
@@ -30,13 +30,13 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from dc_odcs.terms import match_key
 from sqlalchemy import Text, any_, case, func, literal, select, tuple_
 from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import BindParameter
 
-from dc_contracts.glossary.keys import term_key
 from dc_contracts.glossary.models import GlossaryTerm, GlossaryTermKey, GlossaryTermVersion
 from dc_contracts.glossary.search import MEANING_PREVIEW_CHARS
 from dc_contracts.glossary.service import RELEASED_VERSION_STATES
@@ -97,7 +97,7 @@ def column_keys(columns: Iterable[str]) -> dict[str, list[str]]:
     """
     keys: dict[str, list[str]] = {}
     for column in columns:
-        key = term_key(column)
+        key = match_key(column)
         if not key:
             continue
         names = keys.setdefault(key, [])
@@ -133,7 +133,7 @@ def group_matches(
     answer: list[ColumnMatch] = []
     seen: set[str] = set()
     for column in columns:
-        key = term_key(column)
+        key = match_key(column)
         if column in seen or key not in keys:
             continue
         seen.add(column)

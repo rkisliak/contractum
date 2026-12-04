@@ -210,6 +210,14 @@
   font-weight: var(--font-weight-normal);
 }
 
+/* A long path or value without a break point wraps, so the drawer's table never scrolls
+ * sideways (a scroll box would also need its own keyboard focus). */
+.changeTable tbody th,
+.changeTable .oldValue,
+.changeTable .newValue {
+  overflow-wrap: anywhere;
+}
+
 .oldValue code,
 .newValue code {
   font-family: var(--font-family-monospace);

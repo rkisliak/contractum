@@ -606,6 +606,73 @@ async function explicitStates(
     await page.getByLabel("Name", { exact: true }).fill("");
   });
 
+  // The glossary dialogs the crawl cannot reach: Dismiss on the candidate with the 128-character
+  // name (never crawled), the draft editor's "Propose a term", and the opt-out reason dialog on a
+  // validated draft (the crawl never validates). Each is left with Escape.
+  await attempt("merge search on the long candidate", async () => {
+    await goto(`/glossary/candidates/${volume.longCandidate.id}`);
+    await page
+      .getByRole("group", { name: "Candidate actions" })
+      .getByRole("button", { name: /^Merge into/ })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: /^Merge .+ into another candidate$/,
+    });
+    await expect(dialog).toBeVisible();
+    await typeIntoCombobox(
+      ctx,
+      page,
+      width,
+      "merge candidate",
+      dialog.getByRole("combobox"),
+      "vol",
+    );
+    await dismiss(page);
+  });
+  await attempt("dismiss the long candidate", async () => {
+    await goto(`/glossary/candidates/${volume.longCandidate.id}`);
+    await page
+      .getByRole("group", { name: "Candidate actions" })
+      .getByRole("button", { name: /^Dismiss$/ })
+      .click();
+    const dialog = page.getByRole("dialog", { name: /^Dismiss .+\?$/ });
+    await expect(dialog).toBeVisible();
+    ctx.opened.add(await nameOfOverlay(dialog));
+    await a("dismiss dialog of the long candidate");
+    await dismiss(page);
+  });
+  await attempt("propose a term and mark a column not bound", async () => {
+    const { contractId, draftId } = volume.unboundDraft;
+    await goto(`/contracts/${contractId}/drafts/${draftId}`);
+    await page.getByRole("button", { name: "Glossary", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Propose missing term" })
+      .filter({ visible: true })
+      .first()
+      .click();
+    const propose = page.getByRole("dialog", { name: "Propose a term" });
+    await expect(propose).toBeVisible();
+    ctx.opened.add(await nameOfOverlay(propose));
+    await a("propose a term dialog over the volume terms");
+    await dismiss(page);
+    await goto(`/contracts/${contractId}/drafts/${draftId}`);
+    await page
+      .getByRole("toolbar", { name: "Draft actions" })
+      .getByRole("button", { name: "Validate draft" })
+      .click();
+    await page
+      .getByRole("button", { name: "Mark intentionally not bound" })
+      .first()
+      .click();
+    const optOut = page.getByRole("dialog", {
+      name: "Mark column intentionally not bound",
+    });
+    await expect(optOut).toBeVisible();
+    ctx.opened.add(await nameOfOverlay(optOut));
+    await a("mark column not bound dialog");
+    await dismiss(page);
+  });
+
   // --- lists: Load more twice, then audited ---
   for (const url of [
     "/admin/users",
@@ -834,7 +901,8 @@ test.describe("volume audit", () => {
     const lists = [
       "/glossary/terms",
       `/glossary/terms?folder=${volume.longTeam.id}`,
-      `/glossary/terms?folder=${volume.longTeam.id}&state=any&classification=restricted&pii=yes`,
+      // Confidential with PII: the volume terms hold no restricted PII term.
+      `/glossary/terms?folder=${volume.longTeam.id}&state=any&classification=confidential&pii=yes`,
     ];
     for (const width of [1024, 1280, 1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
@@ -866,7 +934,9 @@ test.describe("volume audit", () => {
             }
           };
           walk(form);
-          const rows: { top: number; names: string[] }[] = [];
+          // The toolbar aligns its items on their bottom edge ("Clear filters" has no label
+          // above it), so items of one row share a bottom, not a top.
+          const rows: { bottom: number; names: string[] }[] = [];
           for (const item of items) {
             const r = item.getBoundingClientRect();
             if (r.width === 0 || r.height === 0) continue;
@@ -874,9 +944,9 @@ test.describe("volume audit", () => {
               item.querySelector("label")?.textContent.trim() ||
               item.textContent.trim().slice(0, 24) ||
               item.tagName;
-            const row = rows.find((x) => Math.abs(x.top - r.top) < 4);
+            const row = rows.find((x) => Math.abs(x.bottom - r.bottom) < 4);
             if (row) row.names.push(name);
-            else rows.push({ top: r.top, names: [name] });
+            else rows.push({ bottom: r.bottom, names: [name] });
           }
           const searchOnly = (names: string[]) =>
             names.length === 1 && names[0] === "Search terms";

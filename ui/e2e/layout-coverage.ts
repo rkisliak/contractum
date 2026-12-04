@@ -465,13 +465,13 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
   "glossary/review/index": () => ["/glossary/review"],
   // A new term with the longest name, meaning and values, waiting for review.
   "glossary/review/$versionId": (v) => [`/glossary/review/${v.longProposal}`],
-  // The longest search text; no candidate is seeded, so the evidence route is its NotFound page.
+  // The longest search text, and the volume candidate with the 128-character column name.
   "glossary/candidates/index": () => [
     "/glossary/candidates",
     `/glossary/candidates?q=${"q".repeat(200)}`,
   ],
-  "glossary/candidates/$candidateId": () => [
-    "/glossary/candidates/00000000-0000-7000-8000-000000000000",
+  "glossary/candidates/$candidateId": (v) => [
+    `/glossary/candidates/${v.longCandidate.id}`,
   ],
   "governance/dry-run": (v) => [
     "/governance/dry-run",

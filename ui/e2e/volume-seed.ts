@@ -285,6 +285,12 @@ export type Volume = {
    * and 20 synonyms (term 0), and an Arabic name (term 1). */
   synonymTerm: Named;
   rtlTerm: Named;
+  /** An open glossary candidate with a 128-character column name (the upload limit), at the
+   * first Organization; a second one beside it is what "Merge into" can pick. */
+  longCandidate: Named;
+  /** A draft-only contract of the long-named team whose column matches a volume term's synonym
+   * unbound, so validating it offers the glossary opt-out. */
+  unboundDraft: { contractId: string; draftId: string };
 };
 
 // ---------- folders ----------
@@ -1463,6 +1469,15 @@ export async function ensureVolumeData(
   );
   const longProposal = await ensureLongProposal(api, ledger, org1);
   await ensureLongAbbreviation(api, ledger, org1);
+  await ensureLongCandidates(api, ledger, org1);
+  const [longCandidateRow] = await openLongCandidates(api, org1);
+  if (!longCandidateRow)
+    throw new Error("volume seed: the long candidate is missing");
+  const longCandidate = {
+    id: longCandidateRow.id,
+    name: longCandidateRow.label,
+  };
+  const unboundDraft = await ensureUnboundDraft(api, longTeam);
   const card20 = await ensureCards(
     api,
     ledger,
@@ -1538,6 +1553,8 @@ export async function ensureVolumeData(
       longProposal,
       synonymTerm,
       rtlTerm,
+      longCandidate,
+      unboundDraft,
     },
     ledger,
   };
@@ -1738,6 +1755,116 @@ async function ensureLongProposal(
   });
   bump(ledger.created, "terms");
   return (created.body as { proposal: { id: string } }).proposal.id;
+}
+
+// ---------- the unbound draft ----------
+
+const UNBOUND_ODCS_ID = "urn:vol:glossary-unbound";
+// The first synonym of volume term 1 ("vol synonym 001 00") written as a column name.
+const UNBOUND_COLUMN = "vol_synonym_001_00";
+
+/** Finds the unbound draft of `team`, creating its contract (never published) when missing. */
+async function ensureUnboundDraft(
+  api: Client,
+  team: Folder,
+): Promise<{ contractId: string; draftId: string }> {
+  const find = async () =>
+    (
+      await api.get<{ items: { id: string }[] }>(
+        `contracts/contracts?folder_id=${team.id}&odcs_id=${UNBOUND_ODCS_ID}`,
+      )
+    ).items[0]?.id;
+  if ((await find()) === undefined)
+    await api.post(`contracts/folders/${team.id}/contracts`, {
+      yaml: `kind: DataContract
+id: ${UNBOUND_ODCS_ID}
+apiVersion: v3.2.0
+name: Volume unbound column
+version: "1.0.0"
+status: draft
+schema:
+  - name: volume_unbound
+    physicalType: table
+    properties:
+      - name: ${UNBOUND_COLUMN}
+        logicalType: integer
+`,
+    });
+  const contractId = await find();
+  if (contractId === undefined)
+    throw new Error("volume seed: the unbound contract is missing");
+  const drafts = await api.get<{ items: { id: string }[] }>(
+    `contracts/contracts/${contractId}/drafts`,
+  );
+  const draftId = drafts.items[0]?.id;
+  if (draftId === undefined)
+    throw new Error("volume seed: the unbound draft is missing");
+  return { contractId, draftId };
+}
+
+// ---------- the long candidates ----------
+
+/** The longest column name a candidate source upload takes. */
+const COLUMN_NAME_MAX = 128;
+// The two names must stay unlike each other: the detector merges near-equal names into one
+// candidate, and "Merge into" then has nothing to pick.
+const LONG_COLUMNS = [
+  longToken("vol_candidate_a_", COLUMN_NAME_MAX),
+  "vol_other_".padEnd(COLUMN_NAME_MAX, "zyxwq_98765_"),
+];
+const CANDIDATE_WAIT_MS = 180_000;
+
+type CandidateRow = { id: string; label: string };
+
+/** The open candidate of each long column at `org` (undefined where none is open). */
+async function openLongCandidates(
+  api: Client,
+  org: Folder,
+): Promise<(CandidateRow | undefined)[]> {
+  const found: (CandidateRow | undefined)[] = [];
+  for (const column of LONG_COLUMNS) {
+    const page = await api.get<{ items: CandidateRow[] }>(
+      `glossary/candidates?state=open&partition_folder_id=${org.id}&q=${column.slice(0, 16)}`,
+    );
+    found.push(page.items[0]);
+  }
+  return found;
+}
+
+/** Two open candidates from a real upload (each column in two tables, as a candidate needs two
+ * sources). The upload wakes the detector, so this waits for its pass. */
+async function ensureLongCandidates(
+  api: Client,
+  ledger: Ledger,
+  org: Folder,
+): Promise<void> {
+  const bothOpen = async () => {
+    const rows = await openLongCandidates(api, org);
+    return (
+      new Set(rows.map((row) => row?.id)).size === rows.length &&
+      rows.every((row) => row)
+    );
+  };
+  if (await bothOpen()) {
+    bump(ledger.existing, "candidates");
+    return;
+  }
+  await api.post(`glossary/folders/${org.id}/candidate-sources?dry_run=false`, {
+    json: LONG_COLUMNS.flatMap((column) =>
+      ["vol_erp.candidates", "vol_bank.candidates"].map((table) => ({
+        table,
+        column,
+        type: "varchar(128)",
+      })),
+    ),
+  });
+  const deadline = Date.now() + CANDIDATE_WAIT_MS;
+  while (!(await bothOpen())) {
+    if (Date.now() > deadline)
+      throw new Error("volume seed: the long candidates did not appear");
+    await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+  }
+  bump(ledger.created, "candidates");
 }
 
 // ---------- the long abbreviation ----------
@@ -1963,6 +2090,12 @@ export async function findVolume(api: Client): Promise<Volume> {
     cards.find((c) => c.name.startsWith("vol-card-001")),
     "the 20-contact card",
   );
+  const [candidateRow] = await openLongCandidates(
+    api,
+    need(orgs[0], "an organization"),
+  );
+  const longCandidate = need(candidateRow, "the long candidate");
+  const unboundDraft = await ensureUnboundDraft(api, longTeam);
   return {
     folders,
     teams,
@@ -1997,5 +2130,7 @@ export async function findVolume(api: Client): Promise<Volume> {
     longProposal,
     synonymTerm: { id: synonymTerm.id, name: synonymTerm.name },
     rtlTerm: { id: rtlTerm.id, name: rtlTerm.name },
+    longCandidate: { id: longCandidate.id, name: longCandidate.label },
+    unboundDraft,
   };
 }

@@ -15,6 +15,7 @@ import {
   selectedOrganization,
   validateAbbreviationSearch,
 } from "./AbbreviationsPage";
+import { glossaryCopy } from "./copy";
 
 vi.setConfig({ testTimeout: 60000 });
 
@@ -560,5 +561,169 @@ describe("helpers", () => {
       expansion: "Use a word that differs from the abbreviation.",
     });
     expect(abbreviationErrors("amt", "Änderung")).toEqual({});
+  });
+});
+
+describe("Abbreviations, other paths", () => {
+  const openAdd = async () => {
+    await table();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Add abbreviation" }),
+    );
+    return screen.findByRole("dialog", { name: "Add abbreviation" });
+  };
+
+  async function fill(dialog: HTMLElement, abbr: string, expansion: string) {
+    await userEvent.type(within(dialog).getByLabelText("Abbreviation"), abbr);
+    await userEvent.type(
+      within(dialog).getByLabelText("Stands for"),
+      expansion,
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Add abbreviation" }),
+    );
+  }
+
+  it("searches at once on Enter and drops an emptied search", async () => {
+    const { router } = renderAbbreviations();
+    await table();
+    const box = screen.getByRole("searchbox", { name: "Search abbreviations" });
+    await userEvent.type(box, "rm{Enter}");
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ q: "rm" });
+    });
+    await userEvent.clear(box);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(router.state.location.search).not.toHaveProperty("q");
+    });
+  });
+
+  it("offers no Clear search when the list is simply empty", async () => {
+    renderAbbreviations({ rows: [] });
+    expect(await screen.findByText("No abbreviations match")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+  });
+
+  it("retries a failed folder list", async () => {
+    let asked = 0;
+    renderApp("/glossary/abbreviations", {
+      permissions: READER,
+      handlers: [
+        http.get("*/api/v1/identity/folders", () => {
+          asked += 1;
+          return asked === 1
+            ? HttpResponse.json(
+                { type: "about:blank", title: "Unavailable", status: 503 },
+                {
+                  status: 503,
+                  headers: { "content-type": "application/problem+json" },
+                },
+              )
+            : HttpResponse.json({
+                items: [rootFolder, acme],
+                next_cursor: null,
+              });
+        }),
+        http.get("*/api/v1/glossary/abbreviations", () =>
+          HttpResponse.json({
+            items: [builtin("amt", "amount")],
+            next_cursor: null,
+          }),
+        ),
+      ],
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Retry loading" }),
+    );
+    expect(await table()).toBeVisible();
+  });
+
+  it("sends the caret to the word when only the word is wrong", async () => {
+    const { calls } = renderAbbreviations();
+    const dialog = await openAdd();
+    await fill(dialog, "amt", "two words");
+    expect(within(dialog).getByLabelText("Stands for")).toHaveFocus();
+    expect(calls.added).toHaveLength(0);
+  });
+
+  it("puts a refused short form on its field, and shows a failed request in an alert", async () => {
+    let answer = 0;
+    renderAbbreviations({
+      add: () => {
+        answer += 1;
+        return answer === 1
+          ? HttpResponse.json(
+              {
+                type: "urn:dc:problem:validation-error",
+                title: "Unprocessable Content",
+                status: 422,
+                errors: [{ pointer: "/body/abbr", detail: "Value error" }],
+              },
+              {
+                status: 422,
+                headers: { "content-type": "application/problem+json" },
+              },
+            )
+          : HttpResponse.error();
+      },
+    });
+    const dialog = await openAdd();
+    await fill(dialog, "stl", "settlement");
+    expect(
+      await within(dialog).findByText(
+        "Use 1 to 12 lowercase letters or digits, for example amt.",
+      ),
+    ).toBeVisible();
+    expect(within(dialog).queryByText("Value error")).toBeNull();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Add abbreviation" }),
+    );
+    expect(
+      await within(dialog).findByText("Check your connection and try again."),
+    ).toBeVisible();
+  });
+
+  it("cannot be closed while the add runs", async () => {
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    renderAbbreviations({
+      add: () =>
+        wait.then(() =>
+          HttpResponse.json(own("stl", "settlement"), { status: 201 }),
+        ) as unknown as Response,
+    });
+    const dialog = await openAdd();
+    await fill(dialog, "stl", "settlement");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeVisible();
+    release();
+    expect(await screen.findByText("Abbreviation added")).toBeVisible();
+  });
+
+  it("opens empty again after being closed without adding", async () => {
+    const { calls } = renderAbbreviations();
+    let dialog = await openAdd();
+    await userEvent.type(within(dialog).getByLabelText("Abbreviation"), "stl");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    dialog = await openAdd();
+    expect(within(dialog).getByLabelText("Abbreviation")).toHaveValue("");
+    const close = within(dialog)
+      .getAllByRole("button")
+      .find(
+        (button) =>
+          button.textContent === glossaryCopy.abbreviations.keepClosed,
+      );
+    if (close === undefined) throw new Error("no close button");
+    await userEvent.click(close);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(calls.added).toHaveLength(0);
   });
 });

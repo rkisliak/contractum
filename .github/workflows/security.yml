@@ -3,8 +3,8 @@
 # not through wrapper actions. Code scanning gets Trivy and gitleaks results (SARIF), CodeQL runs
 # as advanced setup, and dependency review checks the dependency changes of every pull request.
 # pip-audit (PyPA, against the uv lock) and `pnpm audit` (ui, production, high) gate known
-# vulnerable dependencies. The sonarqube job is prepared but inactive until the repository
-# variable SONAR_ENABLED is 'true'. The nightly DAST (Schemathesis and OWASP ZAP) lives in
+# vulnerable dependencies. SonarQube Cloud runs in ci.yml, next to the
+# tests that measure its coverage. The nightly DAST (Schemathesis and OWASP ZAP) lives in
 # dast-nightly.yml. Ignore lists and how to run each tool locally: docs/dev/ci-and-github.md.
 name: Security
 
@@ -92,11 +92,15 @@ jobs:
           tar -xzf "$tarball" -C "$RUNNER_TEMP/trivy-bin" trivy
           echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/trivy-bin/trivy" --version
-      - name: Trivy filesystem gate (fixable CRITICAL/HIGH vulnerabilities and secrets)
-        run: trivy fs --scanners vuln,secret --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile .trivyignore --format table .
+      # Two scans: the severity filter is for vulnerabilities only, a secret of any severity fails.
+      - name: Trivy filesystem gate (fixable CRITICAL/HIGH vulnerabilities)
+        run: trivy fs --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile .trivyignore --format table .
+      - name: Trivy filesystem gate (secrets)
+        run: trivy fs --scanners secret --exit-code 1 --ignorefile .trivyignore --format table .
 
-  # Report only. Unfixed OS CVEs are ignored as noise nobody can act on, and the secret scanner
-  # proves that no secret is baked into an image. The builds reuse the gha cache scopes of ci.yml.
+  # Reports every finding to code scanning, then fails on a fixable CRITICAL or HIGH one or a
+  # secret. Unfixed OS CVEs are ignored as noise nobody can act on, and the secret scanner proves
+  # that no secret is baked into an image. The builds reuse the gha cache scopes of ci.yml.
   trivy-image:
     name: trivy-image (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -188,6 +192,31 @@ jobs:
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image-${{ matrix.name }}
+      # Two scans: the severity filter is for vulnerabilities only, a secret of any severity fails.
+      - name: Trivy image gate (fixable CRITICAL/HIGH vulnerabilities)
+        env:
+          IMAGE: contractum-ci/${{ matrix.name }}:scan
+        run: trivy image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --ignorefile .trivyignore --format table "$IMAGE"
+      - name: Trivy image gate (secrets)
+        env:
+          IMAGE: contractum-ci/${{ matrix.name }}:scan
+        run: trivy image --scanners secret --exit-code 1 --ignorefile .trivyignore --format table "$IMAGE"
+
+  # The one required check for all image scans, so the ruleset does not name every image.
+  trivy-image-ok:
+    name: trivy-image-ok
+    needs: [trivy-image]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every image scan passed
+        env:
+          RESULT: ${{ needs.trivy-image.result }}
+        run: |
+          echo "trivy-image: $RESULT"
+          [ "$RESULT" = "success" ]
 
   dependency-review:
     name: dependency-review
@@ -334,86 +363,3 @@ jobs:
           node-version-file: ui/.nvmrc
       - name: pnpm audit (production dependencies, high and critical)
         run: pnpm --dir ui audit --prod --audit-level high
-
-  # PREPARED, INACTIVE. Runs only after the repository variable SONAR_ENABLED is set to 'true' (see
-  # "SonarQube Cloud activation" in docs/dev/ci-and-github.md). It also never runs for a pull
-  # request from a fork, which has no access to the token. Official SonarSource action, pinned by
-  # SHA. contents: read only: the scanner reports to SonarQube Cloud, not to GitHub.
-  sonarqube:
-    name: sonarqube
-    if: vars.SONAR_ENABLED == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.12"
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-      - name: Install Python from .python-version
-        run: uv python install
-      - name: uv sync --frozen
-        run: uv sync --frozen
-      # Release coverage is unit plus integration, appended to one data file (the same selection as
-      # the full gate in scripts/ci.sh): integration-only code (routes, units of work, repositories)
-      # would otherwise read as uncovered. The runner's Docker daemon serves testcontainers. `timing`
-      # tests assert CPU or wall-clock budgets and stay untraced, as in the full gate.
-      - name: Python unit tests with coverage
-        run: uv run pytest -m "unit and not timing and not performance" -q --cov --cov-report=
-      - name: Python integration tests with coverage, appended
-        run: uv run pytest -m "integration and not timing and not performance" -q --cov --cov-append --cov-report=
-      - name: Combined Python coverage report (coverage.xml)
-        run: uv run coverage xml -o coverage.xml
-      # SDK coverage (clients/python) is unit, integration and live combined (D-48): the integration
-      # run needs the compose stack. `.dev` holds the generated secrets: nothing here prints it, and
-      # the stack is torn down with its volumes before the scan.
-      - name: Prepare bind-mount directories
-        run: mkdir -p .dev ui/test-results
-      - name: Start the compose stack
-        run: docker compose -f compose.yaml -f compose.test.yaml up -d --build --wait --wait-timeout 600
-      - name: Stack smoke
-        run: bash scripts/skeleton-smoke.sh
-      # The coverage script also runs the live database tests; mssql-python bundles its ODBC
-      # driver but loads these system libraries when it connects.
-      - name: Install the Linux libraries mssql-python needs
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libltdl7 libkrb5-3 libgssapi-krb5-2
-      - name: SDK unit + integration coverage (clients/python/coverage.xml)
-        env:
-          CONTRACTUM_IT_URL: https://localhost:8443
-          CONTRACTUM_IT_CA: ${{ github.workspace }}/.dev/ca.crt
-          CONTRACTUM_IT_ADMIN_PASSWORD_FILE: ${{ github.workspace }}/.dev/admin_password
-        run: bash clients/python/scripts/combined_coverage.sh --require-integration
-      - name: Tear down the stack
-        if: always()
-        run: docker compose -f compose.yaml -f compose.test.yaml --profile test down -v --remove-orphans
-      # pnpm must be set up before setup-node so that setup-node can use the pnpm cache.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: ui/package.json
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: ui/.nvmrc
-          cache: pnpm
-          cache-dependency-path: ui/pnpm-lock.yaml
-      - name: pnpm install --frozen-lockfile
-        run: pnpm --dir ui install --frozen-lockfile
-      # ui/vitest.config.ts writes coverage/lcov.info with repo-root paths (ui/src/...), so no
-      # reporter override here.
-      - name: UI unit tests with coverage (ui/coverage/lcov.info)
-        run: pnpm --dir ui exec vitest run --coverage
-      - name: SonarQube Cloud scan
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        with:
-          args: >
-            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
-            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}

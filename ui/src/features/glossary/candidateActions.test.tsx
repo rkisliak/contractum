@@ -11,6 +11,7 @@ import { tokenStore } from "@/auth/tokenStore";
 import { http, HttpResponse } from "@/test/msw";
 import { makeFolder, renderApp, rootFolder } from "@/test/renderApp";
 import { meaningBody } from "./CandidateMeaningForm";
+import { glossaryCopy } from "./copy";
 
 vi.setConfig({ testTimeout: 60000 });
 
@@ -105,6 +106,7 @@ function renderPage(
           items: [
             item({ id: "c-1", label: "customer_id" }),
             item({}),
+            item({ id: "c-3", label: "cuid", logical_type: null }),
             item({
               id: "c-9",
               label: "client_id",
@@ -336,5 +338,222 @@ describe("Candidate actions", () => {
     ).toHaveAttribute("href", "/glossary/terms/t-1");
     for (const name of ["Merge into…", "Dismiss", "Fix meaning"])
       expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+});
+
+/** A response the test releases when it has looked at the pending state. */
+function gate() {
+  let release: () => void = () => undefined;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { wait, release };
+}
+
+function held(answer: () => Response) {
+  const { wait, release } = gate();
+  return {
+    release,
+    handler: () => wait.then(answer) as unknown as Response,
+  };
+}
+
+async function openDialog(button: string) {
+  await heading();
+  await userEvent.click(screen.getByRole("button", { name: button }));
+  return screen.findByRole("dialog");
+}
+
+describe("Dismiss dialog", () => {
+  it("cannot be closed while the dismissal runs", async () => {
+    const pending = held(() =>
+      HttpResponse.json(candidate({ state: "dismissed" })),
+    );
+    renderPage(candidate(), { dismiss: pending.handler });
+    const dialog = await openDialog("Dismiss");
+    await userEvent.type(within(dialog).getByLabelText(/^Reason/), "Noise");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Dismiss candidate" }),
+    );
+    await waitFor(() => {
+      expect(
+        within(dialog).getByRole("button", { name: "Keep candidate" }),
+      ).toBeDisabled();
+    });
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeVisible();
+    pending.release();
+    expect(await screen.findByText("customer_id dismissed")).toBeVisible();
+  });
+
+  it("puts a refused reason on its field, and starts empty when opened again", async () => {
+    renderPage(candidate(), {
+      dismiss: () =>
+        HttpResponse.json(
+          {
+            type: "urn:dc:problem:validation-error",
+            title: "Unprocessable Content",
+            status: 422,
+            errors: [{ pointer: "/body/reason", detail: "Too vague." }],
+          },
+          {
+            status: 422,
+            headers: { "content-type": "application/problem+json" },
+          },
+        ),
+    });
+    let dialog = await openDialog("Dismiss");
+    await userEvent.type(within(dialog).getByLabelText(/^Reason/), "x");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Dismiss candidate" }),
+    );
+    expect(await within(dialog).findByText("Too vague.")).toBeVisible();
+    expect(within(dialog).queryByText("Unprocessable Content")).toBeNull();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Keep candidate" }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    dialog = await openDialog("Dismiss");
+    expect(within(dialog).getByLabelText(/^Reason/)).toHaveValue("");
+    expect(within(dialog).queryByText("Too vague.")).toBeNull();
+  });
+
+  it.each([
+    {
+      name: "a refusal with no field",
+      errors: [],
+      detail: "The candidate was already decided.",
+    },
+    {
+      name: "a refused reason beside another field",
+      errors: [
+        { pointer: "/body/reason", detail: "Too vague." },
+        { pointer: "/body/other", detail: "Unknown member." },
+      ],
+      detail: "The request is invalid.",
+    },
+  ])("shows $name in an alert", async ({ errors, detail }) => {
+    renderPage(candidate(), {
+      dismiss: () =>
+        HttpResponse.json(
+          {
+            type: "urn:dc:problem:candidate-closed",
+            title: "Refused",
+            status: 409,
+            detail,
+            errors,
+          },
+          {
+            status: 409,
+            headers: { "content-type": "application/problem+json" },
+          },
+        ),
+    });
+    const dialog = await openDialog("Dismiss");
+    await userEvent.type(within(dialog).getByLabelText(/^Reason/), "x");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Dismiss candidate" }),
+    );
+    expect(await within(dialog).findByText(detail)).toBeVisible();
+  });
+});
+
+describe("Merge dialog", () => {
+  const SEARCH = "Search open candidates";
+
+  it("says when no candidate matches", async () => {
+    renderPage(candidate({ partition_folder_id: "empty-id" }));
+    const dialog = await openDialog("Merge into…");
+    await userEvent.click(
+      within(dialog).getByRole("combobox", { name: SEARCH }),
+    );
+    await userEvent.type(
+      within(dialog).getByRole("combobox", { name: SEARCH }),
+      "zz",
+    );
+    expect(
+      await screen.findByText(glossaryCopy.candidateActions.mergeNoMatch, {
+        selector: ":not([aria-live])",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("option")).toBeNull();
+  });
+
+  it("drops the pick when the text changes or is cleared", async () => {
+    const { calls } = renderPage(candidate());
+    const dialog = await openDialog("Merge into…");
+    const search = within(dialog).getByRole("combobox", { name: SEARCH });
+    const merge = within(dialog).getByRole("button", { name: "Merge" });
+    const required = "Choose the candidate to merge into.";
+    await userEvent.type(search, "cu");
+    await userEvent.click(
+      await screen.findByRole("option", { name: /cust_id/ }),
+    );
+    expect(search).toHaveValue("cust_id");
+    await userEvent.type(search, "x");
+    await userEvent.click(merge);
+    expect(within(dialog).getByText(required)).toBeVisible();
+    await userEvent.clear(search);
+    await userEvent.type(search, "cu");
+    await userEvent.click(
+      await screen.findByRole("option", { name: /cust_id/ }),
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Clear search" }),
+    );
+    expect(search).toHaveValue("");
+    await userEvent.click(merge);
+    expect(within(dialog).getByText(required)).toBeVisible();
+    expect(calls.merge).toEqual([]);
+  });
+
+  it("cannot be closed while the merge runs", async () => {
+    const pending = held(() =>
+      HttpResponse.json(candidate({ id: "c-2", label: "cust_id" })),
+    );
+    renderPage(candidate(), { merge: pending.handler });
+    const dialog = await openDialog("Merge into…");
+    await userEvent.type(
+      within(dialog).getByRole("combobox", { name: SEARCH }),
+      "cu",
+    );
+    await userEvent.click(
+      await screen.findByRole("option", { name: /cust_id/ }),
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Merge" }),
+    );
+    const keep = within(dialog).getByRole("button", { name: "Keep candidate" });
+    await waitFor(() => {
+      expect(keep).toBeDisabled();
+    });
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeVisible();
+    pending.release();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "cust_id" }),
+    ).toBeVisible();
+  });
+
+  it("closes with Keep candidate and opens empty again", async () => {
+    const { calls } = renderPage(candidate());
+    let dialog = await openDialog("Merge into…");
+    await userEvent.type(
+      within(dialog).getByRole("combobox", { name: SEARCH }),
+      "cu",
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Keep candidate" }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    dialog = await openDialog("Merge into…");
+    expect(within(dialog).getByRole("combobox", { name: SEARCH })).toHaveValue(
+      "",
+    );
+    expect(calls.merge).toEqual([]);
   });
 });

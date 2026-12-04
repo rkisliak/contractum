@@ -191,6 +191,74 @@ describe("folder Glossary tab", () => {
   });
 });
 
+describe("folder Glossary tab states", () => {
+  const every = (source: string | null) =>
+    glossaryPolicyFixture({
+      effective: {
+        mode: "every",
+        matching: policyLevelFixture(),
+        every: policyLevelFixture({
+          active: true,
+          enforce_at: null,
+          source_folder_id: source,
+        }),
+      },
+    });
+
+  it("only allows the strictest level under an inherited every-column rule", async () => {
+    // The source folder is not readable, so it is named only as a folder above.
+    renderTab(MANDATE, every("hidden-id"), [
+      http.get(
+        "*/api/v1/identity/folders/hidden-id",
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+    ]);
+    const group = await screen.findByRole("group", {
+      name: "Level for this folder",
+    });
+    expect(
+      within(group).getByRole("radio", { name: /^Matching columns/ }),
+    ).toBeDisabled();
+    expect(
+      within(group).getByRole("radio", { name: /^Every column/ }),
+    ).toBeEnabled();
+    expect(screen.getByText("Enforced")).toBeInTheDocument();
+    expect(
+      screen.getByText(/lower folders can only be stricter/),
+    ).toBeInTheDocument();
+  });
+
+  it("names no source for a level without one", async () => {
+    renderTab(READER, every(null));
+    expect(await screen.findByText("Every column")).toBeInTheDocument();
+    expect(screen.queryByText(/^Set at /)).not.toBeInTheDocument();
+  });
+
+  it("shows a failed read with a retry that loads the policy", async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    renderTab(READER, inherited, [
+      http.get("*/api/v1/validation/folders/:id/glossary-policy", () =>
+        fail
+          ? HttpResponse.json(
+              { title: "Validation is unavailable", status: 403 },
+              {
+                status: 403,
+                headers: { "content-type": "application/problem+json" },
+              },
+            )
+          : HttpResponse.json(inherited),
+      ),
+    ]);
+    expect(
+      await screen.findByText("Validation is unavailable"),
+    ).toBeInTheDocument();
+    fail = false;
+    await user.click(screen.getByRole("button", { name: /try again|retry/i }));
+    expect(await screen.findByText("Matching columns")).toBeInTheDocument();
+  });
+});
+
 describe("inheritedFloor", () => {
   it("names the strongest level set above, never the folder's own", () => {
     expect(inheritedFloor(inherited)).toEqual({

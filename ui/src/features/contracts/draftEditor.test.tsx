@@ -1859,3 +1859,96 @@ describe("draft editor quiet paths and bodiless answers", () => {
     ).toBeVisible();
   });
 });
+
+describe("draft editor guards and edits from other panels", () => {
+  it("keeps the edits when the conflict and leave dialogs are dismissed with Escape", async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp("/contracts/c-1/drafts/d-1", {
+      folders,
+      permissions: ALL,
+      handlers: base([
+        http.put(`${API}/drafts/d-1`, () =>
+          problem(412, "precondition-failed"),
+        ),
+      ]),
+    });
+    const editor = await editorBox();
+    await user.type(editor, "x");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByRole("dialog", {
+      name: "This draft changed on the server",
+    });
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(editor).toHaveValue(`${DOC}x`);
+
+    void router.navigate({
+      to: "/contracts/$contractId/versions",
+      params: { contractId: "c-1" },
+    });
+    await screen.findByRole("dialog", { name: "Leave without saving?" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(router.state.location.pathname).toBe("/contracts/c-1/drafts/d-1");
+    expect(editor).toHaveValue(`${DOC}x`);
+  });
+
+  it("writes the opt-out marker from a binding finding into the buffer without saving", async () => {
+    const user = userEvent.setup();
+    const doc = `${DOC}schema:\n  - name: orders\n    properties:\n      - name: order_id\n        logicalType: string\n`;
+    renderApp("/contracts/c-1/drafts/d-1", {
+      folders,
+      permissions: ALL,
+      handlers: base(
+        [
+          http.post(`${API}/drafts/d-1/validate`, () =>
+            HttpResponse.json({
+              report: {
+                status: "completed",
+                findings: [
+                  {
+                    rule_set: {},
+                    source: "native",
+                    mode: "enforce",
+                    rule_key: "glossary-binding-required",
+                    severity: "error",
+                    outcome: "fail",
+                    message: "Link this column to a term.",
+                    location: { pointer: "/schema/0/properties/0" },
+                    blocking: true,
+                  },
+                ],
+                summary: { publishable: false, blocking_count: 1 },
+              },
+            }),
+          ),
+        ],
+        { docText: doc },
+      ),
+    });
+    await user.click(
+      await screen.findByRole("button", { name: "Validate draft" }),
+    );
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Mark intentionally not bound",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Reason" }),
+      "Surrogate key",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Mark not bound" }),
+    );
+    const value = ((await editorBox()) as HTMLTextAreaElement).value;
+    expect(value).toContain("property: glossaryBinding");
+    expect(value).toContain("Surrogate key");
+    expect(screen.getByText("Unsaved changes")).toBeVisible();
+  });
+});

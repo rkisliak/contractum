@@ -731,6 +731,29 @@ describe("tree keyboard model over every row kind (TREE-03, D-11)", () => {
     expect(rowNamed("Root")).toHaveFocus();
   });
 
+  it("opens the matching list on a click on the overflow row beside its link", async () => {
+    const user = userEvent.setup();
+    const tree = scripted(() => ({
+      items: [makeContract({ id: "c-1", name: "Orders" })],
+      next_cursor: "more-cursor-1",
+    }));
+    const { router } = renderApp("/folders?contracts=true", {
+      folders: orgs,
+      handlers: tree.handlers,
+    });
+
+    const overflow = (
+      await screen.findByRole("link", { name: "More contracts — open folder" })
+    ).closest<HTMLElement>('[role="row"]') as HTMLElement;
+    await user.click(overflow);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        `/folders/${ROOT_ID}/contracts`,
+      );
+    });
+    expect(router.state.location.search).toEqual({ subtree: false });
+  });
+
   it.each([
     ["Enter", "{Enter}"],
     ["Space", " "],

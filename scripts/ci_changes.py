@@ -41,6 +41,9 @@ CODE_JOBS: frozenset[str] = frozenset(
 DOCS_ONLY_JOBS: frozenset[str] = frozenset({"docs-repo-tests"})
 # Required on every change.
 ALWAYS_JOBS: frozenset[str] = frozenset({"changes"})
+# Not part of ci-ok: sonarqube is a required check of its own, and sdk-coverage only feeds it
+# (sonarqube fails when sdk-coverage fails). Both are skipped when SonarQube Cloud is off.
+OWN_CHECK_JOBS: frozenset[str] = frozenset({"sdk-coverage", "sonarqube"})
 
 
 def is_docs_path(path: str) -> bool:

@@ -132,15 +132,39 @@ jobs:
         run: uv python install
       - name: uv sync --frozen
         run: uv sync --frozen
-      - name: unit tests
-        run: uv run pytest -m "unit and not performance" -q
+      # Coverage tracing slows the code, so the timing tests (CPU or wall-clock budgets) run
+      # again without it, as in the full gate of scripts/ci.sh.
+      - name: unit tests with coverage
+        run: uv run pytest -m "unit and not timing and not performance" -q --cov --cov-report=
+      - name: timing unit tests
+        run: uv run pytest -m "unit and timing and not performance" -q
+      - name: Hand the coverage data to the sonarqube job
+        run: cp .coverage-data/.coverage coverage-unit.data
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-python-unit
+          path: coverage-unit.data
+          if-no-files-found: error
+          retention-days: 1
 
+  # Three parallel groups: one job took close to its whole time limit. "rest" ignores the other
+  # two groups' folders instead of listing folders, so a new test folder is never left out.
   python-integration:
-    name: python-integration
+    name: python-integration (${{ matrix.group }})
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: contracts
+            paths: contracts/tests
+          - group: identity
+            paths: identity/tests
+          - group: rest
+            paths: --ignore=contracts/tests --ignore=identity/tests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -155,7 +179,19 @@ jobs:
       - name: uv sync --frozen
         run: uv sync --frozen
       - name: integration tests (the runner's Docker daemon serves testcontainers)
-        run: uv run pytest -m "integration and not performance" -q
+        # The paths are the constants of the matrix above.
+        run: uv run pytest -m "integration and not timing and not performance" -q --cov --cov-report= ${{ matrix.paths }}
+      # Exit code 5: this group has no timing test.
+      - name: timing integration tests
+        run: uv run pytest -m "integration and timing and not performance" -q ${{ matrix.paths }} || [ $? -eq 5 ]
+      - name: Hand the coverage data to the sonarqube job
+        run: cp .coverage-data/.coverage coverage-${{ matrix.group }}.data
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-python-${{ matrix.group }}
+          path: coverage-${{ matrix.group }}.data
+          if-no-files-found: error
+          retention-days: 1
 
   ui:
     name: ui
@@ -189,8 +225,14 @@ jobs:
           fi
       - name: pnpm install --frozen-lockfile
         run: pnpm --dir ui install --frozen-lockfile
-      - name: pnpm ci:static (generated client drift, lint, types, unit tests, build)
-        run: pnpm --dir ui ci:static
+      - name: pnpm ci:full (generated client drift, lint, types, unit tests with coverage floors, build)
+        run: pnpm --dir ui ci:full
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-ui
+          path: ui/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 1
 
   docker-build:
     name: docker-build (${{ matrix.name }})
@@ -258,6 +300,116 @@ jobs:
   # The one required check. scripts/ci_changes.py verdict: every job that should have run must
   # succeed; a code job may be skipped only on a docs-only change, docs-repo-tests only on any
   # other change. A failed, cancelled or unexpectedly skipped job fails ci-ok.
+  # The SDK coverage SonarQube Cloud needs: unit, integration and live runs combined (D-48). The
+  # SDK workflow runs only for SDK changes, so this job measures it for every code change.
+  sdk-coverage:
+    name: sdk-coverage
+    needs: changes
+    if: vars.SONAR_ENABLED == 'true' && needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install Python from .python-version
+        run: uv python install
+      - name: uv sync --frozen
+        run: uv sync --frozen
+      # SDK coverage (clients/python) is unit, integration and live combined (D-48): the integration
+      # run needs the compose stack. `.dev` holds the generated secrets: nothing here prints it, and
+      # the stack is torn down with its volumes before the scan.
+      - name: Prepare bind-mount directories
+        run: mkdir -p .dev ui/test-results
+      - name: Start the compose stack
+        run: docker compose -f compose.yaml -f compose.test.yaml up -d --build --wait --wait-timeout 600
+      - name: Stack smoke
+        run: bash scripts/skeleton-smoke.sh
+      # The coverage script also runs the live database tests; mssql-python bundles its ODBC
+      # driver but loads these system libraries when it connects.
+      - name: Install the Linux libraries mssql-python needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libltdl7 libkrb5-3 libgssapi-krb5-2
+      - name: SDK unit + integration coverage (clients/python/coverage.xml)
+        env:
+          CONTRACTUM_IT_URL: https://localhost:8443
+          CONTRACTUM_IT_CA: ${{ github.workspace }}/.dev/ca.crt
+          CONTRACTUM_IT_ADMIN_PASSWORD_FILE: ${{ github.workspace }}/.dev/admin_password
+        run: bash clients/python/scripts/combined_coverage.sh --require-integration
+      - name: Tear down the stack
+        if: always()
+        run: docker compose -f compose.yaml -f compose.test.yaml --profile test down -v --remove-orphans
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-sdk
+          path: clients/python/coverage.xml
+          if-no-files-found: error
+          retention-days: 1
+
+  # Scans with the coverage the test jobs above measured. It runs even when one of them failed and
+  # then fails itself: a skipped required check would count as passed.
+  sonarqube:
+    name: sonarqube
+    needs: [changes, python-unit, python-integration, ui, sdk-coverage]
+    if: always() && vars.SONAR_ENABLED == 'true' && needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Every job that measures coverage passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [ "$RESULTS" = "success success success success success" ]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install Python from .python-version
+        run: uv python install
+      - name: uv sync --frozen
+        run: uv sync --frozen
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-python-*
+          path: coverage-parts
+          merge-multiple: true
+      - name: Combined Python coverage report (coverage.xml)
+        run: |
+          uv run coverage combine coverage-parts/*.data
+          uv run coverage xml -o coverage.xml
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-sdk
+          path: clients/python
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-ui
+          path: ui/coverage
+      - name: SonarQube Cloud scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+            -Dsonar.qualitygate.wait=true
+
   ci-ok:
     name: ci-ok
     runs-on: ubuntu-latest

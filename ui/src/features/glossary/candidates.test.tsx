@@ -269,3 +269,70 @@ describe("validateCandidateSearch", () => {
     ).toHaveLength(MAX_CANDIDATE_SEARCH);
   });
 });
+
+describe("Candidates queue controls", () => {
+  it("searches at once on Enter and returns to Open from another state", async () => {
+    const user = userEvent.setup();
+    const { requests, router } = renderCandidates({
+      path: "/glossary/candidates?state=merged",
+      pages: [
+        {
+          items: [item({ sample_keys: [], logical_type: null })],
+          next_cursor: null,
+        },
+      ],
+    });
+    const table = await screen.findByRole("table", { name: "Candidate terms" });
+    expect(within(table).queryByText("customer id")).toBeNull();
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search candidates" }),
+      "cust{Enter}",
+    );
+    await waitFor(() => {
+      expect(requests.at(-1)?.searchParams.get("q")).toBe("cust");
+    });
+    await user.click(
+      within(screen.getByRole("group", { name: "State" })).getByRole("button", {
+        name: "Open",
+      }),
+    );
+    await waitFor(() => {
+      expect(requests.at(-1)?.searchParams.get("state")).toBe("open");
+    });
+    expect(router.state.location.search).not.toHaveProperty("state");
+    expect(router.state.location.search).toMatchObject({ q: "cust" });
+    await user.clear(
+      screen.getByRole("searchbox", { name: "Search candidates" }),
+    );
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(router.state.location.search).not.toHaveProperty("q");
+    });
+  });
+
+  it("retries a failed list", async () => {
+    const user = userEvent.setup();
+    const { requests } = renderCandidates({ status: 503 });
+    await user.click(
+      await screen.findByRole("button", { name: "Retry loading" }),
+    );
+    await waitFor(() => {
+      expect(requests).toHaveLength(2);
+    });
+  });
+});
+
+describe("Candidates search delay", () => {
+  it("searches by itself shortly after the last key", async () => {
+    const { requests } = renderCandidates();
+    await screen.findByRole("table", { name: "Candidate terms" });
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "Search candidates" }),
+      "cust",
+    );
+    await waitFor(() => {
+      expect(requests.at(-1)?.searchParams.get("q")).toBe("cust");
+    });
+    expect(requests.filter((url) => url.searchParams.has("q"))).toHaveLength(1);
+  });
+});

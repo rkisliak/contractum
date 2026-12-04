@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { MailState, SettingsOut, SettingsSection } from "@/api/types";
 import { tokenStore } from "@/auth/tokenStore";
 import { http, HttpResponse } from "@/test/msw";
+import { mailCopy } from "./mailCopy";
 import { makeMe, renderApp } from "@/test/renderApp";
 import {
   admin,
@@ -850,6 +851,84 @@ describe("the Mail tab", () => {
         screen.getByRole("button", { name: "Replace client secret" }),
       ).toHaveFocus();
     });
+  });
+});
+
+describe("every field of the Mail form", () => {
+  const capture = () => {
+    const sent: { json: Record<string, unknown> | null } = { json: null };
+    const handler = http.put(MAIL_URL, async ({ request }) => {
+      sent.json = (await request.json()) as Record<string, unknown>;
+      return problem(422, "validation-error", {
+        errors: [{ pointer: "/body/values/smtp/port", detail: "refused" }],
+      });
+    });
+    return { sent, handler };
+  };
+
+  it("sends an edited port, encryption and username, with a fixed port refusal", async () => {
+    const actor = userEvent.setup();
+    const { sent, handler } = capture();
+    open(SMTP_VALUES, adminSmtp(), [handler]);
+    const port = await screen.findByLabelText("Port", {}, LOAD);
+    await actor.clear(port);
+    await actor.type(port, "465");
+    const tls = screen.getByRole("combobox", { name: /Encryption/ });
+    await actor.selectOptions(tls, "starttls");
+    await actor.selectOptions(tls, "implicit");
+    const username = screen.getByLabelText("Username");
+    await actor.clear(username);
+    await actor.type(username, "postmaster");
+    await actor.type(screen.getByLabelText("Password"), SECRET);
+    await actor.type(screen.getByLabelText("Your password"), PASSWORD);
+    await actor.click(
+      screen.getByRole("button", { name: "Save mail settings" }),
+    );
+    expect(await screen.findByText(mailCopy.portError)).toBeVisible();
+    expect(sent.json?.values).toMatchObject({
+      smtp: { port: 465, tls: "implicit", username: "postmaster" },
+    });
+  });
+
+  it("sends an edited tenant and client id for Microsoft Graph", async () => {
+    const actor = userEvent.setup();
+    const { sent, handler } = capture();
+    open(GRAPH_VALUES, adminGraph(), [handler]);
+    const tenant = await screen.findByLabelText(mailCopy.tenantId, {}, LOAD);
+    await actor.clear(tenant);
+    await actor.type(tenant, CLIENT);
+    const client = screen.getByLabelText(mailCopy.clientId);
+    await actor.clear(client);
+    await actor.type(client, TENANT);
+    await actor.type(
+      screen.getByLabelText(mailCopy.secret.graph_client_secret.label),
+      SECRET,
+    );
+    await actor.type(screen.getByLabelText("Your password"), PASSWORD);
+    await actor.click(
+      screen.getByRole("button", { name: "Save mail settings" }),
+    );
+    await waitFor(() => {
+      expect(sent.json?.values).toMatchObject({
+        graph: { tenant_id: CLIENT, client_id: TENANT },
+      });
+    });
+  });
+
+  it("refuses a secret over 256 bytes without sending it", async () => {
+    const actor = userEvent.setup();
+    const { sent, handler } = capture();
+    open(SMTP_VALUES, adminSmtp(), [handler]);
+    const host = await screen.findByLabelText("Host", {}, LOAD);
+    await actor.type(host, "x");
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "x".repeat(257) },
+    });
+    await actor.click(
+      screen.getByRole("button", { name: "Save mail settings" }),
+    );
+    expect(await screen.findByText(mailCopy.secret.tooLong)).toBeVisible();
+    expect(sent.json).toBeNull();
   });
 });
 

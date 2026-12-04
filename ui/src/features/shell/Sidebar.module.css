@@ -162,3 +162,27 @@
 .current:hover .icon {
   color: var(--color-fg-brand);
 }
+
+/* The count pill of an entry (the Review queue): 14/500 brand text on brand-softer, at least
+ * 20 x 20 so one digit stays a circle and "99+" grows sideways, at the end of the item. */
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  min-height: 1.25rem;
+  margin-inline-start: auto;
+  padding-inline: var(--spacing-1);
+  border: var(--border-width-hairline) solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--color-brand-softer);
+  color: var(--color-fg-brand-strong);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-component);
+  white-space: nowrap;
+}
+
+/* On the current item the fill is brand-softer already: a hairline keeps the pill's shape. */
+.current .count {
+  border-color: var(--color-border-brand-subtle);
+}

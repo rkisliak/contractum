@@ -15,8 +15,11 @@ export function NotFound({
   nested?: boolean;
   /** An unknown URL rather than a missing item. */
   unknownUrl?: boolean;
-  /** "Back to {label}" when a parent exists. */
-  back?: { label: string; to: string };
+  /**
+   * "Back to {label}" when a parent exists. The breadcrumb reads `crumb`, or `label` with a
+   * capital first letter ("the glossary" would read "The glossary", so it passes "Glossary").
+   */
+  back?: { label: string; to: string; crumb?: string };
 }) {
   const navigate = useNavigate();
   const block = useRef<HTMLElement>(null);
@@ -36,6 +39,7 @@ export function NotFound({
               ? [
                   {
                     label:
+                      back.crumb ??
                       back.label.charAt(0).toUpperCase() + back.label.slice(1),
                     to: back.to,
                   },

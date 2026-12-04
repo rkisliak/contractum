@@ -763,3 +763,170 @@ def test_a_valid_service_and_route_are_kept() -> None:
     )
     assert parsed.service == "contracts"
     assert parsed.route == "/internal/v1/things/{thing_id}"
+
+
+# --- principal lookup for owner fields (found only, fails closed) --------------------------
+
+LOOKUP = f"{BASE}/internal/v1/authz/principals/lookup"
+
+
+async def test_lookup_sends_only_sendable_names_in_chunks_and_keeps_found_ones() -> None:
+    names = [f"n{i}" for i in range(150)]
+    http = make_client()
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent = json.loads(request.content)["names"]
+        assert 1 <= len(sent) <= 100
+        found = {n: {"type": "user", "id": f"local:{UUID(int=int(n[1:]))}"} for n in sent}
+        found["not-asked"] = {"type": "local_group", "id": str(UUID(int=999))}
+        return httpx.Response(200, json={"found": found})
+
+    with respx.mock() as router:
+        route = router.post(LOOKUP).mock(side_effect=answer)
+        out = await _authorizer(http).lookup_principals(PRINCIPAL, [*names, "", "z" * 255, "n0"])
+    await http.aclose()
+    assert route.call_count == 2
+    assert len(out) == 150 and "not-asked" not in out and "" not in out
+    assert out["n7"].type == "user" and out["n7"].id == f"local:{UUID(int=7)}"
+    body = json.loads(route.calls[0].request.content)
+    assert set(body) == {"names"}  # the principal never travels in the body
+
+
+async def test_lookup_with_nothing_sendable_asks_nothing() -> None:
+    http = make_client()
+    with respx.mock(assert_all_called=False) as router:
+        route = router.post(LOOKUP).respond(json={"found": {}})
+        out = await _authorizer(http).lookup_principals(PRINCIPAL, ["", "z" * 255])
+    await http.aclose()
+    assert out == {} and route.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(500),
+        httpx.Response(200, content=b"{"),
+        httpx.Response(200, json={"found": {"a": {"type": "service_account", "id": "sa:x"}}}),
+    ],
+)
+async def test_lookup_maps_every_identity_problem_to_unavailable(answer: httpx.Response) -> None:
+    http = make_client()
+    with respx.mock() as router:
+        router.post(LOOKUP).mock(return_value=answer)
+        with pytest.raises(AuthorizerUnavailable):
+            await _authorizer(http).lookup_principals(PRINCIPAL, ["a"])
+    await http.aclose()
+
+
+async def test_lookup_timeout_is_unavailable() -> None:
+    http = make_client()
+    with respx.mock() as router:
+        router.post(LOOKUP).mock(side_effect=httpx.ConnectTimeout("down"))
+        with pytest.raises(AuthorizerUnavailable):
+            await _authorizer(http).lookup_principals(PRINCIPAL, ["a"])
+    await http.aclose()
+
+
+async def test_the_fake_directory_looks_up_configured_ids_and_fails_closed() -> None:
+    from dc_auth.testing import FakePrincipalDirectory
+
+    group = str(UUID(int=5))
+    fake = FakePrincipalDirectory(
+        ids={"Ana": ("user", "local:x"), "editors": ("local_group", group)}
+    )
+    out = await fake.lookup_principals(PRINCIPAL, [" ana ", "EDITORS", "ghost"])
+    assert {k: (v.type, v.id) for k, v in out.items()} == {
+        " ana ": ("user", "local:x"),
+        "EDITORS": ("local_group", group),
+    }
+    with pytest.raises(AuthorizerUnavailable):
+        await FakePrincipalDirectory(outage=True).lookup_principals(PRINCIPAL, ["ana"])
+
+
+# --- known principal ids for owner fields (live refs only, fails closed) --------------------
+
+KNOWN = f"{BASE}/internal/v1/authz/principals/known"
+
+
+def _ref(kind: str, n: int) -> Any:
+    from dc_auth.authz_wire import PrincipalRef
+
+    ident = f"local:{UUID(int=n)}" if kind == "user" else str(UUID(int=n))
+    return PrincipalRef.model_validate({"type": kind, "id": ident})
+
+
+async def test_known_sends_distinct_refs_in_chunks_and_keeps_the_known_ones() -> None:
+    refs = [_ref("user", i) for i in range(150)]
+    http = make_client()
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent = json.loads(request.content)["refs"]
+        assert 1 <= len(sent) <= 100
+        return httpx.Response(200, json={"known": [r for r in sent if r["id"].endswith("7")]})
+
+    with respx.mock() as router:
+        route = router.post(KNOWN).mock(side_effect=answer)
+        out = await _authorizer(http).known_principals(PRINCIPAL, [*refs, refs[7]])
+    await http.aclose()
+    assert route.call_count == 2
+    assert out == frozenset(r for r in refs if r.id.endswith("7"))
+    body = json.loads(route.calls[0].request.content)
+    assert set(body) == {"refs"}  # the principal never travels in the body
+
+
+async def test_known_with_no_refs_asks_nothing() -> None:
+    http = make_client()
+    with respx.mock(assert_all_called=False) as router:
+        route = router.post(KNOWN).respond(json={"known": []})
+        out = await _authorizer(http).known_principals(PRINCIPAL, [])
+    await http.aclose()
+    assert out == frozenset() and route.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(500),
+        httpx.Response(200, content=b"{"),
+        httpx.Response(200, json={"known": [{"type": "service_account", "id": "sa:x"}]}),
+        # A ref nobody asked about is a broken answer, never a confirmation.
+        httpx.Response(200, json={"known": [{"type": "local_group", "id": str(UUID(int=9))}]}),
+    ],
+)
+async def test_known_maps_every_identity_problem_to_unavailable(answer: httpx.Response) -> None:
+    http = make_client()
+    with respx.mock() as router:
+        router.post(KNOWN).mock(return_value=answer)
+        with pytest.raises(AuthorizerUnavailable):
+            await _authorizer(http).known_principals(PRINCIPAL, [_ref("user", 1)])
+    await http.aclose()
+
+
+async def test_known_timeout_is_unavailable() -> None:
+    http = make_client()
+    with respx.mock() as router:
+        router.post(KNOWN).mock(side_effect=httpx.ConnectTimeout("down"))
+        with pytest.raises(AuthorizerUnavailable):
+            await _authorizer(http).known_principals(PRINCIPAL, [_ref("user", 1)])
+    await http.aclose()
+
+
+async def test_the_fake_directory_knows_its_configured_ids_and_fails_closed() -> None:
+    from dc_auth.testing import FakePrincipalDirectory
+
+    live = _ref("local_group", 5)
+    fake = FakePrincipalDirectory(ids={"editors": ("local_group", live.id)})
+    assert await fake.known_principals(PRINCIPAL, [live, _ref("user", 6)]) == frozenset({live})
+    with pytest.raises(AuthorizerUnavailable):
+        await FakePrincipalDirectory(outage=True).known_principals(PRINCIPAL, [live])
+
+
+async def test_a_spent_lookup_budget_is_a_429_with_its_retry_after() -> None:
+    http = make_client()
+    with respx.mock() as router:
+        router.post(LOOKUP).respond(429, headers={"Retry-After": "17"})
+        with pytest.raises(ProblemError) as caught:
+            await _authorizer(http).lookup_principals(PRINCIPAL, ["ann"])
+    await http.aclose()
+    assert (caught.value.status, caught.value.slug) == (429, "too-many-requests")
+    assert caught.value.headers == {"Retry-After": "17"}

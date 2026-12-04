@@ -2,7 +2,9 @@
 
 This guide is for data engineers and pipeline owners who fetch published Contractum contracts and
 test their own data against them. It covers the command line, Python, pytest and CI. The client is
-read-only: it never writes to Contractum.
+read-only: it never writes to Contractum. The SDK and CLI read glossary terms only to show what
+each bound column means (see [Column meanings](#column-meanings)). To browse the glossary, use the
+[web UI](ui-guide.md#glossary) or the [glossary API](api-guide.md#use-the-business-glossary).
 
 The package is `contractum`, licensed under the Apache License 2.0 (see `clients/python/LICENSE`).
 The Contractum server keeps its own license. For every command and option, see the generated
@@ -13,13 +15,14 @@ The Contractum server keeps its own license. For every command and option, see t
 
 You need Python 3.11 or newer. `contractum` is not on a package index: every Contractum release
 attaches it to its entry on the GitHub Releases page. The examples on this page pin release
-`v1.4.0`. Testing a live database table needs release `v1.4.0` or later. To pick a release, see
+`v1.5.0`. Testing a live database table needs release `v1.4.0` or later, and column
+meanings and `catalog export` need `v1.5.0`. To pick a release, see
 [Contractum releases on GitHub](https://github.com/rkisliak/contractum/releases).
 
 Set the wheel URL once. The version in the URL is the pin:
 
 ```bash
-WHEEL=https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl
+WHEEL=https://github.com/rkisliak/contractum/releases/download/v1.5.0/contractum-1.5.0-py3-none-any.whl
 ```
 
 Then install it with the tool you use, and check the version:
@@ -33,12 +36,12 @@ uv add "contractum @ $WHEEL"              # as a library in a project
 contractum --version
 ```
 
-`contractum --version` prints the client version on its first line, such as `contractum 1.4.0`.
+`contractum --version` prints the client version on its first line, such as `contractum 1.5.0`.
 When a server is configured (a profile, `--url` or `CONTRACTUM_URL`), a second line shows the
-server's version, such as `server: 1.4.0`. The client reads it from the public
+server's version, such as `server: 1.5.0`. The client reads it from the public
 `GET /api/v1/identity/version` and waits at most 3 seconds. A server that does not answer shows
 `server: unavailable`, and the command still exits 0. The client and the server are released
-together with one version, so a client from release `v1.4.0` matches a server that runs `1.4.0`.
+together with one version, so a client from release `v1.5.0` matches a server that runs `1.5.0`.
 
 ### Check the download
 
@@ -46,21 +49,21 @@ To verify the files before you install them, download the wheel and `SHA256SUMS`
 release and compare them. With the GitHub CLI on Linux:
 
 ```bash
-gh release download v1.4.0 --pattern '*.whl' --pattern SHA256SUMS --repo rkisliak/contractum
+gh release download v1.5.0 --pattern '*.whl' --pattern SHA256SUMS --repo rkisliak/contractum
 sha256sum -c SHA256SUMS --ignore-missing
-uv tool install ./contractum-1.4.0-py3-none-any.whl
+uv tool install ./contractum-1.5.0-py3-none-any.whl
 ```
 
 On macOS, run `shasum -a 256 -c SHA256SUMS --ignore-missing` in place of the `sha256sum` line.
 
 - Without the GitHub CLI, `curl -fsSLO "$WHEEL"` and
-  `curl -fsSLO https://github.com/rkisliak/contractum/releases/download/v1.4.0/SHA256SUMS` fetch
+  `curl -fsSLO https://github.com/rkisliak/contractum/releases/download/v1.5.0/SHA256SUMS` fetch
   the same two files.
 - Every release also carries GitHub artifact attestations. This command proves that the
   repository's release workflow built the file:
 
   ```bash
-  gh attestation verify contractum-1.4.0-py3-none-any.whl -R rkisliak/contractum
+  gh attestation verify contractum-1.5.0-py3-none-any.whl -R rkisliak/contractum
   ```
 
 ### Add an extra
@@ -96,11 +99,11 @@ Every release also pushes a hardened image of the CLI to `ghcr.io/rkisliak/contr
 runs as a non-root user, with `contractum` as the entry point and `/work` as the working directory:
 
 ```bash
-docker run --rm ghcr.io/rkisliak/contractum-cli:1.4.0 --version
-docker run --rm -v "$PWD:/work:ro" ghcr.io/rkisliak/contractum-cli:1.4.0 test data/orders.parquet --contract payments.orders --frozen --offline
+docker run --rm ghcr.io/rkisliak/contractum-cli:1.5.0 --version
+docker run --rm -v "$PWD:/work:ro" ghcr.io/rkisliak/contractum-cli:1.5.0 test data/orders.parquet --contract payments.orders --frozen --offline
 ```
 
-- The tag is the platform version, such as `1.4.0`, or `1.4.0-rc.1` for a release candidate. A
+- The tag is the platform version, such as `1.5.0`, or `1.5.0-rc.1` for a release candidate. A
   stable release also moves `latest`. Pin a version in pipelines.
 - The image carries the `delta` and `sql` extras. It has no pandas, polars or database driver.
 - The image holds no credential. Pass `CONTRACTUM_URL` and `CONTRACTUM_TOKEN` when you run it,
@@ -111,13 +114,13 @@ docker run --rm -v "$PWD:/work:ro" ghcr.io/rkisliak/contractum-cli:1.4.0 test da
 
 Next to the Helm chart of the Contractum server, each release `vX.Y.Z` attaches these files:
 
-- the wheel, such as `contractum-1.4.0-py3-none-any.whl`
-- the source archive, such as `contractum-1.4.0.tar.gz`
+- the wheel, such as `contractum-1.5.0-py3-none-any.whl`
+- the source archive, such as `contractum-1.5.0.tar.gz`
 - `SHA256SUMS`, with the checksum of each attached file
 
-The package version is the platform version in PEP 440 form. Release `v1.4.0` carries
-`contractum-1.4.0-py3-none-any.whl`. The release candidate `v1.4.0-rc.1` carries
-`contractum-1.4.0rc1-py3-none-any.whl`.
+The package version is the platform version in PEP 440 form. Release `v1.5.0` carries
+`contractum-1.5.0-py3-none-any.whl`. The release candidate `v1.5.0-rc.1` carries
+`contractum-1.5.0rc1-py3-none-any.whl`.
 
 ### Install from a checkout
 
@@ -311,10 +314,15 @@ contractum pull --fail-on-deprecated --sunset-within 30 payments.orders
 - A deprecated version warns. `--fail-on-deprecated` and `--sunset-within DAYS` turn that into
   exit code 1, after the files and the lock are written.
 - `--json` prints a JSON summary.
+- When a pulled version binds columns to glossary terms, its lock entry gets a `terms` list. Each
+  item names a term id, the major and the exact term version the binding resolved to at publish.
+  Such a lock has `lock_version` 2. A lock with no bound contract keeps `lock_version` 1 and the
+  same bytes as before. The client reads both.
 
 Every fetched document is cached, so repeated runs and `--offline` runs need no network. The
 cache lives in the user cache directory (`contractum`), or in `CONTRACTUM_CACHE_DIR`. You can
-delete it safely.
+delete it safely. `pull` also caches the meanings of each bound version there, so a later
+`--frozen` or `--offline` test shows them without a network call.
 
 ### Line endings on Windows
 
@@ -474,13 +482,46 @@ contractum test data/orders.parquet --contract payments.orders --markdown summar
 contractum test data/orders.parquet --contract payments.orders --json - | jq .summary
 ```
 
-- `--json PATH|-` writes the full report: schema version 1, with a JSON Schema in the package.
-  With `-`, stdout carries only JSON and no table is printed.
+- `--json PATH|-` writes the full report: schema version 2, with a JSON Schema in the package.
+  With `-`, stdout carries only JSON and no table is printed. Version 2 added the `meanings`
+  list. A CI script that checks `schema_version` must accept `"2"`.
 - `--junit PATH` writes JUnit XML, one test suite per tested object. Every CI system reads it.
 - `--markdown PATH` writes a summary sized for a pull-request comment.
+  Column names, messages and term meanings appear as plain text there: they make no link, image
+  or mention.
 
 The client writes report files atomically. Sample values in a report are bounded and follow the
 `--mask` setting, as in the table.
+
+### Column meanings
+
+When a contract binds a column to a glossary term, every report shows what the column means:
+
+- The table footer and the Markdown summary list each bound column with the term name, the term
+  version and its meaning, for example `order_id: Order ID v1.4: The order's business key.`
+- A failed check on a bound column adds `should mean: Order ID v1.4: ...` to its details. In
+  JUnit that text is part of the failure message, and each bound column adds a
+  `contractum.meaning.<column>` property.
+- The JSON report carries the same rows in `meanings`: the column, term id, major, version,
+  state, name, meaning and classification.
+- A term you cannot read, or a lookup that fails, shows `meaning not available`. A meaning never
+  changes a check result or the exit code.
+
+Where the meaning comes from depends on the contract source:
+
+| Source | Meaning |
+|--------|---------|
+| `--contract` | one request to your configured server for the whole version |
+| `--frozen`, `--offline` | the meanings `pull` cached; else one request, or offline the term versions in the lock without text |
+| `--contract-file` | one request per term and major to your configured server; with no server configured, `meaning not available` |
+
+The version shown is the exact term version the binding resolved to when the contract version
+was published. The client reads only the term id and the major from a binding URL and never
+requests the host written in it.
+
+In Python, `Client.meanings(contract_id, ref)` and `Client.document_meanings(document)` return
+the same rows as `ColumnMeaning` objects. Pass them to a test with
+`dataclasses.replace(version, meanings=tuple(rows))` or `run_test(..., meanings=rows)`.
 
 ### Exit codes
 
@@ -547,6 +588,35 @@ contractum compare data/orders.parquet --contract payments.orders --json compare
 - It works on files and DataFrames only. It refuses `--source`, because it would read a live
   table once per version. Test a live table with `contractum test`.
 
+## Export a catalog for the glossary
+
+`contractum catalog export` writes the column inventory of a live database to a local JSON file.
+Upload that file to the glossary to seed candidate terms. The CLI never sends it anywhere:
+
+```bash
+contractum catalog export postgresql://reader@db.example.com:5432/shop --schema sales -o sales-catalog.json
+contractum catalog export warehouse -o catalog.json --force
+```
+
+- SOURCE is a source URL or a saved source profile, as for `contractum source test`. The
+  password comes from the environment or the OS keyring.
+- The file holds, for each table, the column names, types, nullability and comments.
+  It also holds the export time and the adapter kind, such as `postgres`.
+- The file never holds a value from a table row. It also never names the host, the user, the
+  database or a credential. The export runs catalog statements only and reads no table row.
+- Comments longer than 1,000 characters are cut.
+- `--schema NAME` exports one schema. Without it, every user schema is exported.
+- `-o PATH` is required. An existing file is kept unless you add `--force`. The file is
+  replaced in one step, so a reader never sees half a file.
+- `--timeout SECONDS` bounds the catalog read (default 60, at most 600).
+- `--max-columns N` stops the export when the catalog holds more than N columns (default 5,000).
+  Export one schema at a time when you reach it.
+- The command prints the column and table counts and the path. It exits 0 on success and 2 on
+  any error.
+
+Upload the file in the web UI or through the API. The server refuses an upload larger than its
+cap, which is 1 MiB by default. Split a large export with `--schema`.
+
 ## Use the pytest plugin
 
 Installing the package registers a pytest plugin, which costs nothing until a test uses it. Add
@@ -554,7 +624,7 @@ the release wheel as a test dependency of the project, pinned by its URL. Name t
 data needs, here `pandas` for a pandas DataFrame:
 
 ```bash
-uv add --dev "contractum[pandas] @ https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl"
+uv add --dev "contractum[pandas] @ https://github.com/rkisliak/contractum/releases/download/v1.5.0/contractum-1.5.0-py3-none-any.whl"
 ```
 
 Then ask the `contractum_contract` fixture for a contract:
@@ -676,7 +746,7 @@ jobs:
         env:
           CONTRACTUM_URL: ${{ vars.CONTRACTUM_URL }}
           CONTRACTUM_TOKEN: ${{ secrets.CONTRACTUM_TOKEN }}
-          WHEEL: https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl
+          WHEEL: https://github.com/rkisliak/contractum/releases/download/v1.5.0/contractum-1.5.0-py3-none-any.whl
         run: uvx --from "$WHEEL" contractum test data/orders.parquet --contract payments.orders --junit report.xml --markdown summary.md
       - name: Show the summary
         if: always() && hashFiles('summary.md') != ''
@@ -688,7 +758,7 @@ jobs:
 
 ```yaml
       - name: Test data against the pinned contract
-        run: docker run --rm -v "$PWD:/work:ro" ghcr.io/rkisliak/contractum-cli:1.4.0 test data/orders.parquet --contract payments.orders --frozen --offline
+        run: docker run --rm -v "$PWD:/work:ro" ghcr.io/rkisliak/contractum-cli:1.5.0 test data/orders.parquet --contract payments.orders --frozen --offline
 ```
 
 **GitLab CI:**
@@ -697,7 +767,7 @@ jobs:
 contract-test:
   image: python:3.14-slim
   variables:
-    WHEEL: https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl
+    WHEEL: https://github.com/rkisliak/contractum/releases/download/v1.5.0/contractum-1.5.0-py3-none-any.whl
   script:
     - pip install "$WHEEL"
     - contractum test data/orders.parquet --contract payments.orders --junit report.xml
@@ -770,6 +840,11 @@ The Airflow, dbt and Dagster recipes run on a worker that has `contractum` insta
 - **Live tables.** A live test only reads, through fixed and checked statements. Database
   passwords, keys and tokens come from the environment or the OS keyring, never from the URL.
   They never appear in output or reports. See [Read-only by design](live-sources.md#read-only-by-design).
+- **Glossary links.** A binding URL in a contract is read only for its term id and major. The
+  client asks its configured Contractum server for the meaning and never requests the host
+  written in the URL, so a contract author cannot send your token anywhere.
+- **Catalog export.** `catalog export` reads catalog metadata only and writes a local file. It
+  sends nothing to Contractum (see [Export a catalog for the glossary](#export-a-catalog-for-the-glossary)).
 
 ## Troubleshooting
 

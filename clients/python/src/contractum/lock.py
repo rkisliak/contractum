@@ -1,7 +1,9 @@
 """``contractum.lock``: the committed record of which contract versions a project is pinned to.
 
 The file is canonical JSON (sorted keys, two-space indent, one trailing newline) and holds no
-timestamps, so pulling the same versions twice leaves it byte-identical. ``lock_version`` is 1.
+timestamps, so pulling the same versions twice leaves it byte-identical. ``lock_version`` is 1
+while no entry records glossary terms, so such a file keeps the bytes it always had, and 2 once an
+entry has ``terms`` (the exact term version each binding resolved to at publish). Both load.
 """
 
 from __future__ import annotations
@@ -14,16 +16,35 @@ from typing import Any
 from uuid import UUID
 
 from filelock import FileLock
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    ValidationError,
+    model_serializer,
+)
 
 from contractum._atomic import write_atomic
 from contractum.cache import LOCK_TIMEOUT_SECONDS, cache_root
 from contractum.errors import FrozenLockError, UsageError
 from contractum.refs import LATEST, PREVIEW, parse_ref
 
-LOCK_VERSION = 1
+LOCK_VERSION = 2
+"""The newest lock format this contractum reads and writes (only when an entry has terms)."""
+LOCK_VERSIONS = (1, 2)
 DEFAULT_LOCK = "contractum.lock"
 _SHA256 = r"^[0-9a-f]{64}$"
+
+
+class LockTerm(BaseModel):
+    """One glossary term version a pinned contract version's bindings resolved to at publish."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    term_id: UUID
+    major: int = Field(ge=1, le=999999)
+    version: str = Field(min_length=1, max_length=19)
 
 
 class LockEntry(BaseModel):
@@ -43,6 +64,16 @@ class LockEntry(BaseModel):
     media_type: str
     file: str
     """The pulled file, relative to the directory of the lock file (forward slashes)."""
+    terms: tuple[LockTerm, ...] = ()
+    """The term versions its bindings resolved to, sorted by term id then major; left out of the
+    file while empty."""
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_terms(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if not data.get("terms"):
+            data.pop("terms", None)
+        return data
 
     @property
     def label(self) -> str:
@@ -59,7 +90,7 @@ class LockFile(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    lock_version: int = LOCK_VERSION
+    lock_version: int = 1
     server: str
     contracts: list[LockEntry] = Field(default_factory=list)
 
@@ -114,10 +145,10 @@ def load_lock(path: str | os.PathLike[str]) -> LockFile:
         raise UsageError(f"{target.name} is not valid JSON") from exc
     if not isinstance(data, dict):
         raise UsageError(f"{target.name} is not a lock file")
-    if data.get("lock_version") != LOCK_VERSION:
+    if data.get("lock_version") not in LOCK_VERSIONS or isinstance(data.get("lock_version"), bool):
         raise UsageError(
             f"{target.name} has an unsupported lock_version",
-            hint=f"this contractum reads lock_version {LOCK_VERSION}; upgrade contractum",
+            hint="this contractum reads lock_version 1 and 2; upgrade contractum",
         )
     try:
         return LockFile.model_validate(data)
@@ -131,7 +162,10 @@ def render_lock(lock: LockFile) -> bytes:
     ordered = sorted(
         lock.contracts, key=lambda e: (e.ref, str(e.contract_id), e.requested, e.semver)
     )
-    body = LockFile(server=lock.server, contracts=ordered).model_dump(mode="json")
+    version = LOCK_VERSION if any(entry.terms for entry in ordered) else 1
+    body = LockFile(lock_version=version, server=lock.server, contracts=ordered).model_dump(
+        mode="json"
+    )
     return (json.dumps(body, sort_keys=True, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 

@@ -642,6 +642,48 @@ const pairs: Pair[] = [
     dark: 5.62,
     use: "active nav item and current tree row",
   },
+  {
+    // Disabled text is exempt from SC 1.4.3; the letters still meet 4.5:1 so they stay readable.
+    fg: "body-subtle",
+    bg: "surface-page",
+    needs: 4.5,
+    light: 4.63,
+    dark: 7.93,
+    use: "disabled A-Z letters of the Glossary on the page canvas",
+  },
+  {
+    fg: "white",
+    bg: "brand",
+    needs: 4.5,
+    light: 8.82,
+    dark: 5.25,
+    use: "selected A-Z letter of the Glossary",
+  },
+  {
+    fg: "fg-brand-strong",
+    bg: "brand-softer",
+    needs: 4.5,
+    light: 9.51,
+    dark: 10.42,
+    use: "Review queue count pill in the navigation panel",
+  },
+  {
+    // The danger fill alone is 2.4:1 on the rail; the white ring carries the 3:1 boundary.
+    fg: "white",
+    bg: "rail-bg",
+    needs: 3,
+    light: 14.68,
+    dark: 14.68,
+    use: "ring of the Review queue dot on the rail",
+  },
+  {
+    fg: "white",
+    bg: "brand",
+    needs: 3,
+    light: 8.82,
+    dark: 5.25,
+    use: "ring of the Review queue dot on the current rail tile",
+  },
 ];
 
 describe("Measured contrast, WCAG 2.2, both themes", () => {

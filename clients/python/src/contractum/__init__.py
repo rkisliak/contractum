@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from contractum.errors import UnsupportedDatasetError as UnsupportedDatasetError
     from contractum.errors import UsageError as UsageError
     from contractum.errors import WriteNotAllowed as WriteNotAllowed
+    from contractum.models import ColumnMeaning as ColumnMeaning
     from contractum.models import ContractSummary as ContractSummary
     from contractum.models import Identity as Identity
     from contractum.models import VersionInfo as VersionInfo
@@ -67,6 +68,7 @@ _ERRORS = (
 _EXPORTS: dict[str, tuple[str, str]] = {
     "Client": ("contractum.client", "Client"),
     "ContractVersion": ("contractum.contracts", "ContractVersion"),
+    "ColumnMeaning": ("contractum.models", "ColumnMeaning"),
     "ContractSummary": ("contractum.models", "ContractSummary"),
     "VersionInfo": ("contractum.models", "VersionInfo"),
     "Identity": ("contractum.models", "Identity"),

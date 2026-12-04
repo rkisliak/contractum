@@ -5,18 +5,18 @@
 #
 # Pinned: the image tag is the exact @playwright/test version in ui/package.json, so the bundled
 # browsers match the library (tests/repo/test_compose_topology.py asserts they agree), and pnpm
-# 12.23.0 (= packageManager). The base image ships its own Node, which differs from the ui build's
-# 26.13.1: pnpm prints an engines warning for it, which is expected. The install runs under
+# 12.26.0 (= packageManager). The base image ships its own Node, which differs from the ui build's
+# 26.14.0: pnpm prints an engines warning for it, which is expected. The install runs under
 # ui/pnpm-workspace.yaml's supply-chain policy with a frozen lockfile.
 #
 # It runs as the base image's unprivileged `pwuser`. scripts/e2e-ui.sh starts it as the invoking
 # host user instead, so it can write the bind-mounted ./.dev and ui/test-results on a Linux host,
 # with the group 10001 that may read the e2e secrets (scripts/e2e-runner-env.sh). It needs no
 # Docker socket and never runs as root.
-FROM mcr.microsoft.com/playwright:v1.65.1-noble
+FROM mcr.microsoft.com/playwright:v1.65.2-noble
 WORKDIR /app
-RUN npm install --global pnpm@12.23.0 \
- && test "$(pnpm --version)" = "12.23.0"
+RUN npm install --global pnpm@12.26.0 \
+ && test "$(pnpm --version)" = "12.26.0"
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.json playwright.config.ts ./

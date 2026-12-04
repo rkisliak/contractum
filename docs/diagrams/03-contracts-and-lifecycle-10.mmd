@@ -1,0 +1,16 @@
+flowchart TB
+    T["CandidateDetector task<br/>every DC_GLOSSARY_DETECT_INTERVAL_S"]:::worker
+    L{"Holds the advisory lock<br/>dc-glossary-detect?"}:::decision
+    W["Another replica works,<br/>this one waits"]:::refusal
+    P["Prune: drop the evidence of<br/>contracts without a Latest"]:::service
+    S["Scan: at most BATCH_VERSIONS Latest versions<br/>whose id differs from glossary_detect_scan"]:::service
+    X["Read each column's name, logicalType,<br/>physicalType and description only"]:::service
+    E[("glossary_candidate_evidence<br/>per Organization partition")]:::datastore
+    G["Cluster each dirty partition<br/>on at most MAX_KEYS keys<br/>abbreviations, stoplist, type families,<br/>fuzzy names; approved term keys skipped"]:::service
+    K[("glossary_candidate and<br/>glossary_candidate_key<br/>two or more sources")]:::datastore
+    P --> S --> X --> E --> G --> K
+    R["GET /api/v1/glossary/candidates<br/>only evidence in folders where the caller<br/>may read published contracts"]:::client
+    T --> L
+    L -- "yes" --> P
+    L -. "no" .-> W
+    K --> R

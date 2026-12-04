@@ -362,7 +362,7 @@ def test_fixture_refs_are_bound_and_default_to_the_empty_maps(kit: Kit) -> None:
     ]
     rule["fixtures"]["fail"] = [{"document": {}, "refs": {"elements": {"a.b": "not_found"}}}]
     assert kit.check(kit.content(rule)).ok
-    assert set(EMPTY_REFS) == {"elements", "servers", "contracts", "principals", "teams"}
+    assert set(EMPTY_REFS) == {"elements", "servers", "contracts", "principals", "teams", "terms"}
 
 
 def test_the_units_are_stamped_with_the_rule_sets_dsl_version(kit: Kit) -> None:

@@ -21,7 +21,10 @@ from typing import Any
 import httpx
 import pytest
 import respx
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from dc_auth.testing import ENTRA_TENANT_ID
+from dc_identity.migrate import SCRIPT_LOCATION
 
 pytestmark = pytest.mark.integration
 
@@ -573,6 +576,15 @@ def _about_answer(service: str) -> dict[str, Any]:
     }
 
 
+def _identity_script_head() -> str:
+    """The newest identity migration, so the check follows every new migration."""
+    config = Config()
+    config.set_main_option("script_location", SCRIPT_LOCATION)
+    head = ScriptDirectory.from_config(config).get_current_head()
+    assert head is not None
+    return head
+
+
 @respx.mock
 async def test_about_lists_five_services_and_marks_an_unreachable_one(
     open_world: OpenWorld,
@@ -596,7 +608,7 @@ async def test_about_lists_five_services_and_marks_an_unreachable_one(
         assert list(services) == ["identity", "contracts", "validation", "audit", "mail"]
         assert services["identity"]["status"] == "ok"
         assert services["identity"]["database"] == "ok"
-        assert services["identity"]["migration_head"] == "0016_mail_step_up"
+        assert services["identity"]["migration_head"] == _identity_script_head()
         assert services["contracts"]["migration_head"] == "contracts_head"
         assert services["contracts"]["version"] == "1.4.0"
         assert services["identity"]["version"] == "dev"  # no DC_VERSION outside an image

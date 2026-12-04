@@ -37,10 +37,10 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# The single pin: the multi-arch index digest of ghcr.io/zaproxy/zaproxy:stable (ZAP 2.17.0).
+# The single pin: the multi-arch index digest of ghcr.io/zaproxy/zaproxy:stable (ZAP 2.17.1).
 # To upgrade: `docker buildx imagetools inspect ghcr.io/zaproxy/zaproxy:stable`, copy the top-level
 # Digest, re-run this script locally and review the new alerts.
-ZAP_IMAGE="ghcr.io/zaproxy/zaproxy:stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af"
+ZAP_IMAGE="ghcr.io/zaproxy/zaproxy:stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"
 # ZAP starts with -silent: no update check and no add-on download from GitHub at start (a start-up
 # download hung one run for the full 600 s connect wait), so every run uses exactly the add-ons
 # below. Without -silent the scan scripts update the image's add-ons and install the beta passive

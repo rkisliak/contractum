@@ -80,7 +80,9 @@
   element a `#fragment` names inside `main`, else the `[data-page-heading]` h1, else `main`, plus
   a polite title announcement.
 - At 1024px and up, the slate icon `Rail` (`nav` "Sections", tokens `--color-rail-*`): one icon
-  per registry section (the current one a brand tile plus a light edge bar); at the bottom
+  per registry section (the current one a brand tile plus a light edge bar; a section holding an
+  entry with a count above 0 carries a 12px danger dot with a white ring, and its name and tooltip
+  add the count, "Glossary. Review queue, 3 waiting"); at the bottom
   "Versions" (`VersionsDialog`), the account avatar, API docs and the panel toggle.
   - The avatar opens `AccountMenu variant="rail"` (tooltip = display name) to the right: the
     name, "Role · Folder", the sign-in method, then "Account settings", "Access tokens",
@@ -101,9 +103,22 @@
 
 ## Navigation registry
 
-- `src/features/shell/nav.ts` `NAV_SECTIONS`: sections Explorer, Governance, Subscriptions, Audit
-  and Admin. Each entry is `{ id, label, to, icon, visible?(access) }`, with `access` the
-  `HeldAccess` from `useHeldAccess`. Add or edit entries there; never hand-write sidebar markup.
+- `src/features/shell/nav.ts` `NAV_SECTIONS`: sections Explorer, Glossary, Governance,
+  Subscriptions, Audit and Admin. Each entry is `{ id, label, to, icon, visible?(access),
+activeFor? }`, with `access` the `HeldAccess` from `useHeldAccess`. `activeFor` lists other
+  routes the entry is current on (Glossary > Terms is current on every Glossary list tab). Add or
+  edit entries there; never hand-write sidebar markup.
+- Glossary > Terms is shown with `glossary:read-approved` or `glossary:read` (every folder reader
+  holds the first); `glossary:list` is a baseline permission and never shows it.
+- Glossary > Review queue (`Inbox`) is shown with `glossary:approve` anywhere. An entry may carry
+  `useCount` (a hook, called only while the entry is visible, one component per entry so the hook
+  order never changes) and `countUnit`: the `Sidebar` shows the count as a pill (14/500
+  fg-brand-strong on brand-softer, min 20 x 20px, not rendered at 0 or while unknown, "99+" above
+  99, `countLabel`) and names the link `countedName` ("Review queue, 3 waiting"). A space text node
+  sits between the label and the pill, so the visible text "Review queue 3" stays inside the name
+  (axe `label-content-name-mismatch`); hidden words in a `VisuallyHidden` would not work, because
+  Chrome puts spaces around an out-of-flow span ("Review queue , 3"). The Review queue count is
+  `useReviewQueueSummary` (refetch every 60 s and on focus, invalidated with every glossary key).
 - `visible` only hides. Gate on `holdsAny(access, ...)` with the permission the area's first
   request needs, never on a baseline principal permission (`audit:list`, `group:list`,
   `entra:list`, `service-account:list` and so on: every signed-in principal holds those).
@@ -141,9 +156,20 @@
 
 ## Home
 
-- `src/features/home/HomePage.tsx`: "Welcome, {name}", the account card, the full-width
-  "Your access" card (`EffectiveAccess` over `/me` plus the capabilities at each folder holding a
-  grant) and quick links.
+- `src/features/home/HomePage.tsx`: "Welcome, {name}", the glossary tasks, the account card, the
+  full-width "Your access" card (`EffectiveAccess` over `/me` plus the capabilities at each folder
+  holding a grant) and quick links ("Glossary" for holders of `glossary:read-approved` or
+  `glossary:read`).
+- `GlossaryHomeTasks` (`src/features/glossary/`) sits directly under the `PageHeader`: the section
+  "Your glossary tasks" renders only the cards with rows (or a failed request's `ProblemAlert`),
+  and nothing at all when none has. "Updates on your proposals" (`useNotices`, proposers, one page
+  of 5; each row "Open proposal" and an IconButton "Dismiss update for {name}" through
+  `useDismissNotice`, which removes the row at once and puts it back on failure; "See all
+  proposals" while there are more) spans the width. "Terms waiting for your review"
+  (`useReviewQueue`, approvers, up to 5; "Open review queue ({n})" from the summary, `countLabel`
+  caps at 99+) and "Terms overdue for review" (`useOverdueHome`, proposers and approvers, up to 5,
+  each with "Confirm still valid") share a row from 1024px when both show. Each request runs only
+  for the access that could fill its card; `renderApp` answers the three lists empty by default.
 - Folder switcher: the role lines stay the full list. Inside "See details", a caller with grants
   on two or more folders gets a "Show access at" `SelectField` (Root first, then readable paths;
   default the folder of the first role line). The matrix, the "No access:" line and the technical

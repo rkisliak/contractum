@@ -7,16 +7,18 @@ description: Add or change routes, tables, limits, the report shape or the platf
 
 Use when adding anything to `validation/src/dc_validation/`.
 
-1. **Service wiring.** `create_validation_app` passes `routers=[rulesets_router, runs_router]` and
+1. **Service wiring.** `create_validation_app` passes
+   `routers=[rulesets_router, runs_router, glossary_policy_router]` and
    four internal routers to `dc_core.app.create_app`: `internal_router` (`api/runs.py`: the run and
    the stored-run read), `impact_router` (`api/impact.py`: dry-run and drift), `folder_usage_router`
    (`api/folder_usage.py`: folder usage and purge) and `about_router("validation", ...)` (from
    `dc_auth.about`: `GET /internal/v1/about`). Its lifespan hooks are `auth_lifespan` with
    `remote_authorizer_factory`, `settings_client_hook(auth_settings)` and `sandbox_hook(settings)`,
    and it owns an outbox model.
-   - The service owns `rule_set`, `rule_set_version` and `validation_run` (migrations 0002 to 0010;
-     0005 seeds `odcs-structural`, 0006 the semantic sets `odcs-consistency` and
-     `odcs-references`, 0009 the publication set `odcs-publication`, 0010 its version 2).
+   - The service owns `rule_set`, `rule_set_version`, `validation_run` and `glossary_policy`
+     (migrations 0002 to 0012; 0005 seeds `odcs-structural`, 0006 the semantic sets
+     `odcs-consistency` and `odcs-references`, 0009 the publication set `odcs-publication`, 0010
+     its version 2, 0011 the glossary set `odcs-glossary`, 0012 the glossary binding switch).
    - The gateway forwards `/api/v1/validation/` to it. The internal routes (`/internal/v1/...`)
      are never routed. `api/rulesets.py` is the model for new routes.
 2. **Add a router** exactly as in the root `add-route` skill: a `PolicyRouter(prefix=
@@ -91,23 +93,45 @@ Use when adding anything to `validation/src/dc_validation/`.
    (`publish_counter`, draft content, `enforce_at = now() + DC_MANDATORY_WARN_DAYS`, one
    `ruleset.version_published` event), idempotent on fixed ids. Messages are static and guards make
    every rule error-free.
+   `ODCS_GLOSSARY_V1` (migration 0011, `odcs-glossary`, same warn grace) judges glossary bindings
+   from `refs.terms`: the errors `term-binding-resolves` and `bound-column-conforms` and the
+   warnings `term-binding-current` and `term-binding-proposed`. `unverifiable` never fails. Each
+   check is two rules with one condition: `$.schema[*]..properties[?@.authoritativeDefinitions]`
+   for columns and `$.schema[*]..[?@.items.authoritativeDefinitions].items` (key suffix `-items`)
+   for array items. A new glossary check needs both, or an `items` binding skips it. Both targets
+   evaluate only nodes with definitions, because every evaluation that reads `refs` converts the
+   whole map. Its fixtures
+   cover ODCS 3.1 (allowed values in an `invalidValues` quality entry) and 3.2 (`enum`).
 10. **Compatibility and native findings.** A run request may carry a `baseline` and
    `stable_major_floor` (sent by contracts). `execute_run` parses the baseline like the document,
    diffs it with `dc_odcs.diff.compare` in a thread, and `compat.build_compatibility` builds the
    report's `compatibility` section and the **native** findings `semver-breaking-change` (a breaking
    change without a declared major above the floor) and, in publish mode only,
    `compatibility-unavailable` (an unusable baseline fails closed). Native findings have
-   `source: "native"`, a null `rule_set`, are listed first and are always blocking; never add a
-   request field, setting or role that skips or downgrades them. cel-2 rules read the same diff as
+   `source: "native"` and a null `rule_set` (build them with `report.native_finding`). These two
+   are always blocking and listed first; never add a request field, setting or role that skips or
+   downgrades them. The glossary switch findings (`glossary.py`, below) are the only native
+   findings that can be non-blocking; those are listed after the rule findings. cel-2 rules read the same diff as
    `previous` and `changes`; fixture `changes` come from `rulesets.fixture_changes`.
-11. **Reference facts.** `facts.build_refs` assembles the cel-2 `refs` binding once per run
+11. **Glossary binding switch.** `api/glossary_policy.py` (`GET|PUT|DELETE
+   /folders/{folder_id}/glossary-policy`; read `glossary:read-approved`, write `glossary:mandate`)
+   stores one `glossary_policy` row per folder under a transaction advisory lock, with one
+   `glossary_policy.set` or `.cleared` event. A level weaker than the ancestors' effective one is
+   409 `glossary-policy-weaker`; turning a level on stamps `enforce_at = now + effective_warn_days`.
+   `glossary_policy.resolve_glossary_policy` is pure (injected clock); `execute_run` loads the
+   rows of `facts.ancestor_ids` in its read-only session, and `glossary.glossary_findings` turns
+   the request's `term_keys` (contracts' matching keys with their `since`) into the four
+   `glossary-binding-*` findings. Fixed texts and pointers only; a new match warns until
+   `since + grace_days`. The folder purge deletes the folder's row without a usage key. The switch
+   is independent of the `odcs-glossary` set's ROOT pause.
+12. **Reference facts.** `facts.build_refs` assembles the cel-2 `refs` binding once per run
    before any rule runs: elements and servers from the document (`dc_odcs.element_refs`), contract
    links only from the request's `ref_facts`, people and teams from identity through
    `authorizer.resolve_principals` (the caller's token) and the per-caller `PrincipalCache`. Values
    are tri-state and `unverifiable` never fails a rule; the stored report gets counts only. A new
    kind of reference needs a map here, a cap (`DC_MAX_REFS_PER_KIND`) and docs; validation still
    never calls contracts.
-12. **Batch evaluation (rule impact).** `batch.py` and `api/impact.py` serve the internal
+13. **Batch evaluation (rule impact).** `batch.py` and `api/impact.py` serve the internal
    dry-run (`ruleset:dry-run` at the set's folder; a draft also needs `ruleset:read`) and drift
    (`governance:drift-read`) routes. Check the caps (`DC_MAX_BATCH_ITEMS`, `DC_MAX_BATCH_BYTES`,
    `DC_MAX_BATCH_FOLDERS`) before anything else, check authorization on every distinct item folder and require it
@@ -118,14 +142,14 @@ Use when adding anything to `validation/src/dc_validation/`.
    a page never outlives its caller. Results are value-free (rule keys, fixed texts, at
    most 20 pointers per rule; contracts strips pointers for callers without `contract:read`);
    nothing is stored, audited or notified here.
-13. **The stored-run read.** `GET /internal/v1/validation/runs/{run_id}?contract_id=` re-checks
+14. **The stored-run read.** `GET /internal/v1/validation/runs/{run_id}?contract_id=` re-checks
    `contract:read-published` at the run's stored folder (`runs.run_folder`) with the caller's
    forwarded token; another contract id, a non-publishable run or an unknown id is the uniform 404.
-14. **Calls to other services** use the `dc_core.http` client factory. Validation does not call
+15. **Calls to other services** use the `dc_core.http` client factory. Validation does not call
     contracts: a run is a pure function of the bytes and attachments it is sent.
-15. **Migrations**: follow the root `add-migration` skill with `validation/alembic.ini` and
+16. **Migrations**: follow the root `add-migration` skill with `validation/alembic.ini` and
     `python -m dc_validation.migrate check`.
-16. Verify: `uv run pytest -m unit validation`, `uv run pytest -m integration validation`,
+17. Verify: `uv run pytest -m unit validation`, `uv run pytest -m integration validation`,
     `uv run lint-imports`, then `bash scripts/ci.sh`; for sandbox or limit changes also
     `bash scripts/e2e.sh tests/e2e/test_phase5_hostile_rules.py`; for compatibility, seeded sets or
     batch routes also the semantic-check and rule-impact journeys

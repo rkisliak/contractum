@@ -25,6 +25,7 @@ FIXED_DETAILS: Mapping[str, str] = {
     "unsupported-media-type": "Use application/yaml or application/json.",
     "payload-too-large": "The document exceeds the size limit.",
     "validation-error": "The document fails the ODCS acceptance check.",
+    "too-many-links": "The document has more contract links or glossary bindings than the limit.",
 }
 
 # A slug dc_odcs might add later gets this text, never the library's detail.

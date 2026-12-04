@@ -40,8 +40,16 @@ ALLOWED_VALUE_ATTRIBUTES: Final = frozenset(
 )
 
 
+# The attribute of a glossary binding row (``diff.bindings``). Its values are only ever the
+# canonical ``"<term id>/<major>"`` identifiers the binding pass builds; the walk never records a
+# value for it, because the definitions themselves hold author URLs.
+BINDING_ATTRIBUTE: Final = "authoritativeDefinitions"
+
+
 def value_allowed(element_kind: str, attribute: str | None) -> bool:
     """Whether a before/after value may be recorded for this element kind and attribute."""
+    if attribute == BINDING_ATTRIBUTE:
+        return element_kind == "property"
     if attribute is None or attribute not in ALLOWED_VALUE_ATTRIBUTES:
         return False
     return attribute != "type" or element_kind == "server"
@@ -110,6 +118,7 @@ class DiffResult:
 
 __all__ = [
     "ALLOWED_VALUE_ATTRIBUTES",
+    "BINDING_ATTRIBUTE",
     "MAX_DIFF_CHANGES",
     "Change",
     "ChangeClass",

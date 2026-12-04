@@ -19,7 +19,8 @@ The platform libraries every service builds on. Each is its own uv workspace mem
   brute-force access reference used to prove identity's SQL evaluator) and `about.py`.
 - `dc-odcs` (`dc_odcs`): strict ODCS parsing, the `apiVersion`/`kind`/`id` gate, vendored ODCS
   JSON Schemas (v3.1.0 and v3.2.0, with a manifest recording their source), the structural
-  report, the breaking-change classifier `dc_odcs.diff`, `element_refs`, `refs` and `pointer`.
+  report, the breaking-change classifier `dc_odcs.diff`, `element_refs`, `refs`, `pointer` and
+  `terms`.
 - `dc-rules` (`dc_rules`): the declarative rule engine core, pure and with no I/O (see the
   dc-rules section below).
 
@@ -124,8 +125,11 @@ The platform libraries every service builds on. Each is its own uv workspace mem
   authorization check of the decisive permission has recorded the denial; it is 503 when that
   check cannot answer.
 - `verify.py` (including the Entra mapper), `issuers.py`, `jwks.py`, `opaque.py`, `principal.py`.
-- `authorizer.py`: the `Authorizer` protocol, the `GranteeAuthorizer` sub-protocol,
-  `Decision.permissions`, and `FolderScope` with `excluded_subtrees` and `covers()`.
+- `authorizer.py`: the `Authorizer` protocol, the `GranteeAuthorizer` and `AncestorAuthorizer`
+  sub-protocols, `Decision.permissions`, and `FolderScope` with `excluded_subtrees` and `covers()`.
+  `AncestorAuthorizer.accessible_folders_with_ancestors` answers the scope plus the ancestor ids of
+  every folder in it, from the folder tree only (never from grants, so a block flag cannot hide
+  ROOT or an Organization), never a folder the scope covers.
 - `authz_wire.py`: wire models, `MEMBER_TYPES`, `passthrough_problem` and `PrincipalResolveOut`;
   also `CheckContext(service, route)`, `UNKNOWN_CONTEXT` and `check_context(request)` (the app's
   `service` and the matched route template, never a raw URL). `AuthzCheckIn.service` and `.route`
@@ -135,6 +139,11 @@ The platform libraries every service builds on. Each is its own uv workspace mem
   caller's service, route template and request id. `RemoteAuthorizer.resolve_principals` asks
   identity's `POST /internal/v1/authz/principals/resolve` for tri-state user and group existence;
   an identity problem is `unverifiable`, never a false `not_found`.
+  `accessible_folders_with_ancestors` sends `include_ancestors` to `accessible-folders`, and
+  `lookup_principals` asks `POST /internal/v1/authz/principals/lookup` for the typed id
+  (`PrincipalRef`) of each owner name, found only, in chunks of 100. `known_principals` asks
+  `POST /internal/v1/authz/principals/known` which typed ids name a live user or group. All three
+  raise `AuthorizerUnavailable` on any identity problem, so an owner is never stored from a guess.
 - `roles.py`: the authorization model as frozen data. Examples of permission groups:
   - `audit:list` (principal-level read, the route gate of the public audit query; any
     non-restricted principal, PATs and keys included) and `audit:query` (folder-evaluated read,
@@ -147,37 +156,74 @@ The platform libraries every service builds on. Each is its own uv workspace mem
 - `about.py`: the internal `GET /internal/v1/about` router factory
   (`about_router(service, session_factory=, version_table=, setting_defaults=)`, gated by
   `settings:read`) that all five services include.
-- `oracle.py`, `testing.py` (`FakeIssuer`, `FakePrincipalDirectory`).
+- `oracle.py` (`scope_ancestors` and `ancestors_outside` included), `testing.py` (`FakeIssuer`,
+  `FakePrincipalDirectory` with `lookup_principals` and `known_principals`, and
+  `OracleAuthorizer`, an `AncestorAuthorizer` answered by the oracle over an in-memory tree).
 
 ### dc-odcs
 
 - `__init__.py` (the public surface), `gate.py`, `loader.py`, `validate.py`, `extract.py`,
   `errors.py`, `schemas/`.
-- `diff/` (`model.py`, `normalise.py`, `walk.py`, `table.py`, `bounds.py`): the one breaking-change
-  classifier, pure stdlib. It normalises keyed collections, walks both documents and classifies
-  through the rule table. Public names: `compare`, `required_bump`, `Change`, `DiffResult`,
-  `BumpVerdict`, `CLASSIFIER_VERSION` = `odcs-compat-1`. At most `MAX_DIFF_CHANGES` (10,000)
-  changes; `before`/`after` values only for `value_allowed` attributes. The golden corpus and the
+- `diff/` (`model.py`, `normalise.py`, `walk.py`, `table.py`, `bounds.py`, `bindings.py`): the one
+  breaking-change classifier, pure stdlib. It normalises keyed collections, walks both documents and
+  classifies through the rule table. `bindings.py` (`binding_changes`) adds the glossary binding
+  rows: a rebinding or a pin moved to another major is breaking, a removed binding a warning, an
+  added one info. Public names: `compare`, `required_bump`, `Change`, `DiffResult`, `BumpVerdict`,
+  `CLASSIFIER_VERSION` = `odcs-compat-2`. At most `MAX_DIFF_CHANGES` (10,000) changes;
+  `before`/`after` values only for `value_allowed` attributes (a binding row carries only
+  `"<term id>/<major>"`). The golden corpus and the
   rule-table completeness gate are in `tests/unit`; the datacontract-cli oracle is opt-in and
   never in the lock.
+- Two opt-in datacontract-cli oracles live in `tests/oracle` (`-m oracle`, a throwaway
+  `uv run --no-project --with datacontract-cli==<version>` environment): `run_oracle.py` checks
+  the breaking-change classifier, and `run_lint_oracle.py` lints the bound fixtures
+  (`tests/fixtures/bound-v3.1.0.json`, `bound-v3.2.0.yaml`) with 1.2.11. Run the lint proof with
+  `uv run pytest -m oracle shared/dc-odcs/tests/oracle/test_lint_oracle.py`. The fixtures are
+  built from `tests/golden/picker_columns.json`, the column the field picker writes per ODCS
+  version. The UI keeps a byte-identical copy (`tests/repo/test_picker_golden_sync.py`).
 - `element_refs.py` (`reference_inputs`, `resolve_internal`): the elements and servers a document
   references, resolved against the document itself, tri-state.
 - `refs.py` (`extract_contract_refs`): `distinct="target"` for the reference index and
-  `distinct="raw"` for link facts, so each link string gets a fact. `MAX_VERSION_CHARS` = 255 (the
-  `semver` library's own limit) is the one cap on version text that contracts and validation
-  exchange: a baseline's `semver` and a link's pinned version. Both services import it, never a
-  literal.
+  `distinct="raw"` for link facts, so each link string gets a fact. Past `max_refs` (default
+  `MAX_REFS` = 1000) it raises `TooManyLinks` (`errors.py`) and never returns a shortened list;
+  `parse_contract` turns that into 422 `too-many-links` (`too_many_links`). `MAX_VERSION_CHARS`
+  = 255 (the `semver` library's own limit) is the one cap on version text that contracts and
+  validation exchange: a baseline's `semver` and a link's pinned version. Both services import
+  it, never a literal.
 - `pointer.py` (`string_at(document, pointer)`): the one RFC 6901 string lookup that contracts'
   `link_facts` and validation's `facts` share; it never raises.
 - `gate.py` holds `MAX_ODCS_ID_LENGTH` (255), exported from the package root.
+- `terms.py`: the glossary name helpers and the binding extractor, pure stdlib, imported as
+  `dc_odcs.terms`. `normalise_name` is the one key for term names, synonyms and column names (NFKC, linear split,
+  casefold, trivial plural; input cap `MAX_NAME_INPUT_CHARS` = 512, key cap `MAX_NAME_KEY_CHARS`,
+  `ValueError("name too long")` past either). `name_initial` is the A-Z strip letter or `#`.
+  `BUILTIN_ABBREVIATIONS` is the frozen built-in list, and `abbreviation_variants(key,
+  abbreviations)` expands both ways, at most `MAX_VARIANTS` (32), from the mapping the caller
+  passes only. The binding extractor: `parse_term_binding_url` (the glossary URL path on any
+  host, major only), `iter_properties` (every schema property, nested `properties` and `items`,
+  iterative) and `extract_term_bindings` (raises `TooManyLinks` past `MAX_TERM_BINDINGS` = 1000).
+  `tests/golden/term_bindings.json` pins it against the contract link rules. The term-fact wire
+  constants shared by contracts and validation: `term_fact_key(term_id, major)` (the canonical
+  `"<lowercase uuid>/<major>"`), `TERM_FACT_KEY_PATTERN`, `TERM_FACT_STATES` and
+  `TERM_WIRE_MAX_BYTES` (2 MiB, the most `term_facts` and `term_keys` contracts sends in one run
+  request). The matching helpers of the mandatory-binding switch: `match_key` (`normalise_name`
+  cut to `MAX_MATCH_KEY_CHARS` = 256, the cut of contracts' stored term keys), `column_match_keys`
+  (one `ColumnMatchKey(pointer, key, qualified)` per named property; a name in
+  `RESERVED_COLUMN_KEYS` (`id`, `name`, `status`, `code`) yields only the key of
+  `"<owner> <name>"`, the owner being the nearest named parent property or schema object, keyed
+  on its own first so its last word is singular: `orders` gives `order id`) and
+  `is_opted_out` (the `customProperties` entry `OPT_OUT_PROPERTY` = `glossaryBinding` with
+  `OPT_OUT_VALUE` = `intentionallyUnbound`).
 
 ### dc-rules
 
 - `model.py` (`RuleDef`, `RuleSetContent`, canonical JSON and content hash), `ports.py` (the
-  `ExpressionEngine` and `Targeter` ports, `Limits`, `ErrorCode`), `cel_engine.py` (the CEL adapter
-  over `cel-expr-python`, with the `cel-1` and `cel-2` surfaces), `targets.py` (the strict RFC 9535
-  JSONPath adapter), `evaluator.py` (`evaluate_rule`), `normalize.py` (`normalize_document`),
-  `functions.py` (the `dc.*` helpers such as `dc.type_coherent`).
+  `ExpressionEngine` and `Targeter` ports, `BoundCondition`, `Limits`, `ErrorCode`),
+  `cel_engine.py` (the CEL adapter over `cel-expr-python`, with the `cel-1` and `cel-2` surfaces;
+  `bind` converts the job-wide bindings once per rule and leaves every error to the per-node
+  path), `targets.py` (the strict RFC 9535 JSONPath adapter), `evaluator.py` (`evaluate_rule`),
+  `normalize.py` (`normalize_document`), `functions.py` (the `dc.*` helpers such as
+  `dc.type_coherent`).
 - `checks.py`: the rule-set check (`static_problems`, `check_units`, `assemble_check`,
   `FIXTURE_CODES`; the worker answers its units). `check_units` takes an injected `changes_for`, so
   fixture `changes` come from the caller's classifier and `dc_rules` imports no other `dc_*`
@@ -186,9 +232,11 @@ The platform libraries every service builds on. Each is its own uv workspace mem
   the start, done and end markers): the JSON-line wire between the sandbox and the worker.
 - `worker.py` (`serve`, `main`, the compile cache and the `RLIMIT_AS` limit): the subprocess main
   loop, run as `python -m dc_rules.worker`.
-- `cel-2` binds `previous`, `changes` and `refs` on top of cel-1's `this`, `contract` and `ctx`,
-  and adds the `dc.*` functions and the cel-2-only `ctx.operation` (`save` or `publish`; the worker
-  strips it for cel-1). A stored cel-1 version always compiles in the cel-1 environment, so its
+- `cel-2` binds `previous`, `changes` and `refs` on top of cel-1's `this`, `contract` and `ctx`.
+  `refs` holds `elements`, `servers`, `contracts`, `principals`, `teams` and `terms`
+  (`checks.EMPTY_REFS` when the caller has none; `probe_bindings` carries 100 entries of each,
+  so the scale probe exercises a rule over `refs.terms`). It also adds the `dc.*` functions and
+  the cel-2-only `ctx.operation` (`save` or `publish`; the worker strips it for cel-1). A stored cel-1 version always compiles in the cel-1 environment, so its
   semantics never change.
 - Only the validation worker imports the engine modules (`cel_engine`, `targets`, `evaluator`).
   The validation web process uses `model`, `ports`, `protocol` and `checks` and loads no engine.

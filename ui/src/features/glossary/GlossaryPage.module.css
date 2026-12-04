@@ -1,0 +1,133 @@
+/* /glossary/terms: the toolbar, its phone drawer and the page stack. Tokens only.
+ *
+ * The toolbar is one row where it fits: Search terms (the widest), State, Classification, PII,
+ * Scope, Owner and, while something is set, Clear filters. On a narrower content area the search
+ * box takes the first row and the filters share the second, side by side: a container query on
+ * the frame. Narrower still, the filters go three to a row, so the wrap never leaves one control
+ * alone on a row. Below 768px the filters move into the drawer and a Filters button sits beside
+ * the search box. */
+.stack {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+.toolbarFrame {
+  container-type: inline-size;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-4);
+}
+
+.search {
+  flex: 2 1 14rem;
+  min-width: 14rem;
+}
+
+/* At 768px and up the filters are flex items of the toolbar itself. */
+.filters {
+  display: contents;
+}
+
+.filter {
+  flex: 1 1 8rem;
+  min-width: 8rem;
+  max-width: 16rem;
+}
+
+/* Owner names are longer than the select values: the picker takes a larger share of the room. */
+.owner {
+  flex-grow: 2;
+}
+
+.action {
+  flex: none;
+}
+
+.phoneAction {
+  display: none;
+  flex: none;
+}
+
+@container (max-width: 66.5rem) {
+  .search {
+    flex-basis: 100%;
+  }
+}
+
+/* Too narrow for the five and Clear filters on one row (5 x 8rem, the gaps and the button):
+   three per row, so the last row holds two or three. A quarter basis fits three and never four. */
+@container (max-width: 52rem) {
+  .filter {
+    flex: 1 1 25%;
+    max-width: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .search {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .filters {
+    display: none;
+  }
+
+  .phoneAction {
+    display: block;
+  }
+}
+
+/* The drawer: the five filters one under the other, then Show results and Clear filters. */
+.drawerForm {
+  display: grid;
+  gap: var(--spacing-4);
+}
+
+.drawerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  padding-block-start: var(--spacing-2);
+}
+
+/* The header's Import terms: a button from 768px, a "More actions" menu below. */
+.wideAction {
+  display: contents;
+}
+
+.phoneMenu {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .wideAction {
+    display: none;
+  }
+
+  .phoneMenu {
+    display: contents;
+  }
+}
+
+/* The empty terms list's actions side by side: Propose term, then Import terms. */
+.emptyActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-2);
+}
+
+/* A tab's own description under the Glossary tabs (Review overdue). */
+.tabDescription {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--color-body);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
+}

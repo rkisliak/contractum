@@ -12,14 +12,15 @@ from typing import Any
 
 import pytest
 from dc_odcs.diff import compare, table
+from dc_odcs.diff.bindings import BINDING_CODES
 from dc_odcs.loader import load_yaml
 
 pytestmark = pytest.mark.unit
 
 CORPUS = Path(__file__).resolve().parent.parent / "golden" / "compat"
 MIN_CASES = 50
-# Codes the table produces outside its RULES values (see ``table.classify_element``).
-EXTRA_CODES = frozenset({"required-property-added"})
+# Codes produced outside the table's RULES values (``table.classify_element`` and the binding pass).
+EXTRA_CODES = frozenset({"required-property-added", *BINDING_CODES})
 
 
 def load_cases() -> list[tuple[str, dict[str, Any]]]:

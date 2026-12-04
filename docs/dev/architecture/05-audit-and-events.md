@@ -73,6 +73,26 @@ of the database transaction, and moves it to the broker afterwards.
    allow-list. Password hashes, token hashes, keys and contract document content are never in an
    event. A repository test (`tests/repo/test_audit_no_secrets.py`) pins every allow-list.
 
+### Which events does the glossary write?
+
+The contracts service owns the business glossary, and each glossary write records one event. The
+action names are constants in `dc_contracts.glossary.events`:
+
+| `aggregate_type` | Actions |
+|---|---|
+| `glossary_term` | `glossary_term.proposed`, `glossary_term.version_proposed`, `glossary_term.version_approved`, `glossary_term.version_rejected`, `glossary_term.proposal_withdrawn`, `glossary_term.deprecated`, `glossary_term.review_confirmed` |
+| `glossary_import` | `glossary_import.completed`: one event for a whole import |
+| `glossary_abbreviation` | `glossary_abbreviation.added`, `glossary_abbreviation.removed` |
+
+A glossary snapshot holds ids, the state, the version numbers and the change type. It also holds
+the technical fields, the classification, the PII flag, the owner, a content digest and the two
+approval flags. It never holds a term's meaning, examples, synonyms or allowed values, or a
+decision reason. They stay in the term version row, and the repository test above fails when an
+allow-list names one. The notices consumer handles one of these actions:
+`glossary_term.version_approved`. A breaking approval records a
+`glossary.term.breaking_approved` notice for each subscriber card pinned to a version that binds
+the previous major. No other glossary write notifies a subscriber.
+
 ### How does the relay deliver an event?
 
 1. Each producing service (`identity`, `contracts`, `validation`) runs one relay task. The shared

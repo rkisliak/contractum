@@ -153,7 +153,7 @@ def test_json_to_stdout_prints_only_json_and_the_summary_goes_to_stderr(
     outcome = _run([*argv, "--json", "-"], capsys, monkeypatch)
 
     parsed = json.loads(outcome.stdout)
-    assert parsed["schema_version"] == "1"
+    assert parsed["schema_version"] == "2"
     assert parsed["summary"]["failed"] > 0
     assert "PASS" not in outcome.stdout
     assert "-> exit 1" in outcome.stderr

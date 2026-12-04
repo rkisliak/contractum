@@ -15,6 +15,7 @@ import yaml
 from contractum.engine.checks import CheckOutcome
 from contractum.engine.lifecycle import lifecycle_outcome
 from contractum.errors import UsageError
+from contractum.models import ColumnMeaning
 from contractum.odcs import load_document
 from contractum.report.model import ContractInfo
 
@@ -74,6 +75,9 @@ class ContractVersion:
     sunset_date: date | None = None
     published_at: datetime | None = None
     source: Source = "server"
+    meanings: tuple[ColumnMeaning, ...] = ()
+    """What each bound column means, shown in reports. ``contractum test`` fills it; in Python use
+    ``dataclasses.replace(version, meanings=tuple(client.meanings(...)))``."""
 
     @cached_property
     def document(self) -> dict[str, Any]:
@@ -122,7 +126,9 @@ class ContractVersion:
 
         base = options or TestOptions()
         merged = TestOptions(**{**base.model_dump(), **overrides}) if overrides else base
-        return run_test(self.document, data, options=merged, contract_info=self.info)
+        return run_test(
+            self.document, data, options=merged, contract_info=self.info, meanings=self.meanings
+        )
 
     def to_arrow_schema(self, object_name: str | None = None) -> pa.Schema:
         """The Arrow schema of one schema object (the only one, or the one named)."""

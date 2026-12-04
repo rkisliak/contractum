@@ -7,8 +7,8 @@ description: Change subscriber cards, members, version pins, the owner view, lif
 
 Use when touching
 `contracts/src/dc_contracts/{cards,subscriptions,pins,notices,notice_consumer,webhooks,delivery,mailer,scheduler}.py`,
-`api/cards.py`, the owner-view routes in `api/versions.py`, or migrations `0009` to `0013` and
-`0016`.
+`api/cards.py`, the owner-view routes in `api/versions.py`, or migrations `0009` to `0013`,
+`0016` and `0024`.
 The version lifecycle itself lives in `contract-lifecycle` (`../contract-lifecycle/SKILL.md`);
 this skill covers what cards add on top. The mail service has its own skill
 (`mail/.claude/skills/mail-service/SKILL.md`).
@@ -154,7 +154,23 @@ this skill covers what cards add on top. The mail service has its own skill
     `and N more, see <diff URL>`; webhooks deliver the payload as it is. Never add document content
     to this payload. Tests: `test_breaking_notice.py` (unit), `test_breaking_notice_flow.py`,
     `test_email_render.py`.
-13. **Prove changes.** `uv run pytest -m unit contracts`, then the integration files named above
+13. **Breaking term notice** (`notices._term_breaking_approved`, migration `0024`). The trigger is
+    the glossary's own `glossary_term.version_approved` event (aggregate `glossary_term`); the
+    approval writes nothing else and never fans out. Only `after.version.change_type ==
+    "breaking"` notifies; `new` and `minor` return no plan, and a missing or mistyped `major` or
+    change type is `InvalidNoticeEvent`. The audience is one set-based statement over
+    `contract_term_binding` (`term_id`, `term_major = major - 1`) joined to active pins of
+    non-archived cards on `published` versions. `plan_term_notices` (pure) makes one digest per
+    card: `term_id`, `old_major`, `new_major`, at most 20 contracts by id (`contract_id`,
+    `odcs_id`, SemVers in precedence order) and `more`; the notice's `contract_id` is the first
+    contract and `version_id` is null. The handler returns a `BatchedPlan`; `handle_payload` writes
+    it with `materialise_rows` (`unnest` of card ids, contract ids and payloads, 500 cards per
+    statement, same dedupe and delivery CTE, key `event:<id>:term-breaking`). Never add the term
+    name, meaning or another card's contracts to the payload. `mailer._affected_block` renders the
+    list into `{affected_contracts}` and the link into `{term_url}`. Tests:
+    `test_term_breaking_notice.py` (unit), `test_term_breaking_notices.py`, `test_migration_0024.py`,
+    `test_email_golden.py`, `test_email_render.py`.
+14. **Prove changes.** `uv run pytest -m unit contracts`, then the integration files named above
     (`uv run pytest -m integration contracts/tests/integration/<file>`), `test_pin_concurrency.py`
     three consecutive runs, and the walker `contracts/tests/unit/test_route_policies.py`. End to
     end through the gateway, with Mailpit and the webhook sink:

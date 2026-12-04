@@ -1,0 +1,49 @@
+/* OdcsColumnPreview: the version switch and Copy YAML on one row, then the YAML. Tokens only. Each
+   YAML line is a block at its own indentation with a hanging indent, so a long meaning wraps under
+   its key instead of at the left edge, and the card never scrolls sideways on a phone. */
+.preview {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.yaml {
+  margin: 0;
+  padding: var(--spacing-4);
+  border: var(--border-width-hairline) solid var(--color-border-default);
+  border-radius: var(--radius-card);
+  background: var(--color-neutral-secondary-medium);
+  color: var(--color-heading);
+  font-family: var(--font-family-monospace);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-code);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.code {
+  display: grid;
+  font: inherit;
+}
+
+/* --indent is the line's leading spaces (set per line); continuation lines sit two columns in. */
+.line {
+  display: block;
+  padding-inline-start: calc((var(--indent, 0) + 2) * 1ch);
+  text-indent: -2ch;
+}
+
+.helper {
+  margin: 0;
+  color: var(--color-body-subtle);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
+}

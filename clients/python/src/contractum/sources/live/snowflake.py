@@ -49,6 +49,7 @@ import pyarrow as pa
 
 from contractum.errors import DataLoadError, ExtraNotInstalledError, SourceError, UsageError
 from contractum.sources.live import SourceDescriptor, TableRef, gate, typemap
+from contractum.sources.live.catalog import CatalogColumn
 from contractum.sources.live.credentials import SecretValues, missing_secret_hint, resolve_secrets
 from contractum.sources.live.limits import CONNECT_TIMEOUT, MAX_TIMEOUT
 from contractum.sources.live.redact import Redactor
@@ -218,9 +219,9 @@ class SnowflakeAdapter:
     def columns(self, ref: TableRef, handle: object) -> pa.Schema:
         database = str(handle)
         self._databases[ref.parts] = database
-        return self.catalog_columns(ref, database)
+        return self.table_columns(ref, database)
 
-    def catalog_columns(self, ref: TableRef, database: str) -> pa.Schema:
+    def table_columns(self, ref: TableRef, database: str) -> pa.Schema:
         """The columns of ``ref`` from ``SHOW COLUMNS``, or from ``DESCRIBE TABLE`` when the
         ``SHOW`` statement fails (the one seam that picks the catalog command)."""
         errors = _snowflake_errors()
@@ -238,6 +239,36 @@ class SnowflakeAdapter:
             ref,
             [(row[column], _type_json(row[data_type]), _flag(row[nullable])) for row in rows],
         )
+
+    def catalog_columns(self, schema: str | None) -> list[CatalogColumn]:
+        """The columns of every table of ``schema`` (the source's schema when not given, else
+        the whole database) from one ``SHOW COLUMNS``, with their comments; no warehouse runs.
+
+        The schema is quoted as given, so it must be spelled as the catalog spells it.
+        """
+        database = self.descriptor.database
+        wanted = schema if schema is not None else self._spec.schema
+        rows, names = self._query("sf.catalog", catalog_text(database, wanted))
+        _check_limit(rows, "SHOW COLUMNS", "the column list")
+        at = {
+            key: _index(names, key, "SHOW COLUMNS")
+            for key in ("schema_name", "table_name", "column_name", "data_type", "null?", "comment")
+        }
+        # SHOW COLUMNS has no column position: a stable sort by table keeps each table's order.
+        rows = sorted(
+            rows, key=lambda row: (str(row[at["schema_name"]]), str(row[at["table_name"]]))
+        )
+        return [
+            CatalogColumn(
+                str(row[at["schema_name"]]),
+                str(row[at["table_name"]]),
+                str(row[at["column_name"]]),
+                typemap.mapping(DIALECT, _type_json(row[at["data_type"]])).native,
+                _flag(row[at["null?"]]),
+                _comment(row[at["comment"]]),
+            )
+            for row in rows
+        ]
 
     def sample(self, ref: TableRef, fields: Sequence[pa.Field], rows: int) -> Iterator[pa.Table]:
         """The first ``rows`` rows of ``fields``, as Arrow batches cast to the catalog types."""
@@ -436,6 +467,23 @@ def columns_text(database: str, ref: TableRef) -> str:
     return str(show.sql(dialect=DIALECT))
 
 
+def catalog_text(database: str, schema: str | None) -> str:
+    """``SHOW COLUMNS IN SCHEMA "DATABASE"."SCHEMA"`` (``IN DATABASE`` without a schema)."""
+    from sqlglot import exp
+
+    if schema is None:
+        scope = exp.Table(this=exp.to_identifier(database, quoted=True))
+        kind = "DATABASE"
+    else:
+        scope = exp.Table(
+            this=exp.to_identifier(schema, quoted=True),
+            db=exp.to_identifier(database, quoted=True),
+        )
+        kind = "SCHEMA"
+    show = exp.Show(this="COLUMNS", scope=scope, scope_kind=kind)
+    return str(show.sql(dialect=DIALECT))
+
+
 def describe_text(database: str, ref: TableRef) -> str:
     """``DESCRIBE TABLE "DATABASE"."SCHEMA"."TABLE"``."""
     from sqlglot import exp
@@ -493,6 +541,13 @@ def _index(names: list[str], key: str, command: str) -> int:
 def _type_json(value: object) -> str:
     """The ``data_type`` of a ``SHOW COLUMNS`` row as JSON text (a driver may parse it)."""
     return value if isinstance(value, str) else json.dumps(value)
+
+
+def _comment(value: object) -> str | None:
+    """A ``comment`` of ``SHOW COLUMNS``: empty or missing is no comment."""
+    if value is None or value == "":
+        return None
+    return str(value)
 
 
 def _flag(value: object) -> bool:

@@ -36,6 +36,279 @@ serves them back, byte for byte.
   contract's published version links to it.
 - Database `contracts` (role `contracts`), version table `alembic_version_contracts`.
 
+### Business glossary
+
+- The `dc_contracts.glossary` package and the second router, `api/glossary.py`
+  (`PolicyRouter(prefix="/api/v1/glossary", tags=["glossary"])`, registered in `main.py`; the
+  walker test declares the prefix in `extra_prefixes`).
+- Routes: propose `POST /folders/{folder_id}/terms` (`glossary:propose` at the path folder), approve
+  `POST /proposals/{version_id}/approve` (`glossary:approve` at `proposal_folder`, interactive
+  only), and the single reads `GET /terms/{term_id}` and `GET /terms/{term_id}/versions/{ref}`
+  (`glossary:list`, then `visibility.is_term_visible`; a hidden term raises
+  `recorded_refusal(request, visibility.decisive_permission(term), term.folder_id)`).
+- Change proposals `POST /terms/{term_id}/proposals` and the no-write
+  `POST /terms/{term_id}/change-check` (both `glossary:propose` at `term_folder`). The proposal
+  route also proposes a rejected or withdrawn never-approved term again (`propose_again`, same
+  term id, a new-term version 1.0, event `proposed`); the change check answers 409
+  `term-not-approved` for it.
+- Decisions: reject `POST /proposals/{version_id}/reject` (`glossary:approve` at
+  `proposal_folder`, interactive only, body `{reason}` 1-1000 characters), withdraw
+  `POST /proposals/{version_id}/withdraw` (`glossary:propose` at `proposal_folder`, proposer only,
+  else 403 `proposal-not-yours`) and deprecate `POST /terms/{term_id}/deprecate`
+  (`glossary:deprecate` at `term_folder`, optional `replaced_by_term_id`). There is no delete
+  route.
+- `glossary/compat.py`: the term's own change classifier, apart from `dc_odcs.diff`. `RULES` maps
+  every content column of `GlossaryTermVersion` to `minor` or `breaking` (a completeness test in
+  `tests/unit/test_glossary_compat.py` fails on a column without a rule); `classify(base,
+  proposed)` answers the change, fixed reason codes, `lowered` (lower level or PII yes to no) and
+  the changed field names, or raises `NoChange`.
+- `glossary/service.py`: `propose_term`, `propose_change` and `plan_change` (lock the term, 409
+  `term-deprecated`, `term-has-pending-proposal` or `term-not-approved`, classify against the
+  current approved version, provisional number), `approve_proposal` (lock the term with
+  `locked_term`, re-read the version, 409 `term-proposal-decided`, then 403 `self-approval-refused`
+  unless `glossary:approve-own` is in `Decision.permissions`, which flags `self_approved`, then
+  403 `classification-downgrade-refused` for a lowered proposal without
+  `glossary:approve-downgrade`, then `chosen_change`: never below `computed_change`, else 422
+  `change-type-too-low`; the final number follows the current approved version, which becomes
+  superseded), the review date (`review_date`, 12 months by default), `resolve_version_ref` and
+  `stable_url`.
+  - Every decision starts with `locked_proposal` (term lock, version re-read, 409
+    `term-proposal-decided`). `reject_proposal` applies the four-eyes rule (403
+    `self-approval-refused` without `glossary:approve-own`) but not the downgrade rule, and stores
+    the reason in `decision_reason` only (never in the event). `withdraw_proposal` records no
+    decider. A never-approved term follows its proposal to `rejected` or `withdrawn`; an approved
+    term stays approved and its pending slot is free.
+  - `deprecate_term` locks the term and the successor in id order; a deprecated term is a no-op
+    with no event; not approved is 409 `term-not-approved`, a pending proposal 409
+    `term-has-pending-proposal`; the successor must be another approved term the caller sees
+    (`is_term_visible` with scopes read before the lock), else one 422 at
+    `/body/replaced_by_term_id`. A deprecated term keeps resolving and no longer reserves its name.
+  - The owner is checked by `check_owner`: the caller itself, or a typed id
+    `RemoteAuthorizer.known_principals` confirms; else 422 at `/body/owner`, 503 on an outage.
+  - Related terms (`related_term_ids`, at most 20, no repeats): propose, change and propose again
+    call `check_related_terms` before any lock (after `precheck_change` for a change). Each must
+    be another approved term the proposer sees; unknown, hidden, unapproved and self are one 422
+    at `/body/related_term_ids` (`RELATED_TERM_REFUSED`), and the scopes are read for every
+    non-empty list. The change check skips it, like the owner check.
+  - Every route that answers a `GlossaryTermOut` goes through `api/glossary._term_answer`:
+    `related` holds the head version's related terms the caller sees
+    (`visible_related_terms`, hidden ones left out; identity is asked only when there are any)
+    and `pending_proposal` summarises the `proposal` it was given, which only read-scope callers
+    (and the proposer's own answer) get. `_Scopes` asks identity at most once per request.
+  - Ids of other terms never leave unfiltered: `_version_out` takes the visible set
+    (`_visible_terms`) for `related_term_ids`, and the history trims `replaced_by_term_id`.
+    Because a caller cannot send a hidden id back, `service.keep_hidden_related` re-adds the
+    head's hidden related ids in `propose_change` (under the term lock) and the change check.
+- `glossary/matcher.py`: one folder chain (the folder, every folder above and every folder below)
+  holds one approved term per normalised name or synonym (`glossary_term_key` kinds `name` and
+  `synonym`, never `abbreviation`); siblings may reuse a name and a deprecated term reserves
+  nothing. `chain_conflicts` reads the whole chain whatever the caller sees; `lock_name_keys` takes
+  one `pg_advisory_xact_lock` per key in sorted order.
+  - `approve_proposal` locks the keys and raises `NameTakenError` after the review date and
+    before the write; the approve route rolls the unit back, then loads the approver's scopes and
+    raises `service.name_taken(first_visible(...))`: 409 `term-name-taken`, named (with
+    `conflicting_term`) only for a visible term, else the fixed generic detail. Never call
+    identity under the term lock.
+  - Propose, change and propose again call `refuse_visible_name_conflict` before any lock
+    (change and propose again after `precheck_change`, so the state 409s answer first): only a
+    conflict the proposer sees is refused there.
+  - `similar_terms` backs `GET /similar?name=&folder_id=&exclude_term_id=` (`glossary:list`, then
+    `check(glossary:read-approved, folder_id)`: an unknown or unreadable folder is the 404): up
+    to 5 visible approved or proposed terms in the chain by trigram `similarity` at 0.5
+    (transaction-local), exact first, with `reason` (`same_name`, `synonym_of`, `similar_to`) and
+    `blocking` (exact approved match).
+- `glossary/term_matches.py` backs `POST /term-matches` (`glossary:list`, then
+  `check(glossary:read-approved, folder_id)`: an unknown or unreadable folder is the 404), the
+  draft editor's hints. A read: no unit of work, no event, no count.
+  - `column_matches`: a column matches when `keys.term_key(column)` equals a `glossary_term_key`
+    row of any kind (exact, never trigram, because a later publish rule enforces the same match).
+    Approved or proposed terms under `visible_terms_clause`, only in the folder and its ancestors
+    (never below, never a sibling). At most `MAX_TERMS_PER_COLUMN` (5) per column with `more`;
+    approved first, then name, synonym, abbreviation. Caps: `MAX_MATCH_COLUMNS` (1000) names of
+    `MAX_MATCH_COLUMN_CHARS` (512), more is 422.
+  - `resolve_binding_specs`: per distinct `(term_id, major)` (at most `MAX_TERM_BINDINGS`), the
+    newest approved or superseded minor (the `/versions/{major}` resolution), or a never-approved
+    term's proposal when `can_read_proposals`. A visible term outside the chain is
+    `outside_chain` (name only). Unknown, hidden and never-approved majors are the same
+    `not_available`; keep them identical, or the answer becomes an existence oracle.
+- `glossary/visibility.py`: `load_term_scopes` asks `accessible_folders_with_ancestors` for
+  `glossary:read-approved` and `accessible_folders` for `glossary:read`. Approved and deprecated
+  terms are visible in the read-approved scope and in its ancestors; other states only in the read
+  scope.
+- List and search `GET /terms` (`glossary:list`, then `glossary/search.py` `search_terms`): rows
+  trimmed in SQL by `visibility.visible_terms_clause` (an empty scope runs no query), filters
+  `q`, `letter`, `state`, `classification`, `pii`, `folder_id`, `owner_type` + `owner_id`, and
+  `letters` from the same clause. No total or count.
+  - `q` of 3+ characters: `normalise_name(q)` against `glossary_term_key` with `<%` under a
+    transaction-local word-similarity threshold of 0.4, or the head version's `meaning_tsv`
+    (`websearch_to_tsquery('english', q)`); 1-2 characters: escaped name prefix.
+  - Strict cursors: `n:` (name key, id) without `q`, `r:` (rank bucket, name key, id) with it.
+  - `glossary/keys.py` `rebuild_term_keys` writes the key rows (name, synonyms, built-in plus
+    the term's own Organization's abbreviation spellings, passed in by the caller) of the head
+    version inside `propose_term`, `propose_again` and `approve_proposal`;
+    `rebuild_organization_keys` rewrites one Organization's abbreviation rows after a list change.
+  - `glossary_term_key.approved_since` (migration 0025, backfilled with the migration time for
+    approved terms): under an approved head, a name or synonym key keeps the date an earlier
+    approved version gave it and a new key gets `now()`; a proposal head and abbreviation rows
+    keep null. Keys are cut to `dc_odcs.MAX_MATCH_KEY_CHARS` (`MAX_KEY_CHARS`).
+- `/terms/{term_id}/versions/{major}` is written into published contracts: never change what it
+  resolves to (the newest approved or superseded minor of that major).
+- `glossary/history.py` feeds the term page's tabs:
+  - `term_versions` backs `GET /terms/{term_id}/versions` (`glossary:list`, then the term
+    visibility rule): approved and superseded versions newest first (UUIDv7 id order), plus
+    proposed, rejected and withdrawn ones with `decision_reason` only when `can_read_proposals`.
+  - `term_history` backs `GET /terms/{term_id}/history` (`glossary:list`, then
+    `recorded_refusal(request, "glossary:read", term.folder_id)` unless `can_read_proposals`). It
+    reads contracts' own `outbox` rows (`aggregate_type` `glossary_term`, `aggregate_id` the term
+    id, plus `glossary_import` rows whose `after` lists the id under `IMPORT_TERM_IDS_KEY`, which
+    the import must use for its event) and projects `after` through `HISTORY_FIELDS`, dropping
+    any other key and any value of an unexpected type. The outbox keeps rows after publishing,
+    which is what makes this possible; never prune it without moving the history elsewhere.
+  - Migration 0021 adds the partial indexes `ix_outbox_glossary_term_history` and
+    `ix_outbox_glossary_import_term_ids`. The aggregate types and the JSON key are SQL constants
+    (`_inline`), never bound parameters, so a generic plan still picks those indexes
+    (`tests/integration/test_migration_0021.py` explains both plans).
+  - Both lists use strict keyset cursors (`v:<version id>`, `h:<outbox id>`) and carry no total.
+- `glossary/queue.py` feeds the review queue and the review page:
+  - `review_queue` backs `GET /review-queue` and `queue_summary` backs `GET /review-queue/summary`
+    (both `glossary:list`). `load_approve_scopes` asks `accessible_folders` for
+    `glossary:approve` and, when that is not empty, `glossary:approve-own`. `queue_clause` keeps
+    pending versions whose term folder the approve scope covers; the caller's own only inside the
+    approve-own scope. Downgrades stay in the list, flagged. No scope means no query.
+  - Oldest first by `(proposed_at, id)` with the strict `p:<microseconds>:<uuid>` cursor. The
+    summary is `SELECT count(*) FROM (SELECT 1 ... LIMIT PILL_CAP)` (100): the only count the
+    glossary answers. Never add a total anywhere else.
+  - `proposal_detail` and `capabilities` back `GET /proposals/{version_id}` (`glossary:list`,
+    then one `check(glossary:read, term folder)`, whose refusal identity records; an unknown id
+    is the same 404). `can_approve`, `can_reject` and `approve_blocked_reason` (`own`,
+    `downgrade`) come from that decision's `permissions`, mirroring `approve_proposal` and
+    `reject_proposal`. They are hints; the decision routes re-check.
+- `glossary/personal.py` feeds the caller's own lists:
+  - `overdue_terms` backs `GET /overdue` (`glossary:list`): approved terms with `review_by`
+    before today (UTC) whose approved version's owner is one of the caller's grantees
+    (`GranteeAuthorizer.grantees`) or whose folder the caller's `glossary:approve` scope covers,
+    also trimmed by `visible_terms_clause`. Most overdue first, strict `o:<date>:<uuid>` cursor.
+  - `confirm_review` (in `service.py`) backs `POST /terms/{term_id}/confirm` (`glossary:write`,
+    a principal-level write, so a read-only PAT is refused). The route checks visibility (recorded
+    404), then 409 `term-not-approved`, then authority: the owner match, else a fresh
+    `check(glossary:approve, term folder)`, else 403 `forbidden`; identity is asked before the
+    term lock. It writes `review_by`, `last_confirmed_at`/`_by`, no version, and one
+    `glossary_term.review_confirmed` event. No archived-folder check (no content changes).
+  - `my_proposals` backs `GET /my-proposals` and `proposal_notices` backs `GET /notices` (both
+    `glossary:list`; `proposed_by` equals the caller in SQL). Notices are decisions by someone
+    else in the last `NOTICE_DAYS` (30) days that the caller has not dismissed; strict `m:` and
+    `d:` cursors. `dismiss_notice` backs `POST /notices/{version_id}/dismiss` (`glossary:write`):
+    404 unless the caller proposed the version and someone decided it, then an
+    `ON CONFLICT DO NOTHING` insert into `glossary_notice_dismissal` without an event. In-app only:
+    nothing here sends mail.
+  - Migration 0022 adds `ix_glossary_term_overdue` and `ix_glossary_term_version_proposed_by`
+    for these lists (`tests/integration/test_migration_0022.py`).
+- `glossary/importer.py` backs `POST /folders/{folder_id}/imports?dry_run=` (`glossary:curate` at
+  the path folder; dry run by default):
+  - `media_type_of` (415 unless `text/csv` or `application/json`), then `read_body_capped` with
+    `DC_GLOSSARY_IMPORT_MAX_BYTES` (1048576), then `parse_import` off the event loop: strict
+    UTF-8 (BOM allowed, NUL refused), stdlib `csv` with `FIELD_SIZE_LIMIT` or
+    `dc_odcs.loader.load_json` (never `json.loads`), a strict header, at most
+    `DC_GLOSSARY_IMPORT_MAX_ROWS` (500, else 413) and a strict `ImportRow` per row with the
+    proposal limits (`glossary/fields.py`, shared with `api/glossary.py`).
+  - Row problems are `RowError(row, field, problem)` with the fixed texts of the module; never put
+    a submitted value (or an unknown header's text) in a problem. 422 `import-unreadable` is for
+    a file that cannot be read at all.
+  - `plan_import` writes nothing: owners in one `RemoteAuthorizer.lookup_principals` call
+    (unknown and ambiguous alike; 503 on an outage), related terms by id or by name among the
+    approved terms of the chain (one visible match), visible chain conflicts as row errors (hidden
+    ones are left to the approval) and `similar_terms` hits as warnings.
+  - `apply_import` (only for a plan without errors, else 422 `import-invalid` with `row_errors`)
+    calls `service.insert_proposed_term` per row with the import id and records one
+    `glossary_import.completed` event (aggregate `glossary_import`): `folder_id`, `count`, at most
+    200 ids under `history.IMPORT_TERM_IDS_KEY`, `content_sha256`. `uow.audit` is once per unit, so
+    never add a per-term event here.
+- `glossary/abbreviations.py` backs the abbreviation lists (D-19: a term expands with its own
+  Organization's list plus `dc_odcs.terms.BUILTIN_ABBREVIATIONS` only):
+  - `list_abbreviations` backs `GET /abbreviations` (`glossary:list`): the built-in rows (a SQL
+    `VALUES` list) plus the rows of the Organizations in `readable_organizations_clause` (read or
+    read-approved scope, or an ancestor of it; an Organization's chain is ROOT and itself, and ROOT
+    never blocks). Strict `b:<abbr>:<uuid>` cursor (nil uuid for a built-in row), `C` collation.
+  - `add_abbreviation` and `remove_abbreviation` back `POST` and `DELETE
+    /organizations/{organization_id}/abbreviations[/{abbreviation_id}]` (`glossary:curate` at the
+    path folder, then `kind == "organization"` else the 404, then 409 `folder-archived`). 409
+    `abbreviation-exists` for a built-in or listed short form. One event each
+    (`glossary_abbreviation.added` / `.removed`, scope the Organization's chain).
+  - Lock order of a list change: `lock_organization_list` (transaction advisory lock on the list,
+    then `FOR SHARE` on the Organization's terms in id order), then the write, then
+    `keys.rebuild_organization_keys` (one read of the name and synonym keys, one delete and one
+    batched insert of the abbreviation rows). `insert_proposed_term` takes the list lock shared
+    (`share_organization_list`) before reading the list; approvals and propose-again read it
+    under the term lock. Never read the list for a key rebuild outside one of those locks.
+    `test_glossary_abbreviations.py` races both cases.
+- Auto-detection (migration 0026, tables `glossary_candidate`, `glossary_candidate_key`,
+  `glossary_candidate_evidence`, `glossary_candidate_upload`, `glossary_detect_scan`,
+  `glossary_detect_partition`):
+  - `glossary/detector.py`: `CandidateDetector` (`app.state.candidate_detector`, started by
+    `detector_hook` only when `DC_GLOSSARY_DETECT_ENABLED`) runs a pass every
+    `DC_GLOSSARY_DETECT_INTERVAL_S` under the session advisory lock `dc-glossary-detect`: prune the
+    evidence of contracts without a Latest, scan at most `DC_GLOSSARY_DETECT_BATCH_VERSIONS` Latest
+    versions whose id differs from the `glossary_detect_scan` watermark, then cluster each dirty
+    partition (`contract.organization_id`) on at most `DC_GLOSSARY_DETECT_MAX_KEYS` keys with
+    the merged abbreviation list (read under `share_organization_list`), leaving out keys (or
+    abbreviation spellings) of approved terms of the Organization or ROOT (`is_approved`); a
+    cluster with two or more sources is filed. Adding or removing an abbreviation marks the
+    Organization dirty.
+    `extract_columns` reads only a property's `name`, `logicalType`, `physicalType` and
+    `description` (cut at 1000), never `examples` or a value. No audit event (derived rows).
+    Evidence and upload keys are `dc_odcs.match_key` (cut at 256 like term keys, so they fit the
+    btree index). Each version is written in its own savepoint: an error of the document itself
+    (`_caused_by_document`) logs `glossary_detect_version_skipped` (ids and error class), drops
+    that contract's old evidence and moves its watermark; any other error fails the pass.
+  - `glossary/clustering.py` (pure, no database): `canonical_key` (abbreviations expanded,
+    `CANONICAL_PHRASES` folded, idempotent), `GENERIC_KEYS`, `cluster(observations,
+    abbreviations)`: blocking by type family and shared non-generic word (`TOKEN_BLOCK_CAP`, on at
+    most `MAX_BLOCK_WORDS` words of a key), at most `MAX_COMPARED_PAIRS` distinct pairs per call
+    (`on_budget`; the detector logs `glossary_detect_pair_budget` and still marks the partition clean),
+    `rapidfuzz` (`rapidfuzz==3.14.7`, no extras) `fuzz.token_sort_ratio` with `score_cutoff`
+    (`NAME_THRESHOLD` 90, `GREY_THRESHOLD` 80, descriptions by `token_set_ratio` at
+    `DESCRIPTION_THRESHOLD` 70), short single words by equality only, union-find, the chaining
+    guard `MAX_CLUSTER_KEYS` (25), sorted output. Never call `process.cdist` or `cpdist`
+    (numpy). `tests/unit/test_candidate_clustering_precision.py` pins precision >= 0.90 and
+    recall >= 0.70 on `tests/unit/fixtures/candidate_clusters.json`; retune only against it.
+  - `glossary/candidates.py`: `type_family`, `mark_dirty`, `assign_clusters` (an owned key files
+    the cluster under the lowest-id owner whatever its state, following `merged_into_id`; never
+    merges two candidates), `load_candidate_scopes` (`contract:read-published` and
+    `glossary:curate`, 503 on doubt), `visible_evidence_clause`, `list_candidates` (strict `g:`
+    cursor, no count) and `get_candidate` (unknown and hidden are both `None`).
+  - `api/glossary_candidates.py`: `GET /candidates` and `GET /candidates/{candidate_id}`
+    (`glossary:list`, trimmed to visible evidence; label, type and evidence from visible rows
+    only; the one 404; the detail's `can_act` from the curate scope at the partition folder).
+  - `glossary/upload_io.py`: the strict UTF-8 decode (NUL refused), `csv_rows` with the one
+    process-wide `CSV_FIELD_SIZE_LIMIT`, `load_json_document`, `media_type_of`, `RowError` and
+    `sort_errors`, shared by the term import and the candidate upload.
+  - `glossary/uploads.py` backs `POST /folders/{folder_id}/candidate-sources?dry_run=`
+    (`glossary:curate` at the path folder, dry run by default): `parse_candidate_source` (pure,
+    off the event loop) reads a `contractum-catalog` v1 file, a JSON array or CSV through
+    `extra="forbid"` models; after NFKC a table, column or type cell starting with `= + - @`, a
+    tab or a carriage return, or holding a control character, is a row error; caps
+    `DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_BYTES` (1048576), `DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_ROWS`
+    (5000) and `MAX_TABLES` (1000), 413 above them. `apply_candidate_source` stores table,
+    column, key, type family and physical type only (nullability and comments dropped), replaces
+    older upload evidence of the same (folder, table), marks the partition dirty and records one
+    `glossary_candidate_source.uploaded` event (ids, counts, content hash); the route wakes the
+    detector after the commit.
+  - `glossary/candidate_actions.py` backs `PATCH /candidates/{candidate_id}` and
+    `POST .../merge`, `.../dismiss`, `.../promote` (`glossary:curate` at the partition through
+    the `candidate_partition` resolver, which answers the one 404 for an unknown or hidden
+    candidate before the policy). Each locks the candidate row and refuses one that is not open
+    (409 `candidate-closed`); merge locks both in id order, then the keys (422
+    `candidate-merge-refused`); dismiss keeps its reason in the row only; promote runs
+    `check_promote_target` (partition or below, curate there, else 422
+    `candidate-target-refused`) and the propose checks before the lock, then
+    `service.insert_proposed_term` only, never the approval path. One event each
+    (`glossary_candidate.updated`, `.merged`, `.dismissed`, `.promoted`), never a meaning text or
+    a reason.
+- Tables (migration 0020): `glossary_term`, `glossary_term_version` (content immutable by trigger),
+  `glossary_term_key`, `glossary_abbreviation`, `glossary_notice_dismissal`. Actions are the
+  constants in `glossary/events.py`; events never carry the meaning, examples, synonyms, allowed
+  values or reasons.
+
 ### Drafts, versions and the publish gate
 
 - Drafts with revisions (`If-Match`/ETag), publishing a draft in place as an immutable version, the
@@ -61,10 +334,60 @@ serves them back, byte for byte.
   9. The link-facts re-check (`link_facts.recheck_link_facts`): target version rows are locked
      `FOR KEY SHARE` and the facts recomputed with the pre-gate scopes. A fact that got worse is
      also 409 `baseline-changed`; a better one is accepted.
-  10. The write.
+  10. (g4) The term-facts re-check (`glossary.facts.recheck_term_facts`): the bound
+      `glossary_term` rows are locked `FOR SHARE` in id order (approve and deprecate hold them
+      `FOR UPDATE`; two publishes share the lock) and the facts recomputed. Any `(state, version)`
+      difference is 409 `glossary-changed`.
+  11. (g5) `glossary.usage.index_term_bindings`: one `contract_term_binding` row per binding.
+  12. The write.
 - The gate is fail-closed: an outage, timeout, 5xx or a different hash is 503
   `validation-unavailable`, and a verdict that is not publishable is 422
   `contract-validation-failed`. Nothing publishes without a verdict.
+- Glossary term facts (BIND-02, `glossary/facts.py`): `resolve_term_facts(session, document,
+  chain_ids)` answers every distinct `(term, major)` of the document in one statement, in the
+  contract folder's chain only (`chain_of(facts.ancestor_ids, facts.id)`), with no caller and no
+  identity call: `approved`, `superseded`, `deprecated`, `proposed` or `not_found` (a term outside
+  the chain is `not_found` like an unknown id). Facts carry ids, the version and the spec fields,
+  never meaning, examples or synonyms. Every run sends them as `term_facts` keyed by
+  `dc_odcs.term_fact_key`, measured by `within_budget` against `dc_odcs.TERM_WIRE_MAX_BYTES` on
+  the payload's own encoding. Save and draft validate are advisory (a failure or an over-budget
+  set sends none); publish (`draft_term_resolver` on the `GateContext`, resolved in
+  `versions._resolve_terms`) is strict: a failure is 503 `glossary-unavailable`, over budget 422
+  `glossary-facts-too-large`, both before any lock.
+- Matching keys (MAND-01 to MAND-03, `glossary/facts.py` `resolve_term_keys`): one statement
+  answers the document's own column keys (`dc_odcs.column_match_keys`) that equal a `name` or
+  `synonym` key of an approved term in the chain, as `{key: {"since": iso}}` with the earliest
+  `approved_since`. Never an abbreviation, a proposed or deprecated term or a term outside the
+  chain. `draft_term_resolver` returns them as `TermFacts.keys`; every run sends them as
+  `term_keys` (`GateContext.term_keys`) inside the same budget as `term_facts` (`within_budget`
+  counts both and refuses more than `MAX_TERM_BINDINGS` keys). Validation turns them into the
+  glossary switch findings. The publish event's `after` carries `glossary_optouts`, the count of
+  properties marked intentionally not bound (`dc_odcs.is_opted_out`).
+- Where used (`glossary/usage.py`, table `contract_term_binding`, migration 0023): one row per
+  binding of each published version (contract, version, folder, `ancestor_ids` GIN,
+  Organization, term id and major, `resolved_version`, pointers, column name, `backfilled`),
+  written at (g5), never updated, deleted only by the folder purge. Migration 0023 backfilled the
+  versions published before it (`system:contracts-migration-0023`).
+- Bound meaning reads (`api/term_usage.py`, two routers: `glossary_router` on
+  `/api/v1/glossary`, `contracts_router` on `/api/v1/contracts`). None of them counts; every list
+  is a keyset page by contract id with the caller's scope in the WHERE clause.
+  - `GET /terms/{term_id}/usage` (`glossary:list`, then the term visibility rule, then the
+    `contract:read-published` scope): `usage.where_used_page`, the newest binding version and at
+    most `MAX_OLDER_VERSIONS` (20) older ones per contract, `more_versions` from a window rank,
+    never a count.
+  - `GET /proposals/{version_id}/impact` (`glossary:list`, then `check(glossary:read, term
+    folder)`, 409 `term-proposal-decided` when not pending): `glossary/impact_preview.py`
+    `impact_page`, `IMPACT_PAGE_SIZE` (25) candidates per page; bound columns at the current major
+    for a breaking proposal, new `dc_odcs.column_match_keys` matches of the added name and synonym
+    keys otherwise. The session is closed before the stored documents are matched in a thread.
+  - `GET /contracts/{contract_id}/versions/{ref}/meanings` (`contract:read-published`,
+    `api/versions.visible_version`): `usage.version_meanings`, recorded versions from the index
+    (or resolved now, `recorded: false`), text fields only for readable terms; records an access
+    event.
+  - `GET /contracts/{contract_id}/glossary-updates` (`contract:update`) and `GET /glossary-updates`
+    (`contract:list`, trimmed to the `contract:update` scope): `usage.glossary_updates_for_contract`
+    and `glossary_updates_page`, deprecated terms and terms whose current major is above the pin,
+    for the Latest (else the newest published) version. Owners pull; nothing is pushed.
 - Rule-set attachments (`attachments.py`, `api/attachments.py`):
   `GET|PUT|DELETE /contracts/{contract_id}/rule-sets[/{rule_set_id}]`.
   - Visibility is decided by validation with the caller's own bearer
@@ -128,6 +451,18 @@ serves them back, byte for byte.
   for cards pinned to a version it breaks. The publish event carries a `notify_pins` snapshot, the
   consumer computes the diffs, and the dedupe key is `event:<id>:breaking`. Handlers return a list
   of `NoticePlan`s, each with its own dedupe key.
+- Breaking term notices (IMPC-03, migration 0024): `glossary_term.version_approved` has the
+  handler `notices._term_breaking_approved`, which acts only on `after.version.change_type ==
+  "breaking"` (a malformed field is `InvalidNoticeEvent`). One statement (`_TERM_AUDIENCE`) reads
+  the active pins of non-archived cards on published versions whose `contract_term_binding` rows
+  have the term and `term_major = major - 1`. `plan_term_notices` (pure) builds one
+  `glossary.term.breaking_approved` digest per card: `term_id`, `old_major`, `new_major`, at most
+  `MAX_TERM_NOTICE_CONTRACTS` (20) contracts by id with their SemVers, `more`; `contract_id` is the
+  first one. It returns a `BatchedPlan`, which `handle_payload` writes with `materialise_rows`
+  (parallel arrays through `unnest`, `MATERIALISE_BATCH` = 500 cards per statement, the same dedupe
+  and delivery CTE), dedupe key `event:<id>:term-breaking`. Never put the term name or meaning in
+  the payload. Tests: `tests/unit/test_term_breaking_notice.py`,
+  `tests/integration/test_term_breaking_notices.py`, `test_migration_0024.py`.
 - Webhook channel configuration (`webhooks.py`): `PATCH /cards/{card_id}` sets `webhook_url` and
   `webhook_enabled`.
   - The URL must be https, without userinfo, and resolve to globally routable addresses only unless
@@ -160,7 +495,10 @@ serves them back, byte for byte.
   - Rendering: `render_email(notice, card, templates)` uses the defaults or the stored override,
     rendered by `dc_core.platform_settings.render_template` (plain `{placeholder}` substitution of
     sanitised, bounded values, never `str.format`). The rendered subject is sanitised again.
-    `tests/unit/test_email_golden.py` pins the defaults byte for byte.
+    `tests/unit/test_email_golden.py` pins the defaults byte for byte. The breaking term notice
+    fills `{affected_contracts}` (`mailer._affected_block`, payload fields only, at most 20 lines)
+    and `{term_url}` (`/glossary/terms/<term id>`, only for a valid UUID); both are empty for
+    every other type.
   - The bearer is the notifier service account's key, read from the secret file
     `/run/secrets/mail_api_key` (a key of the contracts Kubernetes Secret).
   - Email uses the same lease, retry schedule and terminal state as webhooks; every failure code
@@ -239,13 +577,27 @@ serves them back, byte for byte.
 - `folder_purge.py` and `api/folder_usage.py`: identity calls
   `GET /internal/v1/contracts/folders/{folder_id}/usage` and `POST .../purge` with the caller's
   forwarded bearer (`folder:delete`, Global admin only; internal, never in OpenAPI).
-- Usage is counts only: live contracts, templates and live cards block a folder delete;
-  soft-deleted contracts and archived cards are leftovers.
+- Usage is counts only: live contracts, templates, live cards and glossary terms that are
+  proposed, approved or deprecated (`glossary_terms`) block a folder delete; soft-deleted
+  contracts, archived cards, terms that were only ever rejected or withdrawn
+  (`glossary_terms_withdrawn`) and an Organization folder's abbreviation list
+  (`glossary_abbreviations`, kept while a term of the Organization is left below) are leftovers.
+- The purge deletes `contract_term_binding` rows with the contract's references, before the
+  versions.
+- The purge also deletes the folder's glossary candidate data (`_purge_candidates`): evidence
+  in the folder or below it, its candidate uploads and, for a partition folder, the partition's
+  keys, candidates and partition row; other touched partitions are marked dirty. Candidate
+  data never blocks and is no usage key, so identity needs no change.
 - The purge removes the leftovers and their history in one transaction under the
-  transaction-local `dc.folder_purge` setting that migration 0017 teaches the version and pin
-  delete triggers (honoured only for soft-deleted contracts and for ended pins of archived cards
-  or deleted contracts). It refuses with 409 while a blocker is left and writes one counts-only
-  `folder.purged` event.
+  transaction-local `dc.folder_purge` setting that migrations 0017 and 0020 teach the version, pin
+  and glossary delete triggers (honoured only for soft-deleted contracts, for ended pins of
+  archived cards or deleted contracts, and for terms with no approved or superseded version). For
+  terms it deletes dismissals, keys, versions, then the term. It refuses with 409 while a blocker
+  is left and writes one counts-only `folder.purged` event with `glossary_terms_withdrawn` and
+  `glossary_abbreviations`. Lock order: contract rows, card rows, the Organization list's advisory
+  lock (`abbreviations.hold_organization_list`), then term rows, the order a list change uses.
+- Identity checks every usage and purge key strictly and answers 503 when one is missing, so a
+  new key ships with the identity change in the same release.
 
 ## What it must never import
 
@@ -253,7 +605,10 @@ Services import only the `dc_*` libraries (`dc_core`, `dc_auth`, `dc_odcs`). Thi
 import `dc_identity`, `dc_validation`, `dc_audit` or `dc_mail` (import-linter contract "Services
 are independent of each other"). It has no use for `dc_rules`: validation's report is passed
 through as JSON. Folder facts and permission decisions arrive over HTTP through
-`RemoteAuthorizer`. The `dc_*` libraries never import services. `uv run lint-imports` enforces it.
+`RemoteAuthorizer`. The `dc_*` libraries never import services. Inside the module,
+`dc_contracts.glossary` never imports `versions`, `drafts`, `lifecycle`, `cards` or
+`subscriptions` (contract "The glossary package stays apart from the contract lifecycle"). `uv run
+lint-imports` enforces it.
 
 ## Key files and entry points
 
@@ -264,9 +619,16 @@ through as JSON. Folder facts and permission decisions arrive over HTTP through
   contract gets the same 404 as an unreadable one).
 - `src/dc_contracts/api/templates.py` and `templates.py`: template routes and domain service
   (draft, publish, deprecate, availability, `build_from_template`).
+- `src/dc_contracts/api/glossary.py` and `glossary/`: the glossary routes, service, visibility rule,
+  models and audit action names (see Business glossary).
 - `src/dc_contracts/ingest.py` (capped body read, parse and structural report off the event loop),
   `repo.py`, `search.py` (`scope_clause`), `convert.py` (YAML/JSON conversion on `Accept`),
-  `models.py`, `settings.py` (`DC_MAX_DOCUMENT_BYTES`, default 1048576).
+  `models.py`, `settings.py` (`DC_MAX_DOCUMENT_BYTES`, default 1048576;
+  `DC_GLOSSARY_IMPORT_MAX_BYTES`, default 1048576; `DC_GLOSSARY_IMPORT_MAX_ROWS`, default 500;
+  `DC_GLOSSARY_DETECT_ENABLED`, default true; `DC_GLOSSARY_DETECT_INTERVAL_S`, default 900;
+  `DC_GLOSSARY_DETECT_BATCH_VERSIONS`, default 100; `DC_GLOSSARY_DETECT_MAX_KEYS`, default
+  20000; `DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_BYTES`, default 1048576;
+  `DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_ROWS`, default 5000).
 - `src/dc_contracts/drafts.py` (draft save under `If-Match`), `versions.py` (publish, create draft,
   promote, unpublish, republish, deprecate, delete and restore, lock order, `PublishGate`),
   `lifecycle.py` (SemVer rules, derived status), `notation.py` (`get_adapter`, in-place
@@ -358,6 +720,35 @@ through as JSON. Folder facts and permission decisions arrive over HTTP through
 - Unit (no Docker): `uv run pytest -m unit contracts`
 - Integration (needs Docker): `uv run pytest -m integration contracts`
 - Route policy walker: `contracts/tests/unit/test_route_policies.py`.
+- Glossary: `contracts/tests/integration/test_glossary_tracer.py` (propose, approve, ancestor
+  visibility, four eyes, events), `test_glossary_change.py` (change proposals, numbering, the change
+  check, one pending proposal, downgrade authority), `test_glossary_lifecycle.py` (reject, withdraw,
+  propose again, deprecate, no delete), `test_glossary_uniqueness.py` (one name per chain, the
+  naming rule, concurrent approvals), `test_glossary_similar.py` (near-duplicates),
+  `test_glossary_term_matches.py` (column matches and binding specs against the access rules),
+  `test_glossary_search.py` (matching, filters, letters, cursors),
+  `test_glossary_versions_history.py` (who sees which versions, the allow-listed history),
+  `test_glossary_queue.py` (who sees which proposals, the capped count, the review page hints),
+  `test_glossary_review_by.py` (the overdue list, who may confirm), `test_glossary_my_proposals.py`
+  (my proposals, notices, dismissal), `test_glossary_import.py` (dry run, row errors, owners by
+  name, all or nothing, one event, refusals), `test_candidate_uploads.py` (candidate sources:
+  store, replace, dirty mark, event, refusals), `test_candidate_actions.py` (fix, merge, dismiss,
+  promote, authority and 404 parity), `test_glossary_abbreviations.py` (lists read inside
+  their Organization, curation, search keys, list changes racing term writes),
+  `test_glossary_visibility_property.py` (list and single reads equal the access oracle),
+  `test_term_facts.py` (term fact states, one statement, the chain, two publishers alike),
+  `test_publish_term_recheck.py` (the publish re-check race, 503, 422, the where-used rows),
+  `test_migration_0023.py` (the where-used table and its backfill), `test_term_where_used.py`
+  (Where used against the access oracle), `test_term_impact_preview.py` (the impact preview),
+  `test_glossary_updates.py` (owner updates), `test_term_meanings.py` (meanings), `test_term_keys.py`
+  (approval dates and matching keys), `test_migration_0025.py` (the key approval date backfill),
+  `contracts/tests/unit/test_glossary_dto.py`, `test_glossary_term_matches.py`,
+  `test_glossary_compat.py`, `test_glossary_cursor.py`, `test_glossary_history.py`,
+  `test_glossary_queue.py`, `test_glossary_import_parse.py` and
+  `test_candidate_upload_parse.py`; through the gateway, `bash scripts/e2e.sh
+  tests/e2e/test_gateway.py -k glossary` and the journey
+  `tests/e2e/test_phase20_glossary_journey.py` (every glossary operation as non-admin personas and
+  the Global admin, the folder guard and the audit trail).
 - Notification settings: `contracts/tests/unit/test_runtime_settings.py`,
   `contracts/tests/unit/test_email_golden.py` and the integration module
   `contracts/tests/integration/test_settings_runtime.py`.
@@ -403,6 +794,8 @@ through as JSON. Folder facts and permission decisions arrive over HTTP through
   - The 201 of `POST .../folders/{folder_id}/contracts/from-version` records the **source**
     contract (its SemVer as `ref` with `version_id`, or `ref` `draft` with `draft_id`), with
     `scope_path` the source folder's ancestors from `_check_source`'s decision.
+  - `GET .../contracts/{contract_id}/versions/{ref}/meanings` records like the version fetch
+    (`media_type` `application/json`): it returns what the document's bindings mean.
   - One best-effort event on `access.contracts.contract.read` (stream ACCESS): aggregate the
     contract, action `read`, category `access`, `before`/`after` null, scope the folder's
     `ancestor_ids`, the caller as actor, the correlation id, and `detail` only from `DETAIL_KEYS`

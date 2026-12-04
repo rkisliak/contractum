@@ -2,6 +2,9 @@
 
 Pure and stdlib-only: normalise (pair keyed collections), walk both documents and classify each
 difference through the rule table. Bump ``CLASSIFIER_VERSION`` whenever a rule row changes.
+``odcs-compat-2`` added the glossary binding rows of ``diff.bindings`` (Phase 22, BIND-04): a
+rebinding or a pin moved to another major is breaking, a removed binding a warning, an added one
+info.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final, Literal
 
+from dc_odcs.diff.bindings import binding_changes
 from dc_odcs.diff.model import (
     ALLOWED_VALUE_ATTRIBUTES,
     MAX_DIFF_CHANGES,
@@ -19,7 +23,7 @@ from dc_odcs.diff.model import (
 )
 from dc_odcs.diff.walk import walk
 
-CLASSIFIER_VERSION: Final = "odcs-compat-1"
+CLASSIFIER_VERSION: Final = "odcs-compat-2"
 
 _IDENT = r"(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)"
 # SemVer 2.0.0 (https://semver.org), the official regular expression with named major.
@@ -46,6 +50,9 @@ def compare(
             (), {"breaking": 0, "warning": 0, "info": 0}, 0, False, CLASSIFIER_VERSION
         )
     sink = walk(dict(before), dict(after), max_changes=max_changes)
+    # binding rows go through the same sink, so the cap and the true counts cover them too
+    for change in binding_changes(before, after):
+        sink.add(change)
     changes = sorted(sink.changes, key=lambda c: (c.path, c.code, c.attribute or ""))
     return DiffResult(
         tuple(changes),

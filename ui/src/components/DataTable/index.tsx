@@ -33,7 +33,21 @@ export type Column<T> = {
    * dates from `formatDateTime` already break only between the date and the time.
    */
   nowrap?: boolean;
+  /**
+   * Hide the column below this viewport width (px): `display: none` on its header and every cell,
+   * so the table keeps its semantics. Use it for secondary columns on narrow screens.
+   */
+  hideBelow?: 768 | 1280;
 };
+
+const hideClass = {
+  768: styles.hideBelow768,
+  1280: styles.hideBelow1280,
+} as const;
+
+function hiddenBelow(width: 768 | 1280 | undefined): string | undefined {
+  return width === undefined ? undefined : hideClass[width];
+}
 
 function keepsOneLine(content: ReactNode, nowrap: boolean | undefined) {
   return nowrap ?? typeof content === "number";
@@ -45,6 +59,10 @@ export type LoadMore = {
   onLoadMore: () => void;
   /** A failed later page: rows stay, a compact alert offers a retry. */
   error?: unknown;
+  /** The button text when a screen names its rows ("Load more terms"); default "Load more results". */
+  label?: string;
+  /** The busy text that goes with `label`; default "Loading more results…". */
+  busyLabel?: string;
 };
 
 export type DataTableProps<T> = {
@@ -198,7 +216,10 @@ export function DataTable<T>({
                     aria-sort={
                       column.sortValue ? (ariaSort ?? "none") : undefined
                     }
-                    className={cx(column.align === "end" && styles.end)}
+                    className={cx(
+                      column.align === "end" && styles.end,
+                      hiddenBelow(column.hideBelow),
+                    )}
                   >
                     {column.sortValue ? (
                       <button
@@ -230,6 +251,7 @@ export function DataTable<T>({
                       className={cx(
                         styles.rowHeader,
                         column.align === "end" && styles.end,
+                        hiddenBelow(column.hideBelow),
                       )}
                     >
                       {column.cell(row)}
@@ -240,6 +262,7 @@ export function DataTable<T>({
                       content={column.cell(row)}
                       end={column.align === "end"}
                       nowrap={column.nowrap}
+                      hidden={hiddenBelow(column.hideBelow)}
                     />
                   ),
                 )}
@@ -266,13 +289,13 @@ export function DataTable<T>({
               variant="secondary"
               size="small"
               busy={loadMore.isLoadingMore}
-              busyLabel="Loading more results…"
+              busyLabel={loadMore.busyLabel ?? "Loading more results…"}
               onClick={() => {
                 awaitingMore.current = true;
                 loadMore.onLoadMore();
               }}
             >
-              Load more results
+              {loadMore.label ?? "Load more results"}
             </Button>
           ) : null}
         </div>
@@ -309,15 +332,19 @@ function Cell({
   content,
   end,
   nowrap,
+  hidden,
 }: {
   content: ReactNode;
   end: boolean;
   nowrap: boolean | undefined;
+  /** The responsive hide class of the column, if any. */
+  hidden: string | undefined;
 }) {
   return (
     <td
       className={cx(
         end && styles.end,
+        hidden,
         keepsOneLine(content, nowrap) && styles.oneLine,
       )}
     >

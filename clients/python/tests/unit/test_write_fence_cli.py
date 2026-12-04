@@ -7,6 +7,7 @@ nothing), and every recorded request is a GET or a HEAD. Not a single POST is se
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from pathlib import Path
 from types import TracebackType
@@ -34,6 +35,7 @@ from contractum.sources.live import (
     SourceDescriptor,
     TableRef,
 )
+from contractum.sources.live.catalog import CatalogColumn
 
 _READS = frozenset({"GET", "HEAD"})
 
@@ -80,6 +82,14 @@ class _OrdersSource:
     def read(self, ref: TableRef, columns: Sequence[str], limits: SampleLimits) -> ReadResult:
         rows = self.table.select(list(columns)).slice(0, limits.rows)
         return ReadResult(rows, rows.num_rows, False, None)
+
+    def catalog(
+        self, schema: str | None, timeout: int | None = None, max_columns: int = 5000
+    ) -> list[CatalogColumn]:
+        return [
+            CatalogColumn("public", "orders", field.name, str(field.type), field.nullable, None)
+            for field in self.table.schema
+        ]
 
     def close(self) -> None:
         return None
@@ -148,11 +158,14 @@ def test_the_live_source_commands_stay_read_only(
         session.run("login", "--token", "-", stdin=canary_token)
         before = len(server.requests)
         session.run("source", "test", url, backed=False)
+        catalog = tmp_path / "catalog.json"
+        session.run("catalog", "export", url, "-o", str(catalog), backed=False)
         session.run("test", "--source", url, "--contract-file", str(document), backed=False)
         local_requests = len(server.requests) - before
         session.run("test", "--source", url, "--contract", "payments.orders", label="live test")
 
     assert local_requests == 0
+    assert json.loads(catalog.read_text(encoding="utf-8"))["format"] == "contractum-catalog"
     assert session.reached["live test"] >= 1
     assert violations(server.requests) == []
     assert {request.method for request in server.requests} == {"GET"}

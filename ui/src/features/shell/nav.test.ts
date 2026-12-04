@@ -6,7 +6,13 @@ import {
 } from "@/features/access/permissionRegistry";
 import { heldAccess } from "@/features/access/useHeldAccess";
 import { makeMe } from "@/test/renderApp";
-import { isCurrent, visibleSections } from "./nav";
+import {
+  countedName,
+  countLabel,
+  isCurrent,
+  NAV_SECTIONS,
+  visibleSections,
+} from "./nav";
 
 function entryIds(sections: ReturnType<typeof visibleSections>): string[] {
   return sections.flatMap((section) =>
@@ -26,6 +32,9 @@ describe("navigation registry", () => {
       "folders",
       "contracts",
       "templates",
+      "glossary-terms",
+      "glossary-review",
+      "glossary-candidates",
       "rule-sets",
       "dry-run",
       "drift",
@@ -67,12 +76,20 @@ describe("navigation registry", () => {
     "contract:validate",
     "contract:view",
     "folder:read",
+    "glossary:read-approved",
     "ruleset:read-published",
   ];
 
   it("never shows an area for the baseline permissions every principal holds", () => {
     const ids = entryIds(visibleSections(heldAccess(editor, [editorCaps])));
-    expect(ids).toEqual(["home", "folders", "contracts", "rule-sets", "cards"]);
+    expect(ids).toEqual([
+      "home",
+      "folders",
+      "contracts",
+      "glossary-terms",
+      "rule-sets",
+      "cards",
+    ]);
     expect(
       visibleSections(heldAccess(editor, [editorCaps])).map((s) => s.id),
     ).not.toContain("admin");
@@ -148,6 +165,128 @@ describe("navigation registry", () => {
 
   it("shows only always-visible entries before access is known", () => {
     expect(entryIds(visibleSections(undefined))).toEqual(["home", "folders"]);
+  });
+
+  it("places Glossary right after Explorer, for any folder reader only", () => {
+    const sections = visibleSections(heldAccess(editor, [editorCaps]));
+    const ids = sections.map((section) => section.id);
+    expect(ids.indexOf("glossary")).toBe(ids.indexOf("explorer") + 1);
+    const glossary = sections.find((section) => section.id === "glossary");
+    expect(glossary?.label).toBe("Glossary");
+    expect(glossary?.entries.map((entry) => [entry.label, entry.to])).toEqual([
+      ["Terms", "/glossary/terms"],
+    ]);
+    // A steward or admin who reads proposals sees it through glossary:read alone.
+    expect(
+      entryIds(visibleSections(heldAccess(editor, [["glossary:read"]]))),
+    ).toContain("glossary-terms");
+    // glossary:list is a baseline permission: holding only it (no folder read) shows nothing.
+    expect(
+      entryIds(visibleSections(heldAccess(editor, [["glossary:list"]]))),
+    ).not.toContain("glossary-terms");
+    expect(entryIds(visibleSections(heldAccess(editor)))).not.toContain(
+      "glossary-terms",
+    );
+  });
+
+  it("shows the Review queue only where the caller may approve terms", () => {
+    // A Data steward at an Organization: reads every term there and approves proposals.
+    const steward = visibleSections(
+      heldAccess(editor, [
+        [
+          "folder:read",
+          "glossary:read-approved",
+          "glossary:read",
+          "glossary:approve",
+        ],
+      ]),
+    ).find((section) => section.id === "glossary");
+    expect(steward?.entries.map((entry) => [entry.label, entry.to])).toEqual([
+      ["Terms", "/glossary/terms"],
+      ["Review queue", "/glossary/review"],
+    ]);
+    // An editor who proposes, and a reader, never see it.
+    expect(
+      entryIds(
+        visibleSections(
+          heldAccess(editor, [[...editorCaps, "glossary:propose"]]),
+        ),
+      ),
+    ).not.toContain("glossary-review");
+    expect(
+      entryIds(visibleSections(heldAccess(editor, [editorCaps]))),
+    ).not.toContain("glossary-review");
+  });
+
+  it("names the Review queue with its count and marks it current on review pages", () => {
+    const review = NAV_SECTIONS.flatMap((section) => section.entries).find(
+      (entry) => entry.id === "glossary-review",
+    );
+    if (review === undefined) throw new Error("no Review queue entry");
+    expect(countedName(review, "3")).toBe("Review queue, 3 waiting");
+    expect(review.useCount).toBeTypeOf("function");
+    expect(isCurrent(review, "/glossary/review")).toBe(true);
+    expect(isCurrent(review, "/glossary/review/v-1")).toBe(true);
+    expect(isCurrent(review, "/glossary/terms")).toBe(false);
+  });
+
+  it("shows Candidates only where the caller curates the glossary", () => {
+    const curator = visibleSections(
+      heldAccess(editor, [
+        ["folder:read", "glossary:read-approved", "glossary:curate"],
+      ]),
+    ).find((section) => section.id === "glossary");
+    expect(curator?.entries.map((entry) => [entry.label, entry.to])).toEqual([
+      ["Terms", "/glossary/terms"],
+      ["Candidates", "/glossary/candidates"],
+    ]);
+    // An approver, a proposer and a reader without curate never see it.
+    for (const caps of [
+      [...editorCaps, "glossary:approve", "glossary:read"],
+      [...editorCaps, "glossary:propose"],
+      editorCaps,
+    ])
+      expect(
+        entryIds(visibleSections(heldAccess(editor, [caps]))),
+      ).not.toContain("glossary-candidates");
+  });
+
+  it("marks Candidates current on the queue and the evidence pages only", () => {
+    const candidates = NAV_SECTIONS.flatMap((section) => section.entries).find(
+      (entry) => entry.id === "glossary-candidates",
+    );
+    if (candidates === undefined) throw new Error("no Candidates entry");
+    expect(isCurrent(candidates, "/glossary/candidates")).toBe(true);
+    expect(isCurrent(candidates, "/glossary/candidates/c-1")).toBe(true);
+    expect(isCurrent(candidates, "/glossary/terms")).toBe(false);
+    expect(isCurrent(candidates, "/glossary/review")).toBe(false);
+  });
+
+  it("shows no count at 0 or while unknown, the number up to 99 and 99+ above", () => {
+    expect(countLabel(undefined)).toBeNull();
+    expect(countLabel(0)).toBeNull();
+    expect(countLabel(1)).toBe("1");
+    expect(countLabel(99)).toBe("99");
+    expect(countLabel(100)).toBe("99+");
+  });
+
+  it("marks Terms current on every Glossary list route, and nowhere else", () => {
+    const terms = NAV_SECTIONS.flatMap((section) => section.entries).find(
+      (entry) => entry.id === "glossary-terms",
+    );
+    if (terms === undefined) throw new Error("no Terms entry");
+    for (const path of [
+      "/glossary/terms",
+      "/glossary/terms/t-1",
+      "/glossary/proposals",
+      "/glossary/overdue",
+      "/glossary/abbreviations",
+    ])
+      expect(isCurrent(terms, path), path).toBe(true);
+    for (const path of ["/glossary", "/glossary/review", "/glossary/termsx"])
+      expect(isCurrent(terms, path), path).toBe(false);
+    expect(isCurrent({ to: "/a", activeFor: ["/b"] }, "/b/c")).toBe(true);
+    expect(isCurrent({ to: "/a", activeFor: ["/b"] }, "/bc")).toBe(false);
   });
 
   it("marks the current entry by path prefix, and Home only exactly", () => {

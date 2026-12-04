@@ -281,8 +281,9 @@ async def set_block_inheritance(
 
 
 # The kinds that keep a folder from being deleted, in the fixed order every answer lists them in.
-# Only LIVE things block: leftovers (soft-deleted contracts, archived subscriber cards, rule sets
-# that are not in use) are purged with the folder, see PURGE_KINDS.
+# Only LIVE things block: leftovers (soft-deleted contracts, archived subscriber cards, glossary
+# terms that were never approved, rule sets that are not in use) are purged with the folder, see
+# PURGE_KINDS. ``glossary_terms`` are terms that are proposed, approved or deprecated.
 BLOCKER_KINDS: tuple[str, ...] = (
     "archived_ancestor",
     "subfolders",
@@ -290,15 +291,20 @@ BLOCKER_KINDS: tuple[str, ...] = (
     "templates",
     "rule_sets",
     "subscriber_cards",
+    "glossary_terms",
     "groups",
     "service_accounts",
     "entra_registrations",
 )
 # What is permanently removed together with the folder. ``deleted_contracts`` are contracts that
-# were already soft-deleted, ``archived_subscriber_cards`` and ``unused_rule_sets`` likewise.
+# were already soft-deleted, ``archived_subscriber_cards`` and ``unused_rule_sets`` likewise,
+# ``glossary_terms_withdrawn`` are terms that were only ever rejected or withdrawn, and
+# ``glossary_abbreviations`` the rows of an Organization's abbreviation list (never a blocker).
 PURGE_KINDS: tuple[str, ...] = (
     "deleted_contracts",
     "archived_subscriber_cards",
+    "glossary_terms_withdrawn",
+    "glossary_abbreviations",
     "unused_rule_sets",
 )
 
@@ -332,6 +338,7 @@ async def collect_blockers(
         "templates": remote.templates,
         "rule_sets": remote.rule_sets,
         "subscriber_cards": remote.subscriber_cards,
+        "glossary_terms": remote.glossary_terms,
         "groups": await _count(
             session,
             select(func.count())
@@ -371,6 +378,8 @@ def collect_purges(remote: RemoteFolderUsage) -> list[dict[str, Any]]:
     counts = {
         "deleted_contracts": remote.deleted_contracts,
         "archived_subscriber_cards": remote.archived_subscriber_cards,
+        "glossary_terms_withdrawn": remote.glossary_terms_withdrawn,
+        "glossary_abbreviations": remote.glossary_abbreviations,
         "unused_rule_sets": remote.unused_rule_sets,
     }
     return [{"kind": kind, "count": counts[kind]} for kind in PURGE_KINDS if counts[kind] > 0]

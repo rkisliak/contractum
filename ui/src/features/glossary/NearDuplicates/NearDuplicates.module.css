@@ -1,0 +1,33 @@
+/* The similar-term rows inside the warning Alert. Tokens only: name first, then scope, state and
+ * reason on one wrapping line, 8px between rows. */
+.list {
+  display: grid;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.name {
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-1) var(--spacing-2);
+  overflow-wrap: anywhere;
+}
+
+/* In a card of its own (the review page's Similar terms) the rows sit 16px apart, like facts. */
+.spaced {
+  gap: var(--spacing-4);
+}

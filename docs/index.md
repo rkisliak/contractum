@@ -9,6 +9,10 @@ people who use it, run it and develop it.
 - Engineers and pipelines fetch the exact version they need: the Latest, an older one, or the
   upcoming Preview. They use the web UI, the HTTPS API, or the Python SDK and CLI.
 - Subscribers hear about contract changes by webhook or email.
+- A business glossary keeps agreed business terms in the folder tree. A second person with the
+  `data_steward` role, or a Global admin, approves every term version, and each version stays at a
+  stable address. See
+  [the glossary in the UI guide](user/ui-guide.md#glossary).
 - Every change and every access refusal is audited, and so is each read of a contract document.
 
 ## Where to start

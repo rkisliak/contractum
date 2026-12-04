@@ -276,3 +276,47 @@ def test_the_walker_looks_past_a_dependency_without_policy() -> None:
         dependencies=[Depends(plain_helper), guard("probe:after")],
     )
     _walk(_app(router), known_permissions=frozenset({"probe:after"}))
+
+
+def _glossary_app(path: str) -> FastAPI:
+    app = _app()
+    app.add_api_route(path, unguarded, methods=["GET"], dependencies=[guard()])
+    return app
+
+
+def test_walker_accepts_a_route_under_a_declared_extra_prefix_only() -> None:
+    app = _glossary_app("/api/v1/glossary/terms")
+    _walk(app, extra_prefixes=("/api/v1/glossary/",))
+    with pytest.raises(AssertionError, match=r"\[GET\] /api/v1/glossary/terms is outside"):
+        _walk(app)
+
+
+def test_walker_refuses_a_lookalike_of_an_extra_prefix() -> None:
+    app = _glossary_app("/api/v1/glossaryx/terms")
+    with pytest.raises(AssertionError, match=r"/api/v1/glossaryx/terms is outside"):
+        _walk(app, extra_prefixes=("/api/v1/glossary/",))
+
+
+def test_walker_refuses_an_internal_path_under_an_extra_prefix() -> None:
+    app = _glossary_app("/api/v1/glossary/internal/x")
+    with pytest.raises(AssertionError, match="exposes an /internal path under /api/v1/"):
+        _walk(app, extra_prefixes=("/api/v1/glossary/",))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "/api/v1/glossary",
+        "/api/v2/glossary/",
+        "/internal/glossary/",
+        "/api/v1/",
+        "/api/v1/a/b/",
+        "/",
+        "",
+    ],
+)
+def test_walker_refuses_a_malformed_extra_prefix(bad: str) -> None:
+    app = _glossary_app("/api/v1/probe/ok")
+    with pytest.raises(ValueError, match="extra prefix") as info:
+        _walk(app, extra_prefixes=("/api/v1/glossary/", bad))
+    assert repr(bad) in str(info.value)

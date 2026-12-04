@@ -90,8 +90,58 @@ export const ROUTES: Record<string, (d: Demo) => (string | null)[]> = {
   "folders/$folderId/folders": (d) => [`/folders/${d.payments.id}/folders`],
   "folders/$folderId/templates": (d) => [`/folders/${d.acme.id}/templates`],
   "folders/$folderId/rule-sets": (d) => [`/folders/${d.acme.id}/rule-sets`],
+  "folders/$folderId/glossary": (d) => [`/folders/${d.acme.id}/glossary`],
   "folders/$folderId/cards": (d) => [`/folders/${d.fraud.id}/cards`],
   "folders/$folderId/access": (d) => [`/folders/${d.ledger.id}/access`],
+  // Redirects to the terms list, which proves the redirect lands on a clean page.
+  "glossary/index": () => ["/glossary"],
+  "glossary/terms/index": () => [
+    "/glossary/terms",
+    "/glossary/terms?q=zz-no-such-term",
+  ],
+  "glossary/terms/$termId/index": (d) => [`/glossary/terms/${d.term.id}`],
+  "glossary/terms/$termId/versions": (d) => [
+    `/glossary/terms/${d.term.id}/versions`,
+    d.termVersions &&
+      `/glossary/terms/${d.term.id}/versions?from=${d.termVersions.from}&to=${d.termVersions.to}`,
+  ],
+  "glossary/terms/new": (d) => [
+    "/glossary/terms/new",
+    `/glossary/terms/new?folder=${d.acme.id}`,
+  ],
+  "glossary/terms/$termId/edit": (d) => [`/glossary/terms/${d.term.id}/edit`],
+  "glossary/terms/$termId/history": (d) => [
+    `/glossary/terms/${d.term.id}/history`,
+  ],
+  "glossary/terms/$termId/usage": (d) => [`/glossary/terms/${d.term.id}/usage`],
+  // The admin's own proposals (the demo change to "Order total" waits, so a row menu offers
+  // Withdraw proposal).
+  "glossary/proposals": () => ["/glossary/proposals"],
+  // Empty on a live stack (a review date cannot be in the past); layout.spec.ts also measures it
+  // with overdue rows answered in the browser.
+  "glossary/overdue": () => ["/glossary/overdue"],
+  // The demo admin sees Acme's own "rmt" beside the built-in list (and the Organization select when
+  // the stack holds more than one Organization), then a search that matches nothing.
+  "glossary/abbreviations": (d) => [
+    `/glossary/abbreviations?org=${d.acme.id}`,
+    "/glossary/abbreviations?q=zz-no-such-abbreviation",
+  ],
+  "glossary/review/index": () => ["/glossary/review"],
+  // The demo change to "Order total" waiting for review (a breaking change with a diff).
+  "glossary/review/$versionId": (d) => [`/glossary/review/${d.proposal}`],
+  // The candidates queue in each state view and with a search (the demo seed's two open
+  // candidates at Acme fill the open view).
+  "glossary/candidates/index": () => [
+    "/glossary/candidates",
+    "/glossary/candidates?state=dismissed",
+    "/glossary/candidates?q=zz-no-such-candidate",
+  ],
+  // The demo candidate (open, with upload evidence), and the NotFound page of an id no candidate
+  // has.
+  "glossary/candidates/$candidateId": (d) => [
+    d.candidate && `/glossary/candidates/${d.candidate.id}`,
+    "/glossary/candidates/00000000-0000-7000-8000-000000000000",
+  ],
   "governance/dry-run": (d) => [
     "/governance/dry-run",
     `/governance/dry-run?rule_set_id=${d.ruleSet.id}&version=1&folder_id=${d.acme.id}`,
@@ -183,6 +233,57 @@ export const OVERLAYS: Record<string, RegExp[]> = {
     /^Archive .+\?$/,
   ],
   "features/folders/RenameFolderDialog.tsx": [/^Rename /],
+  // The review page's decisions (the crawl opens both and never submits).
+  "features/glossary/ApproveDialog.tsx": [/^Approve .+/],
+  "features/glossary/RejectDialog.tsx": [/^Reject .+/],
+  // The phone toolbar's Filters drawer, and below 768px the header's More actions menu that holds
+  // Import terms (a button from 768px).
+  "features/glossary/GlossaryPage.tsx": [/^Filters$/, /^menu More actions$/],
+  // Import terms, opened from the header (the crawl never checks a file; layout.spec.ts opens the
+  // checked state with row errors and warnings by hand).
+  "features/glossary/ImportDialog.tsx": [/^Import terms$/],
+  // Upload candidate source, opened from the candidates queue header (the crawl never checks a
+  // file).
+  "features/glossary/CandidateSourceDialog.tsx": [/^Upload candidate source$/],
+  // The candidate page's decisions, opened by hand in layout.spec.ts on the demo candidate and
+  // left with Escape (Dismiss is never crawled, and nothing is submitted).
+  "features/glossary/MergeCandidateDialog.tsx": [
+    /^Merge .+ into another candidate$/,
+  ],
+  "features/glossary/DismissCandidateDialog.tsx": [/^Dismiss .+\?$/],
+  "features/glossary/PromoteCandidateDialog.tsx": [
+    /^Promote .+ to a proposed term$/,
+  ],
+  // The Abbreviations tab: Add abbreviation, and the remove confirmation on Acme's "rmt" (the demo
+  // seed adds it; the crawl never confirms).
+  "features/glossary/AbbreviationsPage.tsx": [/^Remove abbreviation “.+”\?$/],
+  "features/glossary/AddAbbreviationDialog.tsx": [/^Add abbreviation$/],
+  // Opened from the term page's More actions (and the overdue rows layout.spec.ts answers).
+  "features/glossary/ConfirmValidDialog.tsx": [/^Confirm .+ is still valid\?$/],
+  // My proposals: the row menu and its withdraw confirmation (the demo change to Order total).
+  "features/glossary/MyProposalsPage.tsx": [
+    /^menu Actions for .+/,
+    /^Withdraw the proposal for .+\?$/,
+  ],
+  // The overdue rows' menu (Propose change), on rows layout.spec.ts answers in the browser.
+  "features/glossary/OverduePage.tsx": [/^menu Actions for .+/],
+  // The term page's More actions and its deprecate confirmation (the demo term, approved).
+  "features/glossary/TermActions.tsx": [
+    /^menu More actions$/,
+    /^Deprecate .+\?$/,
+  ],
+  // The leave confirmation of the term form, opened by hand in layout.spec.ts and volume.spec.ts
+  // (the crawl never edits a form): a typed name, then "Discard proposal".
+  "features/glossary/TermForm.tsx": [/^Leave without submitting\?$/],
+  // The draft editor's Glossary panel is a drawer below the wide layout (an aside at 1440), and
+  // its "Propose missing term" dialog: both opened by hand in layout.spec.ts on the demo draft.
+  "features/glossary/picker/GlossaryPanel.tsx": [/^Glossary$/],
+  "features/glossary/picker/ProposeTermDialog.tsx": [/^Propose a term$/],
+  // The opt-out reason dialog on a glossary-binding finding of a validated draft (Phase 22),
+  // opened by hand in layout.spec.ts on the demo "Disputes" draft (its customer_id is unbound).
+  "features/glossary/picker/OptOutAction.tsx": [
+    /^Mark column intentionally not bound$/,
+  ],
   "features/rule-sets/CreateRuleSetDialog.tsx": [/^Create rule set$/],
   "features/rule-sets/RuleDraftEditor.tsx": [
     /^Edit draft as JSON$/,
@@ -316,6 +417,7 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
     `/folders/${v.orgs[0]?.id ?? ""}/templates`,
   ],
   "folders/$folderId/rule-sets": (v) => [`/folders/${v.longTeam.id}/rule-sets`],
+  "folders/$folderId/glossary": (v) => [`/folders/${v.longTeam.id}/glossary`],
   "folders/$folderId/cards": (v) => [
     `/folders/${v.longTeam.id}/cards`,
     `/folders/${v.longTeam.id}/cards?${LONG_Q}`,
@@ -323,6 +425,53 @@ export const VOLUME_ROUTES: Record<string, (v: Volume) => (string | null)[]> = {
   "folders/$folderId/access": (v) => [
     `/folders/${v.accessTeam.id}/access`,
     `/folders/${v.longTeam.id}/access`,
+  ],
+  "glossary/index": () => ["/glossary"],
+  // The 150 terms of the long-named team (120-character, Arabic, Hebrew and accented names; up to
+  // 20 synonyms), the letter "#" they mostly fall under, and the longest search text.
+  "glossary/terms/index": (v) => [
+    "/glossary/terms",
+    `/glossary/terms?folder=${v.longTeam.id}`,
+    `/glossary/terms?folder=${v.longTeam.id}&letter=%23`,
+    `/glossary/terms?${LONG_Q}`,
+  ],
+  "glossary/terms/$termId/index": (v) => [
+    `/glossary/terms/${v.longTerm.id}`,
+    `/glossary/terms/${v.synonymTerm.id}`,
+    `/glossary/terms/${v.rtlTerm.id}`,
+  ],
+  "glossary/terms/$termId/versions": (v) => [
+    `/glossary/terms/${v.longTerm.id}/versions`,
+    `/glossary/terms/${v.synonymTerm.id}/versions`,
+  ],
+  "glossary/terms/new": () => ["/glossary/terms/new"],
+  "glossary/terms/$termId/edit": (v) => [
+    `/glossary/terms/${v.longTerm.id}/edit`,
+  ],
+  "glossary/terms/$termId/history": (v) => [
+    `/glossary/terms/${v.longTerm.id}/history`,
+  ],
+  "glossary/terms/$termId/usage": (v) => [
+    `/glossary/terms/${v.longTerm.id}/usage`,
+  ],
+  // The volume long proposal is the admin's own.
+  "glossary/proposals": () => ["/glossary/proposals"],
+  "glossary/overdue": () => ["/glossary/overdue"],
+  // Every volume Organization in the select, and the longest search text.
+  "glossary/abbreviations": (v) => [
+    `/glossary/abbreviations?org=${v.orgs[0]?.id ?? ""}`,
+    `/glossary/abbreviations?q=${"q".repeat(64)}`,
+  ],
+  "glossary/review/index": () => ["/glossary/review"],
+  // A new term with the longest name, meaning and values, waiting for review.
+  "glossary/review/$versionId": (v) => [`/glossary/review/${v.longProposal}`],
+  // The longest search text, and the volume candidate with the 128-character column name.
+  "glossary/candidates/index": () => [
+    "/glossary/candidates",
+    `/glossary/candidates?q=${"q".repeat(200)}`,
+  ],
+  "glossary/candidates/$candidateId": (v) => [
+    `/glossary/candidates/${v.longCandidate.id}`,
   ],
   "governance/dry-run": (v) => [
     "/governance/dry-run",
@@ -358,5 +507,11 @@ export const POPUPS: Record<string, RegExp[]> = {
   "features/admin/FolderAccess.tsx": [/^Search (users|groups|.+)s?$/],
   "features/admin/GroupDetailPage.tsx": [/^Search (users|groups|.+)s?$/],
   "features/cards/CardMembers.tsx": [/^Search (users|groups|.+)s?$/],
+  // The compact Owner filter of the terms toolbar (users and groups in one list).
+  "features/glossary/GlossaryPage.tsx": [/^Owner$/],
+  // The term form's Owner (users and groups in one list).
+  "features/glossary/TermForm.tsx": [/^Owner$/],
   "features/access/EffectiveAccess.tsx": [/^Show access at$/],
+  // The merge dialog's search of the other open candidates.
+  "features/glossary/MergeCandidateDialog.tsx": [/^Search open candidates$/],
 };

@@ -11,6 +11,7 @@ const ROLE_LABELS: Record<string, string> = {
   team_editor: "Team editor",
   team_reader: "Team reader",
   policy_manager: "Policy manager",
+  data_steward: "Data steward",
   consumer: "Consumer",
   notifier: "Notifier",
 };
@@ -28,6 +29,8 @@ const ROLE_MEANINGS: Record<string, string> = {
   team_editor: "Creates, edits and publishes contracts in this team.",
   team_reader: "Reads this team's contracts.",
   policy_manager: "Authors rule sets and templates here and below.",
+  data_steward:
+    "Reviews and approves glossary terms here and below, and reads every contract here.",
   consumer: "Fetches published contracts here and below.",
   notifier:
     "Service role of the built-in notifier account: sends notice emails, reports the last mail result and copies webhook hosts to the allowed-hosts list once. Never grant it to people.",

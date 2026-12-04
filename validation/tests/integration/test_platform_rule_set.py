@@ -102,8 +102,9 @@ async def test_the_migration_seeds_the_platform_rule_set_its_version_and_one_eve
     async with make_stack(platform_seed=True) as stack:
         sets = stack.validation_sql("SELECT * FROM rule_set")
         assert (
-            len(sets) == 4
-        )  # odcs-structural, the two Phase 6 sets (0006) and odcs-publication (0009)
+            len(sets) == 5
+        )  # odcs-structural, the two Phase 6 sets (0006), odcs-publication (0009), odcs-glossary
+        # (0011)
         rule_set = next(r for r in sets if r["name"] == ODCS_STRUCTURAL_NAME)
         assert rule_set["scope"] == "platform"
         assert rule_set["name"] == ODCS_STRUCTURAL_NAME
@@ -253,8 +254,8 @@ async def test_no_author_route_reaches_the_platform_set(make_stack: Any) -> None
         assert sorted(
             (r["mandatory"], r["publish_counter"])
             for r in stack.validation_sql("SELECT mandatory, publish_counter FROM rule_set")
-        ) == [(True, 1)] * 3 + [(True, 2)]
-        assert len(stack.validation_sql("SELECT 1 FROM rule_set_version")) == 5
+        ) == [(True, 1)] * 4 + [(True, 2)]
+        assert len(stack.validation_sql("SELECT 1 FROM rule_set_version")) == 6
 
 
 # -- idempotency, reversibility and drift (plan 05-13 task 2) ----------------------------------
@@ -280,8 +281,12 @@ def publication_v2_migration() -> Any:
     return importlib.import_module("dc_validation.migrations.versions.0010_publication_rule_set_v2")
 
 
-# Four platform sets; five versions and five published events (odcs-publication has two).
-SEEDED_COUNTS = (4, 5, 5)
+def glossary_migration() -> Any:
+    return importlib.import_module("dc_validation.migrations.versions.0011_seed_glossary_rule_set")
+
+
+# Five platform sets; six versions and six published events (odcs-publication has two).
+SEEDED_COUNTS = (5, 6, 6)
 
 
 def counts(db_url: str) -> tuple[int, int, int]:
@@ -325,6 +330,7 @@ async def test_running_the_seed_statements_again_changes_nothing(
                     *semantic_migration().seed_statements(),
                     *publication_migration().seed_statements(),
                     *publication_v2_migration().seed_statements(),
+                    *glossary_migration().seed_statements(),
                 ]:
                     connection.execute(statement)
     finally:

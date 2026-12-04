@@ -14,6 +14,7 @@ export const ACCESS_AREAS = [
   "folders",
   "templates",
   "rulesets",
+  "glossary",
   "subscriptions",
   "people",
   "audit",
@@ -92,6 +93,18 @@ export const AREA_COPY: Record<AccessArea, AreaCopy> = {
       publish: "publish",
       archive: "deprecate",
       administer: "make mandatory",
+    },
+  },
+  glossary: {
+    label: "Glossary",
+    noun: "glossary terms",
+    verbs: {
+      view: "read",
+      create: "propose",
+      edit: "confirm",
+      publish: "approve",
+      archive: "deprecate",
+      administer: "curate",
     },
   },
   subscriptions: {
@@ -333,6 +346,64 @@ const LABEL_TABLE: Record<AccessArea, AreaTable> = {
       "ruleset:mandate": [
         "Make rule sets mandatory",
         "Switch enforcement: a mandatory rule set blocks publishing contracts that break it.",
+      ],
+    },
+  },
+  glossary: {
+    view: {
+      "glossary:list": [
+        "List glossary terms",
+        "See glossary terms in lists and search results you have access to.",
+      ],
+      "glossary:read-approved": [
+        "Read approved terms",
+        "Read the approved glossary terms that apply here.",
+      ],
+      "glossary:read": [
+        "Read all terms, including proposals",
+        "Read every glossary term here, including proposals and rejected versions.",
+      ],
+    },
+    create: {
+      "glossary:propose": [
+        "Propose terms and changes",
+        "Propose new glossary terms, and changes to approved terms, for review.",
+      ],
+    },
+    edit: {
+      "glossary:write": [
+        "Confirm terms you own and dismiss notices",
+        "Confirm that a term you own is still valid, and dismiss updates on your own proposals.",
+      ],
+    },
+    publish: {
+      "glossary:approve": [
+        "Approve or reject proposals",
+        "Approve or reject glossary proposals made by other people (needs an interactive sign-in).",
+      ],
+      "glossary:approve-own": [
+        "Approve own proposals (flagged in the audit log)",
+        "Approve a glossary proposal you made yourself; the approval is flagged in the audit log.",
+      ],
+      "glossary:approve-downgrade": [
+        "Approve a lower classification (flagged in the audit log)",
+        "Approve a proposal that lowers a term's classification or removes its PII flag; the approval is flagged in the audit log.",
+      ],
+    },
+    archive: {
+      "glossary:deprecate": [
+        "Deprecate terms",
+        "Deprecate approved glossary terms so they are no longer used for new columns.",
+      ],
+    },
+    administer: {
+      "glossary:curate": [
+        "Import terms and manage abbreviations",
+        "Import terms as proposals and manage the abbreviation list of an organization.",
+      ],
+      "glossary:mandate": [
+        "Set the glossary rule for a folder",
+        "Set the glossary rule that contracts in this folder follow.",
       ],
     },
   },

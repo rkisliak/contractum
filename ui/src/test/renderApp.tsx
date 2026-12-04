@@ -179,6 +179,17 @@ export function renderApp(
     http.get("*/api/v1/identity/groups/:id/members", () =>
       HttpResponse.json({ items: [], next_cursor: null }),
     ),
+    // The Review queue count in the navigation (shown to approvers): nothing waiting by default.
+    http.get("*/api/v1/glossary/review-queue/summary", () =>
+      HttpResponse.json({ pending: 0 }),
+    ),
+    // Home's glossary tasks (asked by access): no notice, no proposal waiting and nothing overdue
+    // by default, so Home renders no glossary section.
+    ...["notices", "review-queue", "overdue"].map((list) =>
+      http.get(`*/api/v1/glossary/${list}`, () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
+      ),
+    ),
     // The /folders navigator counts contracts per visible row; an empty page by default.
     http.get("*/api/v1/contracts/contracts", () =>
       HttpResponse.json({ items: [], next_cursor: null }),

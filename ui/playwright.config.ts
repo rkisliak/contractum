@@ -26,25 +26,33 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
       // The volume audit has its own projects and needs the volume seed.
-      testIgnore: /volume\.(spec|setup)\.ts$/,
+      testIgnore: /volume\.(spec|setup|teardown)\.ts$/,
     },
     // The enterprise design system has an automatic dark theme (prefers-color-scheme): the
-    // read-only full journey (h1, no errors, axe) and the design screenshots run again in dark.
+    // read-only full journey (h1, no errors, axe), the design screenshots, the layout audit and
+    // the Glossary axe test run again in dark.
     {
       name: "chromium-dark",
       use: { ...devices["Desktop Chrome"], colorScheme: "dark" },
-      testMatch: /(full-journey|design-screens|layout)\.spec\.ts$/,
-      grep: /every area renders cleanly|design screenshots|layout audit/,
+      testMatch: /(full-journey|design-screens|layout|axe-routes)\.spec\.ts$/,
+      grep: /every area renders cleanly|design screenshots|layout audit|glossary routes and overlays/,
     },
     // The high-volume rendering audit (quick 261120-6i0): `volume-setup` seeds the compose test
     // stack through the admin API (idempotent, minutes on a cold stack); `volume` and
     // `volume-dark` walk the seeded stack. Run with project flags, not file paths:
     //   bash scripts/e2e-ui.sh --project=volume-setup
     //   bash scripts/e2e-ui.sh --project=volume --project=volume-dark
+    // `volume-teardown` then revokes the admin's seeded tokens; the next run seeds them again.
     {
       name: "volume-setup",
       testMatch: /volume\.setup\.ts$/,
       use: { ...devices["Desktop Chrome"] },
+      // After `volume` and `volume-dark`, revoke the admin's seeded tokens (above the token limit).
+      teardown: "volume-teardown",
+    },
+    {
+      name: "volume-teardown",
+      testMatch: /volume\.teardown\.ts$/,
     },
     {
       name: "volume",

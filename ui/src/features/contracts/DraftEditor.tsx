@@ -8,6 +8,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import {
+  BookOpenText,
   CheckCheck,
   Download,
   GitCompare,
@@ -15,12 +16,19 @@ import {
   Save,
   Trash2,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import {
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { isApiError, type Problem } from "@/api/problem";
 import type { ContractDraft } from "@/api/types";
 import { Alert } from "@/components/Alert";
 import { Badge } from "@/components/Badge";
-import { Button, ButtonLink } from "@/components/Button";
+import { Button, ButtonLink, IconButton } from "@/components/Button";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CopyButton } from "@/components/CopyButton";
 import { Dialog } from "@/components/Dialog";
@@ -40,6 +48,14 @@ import {
 import { locatePointer } from "@/features/editor/pointerMap";
 import { useCapabilities } from "@/features/access/useCapabilities";
 import { useFolderList } from "@/features/folders/api";
+import { glossaryCopy } from "@/features/glossary/copy";
+import { useTermSuggestionFetcher } from "@/features/glossary/api";
+import { parseDocumentModel } from "@/features/glossary/picker/documentModel";
+import { createGlossaryAssist } from "@/features/glossary/picker/glossaryAssist";
+import { useOptOutAction } from "@/features/glossary/picker/OptOutAction";
+import { withoutDuplicateHints } from "@/features/glossary/picker/optOut";
+import { GlossaryWorkspace } from "@/features/glossary/picker/GlossaryPanel";
+import { useGlossaryHints } from "@/features/glossary/picker/useGlossaryHints";
 import { isNotFound, problemOf } from "@/lib/unexpected";
 import { firstSemver } from "@/lib/text";
 import { contractName } from "./ContractLayout";
@@ -180,6 +196,13 @@ export function DraftEditor({
   const [discardOpen, setDiscardOpen] = useState(false);
   // The full-screen editor; the page editor is unmounted while it is open.
   const [expanded, setExpanded] = useState(false);
+  // The Glossary panel beside the editor (Phase 21 field picker), on the page and full screen.
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
+  // The term the panel shows after a column-name suggestion was accepted (null: the panel's list).
+  const [pickedTerm, setPickedTerm] = useState<string | null>(null);
+  const glossaryId = useId();
+  const pageGlossaryButton = useRef<HTMLButtonElement | null>(null);
+  const dialogGlossaryButton = useRef<HTMLButtonElement | null>(null);
 
   // Seed the buffer once from the first load (and after an explicit reload).
   if (doc.data && meta.data && saved === null) {
@@ -225,14 +248,72 @@ export function DraftEditor({
     : null;
   const locate = (pointer: string) =>
     locatePointer(report?.text ?? text, pointer, language);
-  const markers = useMemo(
+  // Glossary hints (PICK-03..05, PICK-07): warnings computed in the browser for the current text.
+  // They show as markers and findings rows only; Save, Validate and Publish never read them.
+  const hints = useGlossaryHints(
+    text,
+    language,
+    caps.can("glossary:read-approved")
+      ? (contract.data?.folder_id ?? null)
+      : null,
+  );
+  const hintModel = hints.model;
+  const locateHint = useMemo(
+    () =>
+      hintModel
+        ? (pointer: string) => locatePointer(hintModel.text, pointer, language)
+        : undefined,
+    [hintModel, language],
+  );
+  // A server finding that asks for a binding replaces the local look-alike hint on that column.
+  const liveHints = useMemo(
     () =>
       report && !stale
+        ? withoutDuplicateHints(hints.findings, findings)
+        : hints.findings,
+    [report, stale, hints.findings, findings],
+  );
+  // "Mark intentionally not bound" on a binding finding of the current text (MAND-04).
+  const optOut = useOptOutAction({
+    text,
+    language,
+    enabled: !readOnly && report !== null && !stale,
+    applyEdit: (edit) => {
+      editorRef.current?.applyEdit(edit);
+    },
+  });
+  const markers = useMemo(
+    () => [
+      ...(report && !stale
         ? markersFor(findings, (pointer) =>
             locatePointer(report.text, pointer, language),
           )
-        : [],
-    [findings, report, stale, language],
+        : []),
+      ...(locateHint ? markersFor(liveHints, locateHint) : []),
+    ],
+    [findings, report, stale, language, liveHints, locateHint],
+  );
+  // The editor's completion and hover read the last hints: the providers are registered again
+  // only when the hints change (after a pause in typing), never on every render.
+  const fetchTerms = useTermSuggestionFetcher();
+  const hintMatches = hints.matches;
+  const assist = useMemo(
+    () =>
+      readOnly
+        ? undefined
+        : createGlossaryAssist({
+            getModel: (value) =>
+              hintModel?.text === value
+                ? hintModel
+                : parseDocumentModel(value, language),
+            getMatches: () => hintMatches,
+            fetchTerms,
+            onPick: (termId) => {
+              setPickedTerm(termId);
+              setGlossaryOpen(true);
+            },
+          }),
+    [readOnly, language, fetchTerms, hintModel, hintMatches],
   );
 
   async function put(body: string, ifMatch: string) {
@@ -489,25 +570,28 @@ export function DraftEditor({
       {dirty && !readOnly ? "Save and validate" : "Validate draft"}
     </Button>
   );
+  // An icon button beside "Expand editor": as a labelled button the toolbar no longer fits one
+  // row next to the Glossary toggle.
   const downloadButton = (
-    <Button
-      variant="ghost"
-      size="small"
-      icon={Download}
-      onClick={() => {
-        saveText(
-          text,
-          fileNameFor(
-            contract.data?.odcs_id ?? "contract",
-            `draft-${declared ?? "unversioned"}`,
-            language,
-          ),
-          meta.data.media_type,
-        );
-      }}
-    >
-      Download buffer
-    </Button>
+    <Tooltip content="Download buffer" side="bottom" align="end">
+      <IconButton
+        icon={Download}
+        size={36}
+        variant="secondary"
+        aria-label="Download buffer"
+        onClick={() => {
+          saveText(
+            text,
+            fileNameFor(
+              contract.data?.odcs_id ?? "contract",
+              `draft-${declared ?? "unversioned"}`,
+              language,
+            ),
+            meta.data.media_type,
+          );
+        }}
+      />
+    </Tooltip>
   );
   const statusLine = (
     <p className={styles.status} role="status">
@@ -555,12 +639,52 @@ export function DraftEditor({
   ) : problem ? (
     <ProblemAlert problem={problem} context="action" />
   ) : null;
+  const glossaryButton = (ref: Ref<HTMLButtonElement>) =>
+    !readOnly ? (
+      <Button
+        ref={ref}
+        variant={glossaryOpen ? "primary" : "secondary"}
+        size="small"
+        icon={BookOpenText}
+        aria-expanded={glossaryOpen}
+        aria-controls={glossaryOpen ? glossaryId : undefined}
+        onClick={() => {
+          setGlossaryOpen((open) => !open);
+        }}
+      >
+        {glossaryCopy.picker.toggle}
+      </Button>
+    ) : null;
+  // The editor and the panel: the panel reads the cursor and hands back one edit, which the
+  // editor applies as one undo step. The logic lives in features/glossary/picker.
+  const withGlossary = (editor: ReactNode, fill = false) => (
+    <GlossaryWorkspace
+      open={glossaryOpen && !readOnly}
+      id={glossaryId}
+      fill={fill}
+      editor={editor}
+      text={text}
+      language={language}
+      folderId={contract.data?.folder_id ?? null}
+      selectedTermId={pickedTerm}
+      onSelectedTermChange={setPickedTerm}
+      cursorOffset={() => editorRef.current?.cursorOffset() ?? null}
+      onEdit={(edit) => {
+        editorRef.current?.applyEdit(edit);
+      }}
+      onClose={() => {
+        setGlossaryOpen(false);
+        (expanded ? dialogGlossaryButton : pageGlossaryButton).current?.focus();
+      }}
+    />
+  );
   const editorProps = {
     value: text,
     onChange: setBuffer,
     language,
     readOnly,
     markers,
+    assist,
     label: `Draft ${declared ?? ""} document`,
     onSave: () => {
       if (!readOnly && dirty) void save();
@@ -635,7 +759,7 @@ export function DraftEditor({
             Compare with Latest
           </ButtonLink>
         ) : null}
-        {downloadButton}
+        {glossaryButton(pageGlossaryButton)}
         {!readOnly ? (
           <Button
             variant="ghost"
@@ -649,6 +773,7 @@ export function DraftEditor({
           </Button>
         ) : null}
         <span className={styles.spacer} />
+        {downloadButton}
         <ExpandEditorButton
           onClick={() => {
             setExpanded(true);
@@ -704,15 +829,17 @@ export function DraftEditor({
           </Link>
         </Alert>
       ) : null}
-      {expanded ? null : (
-        // Fills the window while it is the last element; with findings below, a large fixed
-        // height keeps them reachable.
-        <CodeEditor
-          ref={editorRef}
-          {...editorProps}
-          fit={report ? "tall" : "fill"}
-        />
-      )}
+      {expanded
+        ? null
+        : // Fills the window while it is the last element; with findings below, a large fixed
+          // height keeps them reachable.
+          withGlossary(
+            <CodeEditor
+              ref={editorRef}
+              {...editorProps}
+              fit={report || hints.findings.length > 0 ? "tall" : "fill"}
+            />,
+          )}
       {report ? (
         <FindingsPanel
           heading={
@@ -736,8 +863,23 @@ export function DraftEditor({
                 }
               : undefined
           }
+          live={liveHints}
+          liveLocate={locateHint}
+          rowAction={optOut.action}
+        />
+      ) : hints.findings.length > 0 ? (
+        <FindingsPanel
+          heading={glossaryCopy.picker.hints.heading}
+          findings={[]}
+          live={hints.findings}
+          liveLocate={locateHint}
+          onReveal={(range) => {
+            editorRef.current?.revealLine(range.line, range.column);
+          }}
         />
       ) : null}
+
+      {optOut.dialog}
 
       <EditorDialog
         open={expanded}
@@ -748,6 +890,7 @@ export function DraftEditor({
             {stateBadge}
             {saveButton}
             {validateButton}
+            {glossaryButton(dialogGlossaryButton)}
             {downloadButton}
           </>
         }
@@ -759,6 +902,8 @@ export function DraftEditor({
           </>
         }
         editor={editorProps}
+        editorRef={editorRef}
+        around={(editor) => withGlossary(editor, true)}
       />
       <PublishDialog
         open={publishOpen}

@@ -39,6 +39,7 @@ from contractum.errors import (
 )
 from contractum.models import (
     AuthPolicy,
+    ColumnMeaning,
     ContractDiff,
     ContractPage,
     ContractSummary,
@@ -55,6 +56,7 @@ from contractum.refs import (
     resolve_ref,
     resolve_version_info,
 )
+from contractum.terms import MeaningResolver, meanings_from_wire
 
 if TYPE_CHECKING:
     from contractum.pull import PullResult
@@ -122,6 +124,7 @@ class Client:
         )
         self._anonymous: httpx.Client | None = None
         self._cache: Cache | None = Cache() if cache is None else cache or None
+        self._resolver: MeaningResolver | None = None
 
     @classmethod
     def from_settings(
@@ -351,6 +354,35 @@ class Client:
         return StoredValidationReport.from_generated(
             _api.get_validation_report(self._http, _contract_id(contract_id), _ref(ref))
         )
+
+    def meanings(
+        self, contract_id: ContractId, ref: str = "latest", *, document: Any = None
+    ) -> list[ColumnMeaning]:
+        """Return what each bound column of a published version means (one GET, never raises).
+
+        A term you cannot read comes back with ``available`` false. When the call fails, the
+        bindings of ``document`` (if given) come back unavailable, else the list is empty. Answers
+        are remembered for the life of the client.
+        """
+        return self._meanings().version(_contract_id(contract_id), _ref(ref), document)
+
+    def document_meanings(self, document: Any) -> list[ColumnMeaning]:
+        """Return what each bound column of a local document means (never raises).
+
+        One GET per distinct term and major to this client's server; the host written in a
+        binding URL is ignored.
+        """
+        return self._meanings().document(document)
+
+    def _recorded_meanings(self, contract_id: UUID, semver: str) -> list[ColumnMeaning] | None:
+        """The meanings of an exact version, or None when the call failed (pull records them)."""
+        answer = self._meanings().version_answer(contract_id, semver)
+        return None if answer is None else meanings_from_wire(answer)
+
+    def _meanings(self) -> MeaningResolver:
+        if self._resolver is None:
+            self._resolver = MeaningResolver(self._http)
+        return self._resolver
 
     def diff(
         self,

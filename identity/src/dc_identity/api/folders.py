@@ -135,6 +135,7 @@ class IdentityFolderBlockerOut(BaseModel):
         "templates",
         "rule_sets",
         "subscriber_cards",
+        "glossary_terms",
         "groups",
         "service_accounts",
         "entra_registrations",
@@ -145,7 +146,13 @@ class IdentityFolderBlockerOut(BaseModel):
 class IdentityFolderPurgeOut(BaseModel):
     """Leftovers that are permanently removed together with the folder; counts only."""
 
-    kind: Literal["deleted_contracts", "archived_subscriber_cards", "unused_rule_sets"]
+    kind: Literal[
+        "deleted_contracts",
+        "archived_subscriber_cards",
+        "glossary_terms_withdrawn",
+        "glossary_abbreviations",
+        "unused_rule_sets",
+    ]
     count: int
 
 

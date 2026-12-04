@@ -62,9 +62,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.10"
+          version: "0.13.12"
           enable-cache: true
           cache-dependency-glob: uv.lock
       - name: Install Python from .python-version
@@ -84,9 +84,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.10"
+          version: "0.13.12"
           enable-cache: true
           cache-dependency-glob: uv.lock
       - name: Install Python from .python-version
@@ -123,9 +123,9 @@ jobs:
           persist-credentials: false
           # The whole history: tests/repo/test_no_personal_data.py reads every author email.
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.10"
+          version: "0.13.12"
           enable-cache: true
           cache-dependency-glob: uv.lock
       - name: Install Python from .python-version
@@ -145,9 +145,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.10"
+          version: "0.13.12"
           enable-cache: true
           cache-dependency-glob: uv.lock
       - name: Install Python from .python-version
@@ -171,7 +171,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: ui/package.json
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ui/.nvmrc
           cache: pnpm
@@ -183,8 +183,8 @@ jobs:
             echo "node $(node --version) is not the pinned $want_node" >&2
             exit 1
           fi
-          if [ "$(pnpm --version)" != "12.23.0" ]; then
-            echo "pnpm $(pnpm --version) is not the pinned 12.23.0" >&2
+          if [ "$(pnpm --version)" != "12.26.0" ]; then
+            echo "pnpm $(pnpm --version) is not the pinned 12.26.0" >&2
             exit 1
           fi
       - name: pnpm install --frozen-lockfile

@@ -5,16 +5,19 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  BookOpenText,
   FileText,
   FlaskConical,
   FolderTree,
   Home,
+  Inbox,
   KeyRound,
   LayoutTemplate,
   ListChecks,
   Bell,
   ScrollText,
   Settings,
+  Sparkles,
   UserCog,
   Users,
   UsersRound,
@@ -24,6 +27,8 @@ import {
   holdsAny,
   type HeldAccess,
 } from "@/features/access/useHeldAccess";
+import { useReviewQueueSummary } from "@/features/glossary/api";
+import { glossaryCopy } from "@/features/glossary/copy";
 
 export type NavEntry = {
   id: string;
@@ -38,6 +43,22 @@ export type NavEntry = {
    * the caller can actually use the area.
    */
   visible?: (access: HeldAccess) => boolean;
+  /**
+   * Other routes this entry is current on, beside its own (the Glossary list tabs share one
+   * entry). Each is matched like `to`: the path itself or anything below it.
+   */
+  activeFor?: string[];
+  /**
+   * A React hook that returns how many items wait behind the entry (undefined while unknown). The
+   * sidebar shows it as a count pill (not at 0, "99+" above 99) and in the link's name; the rail
+   * marks the entry's section with a dot. Called only while the entry is visible.
+   */
+  useCount?: () => number | undefined;
+  /**
+   * The word after the count in the link's name: "waiting" names the link "Review queue, 3
+   * waiting" (the visible label and pill, plus hidden words, so the name contains what is shown).
+   */
+  countUnit?: string;
 };
 
 export type NavSection = {
@@ -85,6 +106,45 @@ export const NAV_SECTIONS: NavSection[] = [
         to: "/templates",
         icon: LayoutTemplate,
         visible: anyOf("template:read", "template:read-published"),
+      },
+    ],
+  },
+  {
+    id: "glossary",
+    label: "Glossary",
+    entries: [
+      {
+        id: "glossary-terms",
+        label: "Terms",
+        to: "/glossary/terms",
+        icon: BookOpenText,
+        // glossary:list is a baseline permission every principal holds; reading a term needs a
+        // folder grant, and every folder reader holds glossary:read-approved.
+        visible: anyOf("glossary:read-approved", "glossary:read"),
+        activeFor: [
+          "/glossary/proposals",
+          "/glossary/overdue",
+          "/glossary/abbreviations",
+        ],
+      },
+      {
+        id: "glossary-review",
+        label: "Review queue",
+        to: "/glossary/review",
+        icon: Inbox,
+        // Shown wherever the caller may approve terms; the count is the server's, capped at 100.
+        visible: anyOf("glossary:approve"),
+        useCount: () => useReviewQueueSummary().data,
+        countUnit: glossaryCopy.review.navUnit,
+      },
+      {
+        id: "glossary-candidates",
+        label: glossaryCopy.candidates.navLabel,
+        to: "/glossary/candidates",
+        icon: Sparkles,
+        // Stewards who curate the glossary somewhere; the API trims every candidate to the
+        // evidence the caller may read. The detail pages sit below `to`, so no activeFor.
+        visible: anyOf("glossary:curate"),
       },
     ],
   },
@@ -213,11 +273,27 @@ export function visibleSections(
     .filter((section) => section.entries.length > 0);
 }
 
-/** Whether `pathname` is inside the entry's route. */
+/** Whether `pathname` is inside the entry's route or one of its `activeFor` routes. */
 export function isCurrent(
-  entry: Pick<NavEntry, "to">,
+  entry: Pick<NavEntry, "to" | "activeFor">,
   pathname: string,
 ): boolean {
   if (entry.to === "/") return pathname === "/";
-  return pathname === entry.to || pathname.startsWith(`${entry.to}/`);
+  return [entry.to, ...(entry.activeFor ?? [])].some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`),
+  );
+}
+
+/** The entry's name with a count: "Review queue, 3 waiting". */
+export function countedName(
+  entry: Pick<NavEntry, "label" | "countUnit">,
+  count: string,
+): string {
+  return `${entry.label}, ${count}${entry.countUnit ? ` ${entry.countUnit}` : ""}`;
+}
+
+/** The count as the pill shows it: nothing at 0 or while unknown, "99+" above 99. */
+export function countLabel(count: number | undefined): string | null {
+  if (count === undefined || count <= 0) return null;
+  return count > 99 ? "99+" : String(count);
 }

@@ -486,6 +486,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contracts/contracts/{contract_id}/glossary-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the bound glossary terms of a contract that moved on
+         * @description For an editor or admin of the contract: the terms its Latest version (else its newest
+         *     published version) binds that were deprecated or moved to a newer major.
+         */
+        get: operations["get_contract_glossary_updates_api_v1_contracts_contracts__contract_id__glossary_updates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contracts/contracts/{contract_id}/restore": {
         parameters: {
             query?: never;
@@ -653,6 +674,28 @@ export interface paths {
          * @description Flag a published version as deprecated with a sunset date; it stays fetchable.
          */
         post: operations["deprecate_contract_version_api_v1_contracts_contracts__contract_id__versions__ref__deprecate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contracts/contracts/{contract_id}/versions/{ref}/meanings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the meaning of every bound column of a published contract version
+         * @description Every glossary binding of one published version (``latest`` or SemVer): the column, the
+         *     term, the pinned major, the term version it resolved to at publish and the term's state,
+         *     with the name, meaning, logical type and classification of each term you may read.
+         */
+        get: operations["get_contract_version_meanings_api_v1_contracts_contracts__contract_id__versions__ref__meanings_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -939,6 +982,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contracts/glossary-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the contracts you may edit whose bound glossary terms moved on
+         * @description For Home: the contracts in folders where you may edit contracts that bind a deprecated
+         *     term or a term with a newer major, page by page. You see an empty page when you may edit
+         *     nothing. There is no total.
+         */
+        get: operations["list_glossary_updates_api_v1_contracts_glossary_updates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contracts/governance/drift": {
         parameters: {
             query?: never;
@@ -1159,6 +1224,740 @@ export interface paths {
          * @description The running build of this service: the platform version (the same for every component of a release), git commit and build time ("dev" for a local build). Public, no token; cacheable for 60 seconds.
          */
         get: operations["get_service_version_api_v1_contracts_version_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/abbreviations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the abbreviations search and matching expand
+         * @description The built-in abbreviations and the lists of the Organizations whose terms you may read, by
+         *     abbreviation, in keyset pages. Another Organization's list is never shown: an Organization
+         *     you cannot read lists like one without a list.
+         */
+        get: operations["list_glossary_abbreviations_api_v1_glossary_abbreviations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List glossary candidates
+         * @description Candidates with at least one column you may see, oldest first. ``q`` matches a visible
+         *     column name or its normalised key.
+         */
+        get: operations["list_glossary_candidates_api_v1_glossary_candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/candidates/{candidate_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a glossary candidate
+         * @description A candidate with the columns you may see; unknown and hidden candidates answer 404.
+         */
+        get: operations["get_glossary_candidate_api_v1_glossary_candidates__candidate_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Fix the meaning of a glossary candidate
+         * @description Store the name, definition and logical type a steward fixed on an open candidate; they
+         *     prefill a promotion.
+         */
+        patch: operations["update_glossary_candidate_api_v1_glossary_candidates__candidate_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/glossary/candidates/{candidate_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss a glossary candidate
+         * @description Dismiss an open candidate for good, with a reason; later detection keeps it dismissed.
+         */
+        post: operations["dismiss_glossary_candidate_api_v1_glossary_candidates__candidate_id__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/candidates/{candidate_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge a glossary candidate into another
+         * @description Move this open candidate's columns to another open candidate of the same Organization;
+         *     this one becomes merged. Answers the target.
+         */
+        post: operations["merge_glossary_candidate_api_v1_glossary_candidates__candidate_id__merge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/candidates/{candidate_id}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Promote a glossary candidate to a proposed term
+         * @description Propose a new term from an open candidate in its Organization folder or a folder below.
+         *     The term is proposed, never approved: a Data Steward or Global admin decides it in the
+         *     review queue.
+         */
+        post: operations["promote_glossary_candidate_api_v1_glossary_candidates__candidate_id__promote_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/folders/{folder_id}/candidate-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a column inventory as a glossary candidate source
+         * @description Check a contractum-catalog file, a JSON array or a CSV file of columns, or store it as a
+         *     candidate source of this folder. Only table, column and type are kept; a newer upload
+         *     replaces the older columns of the same tables. All or nothing.
+         */
+        post: operations["upload_glossary_candidate_source_api_v1_glossary_folders__folder_id__candidate_sources_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/folders/{folder_id}/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import glossary terms from a CSV or JSON file
+         * @description Check a CSV or JSON file of terms, or import every row of it as a proposal in this folder.
+         *     All or nothing: a file with any row error imports nothing.
+         */
+        post: operations["import_glossary_terms_api_v1_glossary_folders__folder_id__imports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/folders/{folder_id}/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose a glossary term
+         * @description Propose a new term in a folder of any kind; a Data Steward or Global admin approves it.
+         */
+        post: operations["propose_glossary_term_api_v1_glossary_folders__folder_id__terms_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/my-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your glossary proposals
+         * @description Every proposal you made, newest first: new terms and changes, with their state, the
+         *     rejection reason of a rejected one and whether you may still withdraw it.
+         */
+        get: operations["list_my_glossary_proposals_api_v1_glossary_my_proposals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the recent decisions on your glossary proposals
+         * @description Proposals of yours that someone approved or rejected in the last 30 days, newest
+         *     decision first, unless you dismissed the notice. Shown in the app only; nothing is sent by
+         *     e-mail.
+         */
+        get: operations["list_glossary_notices_api_v1_glossary_notices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/notices/{version_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss a notice about your glossary proposal
+         * @description Hide the notice of a decision on one of your proposals, for you only. Dismissing it again
+         *     changes nothing.
+         */
+        post: operations["dismiss_glossary_notice_api_v1_glossary_notices__version_id__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/organizations/{organization_id}/abbreviations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an abbreviation to an Organization's list
+         * @description Add a short form to the Organization's list. Search and matching of the Organization's
+         *     terms read it from the next request on; other Organizations never do.
+         */
+        post: operations["add_glossary_abbreviation_api_v1_glossary_organizations__organization_id__abbreviations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/organizations/{organization_id}/abbreviations/{abbreviation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an abbreviation from an Organization's list
+         * @description Remove a short form from the Organization's list. Built-in abbreviations cannot be
+         *     removed.
+         */
+        delete: operations["remove_glossary_abbreviation_api_v1_glossary_organizations__organization_id__abbreviations__abbreviation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/overdue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the glossary terms you own or steward that are overdue for review
+         * @description Approved terms whose review date has passed (UTC), most overdue first: the terms you own
+         *     (yourself or through a group) and the terms in folders where you approve glossary terms. An
+         *     overdue term stays fully usable.
+         */
+        get: operations["list_glossary_overdue_api_v1_glossary_overdue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/proposals/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a glossary proposal for review
+         * @description A proposal with the version it changes, the server's verdict, the flags, similar terms
+         *     you can see, the decision once made, and whether you may approve or reject it. You need to
+         *     be allowed to read proposals in the term's folder: editors, admins and Data Stewards there.
+         */
+        get: operations["get_glossary_proposal_api_v1_glossary_proposals__version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/proposals/{version_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a glossary term proposal
+         * @description Approve a pending proposal: the first approval makes the term version 1.0, a change gets
+         *     the next minor or major number.
+         */
+        post: operations["approve_glossary_proposal_api_v1_glossary_proposals__version_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/proposals/{version_id}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview which contracts a glossary proposal would affect
+         * @description Before you decide a pending proposal, page through the Latest contracts you may read in
+         *     the term's folder and below that it would affect: for a breaking change the columns bound
+         *     to the current major, for added names or synonyms the unbound columns that would newly
+         *     match. You need to be allowed to read proposals in the term's folder. Nothing you may not
+         *     see is counted or mentioned.
+         */
+        get: operations["get_glossary_proposal_impact_api_v1_glossary_proposals__version_id__impact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/proposals/{version_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a glossary term proposal
+         * @description Reject a pending proposal with a reason the proposer sees. A never-approved term becomes
+         *     rejected and can be proposed again; an approved term keeps its approved version.
+         */
+        post: operations["reject_glossary_proposal_api_v1_glossary_proposals__version_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/proposals/{version_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw your own glossary term proposal
+         * @description Take back your own pending proposal (a new term or a change). A never-approved term
+         *     becomes withdrawn and can be proposed again; a change frees the term for a new proposal.
+         */
+        post: operations["withdraw_glossary_proposal_api_v1_glossary_proposals__version_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/review-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the glossary proposals you may decide
+         * @description Pending proposals in the folders where you may approve, oldest first. Your own proposals
+         *     appear only where you may approve them too (a Global admin), flagged ``own``. A proposal
+         *     that lowers the classification appears flagged, even where only a Global admin may approve
+         *     it, because you may still reject it.
+         */
+        get: operations["list_glossary_review_queue_api_v1_glossary_review_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/review-queue/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count the glossary proposals you may decide, up to 100
+         * @description The number of proposals in your review queue, at most 100: the count behind the
+         *     navigation badge. It counts only proposals you may decide.
+         */
+        get: operations["glossary_review_queue_summary_api_v1_glossary_review_queue_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find glossary terms similar to a name
+         * @description Terms you may see in the folder, the folders above it and the folders below it whose name
+         *     or a synonym equals or resembles ``name``: the warning of the term form and the review page.
+         *     A name under 3 characters gets an empty list. ``exclude_term_id`` leaves out the term being
+         *     edited.
+         */
+        get: operations["similar_glossary_terms_api_v1_glossary_similar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/term-matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find glossary terms that match column names
+         * @description The terms each column name looks like: an approved or proposed term you may see, in the
+         *     folder or a folder above it, whose name, synonym or abbreviation spelling has the same
+         *     normalised key as the column name. Exact keys only, never a near spelling. For each binding,
+         *     the spec its URL pins, ``outside_chain`` or ``not_available``. Writes nothing.
+         */
+        post: operations["glossary_term_matches_api_v1_glossary_term_matches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List and search the glossary terms you can see
+         * @description The terms you may see, by name, or by relevance when ``q`` is set, in keyset pages.
+         */
+        get: operations["list_glossary_terms_api_v1_glossary_terms_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/terms/{term_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a glossary term
+         * @description Read a term you may see: its approved version, the related terms you may see and, where
+         *     you may read proposals, its pending proposal.
+         */
+        get: operations["get_glossary_term_api_v1_glossary_terms__term_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/terms/{term_id}/change-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check how the server would classify a glossary term change
+         * @description The change type, reasons and provisional version a change proposal would get. Writes
+         *     nothing and does not check the owner.
+         */
+        post: operations["check_glossary_change_api_v1_glossary_terms__term_id__change_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/terms/{term_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a glossary term is still valid
+         * @description Confirm an approved term is still valid: its review date moves to the date you choose,
+         *     or 12 months from today, without a new version. The term's owner (the user, or a member of
+         *     the owner group), a data steward of its folder or a Global admin may confirm it.
+         */
+        post: operations["confirm_glossary_term_api_v1_glossary_terms__term_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/terms/{term_id}/deprecate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deprecate a glossary term
+         * @description Deprecate an approved term for good, optionally naming its successor. It keeps answering
+         *     at its address, frees its name and synonyms, and is never deleted. Deprecating a deprecated
+         *     term changes nothing.
+         */
+        post: operations["deprecate_glossary_term_api_v1_glossary_terms__term_id__deprecate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/terms/{term_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the changes of a glossary term
+         * @description Who changed the term and when, newest first, for callers who may read proposals in the
+         *     term's folder: the action, the version, the change type, the flags and the names of the
+         *     changed fields. Never the meaning, examples, synonyms, allowed values or reasons.
+         */
+        get: operations["list_glossary_term_history_api_v1_glossary_terms__term_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/terms/{term_id}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose a change to a glossary term, or propose it again
+         * @description Propose a new version of an approved term; the server classifies it minor or breaking. A
+         *     rejected or withdrawn term that was never approved is proposed again here, as a new term.
+         */
+        post: operations["propose_glossary_change_api_v1_glossary_terms__term_id__proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/terms/{term_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the published contracts that bind a glossary term
+         * @description Where a term you may see is used: the contracts you may read whose published versions
+         *     bind it, page by page, with the bound columns of each contract's newest binding version.
+         *     There is no total and no count.
+         */
+        get: operations["list_glossary_term_usage_api_v1_glossary_terms__term_id__usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/terms/{term_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the versions of a glossary term
+         * @description The versions of a term you may see, newest first: the approved and superseded ones, and,
+         *     where you may read proposals, the proposed, rejected and withdrawn ones with the rejection
+         *     reason.
+         */
+        get: operations["list_glossary_term_versions_api_v1_glossary_terms__term_id__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/glossary/terms/{term_id}/versions/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a glossary term version
+         * @description Read an approved term version by ``<major>`` (its newest minor) or ``<major>.<minor>``.
+         */
+        get: operations["get_glossary_term_version_api_v1_glossary_terms__term_id__versions__ref__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2525,6 +3324,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/validation/folders/{folder_id}/glossary-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a folder's glossary binding switch
+         * @description The folder's own switch and what applies to it from the folder chain.
+         */
+        get: operations["get_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_get"];
+        /**
+         * Set a folder's glossary binding switch
+         * @description Turn the switch on or change its level; repeating the current level is a no-op.
+         *
+         *     Turning a level on stamps its ``enforce_at`` with now plus the governance grace. Strengthening
+         *     ``matching`` to ``every`` keeps ``matching_enforce_at``; weakening keeps it too and clears
+         *     ``every_enforce_at``.
+         */
+        put: operations["set_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_put"];
+        post?: never;
+        /**
+         * Clear a folder's glossary binding switch
+         * @description Remove the folder's own switch; switches of folders above still apply. Idempotent.
+         */
+        delete: operations["clear_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/validation/folders/{folder_id}/platform-rule-sets/{rule_set_id}/paused": {
         parameters: {
             query?: never;
@@ -3512,6 +4343,40 @@ export interface components {
             source_version?: string | null;
         };
         /**
+         * ContractGlossaryUpdateOut
+         * @description A bound term that moved on: ``deprecated``, or ``superseded`` when its current major is
+         *     above the pinned one. ``name`` is null for a term you may not read.
+         */
+        ContractGlossaryUpdateOut: {
+            /** Current Major */
+            current_major: number | null;
+            /** Name */
+            name: string | null;
+            /** Pinned Major */
+            pinned_major: number;
+            /** State */
+            state: string;
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+        };
+        /**
+         * ContractGlossaryUpdatesOut
+         * @description The moved-on terms bound by the contract's Latest version, else its newest published
+         *     one; empty when nothing moved on.
+         */
+        ContractGlossaryUpdatesOut: {
+            /**
+             * Contract Id
+             * Format: uuid
+             */
+            contract_id: string;
+            /** Updates */
+            updates: components["schemas"]["ContractGlossaryUpdateOut"][];
+        };
+        /**
          * ContractLatestVersionOut
          * @description The contract's Latest published version (lifecycle metadata, not document content).
          */
@@ -3533,6 +4398,41 @@ export interface components {
             items: components["schemas"]["ContractMetadataOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /**
+         * ContractMeaningOut
+         * @description One binding of the version. ``recorded`` is true when ``version`` is the term version
+         *     the binding resolved to at publish, false when it was resolved now. ``state`` is the term's
+         *     state for the pinned major today. ``name``, ``meaning``, ``logical_type`` and
+         *     ``classification`` are set only when you may read the term (``available``).
+         */
+        ContractMeaningOut: {
+            /** Available */
+            available: boolean;
+            /** Binding Pointer */
+            binding_pointer: string;
+            /** Classification */
+            classification: string | null;
+            /** Column */
+            column: string | null;
+            /** Logical Type */
+            logical_type: string | null;
+            /** Major */
+            major: number;
+            /** Meaning */
+            meaning: string | null;
+            /** Name */
+            name: string | null;
+            /** Pointer */
+            pointer: string;
+            /** Recorded */
+            recorded: boolean;
+            /** State */
+            state: string;
+            /** Term Id */
+            term_id: string;
+            /** Version */
+            version: string | null;
         };
         /** ContractMetadataOut */
         ContractMetadataOut: {
@@ -3953,6 +4853,23 @@ export interface components {
             /** Items */
             items: components["schemas"]["ContractVersionMetadataOut"][];
         };
+        /** ContractVersionMeaningsOut */
+        ContractVersionMeaningsOut: {
+            /** Bindings */
+            bindings: components["schemas"]["ContractMeaningOut"][];
+            /**
+             * Contract Id
+             * Format: uuid
+             */
+            contract_id: string;
+            /** Semver */
+            semver: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
         /**
          * ContractVersionMetadataOut
          * @description One visible version of a contract, without its document.
@@ -4235,6 +5152,42 @@ export interface components {
             /** Would Fail */
             would_fail: number;
         };
+        /** ContractsGlossaryUpdatesItemOut */
+        ContractsGlossaryUpdatesItemOut: {
+            /**
+             * Contract Id
+             * Format: uuid
+             */
+            contract_id: string;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Name */
+            name: string | null;
+            /** Odcs Id */
+            odcs_id: string;
+            /** Semver */
+            semver: string | null;
+            /** Updates */
+            updates: components["schemas"]["ContractGlossaryUpdateOut"][];
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * ContractsGlossaryUpdatesPageOut
+         * @description One page of the contracts you may edit with at least one moved-on term. No total.
+         */
+        ContractsGlossaryUpdatesPageOut: {
+            /** Items */
+            items: components["schemas"]["ContractsGlossaryUpdatesItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /**
          * ContractsImpactCountsOut
          * @description Failing rules of one contract: blocking fails, blocking errors and non-blocking ones.
@@ -4338,6 +5291,1552 @@ export interface components {
             operation?: ("save" | "publish") | null;
             /** Organization Id */
             organization_id?: string | null;
+        };
+        /**
+         * GlossaryAbbreviationIn
+         * @description A short form for the Organization's list: ``abbr`` as it appears in column names
+         *     (lowercase letters and digits, 1 to 12) and the one word it stands for (stored normalised,
+         *     so "Settlements" becomes "settlement").
+         */
+        GlossaryAbbreviationIn: {
+            /** Abbr */
+            abbr: string;
+            /** Expansion */
+            expansion: string;
+        };
+        /**
+         * GlossaryAbbreviationListOut
+         * @description One page of abbreviations by short form. No total.
+         */
+        GlossaryAbbreviationListOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryAbbreviationOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryAbbreviationOut
+         * @description One short form search and matching expand. A built-in row (``source`` ``builtin``) has no
+         *     id, Organization, author or date and cannot be removed; an Organization row applies to that
+         *     Organization's terms only.
+         */
+        GlossaryAbbreviationOut: {
+            /** Abbr */
+            abbr: string;
+            /** Added At */
+            added_at: string | null;
+            /** Added By */
+            added_by: string | null;
+            /** Expansion */
+            expansion: string;
+            /** Id */
+            id: string | null;
+            /** Organization Id */
+            organization_id: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "builtin" | "organization";
+        };
+        /**
+         * GlossaryApproveIn
+         * @description Optional approval choices. ``review_by`` defaults to 12 months after today (UTC).
+         *     ``change_type`` defaults to the server's verdict for a change proposal; it may raise a minor
+         *     change to breaking, never lower a breaking one. A new term takes none.
+         */
+        GlossaryApproveIn: {
+            /** Change Type */
+            change_type?: ("minor" | "breaking") | null;
+            /** Review By */
+            review_by?: string | null;
+        };
+        /**
+         * GlossaryBindingRefIn
+         * @description One column binding of the contract: the term id and the major its URL pins.
+         */
+        GlossaryBindingRefIn: {
+            /** Major */
+            major: number;
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+        };
+        /**
+         * GlossaryBindingSpecOut
+         * @description What one binding resolves to. ``resolved``: the pinned spec (the newest approved minor of
+         *     the major, or the proposal of a never-approved term you may read proposals of), with the
+         *     term's ``state``. ``outside_chain``: a term you may see outside the contract's folder and the
+         *     folders above it, with its name only. ``not_available``: an unknown term, a term you may not
+         *     see and a major that was never approved, alike, with no other field.
+         */
+        GlossaryBindingSpecOut: {
+            /** Allowed Values */
+            allowed_values: string[] | null;
+            /** Classification */
+            classification: string | null;
+            /** Format */
+            format: string | null;
+            /** Logical Type */
+            logical_type: string | null;
+            /** Major */
+            major: number;
+            /** Meaning */
+            meaning: string | null;
+            /** Name */
+            name: string | null;
+            /** State */
+            state: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "resolved" | "outside_chain" | "not_available";
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+            /** Unit */
+            unit: string | null;
+            /** Version */
+            version: string | null;
+        };
+        /**
+         * GlossaryBoundColumnOut
+         * @description One bound column: the property pointer, the binding entry, the pinned major and the
+         *     version the binding resolved to when the version was published (null when it resolved to
+         *     nothing).
+         */
+        GlossaryBoundColumnOut: {
+            /** Binding Pointer */
+            binding_pointer: string;
+            /** Column */
+            column: string | null;
+            /** Major */
+            major: number;
+            /** Pointer */
+            pointer: string;
+            /** Resolved Version */
+            resolved_version: string | null;
+        };
+        /**
+         * GlossaryCandidateDismissIn
+         * @description Why the candidate is not a term (1 to 500 characters); kept with the candidate only.
+         */
+        GlossaryCandidateDismissIn: {
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * GlossaryCandidateEvidenceOut
+         * @description One observed column: where it was seen, its names and types, never a data value.
+         */
+        GlossaryCandidateEvidenceOut: {
+            /** Column Name */
+            column_name: string;
+            /** Contract Id */
+            contract_id: string | null;
+            /** Description */
+            description: string | null;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Logical Type */
+            logical_type: string | null;
+            /** Physical Type */
+            physical_type: string | null;
+            /** Pointer */
+            pointer: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "contract" | "upload";
+            /** Table Name */
+            table_name: string | null;
+            /** Version Id */
+            version_id: string | null;
+        };
+        /**
+         * GlossaryCandidateItemOut
+         * @description One candidate as the caller sees it: label and type from visible evidence only.
+         */
+        GlossaryCandidateItemOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Logical Type */
+            logical_type: string | null;
+            /**
+             * Partition Folder Id
+             * Format: uuid
+             */
+            partition_folder_id: string;
+            /** Sample Keys */
+            sample_keys: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "dismissed" | "promoted" | "merged";
+        };
+        /**
+         * GlossaryCandidateListOut
+         * @description One keyset page of candidates. There is no count or total.
+         */
+        GlossaryCandidateListOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryCandidateItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryCandidateMeaningIn
+         * @description The meaning to fix on a candidate. Send only the parts to change; null clears one.
+         */
+        GlossaryCandidateMeaningIn: {
+            /** Definition */
+            definition?: string | null;
+            /** Logical Type */
+            logical_type?: ("string" | "integer" | "number" | "boolean" | "date" | "timestamp" | "time" | "object" | "array") | null;
+            /** Name */
+            name?: string | null;
+        };
+        /**
+         * GlossaryCandidateMeaningOut
+         * @description The meaning a steward fixed on the candidate (each part may still be empty).
+         */
+        GlossaryCandidateMeaningOut: {
+            /** Definition */
+            definition: string | null;
+            /** Logical Type */
+            logical_type: string | null;
+            /** Name */
+            name: string | null;
+        };
+        /**
+         * GlossaryCandidateMergeIn
+         * @description The open candidate of the same Organization that takes this one's columns.
+         */
+        GlossaryCandidateMergeIn: {
+            /**
+             * Into Candidate Id
+             * Format: uuid
+             */
+            into_candidate_id: string;
+        };
+        /**
+         * GlossaryCandidateOut
+         * @description A candidate with at most 50 of the evidence rows the caller may see.
+         *
+         *     ``can_act`` is true when the caller may curate the candidate's partition folder, which every
+         *     decision needs (a hint for the UI; the decision routes check again). ``merged_into_id`` and
+         *     ``term_id`` point at the merge target and the promoted term.
+         */
+        GlossaryCandidateOut: {
+            /** Can Act */
+            can_act: boolean;
+            /** Evidence */
+            evidence: components["schemas"]["GlossaryCandidateEvidenceOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Logical Type */
+            logical_type: string | null;
+            meaning: components["schemas"]["GlossaryCandidateMeaningOut"] | null;
+            /** Merged Into Id */
+            merged_into_id: string | null;
+            /**
+             * Partition Folder Id
+             * Format: uuid
+             */
+            partition_folder_id: string;
+            /** Sample Keys */
+            sample_keys: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "dismissed" | "promoted" | "merged";
+            /** Term Id */
+            term_id: string | null;
+        };
+        /**
+         * GlossaryCandidatePromoteIn
+         * @description A new term proposed from the candidate: the propose route's fields and limits, plus the
+         *     folder, which must be the candidate's partition folder or a folder below it.
+         */
+        GlossaryCandidatePromoteIn: {
+            /** Allowed Values */
+            allowed_values?: string[];
+            /**
+             * Classification
+             * @enum {string}
+             */
+            classification: "public" | "internal" | "confidential" | "restricted";
+            /** Examples */
+            examples?: string[];
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Format */
+            format?: string | null;
+            /**
+             * Logical Type
+             * @enum {string}
+             */
+            logical_type: "string" | "integer" | "number" | "boolean" | "date" | "timestamp" | "time" | "object" | "array";
+            /** Meaning */
+            meaning: string;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["GlossaryOwnerIn"];
+            /** Pii */
+            pii: boolean;
+            /** Related Term Ids */
+            related_term_ids?: string[];
+            /** Synonyms */
+            synonyms?: string[];
+            /** Unit */
+            unit?: string | null;
+        };
+        /**
+         * GlossaryCandidatePromoteOut
+         * @description The promoted candidate and the Proposed term it became (it awaits approval).
+         */
+        GlossaryCandidatePromoteOut: {
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * GlossaryCandidateSourceOut
+         * @description The check (dry run) or the result of a candidate source upload.
+         *
+         *     ``rows`` counts the file's columns, ``ready`` those without a problem; ``added`` and
+         *     ``upload_id`` are set only when the upload was stored.
+         */
+        GlossaryCandidateSourceOut: {
+            /** Added */
+            added: number;
+            /** Dry Run */
+            dry_run: boolean;
+            /** Errors */
+            errors: components["schemas"]["GlossaryCandidateSourceRowErrorOut"][];
+            /** Ready */
+            ready: number;
+            /** Rows */
+            rows: number;
+            /** Upload Id */
+            upload_id: string | null;
+        };
+        /**
+         * GlossaryCandidateSourceRowErrorOut
+         * @description One problem of one row of an uploaded file: a fixed text, never the submitted value.
+         */
+        GlossaryCandidateSourceRowErrorOut: {
+            /** Field */
+            field: string | null;
+            /** Problem */
+            problem: string;
+            /** Row */
+            row: number;
+        };
+        /**
+         * GlossaryChangeCheckOut
+         * @description What a change proposal with this content would be. Nothing is written.
+         */
+        GlossaryChangeCheckOut: {
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "minor" | "breaking";
+            /** Classification Lowered */
+            classification_lowered: boolean;
+            /** Provisional Version */
+            provisional_version: string;
+            /** Reason Codes */
+            reason_codes: string[];
+        };
+        /**
+         * GlossaryColumnMatchOut
+         * @description The terms one column name looks like, best first. ``more`` is true when there were more
+         *     than the ones listed.
+         */
+        GlossaryColumnMatchOut: {
+            /** Column */
+            column: string;
+            /** More */
+            more: boolean;
+            /** Terms */
+            terms: components["schemas"]["GlossaryMatchedTermOut"][];
+        };
+        /**
+         * GlossaryConfirmIn
+         * @description Optional new review date (``YYYY-MM-DD``, today or later). Defaults to 12 months after
+         *     today (UTC).
+         */
+        GlossaryConfirmIn: {
+            /** Review By */
+            review_by?: string | null;
+        };
+        /**
+         * GlossaryDeprecateIn
+         * @description Optional successor: another approved term you can see, shown to readers of the deprecated
+         *     term.
+         */
+        GlossaryDeprecateIn: {
+            /** Replaced By Term Id */
+            replaced_by_term_id?: string | null;
+        };
+        /**
+         * GlossaryHistoryActorOut
+         * @description Who made the change: a principal type and id.
+         */
+        GlossaryHistoryActorOut: {
+            /** Id */
+            id: string;
+            /** Type */
+            type: string;
+        };
+        /**
+         * GlossaryImpactColumnOut
+         * @description A column the proposal would affect: bound to the current major (``major``), or unbound
+         *     and newly matching one of the proposal's added name or synonym keys (``key``).
+         */
+        GlossaryImpactColumnOut: {
+            /** Column */
+            column: string | null;
+            /** Key */
+            key: string | null;
+            /** Major */
+            major: number | null;
+            /** Pointer */
+            pointer: string;
+        };
+        /** GlossaryImpactContractOut */
+        GlossaryImpactContractOut: {
+            /** Columns */
+            columns: components["schemas"]["GlossaryImpactColumnOut"][];
+            /**
+             * Contract Id
+             * Format: uuid
+             */
+            contract_id: string;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Name */
+            name: string | null;
+            /** Odcs Id */
+            odcs_id: string;
+            /** Semver */
+            semver: string | null;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * GlossaryImpactPageOut
+         * @description One page of the Latest contracts you may read that the proposal would affect: ``bound``
+         *     for a breaking proposal, ``new_matches`` for added names or synonyms. ``next_cursor`` is set
+         *     while contracts remain to be checked, even when this page found none. There is no total.
+         */
+        GlossaryImpactPageOut: {
+            /** Bound */
+            bound: components["schemas"]["GlossaryImpactContractOut"][];
+            /** New Matches */
+            new_matches: components["schemas"]["GlossaryImpactContractOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryImportOut
+         * @description The check of an import file and, for a real import, what it created. A dry run writes
+         *     nothing: ``imported`` is 0 and ``import_id`` null. ``ready`` counts the rows without errors.
+         *     Every imported term is a proposal that waits for approval.
+         */
+        GlossaryImportOut: {
+            /** Dry Run */
+            dry_run: boolean;
+            /** Errors */
+            errors: components["schemas"]["GlossaryImportRowErrorOut"][];
+            /** Import Id */
+            import_id: string | null;
+            /** Imported */
+            imported: number;
+            /** Ready */
+            ready: number;
+            /** Rows */
+            rows: number;
+            /** Term Ids */
+            term_ids: string[];
+            /** Warnings */
+            warnings: components["schemas"]["GlossaryImportWarningOut"][];
+        };
+        /**
+         * GlossaryImportRowErrorOut
+         * @description One problem of one row of the file. ``row`` counts the terms from 1 in file order (the
+         *     header and blank lines are not counted); ``field`` is the column, or null for the whole row.
+         *     ``problem`` is a fixed text that never repeats a value from the file.
+         */
+        GlossaryImportRowErrorOut: {
+            /** Field */
+            field: string | null;
+            /** Problem */
+            problem: string;
+            /** Row */
+            row: number;
+        };
+        /**
+         * GlossaryImportWarningOut
+         * @description A term you can see that resembles the row's name. A warning never blocks the import.
+         */
+        GlossaryImportWarningOut: {
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Row */
+            row: number;
+            /** Similar Name */
+            similar_name: string;
+            /**
+             * Similar Term Id
+             * Format: uuid
+             */
+            similar_term_id: string;
+        };
+        /**
+         * GlossaryMatchedTermOut
+         * @description A term a column looks like: its head version's summary (approved, else the proposal) and
+         *     which key matched (``name``, ``synonym`` or ``abbreviation``).
+         */
+        GlossaryMatchedTermOut: {
+            /** Classification */
+            classification: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Logical Type */
+            logical_type: string;
+            /** Major */
+            major: number;
+            /**
+             * Matched On
+             * @enum {string}
+             */
+            matched_on: "name" | "synonym" | "abbreviation";
+            /** Meaning Preview */
+            meaning_preview: string;
+            /** Name */
+            name: string;
+            /** State */
+            state: string;
+        };
+        /**
+         * GlossaryMyProposalItemOut
+         * @description One of your proposals. ``base_version`` is the approved version it changes (null for a
+         *     new term). ``rejection_reason`` is set on a rejected proposal only. ``withdrawable`` is true
+         *     while the proposal waits for a decision.
+         */
+        GlossaryMyProposalItemOut: {
+            /** Base Version */
+            base_version: string | null;
+            /** Change Type */
+            change_type: string;
+            /** Computed Change */
+            computed_change: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Proposed At
+             * Format: date-time
+             */
+            proposed_at: string;
+            /** Rejection Reason */
+            rejection_reason: string | null;
+            /** State */
+            state: string;
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+            /** Term State */
+            term_state: string;
+            /** Version */
+            version: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Withdrawable */
+            withdrawable: boolean;
+        };
+        /**
+         * GlossaryMyProposalsOut
+         * @description A page of your proposals, newest first. There is no total or count.
+         */
+        GlossaryMyProposalsOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryMyProposalItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryNoticeDismissOut
+         * @description The notice is dismissed for you; dismissing it again changes nothing.
+         */
+        GlossaryNoticeDismissOut: {
+            /** Dismissed */
+            dismissed: boolean;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * GlossaryNoticeItemOut
+         * @description Someone approved or rejected one of your proposals. ``reason`` is the rejection reason
+         *     (null for an approval).
+         */
+        GlossaryNoticeItemOut: {
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /** Decided By */
+            decided_by: string;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "approved" | "rejected";
+            /** Reason */
+            reason: string | null;
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+            /** Version */
+            version: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * GlossaryNoticesOut
+         * @description A page of the decisions on your proposals from the last 30 days that you have not
+         *     dismissed, newest first. There is no total or count.
+         */
+        GlossaryNoticesOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryNoticeItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryOverdueItemOut
+         * @description An approved term past its review date that you own or steward. ``days_overdue`` counts
+         *     the days since the review date (UTC). ``is_owner``: you answer for it as its owner, yourself
+         *     or through a group. The term stays fully usable while overdue.
+         */
+        GlossaryOverdueItemOut: {
+            /** Days Overdue */
+            days_overdue: number;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Is Owner */
+            is_owner: boolean;
+            /** Last Confirmed At */
+            last_confirmed_at: string | null;
+            /** Last Confirmed By */
+            last_confirmed_by: string | null;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["GlossaryOwnerOut"];
+            /**
+             * Review By
+             * Format: date
+             */
+            review_by: string;
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+            /** Version */
+            version: string;
+        };
+        /**
+         * GlossaryOverdueOut
+         * @description A page of your overdue terms, most overdue first. There is no total or count.
+         */
+        GlossaryOverdueOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryOverdueItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryOwnerIn
+         * @description The person or group who answers questions about the term, as a typed principal id.
+         */
+        GlossaryOwnerIn: {
+            /** Id */
+            id: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "user" | "local_group" | "entra_group";
+        };
+        /** GlossaryOwnerOut */
+        GlossaryOwnerOut: {
+            /** Id */
+            id: string;
+            /** Type */
+            type: string;
+        };
+        /**
+         * GlossaryPendingProposalOut
+         * @description The change waiting for a decision: which version, who proposed it and when.
+         */
+        GlossaryPendingProposalOut: {
+            /**
+             * Proposed At
+             * Format: date-time
+             */
+            proposed_at: string;
+            /** Proposed By */
+            proposed_by: string;
+            /** Version */
+            version: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * GlossaryPolicyEffectiveOut
+         * @description What applies to the folder: its own row and its ancestors' rows together.
+         */
+        GlossaryPolicyEffectiveOut: {
+            every: components["schemas"]["GlossaryPolicyLevelOut"];
+            matching: components["schemas"]["GlossaryPolicyLevelOut"];
+            /** Mode */
+            mode: ("matching" | "every") | null;
+        };
+        /**
+         * GlossaryPolicyIn
+         * @description The level a folder asks for.
+         */
+        GlossaryPolicyIn: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "matching" | "every";
+        };
+        /**
+         * GlossaryPolicyLevelOut
+         * @description One level of the effective switch.
+         */
+        GlossaryPolicyLevelOut: {
+            /** Active */
+            active: boolean;
+            /** Enforce At */
+            enforce_at: string | null;
+            /** Enforced */
+            enforced: boolean;
+            /** Grace Days */
+            grace_days: number;
+            /** Source Folder Id */
+            source_folder_id: string | null;
+        };
+        /**
+         * GlossaryPolicyOut
+         * @description A folder's switch: its own row (null when it inherits) and the effective levels.
+         */
+        GlossaryPolicyOut: {
+            effective: components["schemas"]["GlossaryPolicyEffectiveOut"];
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            own: components["schemas"]["GlossaryPolicyRowOut"] | null;
+        };
+        /**
+         * GlossaryPolicyRowOut
+         * @description A folder's own stored switch.
+         */
+        GlossaryPolicyRowOut: {
+            /** Every Enforce At */
+            every_enforce_at: string | null;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Grace Days */
+            grace_days: number;
+            /**
+             * Matching Enforce At
+             * Format: date-time
+             */
+            matching_enforce_at: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "matching" | "every";
+            /** Revision */
+            revision: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by: string;
+        };
+        /**
+         * GlossaryProposalDecisionOut
+         * @description Who approved or rejected the proposal and when, with the rejection reason (null for an
+         *     approval).
+         */
+        GlossaryProposalDecisionOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** By */
+            by: string;
+            /** Reason */
+            reason: string | null;
+        };
+        /**
+         * GlossaryProposalDetailOut
+         * @description Everything the review page shows, from one access-checked read.
+         *
+         *     ``base`` is the approved version the proposal changes (null for a new term), so the page can
+         *     show the difference. ``computed_change`` and ``reason_codes`` are the server's verdict.
+         *     ``near_duplicates`` lists up to 5 terms you can see whose name resembles the proposal's.
+         *     ``decision`` is set once the proposal was approved or rejected (a withdrawn proposal has
+         *     none). ``can_approve`` and ``can_reject`` say what you may do now; ``approve_blocked_reason``
+         *     says why you may not approve: ``own`` (your own proposal; only a Global admin approves their
+         *     own) or ``downgrade`` (it lowers the classification; only a Global admin approves that, and
+         *     you may still reject it). They are hints: approving and rejecting check everything again.
+         */
+        GlossaryProposalDetailOut: {
+            /** Approve Blocked Reason */
+            approve_blocked_reason: ("own" | "downgrade") | null;
+            base: components["schemas"]["GlossaryTermVersionOut"] | null;
+            /** Can Approve */
+            can_approve: boolean;
+            /** Can Reject */
+            can_reject: boolean;
+            /** Computed Change */
+            computed_change: string;
+            decision: components["schemas"]["GlossaryProposalDecisionOut"] | null;
+            flags: components["schemas"]["GlossaryProposalFlagsOut"];
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Near Duplicates */
+            near_duplicates: components["schemas"]["GlossarySimilarItemOut"][];
+            proposal: components["schemas"]["GlossaryTermVersionOut"];
+            /** Reason Codes */
+            reason_codes: string[];
+            /** State */
+            state: string;
+        };
+        /**
+         * GlossaryProposalFlagsOut
+         * @description ``own``: you made the proposal. ``classification_lowered``: it lowers the classification
+         *     level or turns PII from yes to no, so only a Global admin may approve it.
+         */
+        GlossaryProposalFlagsOut: {
+            /** Classification Lowered */
+            classification_lowered: boolean;
+            /** Own */
+            own: boolean;
+        };
+        /**
+         * GlossaryRejectIn
+         * @description Why the proposal is rejected (1 to 1000 characters). The proposer sees it on the version;
+         *     the audit event never carries it.
+         */
+        GlossaryRejectIn: {
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * GlossaryRelatedTermOut
+         * @description A related term you can see, with its state (it may have been deprecated since).
+         */
+        GlossaryRelatedTermOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** State */
+            state: string;
+        };
+        /**
+         * GlossaryReviewQueueItemOut
+         * @description A proposal waiting for your decision. ``base_version`` is the approved version it changes
+         *     (null for a new term); ``version`` is its provisional number.
+         */
+        GlossaryReviewQueueItemOut: {
+            /** Base Version */
+            base_version: string | null;
+            /** Computed Change */
+            computed_change: string;
+            flags: components["schemas"]["GlossaryProposalFlagsOut"];
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Proposed At
+             * Format: date-time
+             */
+            proposed_at: string;
+            /** Proposed By */
+            proposed_by: string;
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+            /** Version */
+            version: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * GlossaryReviewQueueOut
+         * @description A page of the proposals you may decide, oldest first. There is no total or count.
+         */
+        GlossaryReviewQueueOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryReviewQueueItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryReviewQueueSummaryOut
+         * @description How many proposals wait for your decision, counted up to 100 and never beyond.
+         */
+        GlossaryReviewQueueSummaryOut: {
+            /** Pending */
+            pending: number;
+        };
+        /**
+         * GlossarySimilarItemOut
+         * @description A term you may see that resembles the name. ``reason``: ``same_name`` (the same name),
+         *     ``synonym_of`` (the name is one of its synonyms) or ``similar_to`` (a near spelling).
+         *     ``blocking`` is true for an exact match with an approved term: approval would refuse the name.
+         */
+        GlossarySimilarItemOut: {
+            /** Blocking */
+            blocking: boolean;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "same_name" | "synonym_of" | "similar_to";
+            /** State */
+            state: string;
+        };
+        /**
+         * GlossarySimilarOut
+         * @description At most 5 terms, exact matches first, then the most similar. There is no count.
+         */
+        GlossarySimilarOut: {
+            /** Items */
+            items: components["schemas"]["GlossarySimilarItemOut"][];
+        };
+        /**
+         * GlossaryTermChangeIn
+         * @description The full content of a changed term, with the same fields and limits as a new term. The
+         *     term's folder never changes.
+         */
+        GlossaryTermChangeIn: {
+            /** Allowed Values */
+            allowed_values?: string[];
+            /**
+             * Classification
+             * @enum {string}
+             */
+            classification: "public" | "internal" | "confidential" | "restricted";
+            /** Examples */
+            examples?: string[];
+            /** Format */
+            format?: string | null;
+            /**
+             * Logical Type
+             * @enum {string}
+             */
+            logical_type: "string" | "integer" | "number" | "boolean" | "date" | "timestamp" | "time" | "object" | "array";
+            /** Meaning */
+            meaning: string;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["GlossaryOwnerIn"];
+            /** Pii */
+            pii: boolean;
+            /** Related Term Ids */
+            related_term_ids?: string[];
+            /** Synonyms */
+            synonyms?: string[];
+            /** Unit */
+            unit?: string | null;
+        };
+        /**
+         * GlossaryTermHistoryItemOut
+         * @description One change of a term, from contracts' own audit outbox. Only these fields are shown;
+         *     meaning, examples, synonyms, allowed values and reasons never are. A field the event does
+         *     not carry is null (or empty).
+         */
+        GlossaryTermHistoryItemOut: {
+            /** Action */
+            action: string;
+            actor: components["schemas"]["GlossaryHistoryActorOut"];
+            /** Change Type */
+            change_type: string | null;
+            /** Changed Fields */
+            changed_fields: string[];
+            /** Classification */
+            classification: string | null;
+            /** Classification Lowered */
+            classification_lowered: boolean | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Pii */
+            pii: boolean | null;
+            /** Replaced By Term Id */
+            replaced_by_term_id: string | null;
+            /** Review By */
+            review_by: string | null;
+            /** Self Approved */
+            self_approved: boolean | null;
+            /** Term State */
+            term_state: string | null;
+            /** Version */
+            version: string | null;
+            /** Version State */
+            version_state: string | null;
+        };
+        /**
+         * GlossaryTermHistoryOut
+         * @description A page of a term's changes, newest first. There is no total or count.
+         */
+        GlossaryTermHistoryOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryTermHistoryItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryTermListItemOut
+         * @description One term in a list: the head version's summary (approved, else the newest proposal).
+         *     ``organization_id`` is the Organization the term's folder belongs to, null for a company-wide
+         *     term at ROOT, as on the term itself; a reader who cannot see the term's folder still knows a
+         *     company-wide term by it.
+         */
+        GlossaryTermListItemOut: {
+            /** Classification */
+            classification: string;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Format */
+            format: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Logical Type */
+            logical_type: string;
+            matched: components["schemas"]["GlossaryTermMatchOut"] | null;
+            /** Meaning Preview */
+            meaning_preview: string;
+            /** Name */
+            name: string;
+            /** Organization Id */
+            organization_id: string | null;
+            /** Overdue */
+            overdue: boolean;
+            /** Pii */
+            pii: boolean;
+            /** Review By */
+            review_by: string | null;
+            /** State */
+            state: string;
+        };
+        /**
+         * GlossaryTermListOut
+         * @description A page of terms. ``letters`` are the first letters ("A" to "Z", "#") among every term you
+         *     may see under the same filters, the letter filter aside. There is no total or count.
+         */
+        GlossaryTermListOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryTermListItemOut"][];
+            /** Letters */
+            letters: string[];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryTermMatchOut
+         * @description Which synonym or abbreviation spelling of the term matched the search.
+         */
+        GlossaryTermMatchOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "synonym" | "abbreviation";
+            /** Value */
+            value: string;
+        };
+        /**
+         * GlossaryTermMatchesIn
+         * @description The contract's folder, the column names the editor wants hints for and the column
+         *     bindings whose pinned spec it wants.
+         */
+        GlossaryTermMatchesIn: {
+            /** Bindings */
+            bindings?: components["schemas"]["GlossaryBindingRefIn"][];
+            /** Columns */
+            columns?: string[];
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+        };
+        /**
+         * GlossaryTermMatchesOut
+         * @description ``columns``: only the columns with at least one match, in the order they were sent.
+         *     ``bindings``: one answer per distinct binding, in the order sent. There is no count.
+         */
+        GlossaryTermMatchesOut: {
+            /** Bindings */
+            bindings: components["schemas"]["GlossaryBindingSpecOut"][];
+            /** Columns */
+            columns: components["schemas"]["GlossaryColumnMatchOut"][];
+        };
+        /**
+         * GlossaryTermOut
+         * @description A term: its approved head (``current_version``, null until the first approval) and, for
+         *     callers who may read proposals in its folder, its pending ``proposal`` and the
+         *     ``pending_proposal`` summary (null for everyone else). ``related`` lists the related terms of
+         *     the approved version (of the newest version while the term was never approved) that you can
+         *     see; a related term you cannot see is left out.
+         */
+        GlossaryTermOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            current_version: components["schemas"]["GlossaryTermVersionOut"] | null;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Confirmed At */
+            last_confirmed_at?: string | null;
+            /** Last Confirmed By */
+            last_confirmed_by?: string | null;
+            /** Name */
+            name: string;
+            /** Organization Id */
+            organization_id: string | null;
+            pending_proposal?: components["schemas"]["GlossaryPendingProposalOut"] | null;
+            proposal: components["schemas"]["GlossaryTermVersionOut"] | null;
+            /** Related */
+            related?: components["schemas"]["GlossaryRelatedTermOut"][];
+            /** Review By */
+            review_by: string | null;
+            /** Stable Url */
+            stable_url: string | null;
+            /** State */
+            state: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by: string;
+        };
+        /**
+         * GlossaryTermProposalIn
+         * @description A new term. Every core field is required: name, meaning, logical type, classification,
+         *     PII and owner. Text is stored as plain text, exactly as checked here. ``related_term_ids``
+         *     (at most 20) must each be another approved term you can see.
+         */
+        GlossaryTermProposalIn: {
+            /** Allowed Values */
+            allowed_values?: string[];
+            /**
+             * Classification
+             * @enum {string}
+             */
+            classification: "public" | "internal" | "confidential" | "restricted";
+            /** Examples */
+            examples?: string[];
+            /** Format */
+            format?: string | null;
+            /**
+             * Logical Type
+             * @enum {string}
+             */
+            logical_type: "string" | "integer" | "number" | "boolean" | "date" | "timestamp" | "time" | "object" | "array";
+            /** Meaning */
+            meaning: string;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["GlossaryOwnerIn"];
+            /** Pii */
+            pii: boolean;
+            /** Related Term Ids */
+            related_term_ids?: string[];
+            /** Synonyms */
+            synonyms?: string[];
+            /** Unit */
+            unit?: string | null;
+        };
+        /**
+         * GlossaryTermUsageItemOut
+         * @description A contract that binds the term: its newest binding version, at most 20 older ones and
+         *     whether there are more.
+         */
+        GlossaryTermUsageItemOut: {
+            /**
+             * Contract Id
+             * Format: uuid
+             */
+            contract_id: string;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** More Versions */
+            more_versions: boolean;
+            /** Name */
+            name: string | null;
+            newest: components["schemas"]["GlossaryUsageVersionOut"];
+            /** Odcs Id */
+            odcs_id: string;
+            /** Older */
+            older: components["schemas"]["GlossaryUsageOlderVersionOut"][];
+        };
+        /**
+         * GlossaryTermUsagePageOut
+         * @description One page of the contracts you may read that bind the term. There is no total.
+         */
+        GlossaryTermUsagePageOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryTermUsageItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryTermVersionListItemOut
+         * @description One version in a term's version list. ``decision_reason`` is the rejection reason of a
+         *     rejected version (listed only for callers who may read proposals in the term's folder).
+         */
+        GlossaryTermVersionListItemOut: {
+            /** Allowed Values */
+            allowed_values: string[];
+            /** Change Type */
+            change_type: string;
+            /** Classification */
+            classification: string;
+            /** Classification Lowered */
+            classification_lowered: boolean;
+            /** Computed Change */
+            computed_change: string;
+            /** Content Sha256 */
+            content_sha256: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decision Reason */
+            decision_reason: string | null;
+            /** Examples */
+            examples: string[];
+            /** Format */
+            format: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Logical Type */
+            logical_type: string;
+            /** Major */
+            major: number;
+            /** Meaning */
+            meaning: string;
+            /** Minor */
+            minor: number;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["GlossaryOwnerOut"];
+            /** Pii */
+            pii: boolean;
+            /**
+             * Proposed At
+             * Format: date-time
+             */
+            proposed_at: string;
+            /** Proposed By */
+            proposed_by: string;
+            /** Reason Codes */
+            reason_codes: string[];
+            /** Related Term Ids */
+            related_term_ids: string[];
+            /** Self Approved */
+            self_approved: boolean;
+            /** Stable Url */
+            stable_url: string | null;
+            /** State */
+            state: string;
+            /** Synonyms */
+            synonyms: string[];
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+            /** Term State */
+            term_state: string;
+            /** Unit */
+            unit: string | null;
+            /** Version */
+            version: string;
+        };
+        /**
+         * GlossaryTermVersionListOut
+         * @description A page of a term's versions, newest first. There is no total or count.
+         */
+        GlossaryTermVersionListOut: {
+            /** Items */
+            items: components["schemas"]["GlossaryTermVersionListItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * GlossaryTermVersionOut
+         * @description One term version. ``stable_url`` is set for released (approved or superseded) versions.
+         */
+        GlossaryTermVersionOut: {
+            /** Allowed Values */
+            allowed_values: string[];
+            /** Change Type */
+            change_type: string;
+            /** Classification */
+            classification: string;
+            /** Classification Lowered */
+            classification_lowered: boolean;
+            /** Computed Change */
+            computed_change: string;
+            /** Content Sha256 */
+            content_sha256: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Examples */
+            examples: string[];
+            /** Format */
+            format: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Logical Type */
+            logical_type: string;
+            /** Major */
+            major: number;
+            /** Meaning */
+            meaning: string;
+            /** Minor */
+            minor: number;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["GlossaryOwnerOut"];
+            /** Pii */
+            pii: boolean;
+            /**
+             * Proposed At
+             * Format: date-time
+             */
+            proposed_at: string;
+            /** Proposed By */
+            proposed_by: string;
+            /** Reason Codes */
+            reason_codes: string[];
+            /** Related Term Ids */
+            related_term_ids: string[];
+            /** Self Approved */
+            self_approved: boolean;
+            /** Stable Url */
+            stable_url: string | null;
+            /** State */
+            state: string;
+            /** Synonyms */
+            synonyms: string[];
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+            /** Term State */
+            term_state: string;
+            /** Unit */
+            unit: string | null;
+            /** Version */
+            version: string;
+        };
+        /** GlossaryUsageOlderVersionOut */
+        GlossaryUsageOlderVersionOut: {
+            /** Majors */
+            majors: number[];
+            /** Semver */
+            semver: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /** GlossaryUsageVersionOut */
+        GlossaryUsageVersionOut: {
+            /** Columns */
+            columns: components["schemas"]["GlossaryBoundColumnOut"][];
+            /** Semver */
+            semver: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
         };
         /**
          * GraphTarget
@@ -4775,7 +7274,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "archived_ancestor" | "subfolders" | "contracts" | "templates" | "rule_sets" | "subscriber_cards" | "groups" | "service_accounts" | "entra_registrations";
+            kind: "archived_ancestor" | "subfolders" | "contracts" | "templates" | "rule_sets" | "subscriber_cards" | "glossary_terms" | "groups" | "service_accounts" | "entra_registrations";
         };
         /** IdentityFolderCreateIn */
         IdentityFolderCreateIn: {
@@ -4864,7 +7363,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "deleted_contracts" | "archived_subscriber_cards" | "unused_rule_sets";
+            kind: "deleted_contracts" | "archived_subscriber_cards" | "glossary_terms_withdrawn" | "glossary_abbreviations" | "unused_rule_sets";
         };
         /** IdentityGrantCreateIn */
         IdentityGrantCreateIn: {
@@ -5309,7 +7808,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "contract.version.published" | "contract.version.breaking_published" | "contract.latest.changed" | "contract.version.deprecated" | "contract.version.sunset_approaching" | "contract.version.unpublish_blocked" | "card.subscription.removed" | "generic";
+            event_type: "contract.version.published" | "contract.version.breaking_published" | "contract.latest.changed" | "contract.version.deprecated" | "contract.version.sunset_approaching" | "contract.version.unpublish_blocked" | "card.subscription.removed" | "glossary.term.breaking_approved" | "generic";
             /** Subject */
             subject?: string | null;
         };
@@ -5874,7 +8373,7 @@ export interface components {
          * Role
          * @enum {string}
          */
-        Role: "global_admin" | "global_reader" | "org_admin" | "org_reader" | "project_admin" | "project_editor" | "team_admin" | "team_editor" | "team_reader" | "policy_manager" | "consumer" | "notifier";
+        Role: "global_admin" | "global_reader" | "org_admin" | "org_reader" | "project_admin" | "project_editor" | "team_admin" | "team_editor" | "team_reader" | "policy_manager" | "data_steward" | "consumer" | "notifier";
         /** RuleDef */
         RuleDef: {
             /** Condition */
@@ -6444,6 +8943,36 @@ export interface components {
             source: ("mandatory" | "explicit" | "adhoc") | "native";
         };
         /**
+         * ValidationGlossaryBindingOut
+         * @description One column binding and the exact term version it resolved to (BIND-05).
+         *
+         *     ``pointer`` is the JSON Pointer of the binding's ``url``. Identifiers, a version and a state
+         *     only: never the term's meaning and never a column value.
+         */
+        ValidationGlossaryBindingOut: {
+            /** Major */
+            major: number;
+            /** Pointer */
+            pointer: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "approved" | "superseded" | "deprecated" | "proposed" | "not_found" | "unverifiable";
+            /** Term Id */
+            term_id: string;
+            /** Version */
+            version: string | null;
+        };
+        /**
+         * ValidationGlossaryOut
+         * @description Every glossary binding of the document, in document order.
+         */
+        ValidationGlossaryOut: {
+            /** Bindings */
+            bindings: components["schemas"]["ValidationGlossaryBindingOut"][];
+        };
+        /**
          * ValidationLinkCountsOut
          * @description How many contract links are published, not published yet, missing or unchecked.
          */
@@ -6540,6 +9069,7 @@ export interface components {
             principals: components["schemas"]["ValidationRefCountsOut"];
             servers: components["schemas"]["ValidationRefCountsOut"];
             teams: components["schemas"]["ValidationRefCountsOut"];
+            terms?: components["schemas"]["ValidationTermCountsOut"] | null;
         };
         /** ValidationReportOut */
         ValidationReportOut: {
@@ -6550,6 +9080,7 @@ export interface components {
             findings_total: number;
             /** Findings Truncated */
             findings_truncated: boolean;
+            glossary?: components["schemas"]["ValidationGlossaryOut"] | null;
             ref_facts?: components["schemas"]["ValidationRefFactsSummaryOut"] | null;
             /** Rule Sets */
             rule_sets: components["schemas"]["ValidationRuleSetCountsOut"][];
@@ -6632,6 +9163,24 @@ export interface components {
             blocking_count: number;
             /** Publishable */
             publishable: boolean;
+        };
+        /**
+         * ValidationTermCountsOut
+         * @description How many glossary bindings resolved to each term fact state (BIND-05).
+         */
+        ValidationTermCountsOut: {
+            /** Approved */
+            approved: number;
+            /** Deprecated */
+            deprecated: number;
+            /** Not Found */
+            not_found: number;
+            /** Proposed */
+            proposed: number;
+            /** Superseded */
+            superseded: number;
+            /** Unverifiable */
+            unverifiable: number;
         };
     };
     responses: never;
@@ -9328,6 +11877,91 @@ export interface operations {
             };
         };
     };
+    get_contract_glossary_updates_api_v1_contracts_contracts__contract_id__glossary_updates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contract_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractGlossaryUpdatesOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Contract not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     restore_contract_route_api_v1_contracts_contracts__contract_id__restore_post: {
         parameters: {
             query?: never;
@@ -10181,6 +12815,92 @@ export interface operations {
                 };
             };
             /** @description The body is not `{sunset_date: <date>, reason?}`, the sunset date is in the past (invalid-sunset-date), or a reason is required and missing (lifecycle-reason-required) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_contract_version_meanings_api_v1_contracts_contracts__contract_id__versions__ref__meanings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contract_id: string;
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractVersionMeaningsOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Contract not found or not visible, no such published version, or `ref` is neither `latest` nor a strict SemVer string */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11631,6 +14351,82 @@ export interface operations {
             };
         };
     };
+    list_glossary_updates_api_v1_contracts_glossary_updates_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractsGlossaryUpdatesPageOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     compliance_drift_api_v1_contracts_governance_drift_get: {
         parameters: {
             query: {
@@ -12725,6 +15521,3325 @@ export interface operations {
             };
             /** @description Too many requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_abbreviations_api_v1_glossary_abbreviations_get: {
+        parameters: {
+            query?: {
+                /** @description Keep the built-in rows and this Organization's rows only */
+                organization_id?: string | null;
+                /** @description Part of the abbreviation or of the word it stands for */
+                q?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryAbbreviationListOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid query, limit or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_candidates_api_v1_glossary_candidates_get: {
+        parameters: {
+            query?: {
+                state?: "open" | "dismissed" | "promoted" | "merged";
+                partition_folder_id?: string | null;
+                q?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidateListOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid state, limit, query or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_glossary_candidate_api_v1_glossary_candidates__candidate_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidateOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Candidate not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_glossary_candidate_api_v1_glossary_candidates__candidate_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryCandidateMeaningIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidateOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller sees the candidate but may not curate its Organization */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Candidate not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The candidate was dismissed, merged or promoted already, or the Organization folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    dismiss_glossary_candidate_api_v1_glossary_candidates__candidate_id__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryCandidateDismissIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidateOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller sees the candidate but may not curate its Organization */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Candidate not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The candidate was dismissed, merged or promoted already, or the Organization folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The reason is missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    merge_glossary_candidate_api_v1_glossary_candidates__candidate_id__merge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryCandidateMergeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidateOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller sees the candidate but may not curate its Organization */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Candidate not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The candidate was dismissed, merged or promoted already, or the Organization folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The target is this candidate, not open, of another Organization or not visible (candidate-merge-refused) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    promote_glossary_candidate_api_v1_glossary_candidates__candidate_id__promote_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryCandidatePromoteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidatePromoteOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller sees the candidate but may not curate its Organization or the target folder */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Candidate not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The candidate is not open, the folder is archived, or an approved term you can see in the folder chain already uses the name or a synonym */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, the owner is not a known user or group, or the folder is outside the candidate's Organization (candidate-target-refused) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_glossary_candidate_source_api_v1_glossary_folders__folder_id__candidate_sources_post: {
+        parameters: {
+            query?: {
+                /** @description true (the default) checks the file and stores nothing; false stores the columns, only when the check finds no errors */
+                dry_run?: boolean;
+            };
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": string;
+                "text/csv": string;
+            };
+        };
+        responses: {
+            /** @description Dry run: every row checked, nothing stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidateSourceOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryCandidateSourceOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller can read the folder but may not curate its glossary */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file is above the byte cap, or holds more columns or tables than the caps */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content-Type is not text/csv or application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file cannot be read (import-unreadable), or the real upload found row errors and stored nothing (import-invalid) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    import_glossary_terms_api_v1_glossary_folders__folder_id__imports_post: {
+        parameters: {
+            query?: {
+                /** @description true (the default) checks the file and writes nothing; false imports every row as a proposal, only when the check finds no errors */
+                dry_run?: boolean;
+            };
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": string;
+                "text/csv": string;
+            };
+        };
+        responses: {
+            /** @description Dry run: every row checked, nothing written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryImportOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryImportOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller can read the folder but may not curate its glossary */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file is above the byte cap, or holds more terms than the row cap */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content-Type is not text/csv or application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file cannot be read (import-unreadable), or the real import found row errors and imported nothing (import-invalid) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    propose_glossary_term_api_v1_glossary_folders__folder_id__terms_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryTermProposalIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder is archived, or an approved term you can see in the same folder chain already uses the name or a synonym */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is missing or invalid, or the owner is not a known user or group */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_my_glossary_proposals_api_v1_glossary_my_proposals_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryMyProposalsOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid limit or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_notices_api_v1_glossary_notices_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryNoticesOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid limit or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    dismiss_glossary_notice_api_v1_glossary_notices__version_id__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryNoticeDismissOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A read-only token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not a decided proposal of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_glossary_abbreviation_api_v1_glossary_organizations__organization_id__abbreviations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryAbbreviationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryAbbreviationOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller can read the folder but may not curate its glossary */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not an Organization folder, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The abbreviation is in the built-in list or the Organization's list already (abbreviation-exists), or the folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The abbreviation or the word it stands for is invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_glossary_abbreviation_api_v1_glossary_organizations__organization_id__abbreviations__abbreviation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+                abbreviation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller can read the folder but may not curate its glossary */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not an Organization folder, not visible to the caller, or no such abbreviation in its list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_overdue_api_v1_glossary_overdue_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryOverdueOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid limit or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_glossary_proposal_api_v1_glossary_proposals__version_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryProposalDetailOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Proposal not found, or the caller may not read proposals there */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    approve_glossary_proposal_api_v1_glossary_proposals__version_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GlossaryApproveIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not a data steward here, an access token instead of a sign-in, the caller's own proposal, or a lower classification without Global admin rights */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Proposal not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The proposal was already decided, the folder is archived, or an approved term in the same folder chain already uses the name or a synonym */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The review date is in the past, or the change type is lower than the change needs */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_glossary_proposal_impact_api_v1_glossary_proposals__version_id__impact_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryImpactPageOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Proposal not found, or the caller may not read proposals there */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The proposal was already decided or withdrawn */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reject_glossary_proposal_api_v1_glossary_proposals__version_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryRejectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not a data steward here, an access token instead of a sign-in, or the caller's own proposal */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Proposal not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The proposal was already decided, or the folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The reason is missing, empty or longer than 1000 characters */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    withdraw_glossary_proposal_api_v1_glossary_proposals__version_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may read the folder but not propose there, or the proposal is someone else's */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Proposal not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The proposal was already decided, or the folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_review_queue_api_v1_glossary_review_queue_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryReviewQueueOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid limit or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    glossary_review_queue_summary_api_v1_glossary_review_queue_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryReviewQueueSummaryOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    similar_glossary_terms_api_v1_glossary_similar_get: {
+        parameters: {
+            query: {
+                name: string;
+                folder_id: string;
+                exclude_term_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossarySimilarOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is missing or longer than 120 characters */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    glossary_term_matches_api_v1_glossary_term_matches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryTermMatchesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermMatchesOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many column names or bindings, a name that is empty, too long or not plain text, or a major outside 1 to 999999 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_terms_api_v1_glossary_terms_get: {
+        parameters: {
+            query?: {
+                /** @description Name, synonym, abbreviation or meaning */
+                q?: string | null;
+                /** @description First letter, or # for any other */
+                letter?: string | null;
+                state?: "proposed" | "approved" | "deprecated" | "rejected" | "withdrawn" | "any";
+                classification?: ("public" | "internal" | "confidential" | "restricted") | null;
+                pii?: boolean | null;
+                folder_id?: string | null;
+                owner_type?: ("user" | "local_group" | "entra_group") | null;
+                owner_id?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermListOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid query, filter, limit or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_glossary_term_api_v1_glossary_terms__term_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Term not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    check_glossary_change_api_v1_glossary_terms__term_id__change_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryTermChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryChangeCheckOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may read the term's folder but not propose there */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Term not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The term already has an open proposal, is deprecated or is not approved, or the folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is missing or invalid, or the content changes nothing */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (such as the authorization service) is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirm_glossary_term_api_v1_glossary_terms__term_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GlossaryConfirmIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A read-only token, or the caller sees the term but is not its owner, a data steward of its folder or a Global admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Term not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The term is not approved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The review date is not a date, or it is in the past */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deprecate_glossary_term_api_v1_glossary_terms__term_id__deprecate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GlossaryDeprecateIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may read the term's folder but not deprecate there */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Term not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The term is not approved or has an open proposal, or the folder is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The successor is not another approved term you can see */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_term_history_api_v1_glossary_terms__term_id__history_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermHistoryOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Term not found, or the caller may not read its proposals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid limit or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    propose_glossary_change_api_v1_glossary_terms__term_id__proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryTermChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may read the term's folder but not propose there */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Term not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The term already has an open proposal, is deprecated or is not approved, the folder is archived, or an approved term you can see in the same folder chain already uses the name or a synonym */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is missing or invalid, the content changes nothing, or the owner is not a known user or group */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_term_usage_api_v1_glossary_terms__term_id__usage_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermUsagePageOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Term not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid limit or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_glossary_term_versions_api_v1_glossary_terms__term_id__versions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermVersionListOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Term not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid limit or cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_glossary_term_version_api_v1_glossary_terms__term_id__versions__ref__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                term_id: string;
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryTermVersionOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Term or version not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization is temporarily unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20793,6 +26908,290 @@ export interface operations {
                 };
             };
             /** @description Authorization is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryPolicyOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may see the resource but not perform the operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization or the governance settings are temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryPolicyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryPolicyOut"];
+                };
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller can read the folder but may not set its switch */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The folder is archived (folder-archived), or a folder above requires a stronger level (glossary-policy-weaker) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization or the governance settings are temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    clear_glossary_policy_api_v1_validation_folders__folder_id__glossary_policy_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad request (for example an encoded slash or NUL in the path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, expired or invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller can read the folder but may not clear its switch */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Folder not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The folder is archived (folder-archived) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization or the governance settings are temporarily unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

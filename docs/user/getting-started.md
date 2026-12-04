@@ -159,5 +159,7 @@ The CLI names a contract by its ODCS id, such as `payments.orders`, and an optio
   is retired.
 - [API guide](api-guide.md): sign-in, addresses, errors, paging and versions for direct API calls.
 - [UI guide](ui-guide.md): every screen, by role.
+- [Find what a business term means](ui-guide.md#find-a-term): look up a term in the glossary, with
+  its meaning, data type and classification.
 - [Writing rules](writing-rules.md): for Policy Managers who write rule sets.
 - [HTTP API reference](reference/http-api.md): every route with its permission.

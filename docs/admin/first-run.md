@@ -10,7 +10,7 @@ first admin, create folders, users and grants, and give pipelines access.
   and every Secret, the bootstrap admin secret included. This page calls the values file
   `my-values.yaml`.
 - Point `kubectl` and Helm 3.8 or newer at your cluster.
-- Pick a release. The examples on this page install release `1.4.0`. Every release is listed on
+- Pick a release. The examples on this page install release `1.5.0`. Every release is listed on
   the [GitHub Releases page](https://github.com/rkisliak/contractum/releases). The chart version
   is the same as the release version.
 
@@ -22,7 +22,7 @@ The Secret names on this page are the defaults of the chart's `secrets.*` values
 1. Install the release from the chart registry:
 
    ```bash
-   helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.4.0 \
+   helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.5.0 \
      -n contractum -f my-values.yaml
    ```
 
@@ -125,7 +125,14 @@ The slug is part of the folder path and never changes. The display name can chan
 | Project | Global admin, Org admin |
 | Team | Global admin, Org admin, Project admin |
 
-Only a Global admin can archive a folder or delete an empty one.
+Only a Global admin can archive a folder or delete an empty one. A folder is empty when nothing
+live is left in it: no subfolders, contracts, templates, subscriber cards, glossary terms or
+mandatory rule sets. The **Delete folder** action in the folder menu names what still blocks it.
+Its confirmation lists what goes with the folder for good: deleted contracts, archived cards,
+unused rule sets, glossary terms that were rejected or withdrawn and never approved, and an
+Organization's glossary abbreviations. The abbreviations never block a delete.
+Auto-detected glossary candidates and uploaded candidate sources of the folder are removed with
+it too, and they never block a delete either.
 
 Through the API, call `POST /api/v1/identity/folders` with `parent_id`, `slug` and `display_name`.
 
@@ -222,20 +229,22 @@ there and below it. Only `global_admin` still applies, so a `global_reader` gran
 
 "Full contract access" means: read contracts and drafts, create and edit them, check them against
 the rule sets, publish, promote, deprecate, unpublish and republish versions, and delete contracts.
-Every role in the table can also open the folders where it applies.
+Every role in the table can also open the folders where it applies and read the approved glossary
+terms there. Editors and admins also read proposed terms, and propose new terms and changes.
 
 | Role | Granted at | What it allows | May grant |
 |------|------------|----------------|-----------|
 | `global_admin` | Root | Everything, everywhere: users, settings, every folder (archive and delete included), contract, template, rule set and subscriber card, and the audit log. | every role |
 | `global_reader` | Root | Read every contract and draft, and check them against the rule sets. Read every folder, published template, published rule set and subscriber card, and the audit log. Changes nothing. | nothing |
-| `org_admin` | Organization | Full contract access, and restore deleted contracts. Create and rename folders in its Organization, and block inheritance on its Team folders. Manage grants, local groups, service accounts and Entra registrations. Create and manage subscriber cards. Read published rule sets, the drift report and the audit log. | `org_reader`, `project_admin`, `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `consumer` |
+| `org_admin` | Organization | Full contract access, and restore deleted contracts. Create and rename folders in its Organization, and block inheritance on its Team folders. Manage grants, local groups, service accounts and Entra registrations. Create and manage subscriber cards. Read published rule sets, the drift report and the audit log. | `org_reader`, `project_admin`, `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `data_steward`, `consumer` |
 | `org_reader` | Organization | Read contracts and drafts, and check them against the rule sets. Read folders, published rule sets and subscriber cards. | nothing |
-| `project_admin` | Project | Full contract access. Create and rename folders in its Project, and block inheritance on its Team folders. Manage grants. Create and manage subscriber cards. Read published rule sets and the audit log. | `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `consumer` |
+| `project_admin` | Project | Full contract access. Create and rename folders in its Project, and block inheritance on its Team folders. Manage grants. Create and manage subscriber cards. Read published rule sets and the audit log. | `project_editor`, `team_admin`, `team_editor`, `team_reader`, `policy_manager`, `data_steward`, `consumer` |
 | `project_editor` | Project | Full contract access. Read published rule sets and subscriber cards. | nothing |
-| `team_admin` | Team | Full contract access. Rename the team. Manage grants. Create and manage subscriber cards. Read published rule sets and the audit log. | `team_editor`, `team_reader`, `policy_manager`, `consumer` |
+| `team_admin` | Team | Full contract access. Rename the team. Manage grants. Create and manage subscriber cards. Read published rule sets and the audit log. | `team_editor`, `team_reader`, `policy_manager`, `data_steward`, `consumer` |
 | `team_editor` | Team | Full contract access. Read published rule sets and subscriber cards. | nothing |
 | `team_reader` | Team | Read contracts and drafts, and check them against the rule sets. Read folders, published rule sets and subscriber cards. | nothing |
 | `policy_manager` | any level | Create, edit, publish, deprecate and make mandatory rule sets. Create, edit, publish and deprecate templates. Run dry runs and read the drift report. Read contract metadata and check contracts against the rule sets, but never read contract content. Read folders and subscriber cards. | nothing |
+| `data_steward` | any level | Read every contract and draft, and check them against the rule sets. Propose, approve, reject and deprecate glossary terms. Import terms and manage the abbreviation list. Review candidate terms (fix, merge, dismiss or promote them to proposals) and upload column lists as candidate sources. Read folders, published rule sets and subscriber cards. Cannot approve its own proposals. | nothing |
 | `consumer` | any level | Read folders, published contract versions and published rule sets. Read subscriber cards, create them and manage the ones it created. | nothing |
 
 **What a consumer cannot do.** A consumer sees only contracts that have a Latest version. It cannot

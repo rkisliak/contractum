@@ -149,3 +149,25 @@ def test_a_hostile_source_host_stays_one_escaped_attribute() -> None:
     assert "<&>\"'f" in source
     assert b"<&>" not in data
     assert len(_parse(data).findall("testsuite/properties/property")) == 7
+
+
+def test_junit_adds_the_meaning_to_a_failure_and_a_property_per_bound_column() -> None:
+    from support.reports import bound_report, meaning
+
+    report = bound_report(meaning("id"), meaning("amount", available=False), meaning("id"))
+    root = _parse(report_to_junit(report))
+    properties = {p.get("name"): p.get("value") for p in root.iter("property")}
+    assert properties == {
+        "contractum.meaning.id": "Customer ID v1.2: Who placed the order.",
+        "contractum.meaning.amount": "meaning not available",
+    }
+    failure = next(root.iter("failure"))
+    assert failure.get("message") == (
+        "1 of 4 values are null (should mean: Customer ID v1.2: Who placed the order.)"
+    )
+    assert "should mean: Customer ID v1.2" in (failure.text or "")
+
+
+def test_junit_without_meanings_has_no_meaning_properties() -> None:
+    root = _parse(report_to_junit(all_statuses()))
+    assert not [p for p in root.iter("property") if "meaning" in (p.get("name") or "")]

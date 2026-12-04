@@ -32,8 +32,11 @@ CONTRACTS_USAGE = {
     "contracts": 1,
     "templates": 2,
     "subscriber_cards": 3,
+    "glossary_terms": 8,
     "deleted_contracts": 4,
     "archived_subscriber_cards": 5,
+    "glossary_terms_withdrawn": 10,
+    "glossary_abbreviations": 12,
 }
 VALIDATION_USAGE = {"folder_id": str(FOLDER), "rule_sets": 6, "unused_rule_sets": 7}
 CONTRACTS_PURGED = {
@@ -43,6 +46,8 @@ CONTRACTS_PURGED = {
     "archived_subscriber_cards": 5,
     "card_subscriptions": 2,
     "origin_cleared": 1,
+    "glossary_terms_withdrawn": 10,
+    "glossary_abbreviations": 12,
 }
 VALIDATION_PURGED = {"folder_id": str(FOLDER), "rule_sets": 7, "rule_set_versions": 11}
 
@@ -77,9 +82,12 @@ async def test_counts_merge_both_answers_and_forward_the_callers_bearer(
         contracts=1,
         templates=2,
         subscriber_cards=3,
+        glossary_terms=8,
         rule_sets=6,
         deleted_contracts=4,
         archived_subscriber_cards=5,
+        glossary_terms_withdrawn=10,
+        glossary_abbreviations=12,
         unused_rule_sets=7,
     )
     for route in (c, v):
@@ -103,6 +111,8 @@ async def test_purge_posts_to_both_services_with_the_callers_bearer(
         archived_subscriber_cards=5,
         card_subscriptions=2,
         origin_cleared=1,
+        glossary_terms_withdrawn=10,
+        glossary_abbreviations=12,
         rule_sets=7,
         rule_set_versions=11,
     )
@@ -171,6 +181,36 @@ async def test_any_doubt_on_either_service_is_503_service_unavailable(
     assert caught.value.status == 503
     assert caught.value.slug == "service-unavailable"
     assert TOKEN not in str(caught.value.detail)
+
+
+@pytest.mark.parametrize("key", [key for key in CONTRACTS_USAGE if key != "folder_id"])
+async def test_a_contracts_usage_answer_without_any_one_key_is_503_never_zero(
+    port: tuple[HttpFolderUsage, respx.MockRouter], key: str
+) -> None:
+    """An older contracts service (no glossary keys yet) makes a delete 503, never "no terms"."""
+    usage, router = port
+    c, _v = _usage_routes(router)
+    c.respond(200, json={k: v for k, v in CONTRACTS_USAGE.items() if k != key})
+    with pytest.raises(ProblemError) as caught:
+        await usage.counts(FOLDER, TOKEN)
+    assert caught.value.status == 503
+    assert caught.value.slug == "service-unavailable"
+
+
+@pytest.mark.parametrize("key", [key for key in CONTRACTS_PURGED if key != "folder_id"])
+async def test_a_contracts_purge_answer_without_any_one_key_is_503(
+    port: tuple[HttpFolderUsage, respx.MockRouter], key: str
+) -> None:
+    usage, router = port
+    router.post(CONTRACTS + CONTRACTS_PURGE_PATH.format(folder_id=FOLDER)).respond(
+        json={k: v for k, v in CONTRACTS_PURGED.items() if k != key}
+    )
+    router.post(VALIDATION + VALIDATION_PURGE_PATH.format(folder_id=FOLDER)).respond(
+        json=VALIDATION_PURGED
+    )
+    with pytest.raises(ProblemError) as caught:
+        await usage.purge(FOLDER, TOKEN)
+    assert caught.value.status == 503
 
 
 @pytest.mark.parametrize("service", ["contracts", "validation"])

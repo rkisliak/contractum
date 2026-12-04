@@ -11,3 +11,5 @@ export type { SelectFieldProps, SelectOption } from "./SelectField";
 export { TextareaField } from "./TextareaField";
 export type { TextareaFieldProps } from "./TextareaField";
 export { NAME_RULE_MESSAGE, nameRuleError } from "./nameRule";
+export { TokenChips, TokenListField } from "./TokenListField";
+export type { TokenChip, TokenListFieldProps } from "./TokenListField";

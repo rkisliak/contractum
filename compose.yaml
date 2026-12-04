@@ -160,7 +160,7 @@ services:
   # Compose-only mail catcher (SC5): the mail service sends here, the e2e runner reads it over
   # HTTP. Backend network only, no published port, no gateway route.
   mailpit:
-    image: axllent/mailpit:v1.34.0
+    image: axllent/mailpit:v1.34.1
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]

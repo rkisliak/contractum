@@ -90,6 +90,7 @@ class FakeColumn:
     data_type: dict[str, Any]
     describe_type: str
     nullable: bool = True
+    comment: str = ""
 
 
 # Doc-derived SHOW COLUMNS data_type objects of the four kinds the tests use.
@@ -307,11 +308,25 @@ class FakeSnowflakeCursor:
             ]
             rows = [_table_row(table) for table in tables]
             return SHOW_TABLES_FIELDS, _padded(rows, account.show_rows, SHOW_TABLES_FIELDS)
+        if template_id == "sf.catalog":
+            return SHOW_COLUMNS_FIELDS, self._catalog_rows(tree)
         table = self._table_named(tree.find(sqlglot.exp.Table))
         if template_id == "sf.columns":
             rows = [_column_row(table, column) for column in table.columns]
             return SHOW_COLUMNS_FIELDS, _padded(rows, account.show_rows, SHOW_COLUMNS_FIELDS)
         return DESCRIBE_FIELDS, [_describe_row(column) for column in table.columns]
+
+    def _catalog_rows(self, tree: Any) -> list[tuple[Any, ...]]:
+        """``SHOW COLUMNS IN SCHEMA`` or ``IN DATABASE``: every column of the tables in scope."""
+        account = self._conn.account
+        scope = tree.args["scope"]
+        if tree.args.get("scope_kind") == "DATABASE":
+            tables = [table for table in account.tables if table.database == scope.name]
+        else:
+            wanted = (scope.db, scope.name)
+            tables = [table for table in account.tables if (table.database, table.schema) == wanted]
+        rows = [_column_row(table, column) for table in tables for column in table.columns]
+        return _padded(rows, account.show_rows, SHOW_COLUMNS_FIELDS)
 
     def _table_named(self, node: Any) -> FakeTable:
         wanted = (node.catalog, node.db, node.name)
@@ -344,6 +359,8 @@ def _template_of(text: str) -> str:
     tree = sqlglot.parse_one(text, read=DIALECT)
     root = type(tree).__name__
     if root == "Show":
+        if str(tree.this).upper() == "COLUMNS" and tree.args.get("scope_kind") != "TABLE":
+            return "sf.catalog"
         return {"TABLES": "sf.tables", "COLUMNS": "sf.columns"}[str(tree.this).upper()]
     return {"Describe": "sf.describe", "Select": "sf.sample"}[root]
 
@@ -389,7 +406,7 @@ def _column_row(table: FakeTable, column: FakeColumn) -> tuple[Any, ...]:
         "",
         "COLUMN",
         "",
-        "",
+        column.comment,
         table.database,
         "",
     )

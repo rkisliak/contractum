@@ -58,7 +58,7 @@ def test_every_identity_route_declares_a_policy_and_only_documented_routes_are_p
         module="identity",
         allowed_non_api=ALLOWED_NON_API,
         allowed_public=ALLOWED_PUBLIC,
-        min_routes=102,
+        min_routes=106,
         known_permissions=frozenset(PERMISSIONS),
     )
 
@@ -82,6 +82,9 @@ def test_the_public_route_set_is_exactly_the_seven_documented_routes(tmp_path: P
     assert ("POST", "/internal/v1/authz/principal") in seen
     assert ("POST", "/internal/v1/authz/grantees") in seen
     assert ("POST", "/internal/v1/authz/members/check") in seen
+    assert ("POST", "/internal/v1/authz/principals/resolve") in seen
+    assert ("POST", "/internal/v1/authz/principals/lookup") in seen
+    assert ("POST", "/internal/v1/authz/principals/known") in seen
     assert ("POST", "/api/v1/identity/auth/password") in seen
     assert ("GET", "/api/v1/identity/me") in seen
     assert ("GET", "/api/v1/identity/me/capabilities") in seen

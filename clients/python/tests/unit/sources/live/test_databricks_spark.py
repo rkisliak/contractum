@@ -30,6 +30,7 @@ require_driver("databricks.sql")
 require_driver("sqlglot")
 
 from support.live_databricks import (  # noqa: E402
+    FakeColumn,
     FakeSparkSession,
     FakeSparkTable,
     FakeTable,
@@ -625,3 +626,46 @@ def test_a_collect_that_returns_after_an_interrupt_is_still_a_cancel(
 
     assert raised.value.code == "timeout"
     assert session.interrupts
+
+
+# --- catalog export -----------------------------------------------------------------------------
+
+
+def test_the_spark_catalog_export_reads_schema_fields_and_comments_with_no_sql(
+    runtime: Callable[..., FakeSparkSession],
+) -> None:
+    commented = (
+        FakeColumn("id", {"name": "bigint"}, "bigint", "long", pa.int64(), False, "Order key"),
+        FakeColumn(
+            "amount",
+            {"name": "decimal", "precision": 12, "scale": 2},
+            "decimal(12,2)",
+            "decimal(12,2)",
+            pa.decimal128(12, 2),
+        ),
+    )
+    session = runtime(
+        FakeTable("main", "sales", "orders", commented),
+        FakeTable("main", "sales", "=cmd|'/c calc'!A1", commented),
+    )
+    source = _open()
+
+    columns = source.catalog(None)
+
+    assert [(c.table, c.name, c.type, c.nullable, c.comment) for c in columns] == [
+        ("=cmd|'/c calc'!A1", "id", "bigint", False, "Order key"),
+        ("=cmd|'/c calc'!A1", "amount", "decimal(12,2)", True, None),
+        ("orders", "id", "bigint", False, "Order key"),
+        ("orders", "amount", "decimal(12,2)", True, None),
+    ]
+    assert session.statements == []
+    assert session.collected == []
+
+
+def test_a_spark_catalog_export_needs_a_schema(runtime: Callable[..., FakeSparkSession]) -> None:
+    runtime(_ORDERS)
+    source = _open("databricks:///main")
+
+    with pytest.raises(UsageError) as caught:
+        source.catalog(None)
+    assert "--schema" in (caught.value.hint or "")

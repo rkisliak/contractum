@@ -1,0 +1,94 @@
+# Orders contract with columns bound to glossary terms, as the contract field picker writes them.
+# Each bound column is the picker property of one row of tests/golden/picker_columns.json.
+# The glossary host is contractum.example.invalid: it never resolves, so a tool that fetched
+# a glossary link would fail instead of reaching a real host.
+kind: DataContract
+id: urn:datacontract:payments:orders-bound
+apiVersion: v3.2.0
+name: Payments Orders (bound columns)
+version: 1.0.0
+status: draft
+domain: payments
+description:
+  purpose: Records orders, with columns bound to glossary terms.
+schema:
+- name: orders
+  physicalType: table
+  properties:
+  - name: order_id
+    logicalType: string
+    required: true
+    authoritativeDefinitions:
+    - type: implementation
+      url: https://contractum.example.invalid/api/v1/contracts/contracts/0198d001-0000-7000-8000-0000000000aa
+      description: The upstream orders contract
+  - name: placed_at
+    logicalType: timestamp
+  - name: parcel_size
+    logicalType: string
+    description: The size band of a shipped parcel, measured on its longest side.
+    classification: internal
+    examples:
+    - M
+    enum:
+    - value: S
+    - value: M
+    - value: L
+    customProperties:
+    - property: unit
+      value: cm
+      vendor: contractum
+    authoritativeDefinitions:
+    - type: glossary
+      url: https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000001/versions/1
+      description: Parcel Size
+  - name: order_date
+    logicalType: date
+    description: The calendar day an order was placed.
+    classification: public
+    authoritativeDefinitions:
+    - type: glossary
+      url: https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000004/versions/1
+      description: Order Date
+  - name: customer
+    logicalType: object
+    properties:
+    - name: customer_id
+      logicalType: string
+      description: The stable identifier of a customer across every channel.
+      classification: internal
+      examples:
+      - C-1001
+      synonyms:
+      - synonym: client id
+      - synonym: cust id
+      authoritativeDefinitions:
+      - type: glossary
+        url: https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000003/versions/2
+        description: Customer ID
+    - name: customer_email
+      logicalType: string
+      logicalTypeOptions:
+        format: email
+      description: The email address a customer receives order mail at.
+      classification: confidential
+      examples:
+      - jane.doe@example.com
+      authoritativeDefinitions:
+      - type: glossary
+        url: https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000002/versions/3
+        description: Customer Email
+  - name: gift_options
+    logicalType: array
+    items:
+      name: gift_option
+      logicalType: object
+      properties:
+      - name: gift_wrapped
+        logicalType: boolean
+        description: Whether the order ships gift wrapped.
+        classification: public
+        authoritativeDefinitions:
+        - type: glossary
+          url: https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000005/versions/1
+          description: Gift Wrapped

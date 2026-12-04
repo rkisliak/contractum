@@ -25,17 +25,27 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Protocol
 
+import structlog
 from dc_core.problems import ProblemError
 from dc_core.uow import UnitOfWork
-from dc_odcs import ParsedContract, extract_search_fields
+from dc_odcs import (
+    ParsedContract,
+    TooManyLinks,
+    extract_search_fields,
+    is_opted_out,
+    iter_properties,
+    too_many_links,
+)
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dc_contracts.attachments import attachments_for_gate
 from dc_contracts.compat import baseline_and_floor, baseline_key
 from dc_contracts.drafts import draft_snapshot, get_draft, lock_draft, odcs_id_mismatch
+from dc_contracts.glossary.facts import TermFacts, recheck_term_facts, within_budget
+from dc_contracts.glossary.usage import index_term_bindings
 from dc_contracts.http_cache import etag_for_draft, require_if_match
-from dc_contracts.ingest import parse_upload
+from dc_contracts.ingest import parse_upload, rejection_to_problem
 from dc_contracts.lifecycle import (
     BumpKind,
     SemverParts,
@@ -59,7 +69,12 @@ from dc_contracts.references import (
     index_references,
 )
 from dc_contracts.settings import ContractsSettings
-from dc_contracts.validation_client import FailClosedGate, GateContext, GateResult
+from dc_contracts.validation_client import (
+    FailClosedGate,
+    GateContext,
+    GateResult,
+    glossary_facts_too_large,
+)
 
 
 class PublishGate(Protocol):
@@ -92,6 +107,9 @@ class PassThroughPublishGate:
 
 
 _DEFAULT_GATE = FailClosedGate()
+
+
+_log = structlog.get_logger("dc_contracts.versions")
 
 
 def get_publish_gate(state: Any) -> PublishGate:
@@ -420,6 +438,28 @@ class PublishResult:
     status: VersionStatus
 
 
+async def _resolve_terms(ctx: GateContext, session: AsyncSession) -> TermFacts | None:
+    """The publish gate's term facts: strict, so a lookup failure never becomes a pass."""
+    if ctx.term_resolver is None:
+        return None
+    try:
+        facts = await ctx.term_resolver(session)
+    except TooManyLinks as exc:
+        raise rejection_to_problem(too_many_links(exc)) from exc
+    except Exception as exc:
+        _log.warning("term_facts_unavailable", error=type(exc).__name__)
+        raise ProblemError(
+            503,
+            "glossary-unavailable",
+            "Service Unavailable",
+            "The glossary terms this document binds could not be checked; the contract was not "
+            "published. Retry later.",
+        ) from exc
+    if not within_budget(facts.facts, facts.keys):
+        raise glossary_facts_too_large()
+    return facts
+
+
 async def publish_draft(
     uow: UnitOfWork,
     contract_id: uuid.UUID,
@@ -454,6 +494,7 @@ async def publish_draft(
     parsed: ParsedContract | None = None
     verdict: GateResult | None = None
     link_facts: LinkFacts | None = None
+    term_facts: TermFacts | None = None
     if row.state == "draft":
         # (b) cheap early If-Match, (c) the gate on exactly these bytes, before any lock.
         require_if_match(if_match, etag_for_draft(row.revision))
@@ -465,6 +506,10 @@ async def publish_draft(
         # D-153: the caller's view of the document's contract links, read in the same block.
         link_facts = await ctx.link_resolver(session) if ctx.link_resolver is not None else None
         ref_facts = link_facts.facts if link_facts is not None else None
+        # BIND-02, BIND-03: the bound glossary terms, resolved strictly in the same block. A
+        # failing lookup is a 503 and facts over the wire budget a 422, both before any lock: a
+        # publish never runs on unverifiable bindings.
+        term_facts = await _resolve_terms(ctx, session)
         ctx = dataclasses.replace(
             ctx,
             attachments=attachments,
@@ -472,6 +517,8 @@ async def publish_draft(
             baseline=baseline,
             stable_major_floor=baseline.floor if baseline is not None else None,
             ref_facts=ref_facts,
+            term_facts=term_facts.facts if term_facts is not None else None,
+            term_keys=term_facts.keys if term_facts is not None else None,
         )
         # WR-04: end the read-only transaction so no pooled connection sits idle in transaction
         # across the remote call (up to the publish timeout). The locked section begins again.
@@ -542,6 +589,23 @@ async def publish_draft(
             "A contract this document links to changed while the contract was being validated; "
             "retry.",
         )
+    # (g4) BIND-03: the bound glossary terms must still resolve to what validation judged. The
+    # term rows are locked FOR SHARE in id order, which waits for an approve or deprecate holding
+    # them FOR UPDATE; the facts are then recomputed and any (state, version) difference retries,
+    # as does a term approved meanwhile for one of the document's column names.
+    if term_facts is not None and not await recheck_term_facts(
+        session, term_facts, document=parsed.document
+    ):
+        raise ProblemError(
+            409,
+            "glossary-changed",
+            "Conflict",
+            "A glossary term this document binds changed while the contract was being validated; "
+            "retry.",
+        )
+    # (g5) BIND-05, IMPC-01: the where-used index, with the versions locked at (g4).
+    if term_facts is not None:
+        await index_term_bindings(session, contract, draft, term_facts, actor=uow.actor.id)
 
     # (h) the draft becomes the version, in place.
     before = version_snapshot(draft)
@@ -584,6 +648,10 @@ async def publish_draft(
             # D-163: which version each of them pins, so the consumer can diff each pinned version
             # against this one off the publish path (identifiers only; a redelivery plans the same).
             "notify_pins": await pins_for_contract(session, contract.id),
+            # MAND-04: how many columns the author marked intentionally not bound (a count only).
+            "glossary_optouts": sum(
+                1 for _pointer, prop in iter_properties(parsed.document) if is_opted_out(prop)
+            ),
         },
         scope_path=contract.ancestor_ids,
         aggregate_version=draft.version_no,

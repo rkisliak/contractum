@@ -207,7 +207,7 @@ Where in the code: `shared/dc-rules/src/dc_rules/checks.py`,
 
 ### Which rule sets ship with the platform?
 
-Four rule sets ship with the platform. They have `platform` scope, and no folder holds them. No
+Five rule sets ship with the platform. They have `platform` scope, and no folder holds them. No
 permission can exist on them, and every authoring route answers 404 for them. Their rules change
 only through a new database migration. At Root, a caller with `ruleset:mandate` can still enforce a
 version early, move its `enforce_at` date or pause the whole set. See
@@ -219,6 +219,7 @@ version early, move its `enforce_at` date or pause the whole set. See
 | `odcs-consistency` (`cel-2`) | `logical-physical-coherent`, `partition-key-position`, `pii-needs-classification`, `pii-needs-retention` (warnings); `primary-key-required-unique`, `quality-element-resolves`, `relationship-target-resolves`, `sla-element-resolves` (errors) | Mandatory, starts in **warn** for `DC_MANDATORY_WARN_DAYS` |
 | `odcs-references` (`cel-2`) | `linked-contract-published`, `server-reference-exists` (errors); `team-exists`, `team-member-exists` (warnings) | Mandatory, starts in **warn** |
 | `odcs-publication` (`cel-2`) | Version 1: `published-status-active` (warning): at publish, the document's ODCS `status` is `active`. Version 2 adds `released-status-active` (error): a released version (no prerelease part) needs `status: active`; `published-status-active` then judges only prerelease (Preview) publishes | Mandatory; each version starts in **warn**. After version 2 is enforced, a released version without `status: active` is blocked |
+| `odcs-glossary` (`cel-2`) | `term-binding-resolves` (error): every binding resolves to a term version. `bound-column-conforms` (error): a column bound to a released term version restates its `logicalType`, format, unit and allowed values. Its classification is not weaker. `term-binding-current` (warning): deprecated term or older major. `term-binding-proposed` (warning): never-approved term. Each of the four has an `-items` twin for bindings on array `items`. All read `refs.terms`; `unverifiable` never fails | Mandatory, starts in **warn** (migration 0011) |
 
 Every run also checks the official ODCS JSON Schema first (the `structural` part of the report).
 A schema violation always makes a contract unpublishable.
@@ -254,12 +255,13 @@ ancestors**. A rule set in a sibling branch, or below the contract's folder, is 
 
 ## How do mandatory rule sets flow down the tree?
 
-![Mandatory inheritance: the four platform sets apply to every contract, a set made mandatory at the Organization applies to both Projects and all Teams, a set at Project A applies only under Project A with version 1 enforced and version 2 in warn, Project B does not see it, and Team A2 adds an attached set](../../images/diagrams/04-validation-and-rules-4.png)
+![Mandatory inheritance: the five platform sets apply to every contract, a set made mandatory at the Organization applies to both Projects and all Teams, a set at Project A applies only under Project A with version 1 enforced and version 2 in warn, Project B does not see it, and Team A2 adds an attached set](../../images/diagrams/04-validation-and-rules-4.png)
 
 The picture shows one Root, one Organization, two Projects and three Teams.
 
 1. **Platform sets apply everywhere.** `odcs-structural` is enforced for every folder.
-   `odcs-consistency`, `odcs-references` and `odcs-publication` are in warn grace.
+   `odcs-consistency`, `odcs-references`, `odcs-publication` and `odcs-glossary` are in warn
+   grace.
 2. **A mandatory set at the Organization** (`org-naming`, enforced) applies to every Project and
    Team below it.
 3. **A mandatory set at Project A** (`pii-policy`) has version 1 enforced and version 2 in warn.
@@ -438,7 +440,7 @@ adds four kinds of semantic checks.
 
 On publish, contracts sends the previous published version as the `baseline`, and the highest
 stable major version published so far as `stable_major_floor`. Validation compares the two
-documents with the classifier in `dc_odcs.diff` (`classifier_version` `odcs-compat-1`):
+documents with the classifier in `dc_odcs.diff` (`classifier_version` `odcs-compat-2`):
 
 1. **Normalize.** Lists such as `schema[]` and `properties[]` are keyed by `name`, so reordering
    is not a change.
@@ -496,15 +498,40 @@ appear.
 - `previous`: the baseline document (or `null`);
 - `changes`: the full classified change list;
 - `refs`: **reference facts** that validation builds once per run, before any rule runs. `refs`
-  holds five maps:
+  holds six maps:
   - `elements` and `servers`, resolved inside the document;
   - `contracts`, the link facts that `contracts` sends;
   - `principals` and `teams`, asked of `identity` with the caller's token and cached for
-    `DC_PRINCIPAL_CACHE_TTL_S` (45 s).
+    `DC_PRINCIPAL_CACHE_TTL_S` (45 s);
+  - `terms`, the glossary term facts that `contracts` sends (see below).
 
    Each value is `found`, `not_found` or `unverifiable`.
-  **Only `not_found` can fail a rule.** At most `DC_MAX_REFS_PER_KIND` (200) are resolved per kind;
-  the rest are `unverifiable`.
+  **Only `not_found` can fail a rule.** At most `DC_MAX_REFS_PER_KIND` (200) elements, servers
+  and principals are resolved per kind; the rest are `unverifiable`. Every link of the document is
+  a key of `refs.contracts`. Contracts sends facts for the first 200 links only, and each link
+  without a fact is `unverifiable`. No link is left out, so a rule over the links never passes
+  on a shortened list.
+
+**Glossary term facts.** `contracts` resolves every column binding of the document before the
+run and sends `term_facts` in the run request. Validation never calls `contracts`.
+
+- The resolution is structural. A term counts only when its folder is the contract's folder or a
+  folder above it. It never depends on the caller, so two publishers get the same facts. A term
+  anywhere else is `not_found`, the same as an unknown id.
+- The states are `approved`, `superseded`, `deprecated`, `proposed` and `not_found`. A resolved
+  fact names the exact version (`"M.m"`) and the spec fields a rule compares: logical type,
+  format, unit, classification, PII and allowed values. Never the meaning, examples or synonyms.
+- The wire key is canonical, `"<term uuid>/<major>"`. Validation maps every binding URL of the
+  document, on any host, to its key. `refs.terms` is keyed by the URL as written. A binding
+  without a fact is `unverifiable`, which never fails a rule.
+- `contracts` sends the facts, together with the matching keys of the glossary switch
+  (`term_keys`, see below), only when their JSON is at most `dc_odcs.TERM_WIRE_MAX_BYTES`
+  (2 MiB). Over it, a save sends none (every binding is `unverifiable`), and a publish is refused.
+  `run_body_cap` adds the same budget plus 64 KiB, which `tests/repo/test_term_wire_caps_coupling.py`
+  proves.
+- At save, a failing lookup sends no facts. The report's `glossary` section lists each binding
+  with the version and state it resolved to, and `ref_facts.terms` counts them.
+- The batch dry run and drift pages send no term facts, so their bindings are `unverifiable`.
 
 `cel-2` rules also read `ctx.operation`. The value is `"publish"` in the publish gate and in the
 batch dry-run and drift evaluations, which judge stored versions as the gate would. The value is
@@ -517,6 +544,55 @@ prerelease one gets the warning `published-status-active`.
 
 The seeded sets `odcs-consistency` (cross-field: keys, PII, type coherence, element references)
 and `odcs-references` (links, teams, members, servers) use these bindings.
+
+The seeded set `odcs-glossary` reads `refs.terms`. Each check ships as two rules with the same
+condition, because one JSONPath cannot select both places a binding can sit:
+
+- `$.schema[*]..properties[?@.authoritativeDefinitions]` selects the columns that carry
+  definitions, at any depth.
+- `$.schema[*]..[?@.items.authoritativeDefinitions].items` selects the array `items` nodes that
+  carry definitions, at any depth. These rules have the suffix `-items`.
+
+The engine converts `refs` once per rule, not once per column. 1,000 bound columns take about
+0.15 s per rule, and the filters skip the work for unbound columns. Its ROOT pause is independent of the per-folder glossary switch: pausing the set does not change a folder's switch, and the switch does not pause
+the set.
+
+### How does the glossary binding switch work?
+
+A folder's glossary binding switch makes binding columns to glossary terms mandatory. The switch
+stands apart from the rules: validation stores it, resolves it and reports it with its own
+`native` findings.
+
+- **Table.** `glossary_policy` (migration 0012) holds one row per folder that set it: the mode
+  (`matching` or `every`), `matching_enforce_at`, `every_enforce_at`, `grace_days`, a revision and
+  the audit columns. The routes are `GET`, `PUT` and `DELETE`
+  `/api/v1/validation/folders/{folder_id}/glossary-policy`. Writing needs `glossary:mandate`.
+  Each write takes a transaction advisory lock on the folder and records one
+  `glossary_policy.set` or `glossary_policy.cleared` event.
+- **Resolver.** `glossary_policy.resolve_glossary_policy(rows, now)` is pure, like
+  `resolve_mandatory`. It reads the rows of the folder and its ancestors from the PDP decision.
+  `matching` is active when any row is set, `every` when any row is `every`. Per level, the
+  earliest `enforce_at` decides, and its row gives the grace for new matches. A lower folder can
+  only add a level; a weaker `PUT` is 409 `glossary-policy-weaker`.
+- **Matching facts.** Validation never reads the glossary. Instead, `contracts` sends `term_keys`.
+  These are the document's own column keys (`dc_odcs.column_match_keys`) that equal the name or
+  synonym key of an approved term in the chain. Each carries `since`, the time an approved version
+  first had the key (`glossary_term_key.approved_since`). Abbreviations and close spellings never match. A
+  reserved name (`id`, `name`, `status`, `code`) only counts as `"<object> <name>"`, with the
+  object's name singularised like the last word of any key (`orders` gives `order id`).
+- **Findings.** `glossary.glossary_findings` adds `glossary-binding-suggested` (no switch),
+  `glossary-binding-required`, `glossary-binding-proposed` and `glossary-binding-optout`. A
+  required finding blocks once a level that asks for it is enforced and, for a match, once
+  `since + grace_days` has passed. Before that, the finding has `mode: warn` and the time it
+  blocks. A
+  binding to a proposed term blocks under an enforced switch. Non-blocking ones are listed after
+  the rule findings, so they never push a rule finding past the cap.
+- **Opt-out.** A column whose `customProperties` hold
+  `{property: glossaryBinding, value: intentionallyUnbound}` gets the info finding instead. The
+  publish event counts these columns (`glossary_optouts`).
+- **Independence.** The switch and the `odcs-glossary` rule set do not affect each other. The
+  ROOT pause and reschedule of the set never touch a switch, and a switch never pauses the set.
+  The folder purge deletes the folder's row.
 
 ### How are two versions compared on demand?
 
@@ -600,6 +676,8 @@ All errors use RFC 9457 problem details. The `type` ends with the slug.
 | 415 | `unsupported-media-type` | Not `application/yaml` or `application/json`. | Fix the `Content-Type`. |
 | 422 | `malformed-document` | Not valid YAML or JSON. | Fix the syntax. |
 | 422 | `unsupported-odcs-version` | `apiVersion` is not a supported ODCS version. | Use a supported version. |
+| 422 | `too-many-links` | More than 1000 contract links or 1000 glossary bindings. | Remove links or split the contract. |
+| 409 | `glossary-policy-weaker` | A folder asked for a weaker glossary binding level than a folder above it. | Ask for the same or a stronger level, or change the folder above. |
 | 422 | `validation-error` | The body does not have the expected shape. | Read the JSON Pointers in the problem. |
 | 422 | `rule-invalid` | Rule-set publish refused: compile, size or scale problems. | Read the `check` report and fix the rules. |
 | 422 | `ruleset-fixtures-failed` | Rule-set publish refused: only fixture problems. | Fix the fixtures or the condition. |

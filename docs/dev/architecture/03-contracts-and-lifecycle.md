@@ -2,7 +2,7 @@
 
 This page explains how the `contracts` service stores data contracts, moves them through their
 lifecycle and tells consuming teams about changes. Read it before you change ingest, publishing,
-fetching, templates or subscriber cards.
+fetching, templates, the business glossary or subscriber cards.
 
 The service stores ODCS documents in folders of any kind and keeps every version exactly as the
 author sent it. A contract moves from editable **drafts** to immutable **published versions**. One
@@ -13,9 +13,9 @@ team depends on, and the service warns those teams by webhook or email when the 
 
 ![Publish flow in nine numbered steps: the policy and If-Match check, unlocked reads, the validation run with the caller's token, the locks, the re-checks, the write with the rule pins, the version and outbox row in one transaction, the 201 answer, then the relay to NATS, audit and the notice consumer; the refusals of steps 3 and 5 publish nothing](../../images/diagrams/03-contracts-and-lifecycle-5.png)
 
-Every route on this page starts with the service prefix `/api/v1/contracts`. For example, a
-contract is at `/api/v1/contracts/contracts/{contract_id}`. The tables on this page leave out the
-prefix.
+Every route on this page starts with the service prefix `/api/v1/contracts`, except the business
+glossary, which has its own prefix. For example, a contract is at
+`/api/v1/contracts/contracts/{contract_id}`. The tables on this page leave out the prefix.
 
 Related pages:
 
@@ -53,6 +53,11 @@ and the ETag stays stable for the life of a version:
   other format with `Accept` (YAML ↔ JSON) does the service convert them. A conversion is not
   byte-faithful and gets its own ETag (`"<sha>-json"` or `"<sha>-yaml"`).
 - The service never writes its own metadata into the document.
+- The glossary picker in the draft editor never asks the server to rewrite a document either.
+  Inserting a term's column or linking a column to a term is one text edit made in the browser
+  (`ui/src/features/glossary/picker/columnEdit.ts`). The edit adds text at one place, leaves every
+  other byte as it was, and is refused with a reason when it cannot be made safely, for example in
+  a flow-style YAML list.
 
 ### Why does the lifecycle state live outside the document?
 
@@ -103,10 +108,13 @@ Step by step:
    - non-string keys;
    - any non-JSON type.
    The problem carries a JSON Pointer to the bad node.
-8. **The `apiVersion` / `kind` / `id` gate.**
+8. **The `apiVersion` / `kind` / `id` gate, then the link cap.**
    - `apiVersion` must be a supported version (**422 `unsupported-odcs-version`**).
    - `kind` must be `DataContract`, and `id` must be a non-empty string of at most 255
      characters (**422 `validation-error`**).
+   - The document may hold at most 1000 contract links, counted as written
+     (**422 `too-many-links`**). The link extractor never returns a shortened list, so a link
+     past the cap cannot slip past the reference index or the delete guard.
    Only steps 2 to 8 can block a create or a save.
 9. **Structural report (advisory).** `dc_odcs.validate.validate_structure` checks the document
    against the **vendored** ODCS JSON Schema for its *own* `apiVersion`. The schemas are
@@ -244,7 +252,11 @@ break the invariants:
 
 1. the `contract` row (`FOR NO KEY UPDATE`; `FOR UPDATE` for delete and restore);
 2. the version or draft rows;
-3. any linked contracts (`FOR KEY SHARE`, sorted by id).
+3. any linked contracts (`FOR KEY SHARE`, sorted by id);
+4. at publish, the bound glossary terms (`FOR SHARE`, sorted by id).
+
+Glossary writers (approve, deprecate) lock only term rows and never a contract row, so a publish
+and a glossary write cannot deadlock.
 
 Subscribing a card takes the same contract lock, so a pin and an unpublish never both succeed.
 
@@ -288,6 +300,9 @@ the page.
    - Down, slow, 5xx, an unexpected 4xx, or an answer for different bytes (hash mismatch) →
      **503 `validation-unavailable`**. No verdict means no publish. When no gate is installed at
      all, the fallback `FailClosedGate` refuses as well.
+   - Before the call, the service resolves the bound glossary terms in the contract's folder chain
+     (see [04](04-validation-and-rules.md)). A failing lookup is **503 `glossary-unavailable`**,
+     and facts over the wire budget are **422 `glossary-facts-too-large`**. Nothing is locked yet.
 4. **Locks.** Now the service locks the contract row, and then the draft row.
 5. **Re-checks under the lock.** Each check answers with its own status:
    - The `If-Match` and the content hash must still match what was gated. An edit during the gate
@@ -302,6 +317,14 @@ the page.
      `contract_reference`. The link facts are then recomputed from the database. A fact that got
      *worse* since the gate is also **409 `baseline-changed`**, for example a linked version that
      was unpublished or a linked contract that was deleted. A fact that got better is accepted.
+   - **Glossary re-check.** The bound `glossary_term` rows are locked `FOR SHARE`, sorted by id.
+     Approve and deprecate hold the term row `FOR UPDATE` while they change it, so the publish
+     waits for them, while two publishes binding the same term share the lock. The term facts are
+     then recomputed. Any change in a binding's state or version since the gate is
+     **409 `glossary-changed`**, because the stored report and the where-used index must name the
+     same versions.
+   - **Where-used index.** One `contract_term_binding` row per binding records the version it
+     resolved to (migration 0023 backfilled the versions published before it).
    Every 409 here means "retry". The retry validates against the new state.
 6. **Write.**
    - The draft row becomes `published`, with its SemVer columns, `published_at` and
@@ -407,6 +430,237 @@ offers to the teams below it.
 
 *Where in the code:* `contracts/src/dc_contracts/templates.py`, `api/templates.py`.
 
+## What is a business glossary term?
+
+A **glossary term** is an agreed business word, such as "Customer ID", with its meaning and the
+technical spec a contract column should follow. The `contracts` service holds the glossary under
+its second prefix, `/api/v1/glossary` (the routes below start with it, not with
+`/api/v1/contracts`).
+
+![State diagram in two parts. A term starts proposed, becomes approved as version 1.0 or ends rejected or withdrawn, can be proposed again from those two, and an approved term can only be deprecated. A version starts proposed and ends approved, rejected or withdrawn; an approved version becomes superseded when a newer one is approved](../../images/diagrams/03-contracts-and-lifecycle-7.png)
+
+- **Tables.** `glossary_term` is the mutable head: folder, state, review date and two pointers,
+  the approved head (`current_version_id`) and the newest version of any state
+  (`latest_version_id`). `glossary_term_version` holds the content; a database trigger refuses any
+  change to it after insert, and approved rows are never deleted.
+- **States.** A term starts `proposed`. Approval makes it `approved`. Later it can be `deprecated`,
+  and a never-approved proposal can be `rejected` or `withdrawn`. A version is `proposed`,
+  `approved`, `superseded`, `rejected` or `withdrawn`.
+- **Versions.** The first approved version is always 1.0. `/terms/{term_id}/versions/{major}`
+  returns the newest approved minor of that major, and `{major}.{minor}` returns exactly that
+  version. Contracts keep this address, so it never changes.
+
+An approval runs the four-eyes checks before it writes anything, and writes the version and its
+audit event in one transaction:
+
+![Flowchart: an editor, admin or approver proposes a term or a change, which waits in the review queue. An approver of the folder or above, or a Global admin, approves. A token or key, an own proposal or a lower classification gets 403 unless the rules allow it; a name already taken in the folder chain gets 409. Otherwise one transaction approves the version, supersedes the older one and writes the outbox row that the relay sends through NATS to audit, and the stable address returns the new version](../../images/diagrams/03-contracts-and-lifecycle-8.png)
+
+- **Four eyes.** `POST /folders/{folder_id}/terms` proposes and
+  `POST /proposals/{version_id}/approve` approves. The approver is a Data Steward of the folder or
+  above, or a Global admin; only the Global admin may approve its own proposal, and that approval
+  is flagged. `glossary:approve` is interactive-only: a personal access token or a service account
+  key gets 403 `interactive-session-required`. The approval locks the term row first, so two
+  approvers take turns.
+- **Review queue.** `GET /review-queue` lists the pending proposals the caller may decide, oldest
+  first, in keyset pages with no total. An approver never sees their own proposals, except the
+  Global admin, whose own are flagged. `GET /review-queue/summary` counts the same rows and stops
+  at 100, for the count beside the menu entry.
+- **Changes.** An approved term changes only through `POST /terms/{term_id}/proposals`, a new
+  version that needs approval. `glossary/compat.py` classifies it against the current approved
+  version from one rule table: technical and governance fields are breaking, meaning and ownership
+  fields are minor. A term holds one pending proposal (checked under the term lock, with a partial
+  unique index behind it). The approver may raise the change type, never lower it, and the final
+  number follows the current approved version. A lower classification is flagged and needs
+  `glossary:approve-downgrade`, which only the Global admin holds.
+  `POST /terms/{term_id}/change-check` answers the same verdict without writing.
+- **Decisions.** A pending proposal ends once: approved, rejected or withdrawn.
+  `POST /proposals/{version_id}/reject` takes a reason and has the same approvers and four-eyes
+  rule as approve; the reason stays on the version and out of the event. Only the proposer
+  withdraws (`POST /proposals/{version_id}/withdraw`). Each decision locks the term row and reads the proposal
+  again, so a second decision gets 409 `term-proposal-decided`. A rejected or withdrawn term that
+  was never approved is proposed again on the same id through `POST /terms/{term_id}/proposals`.
+- **Deprecation.** `POST /terms/{term_id}/deprecate` ends an approved term for good, optionally
+  naming an approved successor the caller can see. The term keeps answering at its address and
+  no longer reserves its name. Nothing deletes a term.
+- **One name per chain.** A folder chain is a folder with the folders above and below it. It
+  never holds two approved terms with the same normalised name or synonym; sibling folders may
+  reuse one. At approval, `glossary/matcher.py` compares the `name` and `synonym` key rows of the
+  approved terms in the whole chain. One advisory lock per key makes two approvals of one name
+  take turns. The 409 `term-name-taken` names the other term only when the approver may see it.
+  Proposals are checked against the terms the proposer sees. `GET /similar` lists up to five
+  visible near-duplicates by `pg_trgm` similarity for the form and the review page.
+- **Folder scope.** The folder decides who sees a term and whose stewards approve it. A term at
+  ROOT is company-wide; a term in an Organization, Project or Team is local. `folder_id`, `ancestor_ids` and
+  `organization_id` come from identity's folder facts.
+- **Ancestor visibility.** `GET /terms/{term_id}` and the version read show an approved term to
+  callers whose scope covers its folder, and to callers in any folder below it. The folders above a
+  scope come from identity's folder tree (`accessible_folders_with_ancestors`), never from grants.
+  A block-inheritance flag cannot hide a company-wide term. Proposals are visible only where
+  the caller may read them. Anything hidden is the uniform 404.
+- **Search.** `GET /terms` applies the same rule in SQL and answers keyset pages with no total.
+  Each term has key rows in `glossary_term_key`: its name, its synonyms and their abbreviation
+  spellings, rebuilt whenever the term is proposed or approved. The spellings come from the
+  built-in list and the term's own Organization's list (`abbreviations.py`). A change to that list
+  rewrites the abbreviation rows of the Organization's terms in the same transaction, under a lock
+  that new proposals and approvals of those terms respect. A query of three or more characters
+  is compared with those keys by `pg_trgm` word similarity, and with the meaning by English text
+  search. A shorter query matches the start of a name.
+- **Abbreviations.** Each Organization has its own list of short forms on top of the built-in
+  list. `GET /abbreviations` shows the lists of the Organizations whose terms the caller reads.
+  `POST /organizations/{organization_id}/abbreviations` and the matching `DELETE` need
+  `glossary:curate` at that Organization.
+- **Review dates.** Approval sets `review_by` to the date the approver picks, or 12 months ahead.
+  An overdue term stays usable. `GET /overdue` lists overdue terms for their owners and for the
+  approvers of their folders. `POST /terms/{term_id}/confirm` moves the date without a new version.
+  `GET /my-proposals` and `GET /notices` show proposers their own proposals and the decisions on them.
+- **Import.** `POST /folders/{folder_id}/imports` reads a CSV or JSON file of terms
+  (`glossary/importer.py`). A call only checks the file unless it sends `dry_run=false`. Every row problem comes back
+  as `{row, field, problem}` with a fixed text that never repeats the submitted value. A clean file
+  becomes proposals in one transaction with one `glossary_import.completed` event. Any error means
+  nothing is written. Owner names resolve through identity's found-only principal lookup.
+  `DC_GLOSSARY_IMPORT_MAX_BYTES` and `DC_GLOSSARY_IMPORT_MAX_ROWS` cap the file.
+- **History.** `GET /terms/{term_id}/history` reads the service's own outbox rows for the term and
+  the imports that created it, not the audit service (`glossary/history.py`). Each row passes an
+  allow-list of fields, so the History tab shows who changed the term and when to anyone with
+  `glossary:read`, without `audit:query`.
+- **Folder delete.** A proposed, approved or deprecated term blocks the delete of its folder
+  (`glossary_terms` in the folder usage). Rejected and withdrawn terms that were never approved,
+  and an Organization's abbreviation list, are leftovers that the purge removes. See
+  [Folder deletion](../api-design-decisions.md#folder-deletion).
+
+Each write records one outbox event (`glossary_term.proposed`, `glossary_term.version_proposed`,
+`glossary_term.version_approved`, `glossary_term.version_rejected`,
+`glossary_term.proposal_withdrawn`, `glossary_term.deprecated`, `glossary_term.review_confirmed`,
+`glossary_import.completed`, `glossary_abbreviation.added`, `glossary_abbreviation.removed`)
+without the meaning, examples, synonyms, allowed values or a rejection reason.
+
+*Where in the code:* `contracts/src/dc_contracts/glossary/` (`service.py`, `compat.py`,
+`visibility.py`, `search.py`, `keys.py`, `abbreviations.py`, `matcher.py`, `queue.py`,
+`personal.py`, `history.py`, `importer.py`, `models.py`, `events.py`) and
+`api/glossary.py`.
+
+### How does a column get its meaning?
+
+A column gets its meaning from a **binding**: an `authoritativeDefinitions` entry of the column
+whose URL is a term's version address, `/api/v1/glossary/terms/<term id>/versions/<major>`. The
+binding pins a major version, so a minor change of the term reaches the column and a breaking change
+does not.
+
+![Flowchart: in the browser, the glossary panel writes a column or a binding into the editor buffer, and the editor hints ask POST /api/v1/glossary/term-matches with the column names and bindings. Save sends the buffer as it is to the contracts gate, which counts the bindings apart from contract links and refuses more than 1000 with 422 too-many-links, then stores the author's bytes. At publish, contracts resolves every binding to its term version and sends the term facts to validation](../../images/diagrams/03-contracts-and-lifecycle-9.png)
+
+- **Written in the browser.** The draft editor's glossary panel inserts a term's column, or binds
+  the column under the cursor, as one text edit (`ui/src/features/glossary/picker/columnEdit.ts`).
+  Only the new text is added; the rest of the buffer keeps its bytes. The server never rewrites a
+  document: it stores what the author saves.
+- **Counted at the gate.** The ingest gate counts bindings apart from contract links. More than
+  1000 (`MAX_TERM_BINDINGS`) is **422 `too-many-links`**. A glossary URL is never a contract link:
+  it reaches neither the reference index nor the delete guard.
+- **Hints while typing.** `POST /api/v1/glossary/term-matches` answers two questions for the editor.
+  For each column name, it lists the approved or proposed terms whose name, synonym or abbreviation
+  key equals the name's key, at most five per column. For each binding, it returns the pinned
+  version's spec, `outside_chain` (the term's name only) or `not_available`. An unknown term, a
+  hidden term and a major that was never approved all answer `not_available`. It reads only terms
+  the caller may see in the contract's folder and the folders above it, after a `glossary:list`
+  and folder read check, and it writes nothing. The editor turns the answer into warnings that
+  never block (`ui/src/features/glossary/picker/glossaryHints.ts`).
+- **Resolved at publish.** Save and publish send the term facts of every binding to validation,
+  and the publish re-checks them under the term locks (see
+  [How does a publish work?](#how-does-a-publish-work) and
+  [04 Validation and rules](04-validation-and-rules.md)).
+
+*Where in the code:* `contracts/src/dc_contracts/glossary/term_matches.py`,
+`shared/dc-odcs/src/dc_odcs/terms.py` (the binding rule) and `ui/src/features/glossary/picker/`.
+
+### Who sees where a term is used?
+
+The where-used index (`contract_term_binding`, written at publish) feeds four read routes. Each
+one trims rows in SQL to what the caller may read, pages by contract id and never counts, so no
+answer reveals the number of hidden contracts.
+
+- **Where used.** A term's usage page lists the live contracts in the caller's
+  `contract:read-published` scope whose published versions bind it. Each contract shows its
+  newest binding version with the bound columns and at most 20 older binding versions. A term the
+  caller may not read is the same 404 as an unknown one.
+- **Impact preview.** Before a decision, an approver pages through the Latest contracts in the
+  term's folder and below, 25 per page. A breaking proposal lists the columns bound to the current
+  major. A proposal that adds a name or synonym lists the unbound columns whose matching key
+  would newly match, with the binding switch's rule for reserved names. A worker thread matches
+  the stored documents. The session is closed first.
+- **Glossary updates.** Owners have no push channel. An editor pulls the terms bound by a
+  contract's Latest version that moved to a newer major or were deprecated, for one contract or
+  for every contract in its `contract:update` scope (the Home page).
+- **Meanings.** One call returns every binding of a published version with the term version
+  recorded at publish and the term's state today. The name and meaning appear only for terms the
+  caller may read. The call is recorded like a document read.
+
+*Where in the code:* `contracts/src/dc_contracts/glossary/usage.py`,
+`contracts/src/dc_contracts/glossary/impact_preview.py` and
+`contracts/src/dc_contracts/api/term_usage.py`.
+
+### How are glossary candidates found?
+
+Auto-detection turns column names that published contracts share into glossary candidates. A
+candidate is only a suggestion: it never becomes a term or binds a column on its own.
+
+![Flowchart: the CandidateDetector task wakes every DC_GLOSSARY_DETECT_INTERVAL_S. Only the replica that holds the advisory lock dc-glossary-detect works; another replica waits. A pass prunes the evidence of contracts without a Latest, scans at most BATCH_VERSIONS Latest versions whose id differs from the watermark, reads only each column's name, types and description, and stores the evidence per Organization. It then clusters each dirty partition on at most MAX_KEYS keys, with abbreviations, a generic-name stoplist, type families and fuzzy name scores, skips the keys of approved terms, and files clusters with two or more sources as candidates. The list route shows only evidence in folders where the caller may read published contracts](../../images/diagrams/03-contracts-and-lifecycle-10.png)
+
+- **One replica.** `CandidateDetector` is an asyncio task of the contracts service. It runs a
+  pass every `DC_GLOSSARY_DETECT_INTERVAL_S` (900 s) under the session advisory lock
+  `dc-glossary-detect`. `DC_GLOSSARY_DETECT_ENABLED=false` leaves a loop that only
+  prunes the evidence of contracts without a Latest.
+- **Incremental.** The watermark table `glossary_detect_scan` holds the Latest version scanned per
+  contract. A pass reads only Latest versions whose id differs from it, at most
+  `DC_GLOSSARY_DETECT_BATCH_VERSIONS` (100), so an unchanged contract is never read again. A
+  contract that loses its Latest loses its evidence.
+- **One bad document.** The detector writes each version on its own. A version it cannot store is
+  skipped and logged with its ids, and the pass goes on with the others. A database outage or a
+  deadlock fails the pass, and the next pass tries again.
+- **Names only.** The detector keeps four fields of each property: the name, `logicalType`,
+  `physicalType` and the description, cut at 1000 characters. It never reads examples or any other
+  value. Columns are extracted off the event loop. The key a name is compared by is cut at 256
+  characters, like a term key.
+- **Partitions.** Evidence belongs to the contract's Organization, or to ROOT for a contract at
+  ROOT. A changed partition is marked dirty and grouped again on its first
+  `DC_GLOSSARY_DETECT_MAX_KEYS` (20000) distinct keys in key order.
+- **Clustering.** Each dirty partition is clustered with its own abbreviation list: the built-in
+  list plus the Organization's list, read under the list's shared lock. Another Organization's
+  list never applies. The steps:
+  1. A canonical key replaces each short form by its word and folds five fixed phrases
+     ("email address" to "email", "phone number" to "phone"). `cust_email_addr`,
+     `customerEmail` and `customer_email` meet on `customer email`.
+  2. Keys that equal a key of an approved term of the Organization or of ROOT, directly or through
+     an abbreviation spelling, are left out. A proposed term's key does not count.
+  3. Only columns of the same type family are compared, so `status` as text and as a number
+     stay apart. The `unknown` family joins equal canonical keys only.
+  4. Two names are compared only when they share a word that is not generic. Their score is
+     `rapidfuzz` `token_sort_ratio` on the canonical keys: 90 or more joins them. A score from 80
+     to 89 joins them only when both descriptions score 70 or more with `token_set_ratio`. A
+     one-word key of four characters or fewer joins only an equal key. A key is compared through
+     at most eight of its words, and one partition takes at most 1,000,000 compared pairs. At
+     that limit the detector logs `glossary_detect_pair_budget`, makes no further fuzzy links and
+     marks the partition done until it changes. This bounds its memory and run time.
+  5. A cluster of more than 25 keys is split back into groups of equal canonical keys. A cluster
+     made only of generic names (`id`, `name`, `status`, `type`, `code`, `value`, `created at`
+     and the rest of `GENERIC_KEYS`) is dropped, while `customer id` stays.
+- **Measured precision.** The thresholds were tuned once on a labelled fixture of 192 columns
+  (34 gold clusters, 55 generic or noise columns, 14 homonym traps such as interest rate and
+  conversion rate). Pairwise precision is 1.000 and recall 0.912; a unit test fails below 0.90
+  precision or 0.70 recall.
+- **Candidates.** A cluster with evidence from at least two sources (a contract, or an uploaded
+  folder and table) becomes a candidate. `glossary_candidate_key` gives each key one owner, so
+  later evidence joins the existing candidate whatever its state: a dismissed candidate stays
+  dismissed and takes its new look-alike keys. The detector never merges two candidates and writes
+  no audit event: its rows are derived data. Adding or removing an Organization abbreviation marks
+  the partition for clustering again.
+- **Visibility.** A caller sees a candidate only through evidence in folders where it may read
+  published contracts. The label, the type and the evidence come from those rows only, lists have
+  no counts, and a hidden candidate answers 404 like an unknown one.
+
+*Where in the code:* `contracts/src/dc_contracts/glossary/detector.py`,
+`contracts/src/dc_contracts/glossary/clustering.py`,
+`contracts/src/dc_contracts/glossary/candidates.py` and
+`contracts/src/dc_contracts/api/glossary_candidates.py`.
+
 ## How do consuming teams learn about changes?
 
 ![Card notices in seven numbered steps: a lifecycle write commits an outbox event, the relay publishes it to NATS, the notice consumer writes card notices and deliveries, and the delivery worker sends a signed webhook to an allowed host or asks the mail service, which sends by SMTP or Microsoft Graph; the sunset scheduler writes notices directly](../../images/diagrams/03-contracts-and-lifecycle-6.png)
@@ -478,6 +732,7 @@ The numbers match the picture above.
    | `contract.version_deprecated` | `contract.version.deprecated` |
    | `contract.version_unpublish_blocked` | `contract.version.unpublish_blocked` |
    | `card.subscription_removed` | `card.subscription.removed` |
+   | `glossary_term.version_approved` (breaking only) | `glossary.term.breaking_approved` |
 
 2. **The outbox relay** publishes the event to NATS JetStream, stream `AUDIT`, on a subject under
    `audit.contracts.>`.
@@ -493,6 +748,13 @@ The numbers match the picture above.
      same diff classifier as validation. Cards whose pinned version the new one breaks get a
      separate `contract.version.breaking_published` notice. It lists at most 50 changes per
      pinned version and a diff URL.
+   - For a breaking glossary term approval, the approval itself writes only its one
+     `glossary_term.version_approved` event. The consumer finds the audience with one statement
+     over the where-used index (`contract_term_binding`): active pins on published versions bound
+     to the term's previous major. Each card gets one `glossary.term.breaking_approved` digest of
+     its own contracts (at most 20 by id, then `more`), dedupe key `event:<event_id>:term-breaking`.
+     `materialise_rows` writes the digests through `unnest` in statements of 500 cards, in the
+     consumer's one transaction. A minor approval notifies nobody.
    - Payloads carry identifiers, SemVer and change codes only. Document text, contacts and
      members are refused by a forbidden-key list.
    - Cards can read their notices at `GET /cards/{card_id}/notices`.
@@ -584,7 +846,7 @@ The service can compare two documents and classify every change as **breaking**,
 - **First normalize.** Lists such as `schema[]` and `properties[]` are keyed by name, so
   reordering them is not a change.
 - **Then walk.** The classifier walks both documents and classifies each difference with a fixed
-  rule table (`dc_odcs.diff`, classifier version `odcs-compat-1`).
+  rule table (`dc_odcs.diff`, classifier version `odcs-compat-2`).
 
 The service uses it in three places:
 

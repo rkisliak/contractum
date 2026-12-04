@@ -12,10 +12,11 @@ contract has a published version. A target the caller cannot see is ``not_found`
 missing or soft-deleted one, so link facts are never an existence oracle. A link naming
 ``/versions/<semver>`` also reports the version it pins and whether that version is published.
 
-At most ``MAX_LINK_FACTS`` links are resolved (the first in document order); the run marks the rest
-unverifiable. Two or three set-based queries, no per-link round trip, and no lock. Publish re-reads
-them under its lock with the scopes it already holds (``recheck_link_facts``, IN-03) and answers
-409 ``baseline-changed`` when one got worse since the gate.
+At most ``MAX_LINK_FACTS`` links are resolved (the first in document order). Every link is read, so
+none is cut off silently: validation keys every link of the document and marks the ones without a
+fact unverifiable (fail closed). Two or three set-based queries, no per-link round trip, and no
+lock. Publish re-reads them under its lock with the scopes it already holds (``recheck_link_facts``,
+IN-03) and answers 409 ``baseline-changed`` when one got worse since the gate.
 
 An identity outage while reading the caller's scopes depends on the run (WR-02): advisory runs
 (save, draft validate) send no facts, so every link is ``unverifiable``; the publish gate passes
@@ -36,10 +37,18 @@ import structlog
 from dc_auth.authorizer import Authorizer, AuthorizerUnavailable, FolderScope
 from dc_auth.principal import Principal
 from dc_core.problems import ProblemError
-from dc_odcs import MAX_VERSION_CHARS, extract_contract_refs, string_at
+from dc_odcs import (
+    MAX_REFS,
+    MAX_VERSION_CHARS,
+    TooManyLinks,
+    extract_contract_refs,
+    string_at,
+    too_many_links,
+)
 from sqlalchemy import ColumnElement, and_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dc_contracts.ingest import rejection_to_problem
 from dc_contracts.lifecycle import compare_semver, parse_semver, parts_of
 from dc_contracts.models import Contract, ContractVersion
 from dc_contracts.search import scope_clause
@@ -86,16 +95,28 @@ class LinkFacts:
 
 
 def _document_links(document: Any) -> tuple[tuple[str, str, str], ...]:
-    """``(raw, kind, value)`` per distinct link as written, first ``MAX_LINK_FACTS`` only."""
+    """``(raw, kind, value)`` per distinct link as written, first ``MAX_LINK_FACTS`` only.
+
+    Every link is extracted (up to the gate's ``MAX_REFS``), and only the facts stop at the wire
+    cap: a link past it gets no fact and validation reports it ``unverifiable`` (fail closed). A
+    gated document always fits ``MAX_REFS``; one that does not is 422 ``too-many-links``, never a
+    shortened list.
+    """
+    try:
+        refs = extract_contract_refs(document, max_refs=MAX_REFS, distinct="raw")
+    except TooManyLinks as exc:
+        raise rejection_to_problem(too_many_links(exc)) from exc
     links: list[tuple[str, str, str]] = []
+    seen: set[str] = set()
     # Keyed by the link as written, like validation (IN-04): a second link to the same contract
     # that pins another version is its own fact.
-    for ref in extract_contract_refs(document, max_refs=MAX_LINK_FACTS, distinct="raw"):
+    for ref in refs:
+        if len(links) >= MAX_LINK_FACTS:
+            break
         raw = string_at(document, ref.pointer)
-        if raw is None or len(raw) > MAX_LINK_KEY_CHARS or not raw:
+        if raw is None or len(raw) > MAX_LINK_KEY_CHARS or not raw or raw in seen:
             continue
-        if any(existing[0] == raw for existing in links):
-            continue
+        seen.add(raw)
         links.append((raw, ref.kind, ref.value))
     return tuple(links)
 

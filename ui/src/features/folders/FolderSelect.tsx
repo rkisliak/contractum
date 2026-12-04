@@ -5,8 +5,11 @@ import type { Folder } from "@/api/types";
 import { SelectField } from "@/components/form";
 import { useFolderList } from "./api";
 
-export function folderOptionLabel(folder: Folder): string {
-  if (folder.kind === "root") return "Root (all organizations)";
+export function folderOptionLabel(
+  folder: Folder,
+  rootLabel = "Root (all organizations)",
+): string {
+  if (folder.kind === "root") return rootLabel;
   return `${folder.display_name} (${folder.path})`;
 }
 
@@ -40,8 +43,10 @@ export function FolderSelect({
   placeholder,
   filter,
   helper,
+  error,
   controlSize = "small",
   labelHidden = false,
+  rootLabel,
 }: {
   id: string;
   label: string;
@@ -50,8 +55,12 @@ export function FolderSelect({
   placeholder?: string;
   filter?: (folder: Folder) => boolean;
   helper?: string;
+  /** A message that names the problem and the fix (a required folder left empty). */
+  error?: string;
   controlSize?: "small" | "default";
   labelHidden?: boolean;
+  /** The ROOT option's label; default "Root (all organizations)" (the Glossary says "Company-wide"). */
+  rootLabel?: string;
 }) {
   const list = useFolderList();
   const folders = (list.data?.folders ?? [])
@@ -63,13 +72,14 @@ export function FolderSelect({
       label={label}
       labelHidden={labelHidden}
       helper={helper}
+      error={error}
       controlSize={controlSize}
       value={value}
       placeholder={placeholder}
       disabled={list.isPending}
       options={folders.map((folder) => ({
         value: folder.id,
-        label: folderOptionLabel(folder),
+        label: folderOptionLabel(folder, rootLabel),
       }))}
       onChange={(event) => {
         onChange(event.target.value);

@@ -232,3 +232,42 @@ async def test_an_org_admin_who_cannot_list_users_grants_to_a_local_user_by_user
             refused = await client.post(f"{FOLDERS}/{team}/grants", json=body, headers=auth(olga))
             assert refused.status_code == 422, (body, refused.text)
             assert refused.json()["type"] == "urn:dc:problem:validation-error", body
+
+
+async def test_an_org_admin_grants_a_data_steward_who_reads_content_and_approves_terms(
+    make_identity: Callable[..., Any],
+    asgi_client: Any,
+    admin_token: AdminFlow,
+    sql: Sql,
+    folder_chain: FolderChain,
+    create_user: CreateUser,
+    login: Login,
+    grant: Grant,
+) -> None:
+    env = make_identity()
+    async with asgi_client(env.app) as client:
+        admin = await admin_token(client, env)
+        org, project, team = await folder_chain(client, admin, root_id(sql, env), "s")
+        olga_user = await create_user(client, admin, "olga-s")
+        made = await grant(client, admin, org, olga_user.principal_id, "org_admin")
+        assert made.status_code == 201, made.text
+        olga = await login(client, olga_user.username, olga_user.password)
+        steward_user = await create_user(client, admin, "stew1")
+
+        created = await grant(client, olga, project, steward_user.principal_id, "data_steward")
+        assert created.status_code == 201, created.text
+        assert created.json()["role"] == "data_steward"
+
+        steward = await login(client, steward_user.username, steward_user.password)
+        access = await client.get(f"{FOLDERS}/{team}/effective-access", headers=auth(steward))
+        assert access.status_code == 200, access.text
+        held = set(access.json()["permissions"])
+        assert {"contract:read", "glossary:approve", "glossary:curate"} <= held
+        assert not {"contract:update", "grant:manage", "glossary:approve-own"} & held
+        # Above its grant the steward sees nothing.
+        above = await client.get(f"{FOLDERS}/{org}/effective-access", headers=auth(steward))
+        assert above.status_code == 404
+        # A steward grants nothing, not even its own role.
+        other = await create_user(client, admin, "stew2")
+        refused = await grant(client, steward, team, other.principal_id, "data_steward")
+        assert refused.status_code == 403

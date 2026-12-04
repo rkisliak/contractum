@@ -1,0 +1,258 @@
+/* The term page: the header fact row, the notices, the Overview grid and its cards, and the
+   Versions and History tables. Tokens only; phase type sizes 14 and 16, weights 400 and 500. */
+
+/* "Owner Ada · acme/payments · Review by 30 Nov 2027": one line that wraps between facts. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--spacing-2);
+  margin: 0;
+  color: var(--color-body);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-body);
+}
+
+.fact {
+  display: inline-flex;
+  gap: var(--spacing-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.separator {
+  color: var(--color-body-subtle);
+}
+
+.notices {
+  display: grid;
+  gap: var(--spacing-4);
+}
+
+/* Overview: one column in the phone order (Meaning, Technical spec, Governance and Related terms,
+   ODCS column). At 1024px and up two rows of two cells: Meaning beside Technical spec, the ODCS
+   column beside Governance and Related terms. The cells of a row stretch to one height and the
+   last card of each cell grows to fill it, so cards side by side end level. */
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-6);
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-6);
+  min-width: 0;
+}
+
+.cell > :last-child {
+  flex-grow: 1;
+}
+
+@media (min-width: 1024px) {
+  .overview {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-areas:
+      "meaning spec"
+      "odcs governance";
+  }
+
+  .meaningCell {
+    grid-area: meaning;
+  }
+
+  .specCell {
+    grid-area: spec;
+  }
+
+  .governanceCell {
+    grid-area: governance;
+  }
+
+  .odcsCell {
+    grid-area: odcs;
+  }
+}
+
+/* Every stack below has one shrinkable column, so a long unbroken value (a 120-character synonym, a
+   200-character example) ends in its badge's ellipsis instead of widening the card. */
+.cardStack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-6);
+}
+
+/* The meaning: Lead text at a readable measure. */
+.lead {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--color-body);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-2);
+}
+
+.subLabel {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-component);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chips > li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Side-card facts: the label above its value, so a narrow column never squeezes either. */
+.factList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-4);
+  margin: 0;
+}
+
+.factItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.factItem dt {
+  color: var(--color-body-subtle);
+  font-weight: var(--font-weight-medium);
+}
+
+.factItem dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.classification,
+.approvedBy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.relatedList {
+  display: grid;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.relatedItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+
+.link {
+  color: var(--color-fg-brand);
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link:hover {
+  color: var(--color-fg-brand-strong);
+  text-decoration-thickness: 2px;
+}
+
+/* Versions and History tabs: the compare bar, the diff and the table, 24px apart. */
+.tab {
+  display: grid;
+  gap: var(--spacing-6);
+  min-width: 0;
+}
+
+/* From, To and Compare versions side by side; the button sits level with the controls. */
+.compareBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-4);
+}
+
+.compareField {
+  flex: 1 1 12rem;
+  max-width: 20rem;
+}
+
+/* The Version cell: the number, then the rejection reason on line 2. */
+.versionCell {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.reason,
+.muted {
+  margin: 0;
+  color: var(--color-body-subtle);
+  overflow-wrap: anywhere;
+}
+
+.decided,
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+/* A history row's details: one fact per line. */
+.details {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Badges a phone shows inside the Version cell (their columns leave below 768px). */
+.phoneOnly {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .phoneOnly {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-1);
+  }
+}
+
+/* The stable term link to copy by hand when the clipboard refused it. */
+.copyLink {
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

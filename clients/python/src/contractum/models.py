@@ -201,6 +201,31 @@ class ContractDiff(_Model):
     next_cursor: str | None = None
 
 
+class ColumnMeaning(BaseModel):
+    """What one bound column means: the glossary term version its binding resolves to.
+
+    ``pointer`` is the JSON pointer of the column's property and ``column`` its name. ``version``
+    is the exact term version (``<major>.<minor>``) the binding resolved to at publish, or None
+    when it could not be resolved. ``name``, ``meaning`` and ``classification`` are set only when
+    ``available`` is true; a term the caller cannot read, or a lookup that failed, has
+    ``available`` false and never changes a test verdict. Meanings are term metadata, never a
+    data value.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    pointer: str
+    column: str | None = None
+    term_id: UUID
+    major: int
+    version: str | None = None
+    state: str | None = None
+    available: bool = False
+    name: str | None = None
+    meaning: str | None = None
+    classification: str | None = None
+
+
 class Folder(_Model):
     """A folder of the ROOT, Organization, Project, Team hierarchy."""
 

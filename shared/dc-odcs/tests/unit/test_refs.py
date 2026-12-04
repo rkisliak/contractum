@@ -1,11 +1,14 @@
-"""Contract link extraction (CONT-04, D-54): the two recognised forms, at any depth, bounded."""
+"""Contract link extraction (CONT-04, D-54): the two recognised forms, at any depth, bounded.
+
+Past the cap the extractor raises ``TooManyLinks``; it never returns a shortened list (WR-04).
+"""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import pytest
-from dc_odcs import MAX_REFS, ContractRef, extract_contract_refs
+from dc_odcs import MAX_REFS, ContractRef, TooManyLinks, extract_contract_refs
 
 pytestmark = pytest.mark.unit
 
@@ -137,7 +140,10 @@ def test_raw_distinct_keeps_every_link_string_to_one_target() -> None:
 
 def test_the_cap_counts_link_strings_in_raw_mode() -> None:
     document = {"authoritativeDefinitions": [{"url": f"{URL}/v{i}"} for i in range(5)]}
-    assert len(extract_contract_refs(document, max_refs=3, distinct="raw")) == 3
+    with pytest.raises(TooManyLinks) as excinfo:
+        extract_contract_refs(document, max_refs=3, distinct="raw")
+    assert (excinfo.value.kind, excinfo.value.limit) == ("contract", 3)
+    # Five link strings name one target, so the target count stays under the cap.
     assert len(extract_contract_refs(document, max_refs=3)) == 1
 
 
@@ -146,12 +152,31 @@ def test_pointer_tokens_are_escaped_per_rfc_6901() -> None:
     assert extract_contract_refs(document)[0].pointer == "/a~1b/c~0d/0/relationships/0/to"
 
 
-def test_the_cap_returns_exactly_max_refs() -> None:
-    document = {"relationships": [{"to": f"c{i}.yaml#/x"} for i in range(1500)]}
-    refs = extract_contract_refs(document)
+@pytest.mark.parametrize("distinct", ["target", "raw"])
+def test_exactly_max_refs_links_return(distinct: Literal["target", "raw"]) -> None:
+    document = {"relationships": [{"to": f"c{i}.yaml#/x"} for i in range(MAX_REFS)]}
+    refs = extract_contract_refs(document, distinct=distinct)
     assert len(refs) == MAX_REFS == 1000
     assert refs[0].value == "c0" and refs[-1].value == "c999"
-    assert len(extract_contract_refs(document, max_refs=3)) == 3
+    small = {"relationships": [{"to": f"c{i}.yaml#/x"} for i in range(3)]}
+    assert len(extract_contract_refs(small, max_refs=3, distinct=distinct)) == 3
+
+
+@pytest.mark.parametrize("distinct", ["target", "raw"])
+@pytest.mark.parametrize(("count", "cap"), [(MAX_REFS + 1, MAX_REFS), (4, 3), (1500, MAX_REFS)])
+def test_one_link_past_the_cap_raises_too_many_links(
+    distinct: Literal["target", "raw"], count: int, cap: int
+) -> None:
+    document = {"relationships": [{"to": f"c{i}.yaml#/x"} for i in range(count)]}
+    with pytest.raises(TooManyLinks) as excinfo:
+        extract_contract_refs(document, max_refs=cap, distinct=distinct)
+    assert (excinfo.value.kind, excinfo.value.limit) == ("contract", cap)
+
+
+def test_duplicates_past_the_cap_do_not_count() -> None:
+    links = [{"to": f"c{i}.yaml#/x"} for i in range(3)]
+    document = {"relationships": links + links}
+    assert len(extract_contract_refs(document, max_refs=3, distinct="raw")) == 3
 
 
 def test_a_document_nested_5000_levels_deep_does_not_recurse() -> None:

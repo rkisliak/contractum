@@ -34,6 +34,10 @@ workspace and root ruff, so the server gates (lock, lint, coverage) never see th
 - Only `sources/live/gate.py` executes a statement (`execute_readonly`, fixed templates checked
   with sqlglot before sending). No other module calls `execute` on a driver
   (`tests/unit/test_execute_choke_point.py`); a new adapter adds its templates to the gate.
+- `contractum catalog export` (`cli/catalog.py` over `sources/live/catalog.py`) reads column
+  names, types, nullability and comments through each adapter's `*.catalog` template and writes
+  only a local `contractum-catalog` v1 file: no row read, no request to Contractum, and no host,
+  user, database or value field in the file (`tests/unit/sources/live/test_catalog.py`).
 
 ## Rules
 
@@ -77,6 +81,18 @@ workspace and root ruff, so the server gates (lock, lint, coverage) never see th
 - `src/contractum/cli/__init__.py`: `LazyGroup`, the `COMMANDS` map (add a command by creating the
   module it names) and the `main()` exit-code wrapper.
 - `src/contractum/errors.py`: the closed `ContractumError` hierarchy.
+- `src/contractum/terms.py`: glossary bindings and meanings. Its own binding-path regex (no
+  `dc_*`), checked against `tests/fixtures/term_bindings.golden.json`, a byte copy of the server
+  corpus (`tests/repo/test_term_binding_corpus_sync.py`). It reads only the term id and major of a
+  binding URL and calls the configured base through `_api` (`get_version_meanings`,
+  `get_term_version`), never the host in the URL. A failed or refused lookup is an unavailable
+  `ColumnMeaning`, never an exception or a verdict change.
+- `src/contractum/lock.py`: `LockEntry.terms` (`LockTerm`: term id, major, resolved version) is
+  left out while empty; `render_lock` writes `lock_version` 2 only when an entry has terms, so an
+  unbound lock keeps its bytes. `load_lock` reads 1 and 2. `pull` caches the meanings answer next
+  to the cached contract bytes (`Cache.put_meanings`); `pull.locked_meanings` reads it back.
+- `src/contractum/report/model.py`: `Report.schema_version` is "2" (added `meanings`);
+  `report.schema.json` is regenerated with `python -m contractum.report.json_out --write-schema`.
 - `tests/conftest.py`: canary token, `assert_no_secret`, path-based markers, isolated
   config/data/cache environment.
 - `../../.github/workflows/sdk.yml`: SDK CI, aggregated by the `sdk-ok` check.

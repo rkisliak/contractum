@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pyarrow.parquet as pq
 import pytest
@@ -18,8 +19,8 @@ from contractum.report.model import Report
 from contractum.testing import run_test
 
 
-def _committed() -> dict[str, object]:
-    loaded: dict[str, object] = json.loads(json_out.SCHEMA_PATH.read_text(encoding="utf-8"))
+def _committed() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(json_out.SCHEMA_PATH.read_text(encoding="utf-8"))
     return loaded
 
 
@@ -40,8 +41,8 @@ def test_json_of_a_real_run_validates_against_the_committed_schema(tmp_path: Pat
     document = json.loads(json_out.report_to_json(report))
 
     assert report.summary.failed > 0
-    assert schema_errors(document, _committed()) == []  # type: ignore[arg-type]
-    assert document["schema_version"] == "1"
+    assert schema_errors(document, _committed()) == []
+    assert document["schema_version"] == "2"
 
 
 def test_the_schema_checker_rejects_a_document_that_breaks_the_schema() -> None:
@@ -49,7 +50,7 @@ def test_the_schema_checker_rejects_a_document_that_breaks_the_schema() -> None:
     document["checks"][0]["status"] = "great"
     document["surprise"] = 1
 
-    problems = schema_errors(document, _committed())  # type: ignore[arg-type]
+    problems = schema_errors(document, _committed())
 
     assert any("great" in problem for problem in problems)
     assert "unexpected surprise" in problems
@@ -71,7 +72,7 @@ def test_check_schema_fails_and_names_the_fix_when_a_property_is_removed(
     schema = _committed()
     del schema["properties"]["duration_ms"]  # type: ignore[attr-defined]
     stale = tmp_path / "report.schema.json"
-    stale.write_text(json_out.schema_text(schema), encoding="utf-8")  # type: ignore[arg-type]
+    stale.write_text(json_out.schema_text(schema), encoding="utf-8")
     monkeypatch.setattr(json_out, "SCHEMA_PATH", stale)
 
     assert json_out.main(["--check-schema"]) == 1
@@ -141,7 +142,7 @@ def test_a_live_sample_report_carries_its_window_and_validates() -> None:
     body = json.loads(json_out.report_to_json(report))
 
     dataset = body["dataset"]
-    assert body["schema_version"] == "1"
+    assert body["schema_version"] == "2"
     assert dataset["sampling"] == "first-N (not random)"
     assert dataset["requested_limit"] == 10000
     assert dataset["stop_reason"] == "rows"
@@ -196,3 +197,38 @@ def test_columns_from_is_dumped_only_when_set() -> None:
     assert "columns_from" not in json_out.report_json_schema()["$defs"]["SourceInfo"].get(
         "required", []
     )
+
+
+def test_a_report_with_meanings_validates_and_unknown_keys_are_rejected() -> None:
+    from support.reports import bound_report, meaning
+
+    report = bound_report(meaning("id"), meaning("amount", available=False))
+    document = json.loads(json_out.report_to_json(report))
+    assert document["meanings"][0] == {
+        "pointer": "/schema/0/properties/id",
+        "column": "id",
+        "term_id": "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee",
+        "major": 1,
+        "version": "1.2",
+        "state": "approved",
+        "available": True,
+        "name": "Customer ID",
+        "meaning": "Who placed the order.",
+        "classification": "internal",
+    }
+    assert schema_errors(document, _committed()) == []
+    document["meanings"][0]["surprise"] = 1
+    problems = schema_errors(document, _committed())
+    assert any("unexpected surprise" in problem for problem in problems)
+    assert Report.model_validate_json(json_out.report_to_json(report)) == report
+
+
+def test_meanings_never_change_the_verdict_or_the_exit_code() -> None:
+    from support.reports import bound_report, meaning
+
+    plain = all_statuses()
+    for meanings in ((meaning("id"),), (meaning("id", available=False),), ()):
+        report = bound_report(*meanings)
+        assert report.summary == plain.summary
+        assert report.exit_code() == plain.exit_code()
+        assert report.exit_code(strict=True) == plain.exit_code(strict=True)

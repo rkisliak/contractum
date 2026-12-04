@@ -308,6 +308,45 @@ describe("Tabs and TabNav", () => {
     ).not.toHaveAttribute("aria-current");
     expect(screen.queryByRole("navigation", { name: "Lonely" })).toBeNull();
   });
+
+  it("scrolls a sideways-scrolling tab list so the current tab shows", async () => {
+    // jsdom has no layout: a 150px list whose current tab sits from 200px to 300px.
+    const left = vi
+      .spyOn(HTMLElement.prototype, "offsetLeft", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.textContent === "Contracts" && this.tagName === "A"
+          ? 200
+          : 0;
+      });
+    const width = vi
+      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+      .mockReturnValue(100);
+    const client = vi
+      .spyOn(Element.prototype, "clientWidth", "get")
+      .mockReturnValue(150);
+    try {
+      renderRouted(
+        () => (
+          <TabNav
+            label="Folder sections"
+            items={[
+              { to: "/folders/f1", label: "Overview", exact: true },
+              { to: "/folders/f1/contracts", label: "Contracts" },
+            ]}
+          />
+        ),
+        "/folders/f1/contracts",
+      );
+      const nav = await screen.findByRole("navigation", {
+        name: "Folder sections",
+      });
+      expect(within(nav).getByRole("list").scrollLeft).toBe(150);
+    } finally {
+      left.mockRestore();
+      width.mockRestore();
+      client.mockRestore();
+    }
+  });
 });
 
 describe("NotFound", () => {

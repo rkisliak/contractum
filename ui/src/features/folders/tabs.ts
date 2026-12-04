@@ -53,6 +53,13 @@ export const FOLDER_TABS: FolderTab[] = [
     segment: "rule-sets",
     requires: ["ruleset:read", "ruleset:read-published"],
   },
+  // Phase 22: the mandatory glossary binding switch (MAND-02).
+  {
+    id: "glossary",
+    label: "Glossary",
+    segment: "glossary",
+    requires: ["glossary:read-approved"],
+  },
   {
     id: "cards",
     label: "Subscribers",

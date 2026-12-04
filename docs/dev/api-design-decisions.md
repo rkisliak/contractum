@@ -16,7 +16,9 @@ one after routes exist breaks a published contract, so each convention is one-wa
 ## Public URL scheme
 
 Public routes carry a module prefix: `/api/v1/<module>/...`, where `<module>` is `identity`,
-`contracts`, `validation` or `audit`. Each service mounts its real routes under this prefix itself.
+`contracts`, `validation` or `audit`. The contracts service also owns a second prefix,
+`/api/v1/glossary/`, for the business glossary. Each service mounts its real routes under its
+prefixes itself.
 The gateway strips no prefix, and no service sets `FastAPI(root_path=...)`. So the services do not
 depend on the gateway, and the gateway stays replaceable.
 
@@ -215,7 +217,8 @@ Each service serves its own OpenAPI 3.1 document at `/api/v1/<module>/openapi.js
   once. Three cases are a collision:
   - the same schema name with different content;
   - a path or `operationId` declared by two services;
-  - a path outside its service's `/api/v1/<module>/` prefix.
+  - a path outside its service's `/api/v1/<module>/` prefix, or, for contracts, outside
+    `/api/v1/glossary/` too. No other service may publish a path under `/api/v1/glossary/`.
 
   On a collision, the container stays unhealthy and its log names both owners. The document then
   answers 503 problem+json, never a partial document. Model names are unique to their module, such
@@ -328,6 +331,7 @@ Only **live** things block a deletion, listed as `blockers` in the `folder-not-e
 - contracts that are not soft-deleted, in any lifecycle state, drafts included;
 - templates;
 - subscriber cards that are not archived;
+- glossary terms that are proposed, approved or deprecated;
 - rule sets that are **in use**, that is mandatory;
 - the local groups, service accounts and Entra registrations the folder owns.
 
@@ -340,6 +344,11 @@ folder's rule sets. Pins on soft-deleted contracts go with those contracts.
 - contracts that were already soft-deleted, with their versions, references, attachments and ended
   pins;
 - archived subscriber cards, with their members, notices, webhook secret and ended pins;
+- glossary terms that were only ever rejected or withdrawn, with their versions, search keys and
+  notice dismissals. A term that was approved once is never deleted, not even by this purge;
+- the abbreviation list of an Organization folder. The list never blocks. The purge keeps it
+  while a term of the Organization is left in a folder below, so that term's search keys stay
+  true. A delete through identity never meets that case, because subfolders block it;
 - rule sets that are not mandatory, with every published version.
 
 A copy made from a purged contract lives on and loses only its origin link. The check
@@ -360,10 +369,11 @@ milliseconds of the round trip could be left orphaned. Nobody can reach it, beca
 longer resolves for any permission check, and the audit trail records it.
 
 Published versions of live contracts stay immutable. The delete bypass of the migrations contracts
-0017 and validation 0008 is local to the transaction. It applies only to these rows:
+0017 and 0020 and validation 0008 is local to the transaction. It applies only to these rows:
 
 - rows of a soft-deleted contract;
 - an ended pin of an archived card or a deleted contract;
+- a glossary term, and its versions, that never had an approved version;
 - a folder rule set that is not mandatory.
 
 ### The `notifier` role
@@ -558,7 +568,8 @@ discoverable at the gateway. Each part is specified here:
   [Audit permissions](#audit-permissions), and
   [Audit visibility](#audit-visibility) (visibility, ordering, refusal when scope is unknown).
 - **Change events:** one for each business write. A publish that the gate refuses is recorded as
-  `contract.version.publish_refused` (see [The publish gate](#the-publish-gate)).
+  `contract.version.publish_refused` (see [The publish gate](#the-publish-gate)). Glossary events
+  carry no term content (see [Business glossary](#business-glossary)).
 - **API documentation:** `GET /api/v1/openapi.json` and `/api/v1/docs/` ([route
   rules](route-rules.md#service-versions-and-api-docs)) and [OpenAPI documents](#openapi-documents),
   which explains how each service document is generated, merged and checked.
@@ -686,6 +697,149 @@ and errors are in the [route rules](route-rules.md#audit). This section explains
   access tokens (read-only ones included) and service-account keys. Two typical calls:
   - `?aggregate_type=contract&aggregate_id=<id>&from=<t-7d>`: who touched this contract last week;
   - `?actor_id=sa:<uuid>&category=access`: what this pipeline read.
+
+## Business glossary
+
+The glossary routes live under the second contracts prefix, `/api/v1/glossary/`. Four decisions
+shape them.
+
+- **The version address is permanent.** `/api/v1/glossary/terms/{term_id}/versions/{major}` is
+  written into published contracts, whose bytes never change. So the address can never move or
+  change meaning. `{major}` resolves to the newest approved minor of that major; a breaking change
+  gets a new major, so a contract that keeps the address never sees one.
+  `{major}.{minor}` names one exact version. Only approved and superseded versions resolve.
+- **One read, one existence rule.** A single term or version read checks only that the caller is
+  signed in, then applies the visibility rule. A folder target cannot serve these reads: a Team
+  user holds nothing at a ROOT term's folder, yet may read the term. A hidden term answers the same
+  404 as an unknown id. Identity records the refusal under `glossary:read-approved`, or
+  `glossary:read` for a term that was never approved.
+- **Events never carry term content.** Each write records one event. Its snapshots carry ids,
+  states, version numbers, change types, the technical fields, the classification, the PII flag,
+  the owner, the content digest, the flags and the name. The meaning, examples, synonyms, allowed
+  values and decision reasons stay in the version row. `tests/repo/test_audit_no_secrets.py`
+  refuses an allow-list that names them.
+- **The list counts nothing.** `GET /api/v1/glossary/terms` applies the visibility rule in SQL,
+  pages by keyset and answers no total. Its one summary, `letters`, comes from the same query as
+  the page, so it shows only first letters of terms the caller could list anyway. Each term
+  stores its search keys (name, synonyms and their abbreviation spellings) at proposal and at
+  approval, so a query never looks up an Organization's abbreviation list.
+- **Abbreviations stay in their Organization.** A term's abbreviation spellings come from the
+  built-in list and its own Organization's list only, never from another Organization's list or
+  from a list above a ROOT term. A change to an Organization's list rewrites that Organization's
+  abbreviation keys in the same transaction, so search changes at once and only there. The list
+  route shows only the lists of Organizations whose terms the caller reads, and an unreadable
+  Organization answers like one without a list. The list goes with its Organization folder (see
+  [Folder deletion](#folder-deletion)).
+
+Four eyes is data, not a role check. Approving one's own proposal needs `glossary:approve-own`,
+which only the Global admin holds. Such an approval is flagged on the version and in its event.
+**Accepted residual.** An Organization admin can satisfy four eyes alone: create a service
+account, propose with its key, grant themselves Data Steward and approve. Blocking that route
+would add little, because the admin can also create a second local user. Every one of those
+steps is audited.
+
+Rejecting follows the same rule, so nobody else's review is skipped; the proposer withdraws
+instead. A steward may reject a lowered classification, because a rejection changes nothing that
+contracts keep.
+
+No route deletes a term, and an approved term is never deleted. Published contracts may hold its
+address, so an approved term can only be deprecated, and a deprecated term keeps answering. A term
+that was only ever rejected or withdrawn goes only with its folder (see
+[Folder deletion](#folder-deletion)). Deprecation frees the name, so a new term can take it over;
+the optional successor points readers to that term.
+
+A name conflict tells no more than the caller may see. One folder chain holds one approved term
+per name, so approval must check folders the approver cannot read. The 409 `term-name-taken`
+names the other term only when the approver may see it; otherwise its detail is a fixed text. The
+residual is one bit: an approver above a blocked subtree learns that some approved term below
+uses the name. Proposals are checked only against terms the proposer sees, and the near-duplicate
+list shows only visible terms.
+
+The server decides the size of a change. A change proposal is classified against the current
+approved version by the term's own rule table, apart from the contract diff. The approver may
+raise a minor change to breaking but never lower it, so a breaking change cannot slip into an
+address that contracts keep. A lower classification, or PII turned off, needs
+`glossary:approve-downgrade`, again a permission only the Global admin holds, and stays flagged.
+
+The review queue holds the glossary's only count. The navigation badge needs a number, so
+`GET /api/v1/glossary/review-queue/summary` counts the proposals in the caller's own approve
+scope and stops at 100. The caller can list those proposals anyway, so the number reveals
+nothing new, and the cap keeps the query cheap whatever the backlog. The review page tells the
+screen whether to offer Approve and Reject. It computes that from the permissions identity reports
+at the term's folder, never from a role name. The decision routes still check everything again.
+
+A term's history comes from contracts' own outbox, not from the audit service. The term page
+shows editors and Data Stewards who changed a term and when. They do not hold `audit:query`, and
+granting it would open the whole audit trail of their folders. So
+`GET /api/v1/glossary/terms/{term_id}/history` reads the outbox rows of that term and of the
+imports that list it. It needs `glossary:read` at the term's folder. Each row passes through an
+allow-list: who, when, the action, the version, the change type, the flags and the changed field
+names. Any other key is dropped, even if a future event carries one. This works because the
+outbox keeps every row after the relay publishes it; the relay only stamps `published_at`. If the
+outbox is ever pruned, the history must move to rows of its own first. Two partial indexes keep
+the read off a full outbox scan. The SQL writes the event kinds it filters on as constants, so a
+prepared statement on a generic plan still uses them.
+
+### Candidate authority
+
+Candidates are shared per Organization, so decisions on them are too. Fixing a meaning, merging,
+dismissing and promoting need `glossary:curate` at the candidate's partition folder: the
+Organization folder, or the ROOT folder for ROOT columns. That is the authority of the
+Organization's abbreviation list, held by its Data Stewards and the Global admin. A Data Steward
+of one Team holds no authority over a candidate that columns of other Teams also feed.
+
+- **Evidence visibility stays per folder.** Whoever decides still sees only the columns of
+  folders they may read. A candidate hidden from the caller answers 404 before the authority
+  check runs, so a 403 never confirms that a hidden candidate exists.
+- **The UI reads `can_act`.** The candidate detail says whether the caller curates the partition
+  folder. The screen only hides or disables with it; every decision route checks again.
+- **Promotion stays in the Organization.** The term's folder must be the partition folder or one
+  below it, and the caller must curate it too. Column names of one Organization never become a
+  term of another or a company-wide term.
+- **Promotion is a proposal.** It writes the term through the propose path and never approves or
+  binds it, so four eyes still apply. Its one event belongs to the candidate and names the term
+  and version, so the term's own history starts with its first decision.
+- **Uploads hold names and types only.** A column list is untrusted input. It keeps the table,
+  column and type, refuses any other field and any cell that could act as a spreadsheet formula,
+  and is visible only to the folder's curators.
+
+### Column bindings
+
+**Context.** The field picker in the draft editor writes a link to a glossary term into a column
+of the author's own document, and the publish gate resolves it. Both need one fixed format,
+recorded before the first link is written, because published bytes never change. Deployments
+change host names, and other tools read the same document. Data Contract CLI keeps `glossary`
+links as plain links. It fetches `semantics`, `definition` and `businessDefinition` links without
+signing in, so it fails on an address that needs a sign-in.
+
+**Decision.**
+
+- A binding is one entry of a schema property's `authoritativeDefinitions`:
+  `{type: glossary, url: https://<host>/api/v1/glossary/terms/<id>/versions/<major>, description:
+  <term name>}`. A property is any `schema[].properties[]` entry, a nested `properties` entry or an
+  array's `items`.
+- Contractum recognises a binding by the URL path on any host, never by `type`. The path ends at
+  the major, with at most one trailing slash. The major is 1 to 999999 without a leading zero.
+- Only a major is a binding. An exact `{major}.{minor}` address, a query, a fragment or a further
+  segment makes the entry a plain link. So does a glossary URL at the document root or on a schema
+  object.
+- A binding is not a contract link and never counts as one. The two detectors are disjoint, and
+  the corpus `shared/dc-odcs/tests/golden/term_bindings.json` proves it in both directions.
+- Each kind is capped at 1000 per document, counted apart. A document over either cap is refused
+  with 422 `too-many-links` at ingest, in contracts and in validation. No list is ever cut off.
+- The server never writes a binding into a document. The editor inserts the text, and the stored
+  bytes stay the author's.
+
+**Consequences.** A contract keeps its bindings when the deployment moves to another host. Data
+Contract CLI lint and test runs do not try to fetch a binding. A link past a cap can no longer slip
+past the reference index, the delete guard or the facts a rule sees. A document with more than 1000
+links of one kind must be split. `dc_odcs.terms` (`parse_term_binding_url`, `iter_properties`,
+`extract_term_bindings`) is the one implementation the services use.
+
+An opt-in oracle proves the outside view. `shared/dc-odcs/tests/oracle/test_lint_oracle.py` runs
+Data Contract CLI 1.2.11 `lint` on two contracts whose columns are the ones the field picker
+writes, for ODCS 3.1.0 and 3.2.0. Both pass with no warning. Their glossary links point at a host
+that never resolves, so the run also shows that the CLI does not fetch a binding.
 
 ## Where contracts live
 
@@ -1398,8 +1552,9 @@ network only: OpenAPI never lists it, and the gateway does not route it.
   body. A caller cannot weaken governance by sending its own list of ancestors.
 - Validation is a pure function of the request. It parses the document bytes again itself and never
   calls the contracts service.
-- The service reads the body only after the policy has passed. The body cap is about 2.8 MB: two
-  documents, base64 encoded, plus the envelope.
+- The service reads the body only after the policy has passed. The body cap (`run_body_cap`) is
+  about 10 MB with the default document limit. It covers two base64 documents, the envelope, the
+  link facts and the term-fact budget (`dc_odcs.TERM_WIRE_MAX_BYTES`, 2 MiB, plus 64 KiB).
 
 ```json
 {"mode": "publish", "contract_id": "...", "draft_id": "...", "media_type": "application/yaml",
@@ -1423,6 +1578,11 @@ network only: OpenAPI never lists it, and the gateway does not route it.
     refuses a run.
   - `stable_major_floor` is an integer: the highest stable major published so far, or `null`
     while only prereleases exist.
+- `term_facts` (optional) maps `"<term uuid>/<major>"` to what contracts resolved that bound term
+  major to. Each fact has a `state`: `approved`, `superseded`, `deprecated`, `proposed` or
+  `not_found`. A resolved version also carries `term_id`, `major`, `version` and the spec fields. At most 1000 entries; a key
+  of another shape or an unknown field is 422. The report's `glossary` section lists each binding
+  with the version and state it resolved to.
 
 **The answer** carries these members:
 
@@ -1507,7 +1667,7 @@ a `baseline` in the run request, validation compares the document with it, using
 ```json
 {"compatibility": {
   "status": "compared", "baseline": {"version_id": "...", "semver": "1.0.0"},
-  "classifier_version": "odcs-compat-1", "declared_version": "1.1.0",
+  "classifier_version": "odcs-compat-2", "declared_version": "1.1.0",
   "required_bump": "major", "bump_ok": false,
   "counts": {"breaking": 1, "warning": 0, "info": 0},
   "changes": [{"code": "property-removed", "class": "breaking",
@@ -1534,8 +1694,28 @@ a `baseline` in the run request, validation compares the document with it, using
   length, range and size bounds, `enum` and a server's `type`. Strings are cut at 200 characters.
   Both are `null` for everything else, so descriptions, examples, quality SQL and other free text
   never enter a report.
+- A glossary binding row carries the canonical `"<term id>/<major>"` as `before` and `after`,
+  never the author's URL (see the binding rows below).
 - `declared_version` and `baseline.semver` are shown only when they are plain version characters,
   at most 255 (`MAX_VERSION_CHARS`).
+
+Once terms are governed, the glossary term a column is linked to is part of what the column
+means. So the classifier also compares the bindings of each column that both documents have
+(`dc_odcs.diff.bindings`). It pairs columns by the same name-keyed path, and only the term id and
+the major count, so a different host is no change. The rows have `element_kind` `property` and
+`attribute` `authoritativeDefinitions`:
+
+| `code` | `class` | When |
+|--------|---------|------|
+| `term-binding-changed` | `breaking` | The column is linked to a different term |
+| `term-pin-moved` | `breaking` | The column is linked to another major of the same term |
+| `term-binding-removed` | `warning` | A binding was removed from the column |
+| `term-binding-added` | `info` | A binding was added to the column |
+
+A removed or added column gets no binding row, because its own change covers it. The rows count
+like any change, so a rebinding published as a minor gets `semver-breaking-change`. They came with
+classifier version `odcs-compat-2`. The `metadata-changed` rows for the definition entries stay as
+they were.
 
 Two **native findings** belong to the platform, not to a rule set. Their `source` is `native`,
 `mode` `enforce`, `severity` `error` and `blocking` true, and every member of `rule_set` is `null`.
@@ -1624,6 +1804,7 @@ slug. The library's own detail can echo the submitted value, such as the declare
 | `unsupported-media-type` | Use application/yaml or application/json. |
 | `payload-too-large` | The document exceeds the size limit. |
 | `validation-error` | The document fails the ODCS acceptance check. |
+| `too-many-links` | The document has more contract links or glossary bindings than the limit. |
 
 Reports and stored runs hold locations, the authors' static messages and the texts in these tables,
 never a document value.

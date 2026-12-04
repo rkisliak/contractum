@@ -40,7 +40,10 @@ Use before changing anything under `shared/`.
    - `PolicyRouter` refuses a route without `require()` or `public()` at definition time;
      `assert_all_routes_have_policy` is the walker backstop and refuses a vacuous walk
      (`min_routes`). `assert_all_routes_have_policy(known_permissions=frozenset(PERMISSIONS))` also
-     fails on a `require()` permission string that is not a registered key.
+     fails on a `require()` permission string that is not a registered key. A route outside
+     `/api/v1/<module>/` and `/internal/` fails, unless the service declares a second public prefix
+     in `extra_prefixes` (contracts declares `/api/v1/glossary/`). Each entry must be exactly one
+     `/api/v1/<segment>/`, otherwise the walker raises a ValueError, so a typo cannot widen it.
    - `ProblemError(status, slug, title, detail, **extensions)` renders
      `application/problem+json` with `type` `urn:dc:problem:<slug>`; 422 bodies carry
      `errors[{pointer, detail}]` and never echo input.
@@ -117,6 +120,14 @@ Use before changing anything under `shared/`.
      (the correlation id) so the denial row carries the originating request id. `AuthzCheckIn`
      turns a malformed `service`/`route` into None, never a 422. `require(permission, target=,
      allow_restricted=)`, `unit_of_work`, `auth_lifespan`.
+   - Sub-protocols, so the plain `Authorizer` and its structural fakes never grow:
+     `GranteeAuthorizer` (`grantees`, `check_members`) and `AncestorAuthorizer`
+     (`accessible_folders_with_ancestors`: the scope plus the ancestor ids of every folder in it,
+     from the folder tree only, never a folder the scope covers). A new implementation answers
+     ancestors equal to `dc_auth.oracle.scope_ancestors`; `dc_auth.testing.OracleAuthorizer` is the
+     oracle-backed fake. `RemoteAuthorizer.lookup_principals` turns owner names into typed ids
+     (`PrincipalRef`, found only) and, unlike `resolve_principals`, fails closed;
+     `known_principals` confirms which typed ids name a live principal, and fails closed too.
    - `dc_auth.opaque` resolves opaque `dcp_` bearer tokens (PATs and service-account keys):
      `parse_dcp`, `OPAQUE_ISSUER` and `RemoteOpaqueResolver`, which asks identity's
      `/internal/v1/authz/principal` on every request (never cached). `auth_lifespan(...,
@@ -130,13 +141,18 @@ Use before changing anything under `shared/`.
 3. **dc-odcs public contracts** (`dc_odcs.__all__`): `parse_contract`, `ParsedContract`,
    `ContractRejected`, `validate_structure`, `StructuralReport`, `extract_search_fields`,
    `load_yaml`, `load_json`, `SUPPORTED_API_VERSIONS`, `ALLOWED_MEDIA_TYPES`, `MAX_ODCS_ID_LENGTH`
-   (255, the one bound on an ODCS id: the gate and every contracts API model use it). Schemas are
+   (255, the one bound on an ODCS id: the gate and every contracts API model use it). The gate
+   order ends with the `apiVersion`/`kind`/`id` check and then the link caps: more than
+   `MAX_REFS` (1000) contract links, counted as written, or more than `MAX_TERM_BINDINGS` (1000)
+   glossary bindings is 422 `too-many-links`. `extract_contract_refs` and
+   `extract_term_bindings` raise `TooManyLinks` past their cap and never return a shortened list;
+   `too_many_links(exc)` turns it into the `ContractRejected`. Schemas are
    vendored per version under `schemas/` with `MANIFEST.json`; never fetch a "latest" schema.
    **`dc_odcs.diff`** is the one breaking-change classifier; contracts and validation
    both import it, never a second implementation. Public names: `compare(before, after, *,
    max_changes)` -> `DiffResult` (`changes`, `counts`, `changes_total`, `truncated`,
    `classifier_version`, `as_binding()`), `Change`, `required_bump(result, *, declared,
-   stable_major_floor)` -> `BumpVerdict`, `CLASSIFIER_VERSION` (`odcs-compat-1`) and
+   stable_major_floor)` -> `BumpVerdict`, `CLASSIFIER_VERSION` (`odcs-compat-2`) and
    `ALLOWED_VALUE_ATTRIBUTES`. Rules for changing it:
    - The package is stdlib-only (no test enforces it, so check the imports in review): no
      `jsonschema_rs`, no `deepdiff`, no `jsonpatch`. Never compare documents with deepdiff or jsonpatch: they key
@@ -149,8 +165,14 @@ Use before changing anything under `shared/`.
      Duplicate natural keys get `name`, `name~2`, `name~3`; a removed or added subtree is one
      change at its root; the declared `version` token is excluded; the walk is iterative.
    - `Change.before/after` carry values only for `ALLOWED_VALUE_ATTRIBUTES` (strings capped at
-     200 characters); descriptions, examples, quality SQL and custom property values never leave
-     the classifier, so reports and notices built from it cannot leak document text.
+     200 characters) and for the glossary binding rows (`BINDING_ATTRIBUTE`, only the canonical
+     `"<term id>/<major>"` that `diff/bindings.py` builds; the walk never records a value for
+     `authoritativeDefinitions`). Descriptions, examples, quality SQL and custom property values
+     never leave the classifier, so reports and notices built from it cannot leak document text.
+   - `diff/bindings.py` (`binding_changes`) pairs the properties of both sides by the walk's
+     name-keyed path and compares their bindings by term id and major: a different term or another
+     major is breaking, a removed binding a warning, an added one info. Its codes are not table
+     rows, so `test_diff_golden.EXTRA_CODES` requires a golden case for each.
    - Every attribute of both vendored ODCS schemas needs a decision: a row naming it, an entry in
      `table.METADATA_ONLY` (info), a structural role in the walk, or (servers) the
      `CONNECTION_WILDCARD` row. `tests/unit/test_diff_completeness.py` walks the schemas and fails

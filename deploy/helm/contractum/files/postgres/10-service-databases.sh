@@ -17,3 +17,8 @@ done
 
 # ltree is created here as superuser so no trusted-extension rule can block identity's migration (A7).
 psql -v ON_ERROR_STOP=1 --username postgres --dbname identity -c 'CREATE EXTENSION IF NOT EXISTS ltree'
+
+# The trigram extension for glossary search is created here as superuser for the bundled database.
+# The contracts migration also creates it as the database owner, because it is a trusted extension;
+# a managed Postgres must allow-list it (for example azure.extensions).
+psql -v ON_ERROR_STOP=1 --username postgres --dbname contracts -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm'

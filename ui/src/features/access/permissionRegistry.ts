@@ -82,6 +82,17 @@ export const PERMISSION_IDS = [
   "ruleset:dry-run",
   "governance:drift-read",
   "audit:query",
+  "glossary:list",
+  "glossary:write",
+  "glossary:read-approved",
+  "glossary:read",
+  "glossary:propose",
+  "glossary:approve",
+  "glossary:approve-own",
+  "glossary:approve-downgrade",
+  "glossary:deprecate",
+  "glossary:curate",
+  "glossary:mandate",
 ] as const;
 
 export type PermissionId = (typeof PERMISSION_IDS)[number];
@@ -169,6 +180,17 @@ export const PERMISSION_TARGETS: Record<
   "ruleset:dry-run": "folder",
   "governance:drift-read": "folder",
   "audit:query": "folder",
+  "glossary:list": "principal",
+  "glossary:write": "principal",
+  "glossary:read-approved": "folder",
+  "glossary:read": "folder",
+  "glossary:propose": "folder",
+  "glossary:approve": "folder",
+  "glossary:approve-own": "folder",
+  "glossary:approve-downgrade": "folder",
+  "glossary:deprecate": "folder",
+  "glossary:curate": "folder",
+  "glossary:mandate": "folder",
 };
 
 export const ROLE_IDS = [
@@ -182,6 +204,7 @@ export const ROLE_IDS = [
   "team_editor",
   "team_reader",
   "policy_manager",
+  "data_steward",
   "consumer",
   "notifier",
 ] as const;

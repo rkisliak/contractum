@@ -56,7 +56,13 @@ from sqlalchemy import Text, func, select
 from sqlalchemy import cast as sa_cast
 from sqlalchemy.orm import aliased
 
-from dc_identity.access import accessible_scope, effective_roles, grantees_for, root_id
+from dc_identity.access import (
+    accessible_scope,
+    effective_roles,
+    grantees_for,
+    root_id,
+    scope_ancestors,
+)
 from dc_identity.denials import DEFAULT_CONTEXT, DenialOutcome, DenialRecorder
 from dc_identity.directory import UnconfiguredDirectory
 from dc_identity.gate import PrincipalGate, ResolvedPrincipal
@@ -351,13 +357,31 @@ class LocalAuthorizer:
         return _Decided(Decision(outcome=Outcome.NOT_FOUND), scope)
 
     async def accessible_folders(self, principal: Principal, permission: str) -> FolderScope:
+        scope, _ = await self._scope(principal, permission, ancestors=False)
+        return scope
+
+    async def accessible_folders_with_ancestors(
+        self, principal: Principal, permission: str
+    ) -> tuple[FolderScope, frozenset[uuid.UUID]]:
+        """The scope plus its ancestors from the folder tree (``AncestorAuthorizer``)."""
+        return await self._scope(principal, permission, ancestors=True)
+
+    async def _scope(
+        self, principal: Principal, permission: str, *, ancestors: bool
+    ) -> tuple[FolderScope, frozenset[uuid.UUID]]:
+        nothing = (FolderScope(all=False, folder_ids=frozenset()), frozenset[uuid.UUID]())
         resolved = await self._gate.resolve(principal)
         spec = PERMISSIONS.get(permission)
         if principal.restricted or spec is None or spec.target != "folder":
-            return FolderScope(all=False, folder_ids=frozenset())
+            return nothing
         if resolved.read_only and spec.access != "read":
-            return FolderScope(all=False, folder_ids=frozenset())  # D-66: a read-only token
+            return nothing  # D-66: a read-only token
         if spec.interactive_only and not is_interactive(principal):
-            return FolderScope(all=False, folder_ids=frozenset())  # D-79: nothing to scope
+            return nothing  # D-79: nothing to scope
+        grantees = grantees_for(principal)
+        roles = roles_with(permission)
         async with self._session_factory() as session:
-            return await accessible_scope(session, grantees_for(principal), roles_with(permission))
+            scope = await accessible_scope(session, grantees, roles)
+            if not ancestors or scope.is_empty or (scope.all and not scope.excluded_subtrees):
+                return scope, frozenset()
+            return scope, await scope_ancestors(session, grantees, roles)

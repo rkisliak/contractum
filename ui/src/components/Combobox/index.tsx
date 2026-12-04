@@ -72,6 +72,8 @@ export type ComboboxProps = {
   placeholder?: string;
   controlSize?: ControlSize;
   clearLabel?: string;
+  /** Marks the field "Optional" in its label, like every other form field. */
+  optional?: boolean;
 };
 
 type Placement = {
@@ -87,6 +89,12 @@ const EDGE = 8;
 const MAX_POPUP = 320;
 /** Below this much room under the input the popup opens above it, if there is more room there. */
 const MIN_BELOW = 160;
+
+/** True when the popup would not fit under the input (it would open above, if there is room). */
+function lacksRoomBelow(anchor: HTMLElement): boolean {
+  const rect = anchor.getBoundingClientRect();
+  return window.innerHeight - rect.bottom - GAP - EDGE < MIN_BELOW;
+}
 
 function place(anchor: HTMLElement): Placement {
   const rect = anchor.getBoundingClientRect();
@@ -117,7 +125,7 @@ function ComboboxControl({
   clearLabel,
   listLabel,
   label,
-}: Omit<ComboboxProps, "id" | "helper" | "error">) {
+}: Omit<ComboboxProps, "id" | "helper" | "error" | "optional">) {
   const wiring = useFormFieldControl();
   const listId = useId();
   const optionPrefix = useId();
@@ -140,6 +148,23 @@ function ComboboxControl({
     setOpen(false);
     setActiveKey(null);
   }, []);
+
+  // On a page (not in a Dialog), a field too low on the screen for its list moves up to the top
+  // of the visible area as the list opens, once per opening, so the list drops down below it
+  // instead of flipping up over the fields above (on a phone, also clear of the on-screen
+  // keyboard). The page's scroll-padding keeps the field clear of the sticky top bar. A Dialog
+  // keeps its own scroll, and its lists flip as before.
+  const raised = useRef(false);
+  useLayoutEffect(() => {
+    if (!popupOpen) {
+      raised.current = false;
+      return;
+    }
+    const anchor = anchorRef.current;
+    if (raised.current || container !== null || anchor === null) return;
+    raised.current = true;
+    if (lacksRoomBelow(anchor)) anchor.scrollIntoView({ block: "start" });
+  }, [popupOpen, container]);
 
   // Position from the input's box, before paint, and again on scroll and resize.
   useLayoutEffect(() => {
@@ -376,9 +401,21 @@ function ComboboxControl({
   );
 }
 
-export function Combobox({ id, helper, error, ...rest }: ComboboxProps) {
+export function Combobox({
+  id,
+  helper,
+  error,
+  optional,
+  ...rest
+}: ComboboxProps) {
   return (
-    <FormField id={id} label={rest.label} helper={helper} error={error}>
+    <FormField
+      id={id}
+      label={rest.label}
+      helper={helper}
+      error={error}
+      optional={optional}
+    >
       <ComboboxControl {...rest} />
     </FormField>
   );

@@ -581,9 +581,9 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       # No Actions cache in a release job: everything is fetched fresh.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.10"
+          version: "0.13.12"
           enable-cache: false
       - name: Build and check the wheel and the sdist
         env:
@@ -624,9 +624,9 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.10"
+          version: "0.13.12"
           enable-cache: false
       - name: Set the release version
         env:

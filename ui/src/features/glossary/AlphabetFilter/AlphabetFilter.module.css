@@ -1,0 +1,65 @@
+/* AlphabetFilter: All, A to Z and # in one row that never wraps. 28 x 28px items on a fine pointer,
+ * 44 x 44px under a coarse pointer or below 768px (the fundamentals' target size), 4px apart. The
+ * row scrolls sideways when it does not fit; its 4px padding keeps the focus ring unclipped. Tokens
+ * only. */
+.nav {
+  min-width: 0;
+}
+
+.list {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--spacing-1);
+  margin: 0;
+  padding: var(--spacing-1);
+  overflow-x: auto;
+  list-style: none;
+  scroll-snap-type: x proximity;
+}
+
+.item {
+  flex: none;
+  scroll-snap-align: start;
+}
+
+.letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding-inline: var(--spacing-1);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-body);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-component);
+  text-decoration: none;
+}
+
+/* Hover uses the ghost-button fill: neutral-secondary-medium equals the light page canvas. */
+a.letter:hover {
+  background: var(--color-neutral-tertiary-medium);
+  color: var(--color-heading);
+}
+
+/* The current letter: brand background, white text (8.8:1 light, 5.3:1 dark). */
+.current,
+a.current:hover {
+  background: var(--color-brand);
+  color: var(--color-white);
+}
+
+/* A letter with no visible term: not a link, not focusable, no hover. */
+.disabled {
+  color: var(--color-body-subtle);
+  cursor: default;
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .letter {
+    min-width: 2.75rem;
+    height: 2.75rem;
+  }
+}

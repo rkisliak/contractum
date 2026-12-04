@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import re
@@ -816,3 +817,166 @@ def test_pull_uses_an_explicit_cache_root(
         )
     assert len(seen) == 1
     assert len(seen[0]) == 1
+
+
+# --- glossary terms in the lock (BIND-05) -----------------------------------------------------
+
+TERM = "0198aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee"
+TERM_B = "0198bbbb-cccc-7ddd-8eee-ffffffffffff"
+BOUND = (
+    b"apiVersion: v3.1.0\nkind: DataContract\nid: payments.orders\nversion: 2.0.0\n"
+    b"schema:\n- name: orders\n  properties:\n  - name: customer_id\n"
+    b"    authoritativeDefinitions:\n"
+    b"    - type: businessDefinition\n"
+    b"      url: https://evil.example/api/v1/glossary/terms/" + TERM.encode() + b"/versions/1\n"
+    b"  - name: region\n"
+    b"    authoritativeDefinitions:\n"
+    b"    - url: /api/v1/glossary/terms/" + TERM_B.encode() + b"/versions/2\n"
+)
+
+
+def _row(term_id: str, major: int, version: str, column: str, index: int) -> dict[str, Any]:
+    return {
+        "pointer": f"/schema/0/properties/{index}",
+        "binding_pointer": f"/schema/0/properties/{index}/authoritativeDefinitions/0/url",
+        "column": column,
+        "term_id": term_id,
+        "major": major,
+        "version": version,
+        "recorded": True,
+        "state": "approved",
+        "available": True,
+        "name": column.title(),
+        "meaning": f"What {column} means.",
+        "logical_type": "string",
+        "classification": "internal",
+    }
+
+
+def _bound_server(status: int = 200) -> FakeContractum:
+    server = FakeContractum()
+    server.add_contract(
+        "payments.orders",
+        [
+            FakeVersion(
+                "2.0.0",
+                BOUND,
+                status="latest",
+                meanings=[
+                    _row(TERM_B, 2, "2.1", "region", 1),
+                    _row(TERM, 1, "1.3", "customer_id", 0),
+                ],
+                meanings_status=status,
+            ),
+            FakeVersion("1.4.0", DOC),
+        ],
+        name="Orders",
+    )
+    return server
+
+
+def test_pull_records_the_resolved_term_versions_and_lock_version_2(
+    tmp_path: Path, canary_token: str
+) -> None:
+    lock_path = tmp_path / "contractum.lock"
+    with _bound_server() as server, _client(canary_token) as client:
+        client.pull(["payments.orders"], directory=tmp_path / "c", lock_path=lock_path)
+        targets = server.targets()
+    body = json.loads(lock_path.read_bytes())
+    assert body["lock_version"] == 2
+    (entry,) = body["contracts"]
+    assert entry["terms"] == [
+        {"term_id": TERM, "major": 1, "version": "1.3"},
+        {"term_id": TERM_B, "major": 2, "version": "2.1"},
+    ]
+    assert [t for t in targets if t.endswith("/meanings")] and all(
+        r.method == "GET" and r.url.host == "contractum.example" for r in server.requests
+    )
+    loaded = lock_module.load_lock(lock_path)
+    assert loaded.lock_version == 2
+    assert loaded.contracts[0].terms[0].version == "1.3"
+
+
+def test_an_unbound_pull_makes_no_meanings_call_and_keeps_lock_version_1(
+    tmp_path: Path, canary_token: str
+) -> None:
+    lock_path = tmp_path / "contractum.lock"
+    with _bound_server() as server, _client(canary_token) as client:
+        client.pull(["payments.orders@1.4.0"], directory=tmp_path / "c", lock_path=lock_path)
+        targets = server.targets()
+    body = json.loads(lock_path.read_bytes())
+    assert body["lock_version"] == 1
+    assert "terms" not in body["contracts"][0]
+    assert not [t for t in targets if t.endswith("/meanings")]
+
+
+def test_a_failed_meanings_call_records_no_terms(tmp_path: Path, canary_token: str) -> None:
+    lock_path = tmp_path / "contractum.lock"
+    with _bound_server(status=403), _client(canary_token) as client:
+        client.pull(["payments.orders"], directory=tmp_path / "c", lock_path=lock_path)
+    body = json.loads(lock_path.read_bytes())
+    assert body["lock_version"] == 1
+    assert "terms" not in body["contracts"][0]
+
+
+def test_a_locked_run_reads_the_cached_meanings_without_a_network_call(
+    tmp_path: Path, canary_token: str
+) -> None:
+    from contractum.cache import Cache
+    from contractum.pull import locked_meanings, read_locked
+
+    lock_path = tmp_path / "contractum.lock"
+    with _bound_server(), _client(canary_token) as client:
+        client.pull(["payments.orders"], directory=tmp_path / "c", lock_path=lock_path)
+    lock = lock_module.load_lock(lock_path)
+    (entry,) = lock.contracts
+    cache = Cache()
+    version = read_locked(entry, lock_dir=tmp_path, cache=cache, client=None, server=lock.server)
+    found = locked_meanings(entry, version, cache=cache, client=None, server=lock.server)
+    assert [(m.column, m.version, m.name, m.available) for m in found] == [
+        ("region", "2.1", "Region", True),
+        ("customer_id", "1.3", "Customer_Id", True),
+    ]
+
+
+def test_a_cache_miss_falls_back_to_one_meanings_get_or_to_the_lock_versions(
+    tmp_path: Path, canary_token: str
+) -> None:
+    from contractum.cache import Cache
+    from contractum.pull import locked_meanings, read_locked
+
+    lock_path = tmp_path / "contractum.lock"
+    with _bound_server(), _client(canary_token) as client:
+        client.pull(["payments.orders"], directory=tmp_path / "c", lock_path=lock_path)
+    lock = lock_module.load_lock(lock_path)
+    (entry,) = lock.contracts
+    empty = Cache(tmp_path / "other-cache")
+    version = read_locked(entry, lock_dir=tmp_path, cache=empty, client=None, server=lock.server)
+    offline = locked_meanings(entry, version, cache=empty, client=None, server=lock.server)
+    assert [(m.column, m.version, m.available) for m in offline] == [
+        ("customer_id", "1.3", False),
+        ("region", "2.1", False),
+    ]
+    with _bound_server() as server, Client(BASE, token=canary_token, cache=empty) as client:
+        online = locked_meanings(entry, version, cache=empty, client=client)
+        targets = server.targets()
+    assert [m.available for m in online] == [True, True]
+    assert len([t for t in targets if t.endswith("/meanings")]) == 1
+
+
+def test_a_corrupt_meanings_cache_falls_back_to_the_lock(tmp_path: Path, canary_token: str) -> None:
+    from contractum.cache import Cache
+    from contractum.pull import locked_meanings, read_locked
+
+    lock_path = tmp_path / "contractum.lock"
+    with _bound_server(), _client(canary_token) as client:
+        client.pull(["payments.orders"], directory=tmp_path / "c", lock_path=lock_path)
+    lock = lock_module.load_lock(lock_path)
+    (entry,) = lock.contracts
+    cache = Cache()
+    cache.put_meanings(lock.server, str(entry.contract_id), entry.semver, b"{not json")
+    version = read_locked(entry, lock_dir=tmp_path, cache=cache, client=None, server=lock.server)
+    found = locked_meanings(entry, version, cache=cache, client=None, server=lock.server)
+    assert [m.available for m in found] == [False, False]
+    unbound = dataclasses.replace(version, content=b"[1")
+    assert locked_meanings(entry, unbound, cache=cache, client=None) == ()

@@ -58,6 +58,17 @@ Covered by `src/components/controls.test.tsx`.
   `Checkbox`, `SelectField` (`options`, optional `placeholder`) and `TextareaField`
   (`monospace`). `labelHidden` keeps a label for assistive technology only, for a compact header
   control.
+- `TokenListField` (`src/components/form`, covered by `tokenListField.test.tsx`): a text input that
+  turns Enter, a comma, a pasted list or leaving the input into removable chips below it (the
+  term form's synonyms, examples and allowed values). Backspace in the empty input removes the
+  last chip; each chip has an `IconButton` "Remove {value}". The chips are a `ul` named by the
+  label, and every change is announced in a polite live region ("Added synonym client"). Props:
+  `values`, `onChange`, `itemLabel` (the noun of the announcement), `monospace` (real values
+  only), `max`, `maxLength`, `validate` and `messages` (duplicate, too many); a refused value
+  stays typed with its message. Leaving the input with a pointer adds the typed value only
+  after the press ends (the new chip row must not move the control under the pointer before the
+  click); Tab adds it at once. `TokenChips` is the chip list alone, for a picker that adds chips
+  its own way (the related-terms `Combobox`).
 - `Card`, `VisuallyHidden`, `Stat` and `StatGrid` (KPI tiles).
 - `TextLink` takes `to` (router `Link`) or `href`. `external` adds `target=_blank`,
   `rel="noopener noreferrer"` and a visually hidden "(opens in a new tab)".
@@ -69,7 +80,7 @@ Covered by `src/components/controls.test.tsx`.
   `aria-autocomplete="list"`) over a `role="listbox"` attached under the input while typing.
   - Props: `id`, `label`, `helper`, `error`, `value` and `onValueChange` (typing and the clear
     button only), `options: { key, label, detail?, meta?, note?, disabled? }[]`, `selectedKey`,
-    `onSelect`, `status`, `listLabel`, `controlSize`.
+    `onSelect`, `status`, `listLabel`, `controlSize`, `optional` (the "Optional" label marker).
   - An option shows the name on line 1 and the secondary text and object ID in the normal font on
     line 2. A disabled option carries a `note` such as "Already registered".
   - `onSelect`: the caller puts the display name in the box and keeps the record; the list
@@ -80,7 +91,11 @@ Covered by `src/components/controls.test.tsx`.
     stays open). Blur closes, typing reopens, the clear button resets.
   - The popup is `position: fixed` from the input's box, in a portal into
     `useDialogContainer()` (the document body outside a dialog), so a Dialog's scrolling body
-    never clips it. It flips above the input when there is no room below.
+    never clips it. On a page, a field with no room for its list below moves up to the top of the
+    visible area once as the list opens (`scrollIntoView({ block: "start" })`, kept clear of the
+    sticky top bar by the page's `scroll-padding-top`), so the list drops down under it instead of
+    covering the fields above. In a Dialog or Drawer the list flips above the input when there is
+    no room below.
   - It is the one search control of `EntraDirectorySearch` and `PrincipalPicker`. Never put a
     radio list under a search box.
 
@@ -91,7 +106,9 @@ Covered by `src/components/feedback.test.tsx`.
 - `Alert`: five intents, `role="alert"` only for danger, a hidden intent prefix, optional
   `Dismiss alert`.
 - `Badge` (Large only) with `Badge/status.ts`: the shared `statusBadges` map and `StatusBadge`.
-  Add rows there, never styling.
+  Add rows there, never styling. The glossary rows are `term-<state>` (with `term-superseded`),
+  `classification-<level>`, `pii`, `review-overdue`, `change-breaking`, `change-minor`,
+  `change-new`, `self-approved`, `classification-lowered`, `diff-added` and `diff-removed`.
 - `Avatar` (`initialsOf`).
 - `CopyButton`: a 3 s confirmation in a polite live region that never holds the copied value,
   `onError` when the clipboard rejects, `variant` and `announcement`.
@@ -121,7 +138,8 @@ unavailableReason? }[]`, optional `header`. `unavailableReason` keeps the item f
   `aria-disabled`, with the reason in a tooltip below the item and `aria-describedby`; selecting
   it does nothing and keeps the menu open. `disabled` items are skipped by Radix.
 - `Drawer` (`side` start or end, `width` default or wide) and `Tooltip` (the shell renders the
-  provider).
+  provider). Like `Dialog`, `Drawer` hands its content node to poppers (`DialogContentNode`), so a
+  `Combobox` or `Menu` inside it opens above the modal layer.
 
 ## Page frame and lists
 
@@ -134,14 +152,20 @@ unavailableReason? }[]`, optional `header`. `unavailableReason` keeps the item f
   - Tabs (`TabNav`) follow the header directly. The shell owns the width: content is 80% of the
     main area, `padding-inline: max(32px, 4%)`, no cap.
   - `NotFound` renders the same frame (`nested` gives an h2 inside a page that already has one)
-    and takes an optional `back`. It covers a detail 404 and unknown URLs.
+    and takes an optional `back: { label, to, crumb? }` ("Back to {label}"; the breadcrumb reads
+    `crumb`, else `label` capitalized). It covers a detail 404 and unknown URLs.
   - `features/shell/pageFrame.test.tsx` renders every leaf route under `/_app` and asserts a Home
     breadcrumb and exactly one frame h1.
   - `Breadcrumb` takes `items: { label, to? }[]`; the last is the current page.
 - `Tabs` (Radix, in-page panels) and `TabNav` (route links, `aria-current` from the router).
+  A `TabNav` list that scrolls sideways (a phone) scrolls itself, never the page, so the current
+  tab is fully visible after every navigation.
 - `DataTable<T>`: `caption`, `captionHidden`, `columns: Column<T>[]` (with `cell`, `rowHeader`,
-  `align`, optional `sortValue` for client sorting), `rows`, `getRowId`, `compact`, and
-  `loadMore: { hasMore, isLoadingMore, onLoadMore, error }`, plus `orNotSet(value)`.
+  `align`, optional `sortValue` for client sorting, optional `hideBelow: 768 | 1280` that drops a
+  secondary column with `display: none` on its header and cells below that width), `rows`,
+  `getRowId`, `compact`, and
+  `loadMore: { hasMore, isLoadingMore, onLoadMore, error, label?, busyLabel? }` (`label`
+  names the rows, "Load more terms"; default "Load more results"), plus `orNotSet(value)`.
 - Pair it with `useCursorList` (`src/lib/useCursorList.ts`): `{ queryKey, fetchPage(cursor) }`
   over `{ items, next_cursor }` pages, returning `rows`, `isPending`, `error`, `pageError`,
   `hasMore`, `isLoadingMore`, `loadMore` and `refetch`. The footer, the "N more loaded"

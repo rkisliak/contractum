@@ -1,7 +1,14 @@
-"""Where ``test`` and ``compare`` get their contract: the server, a lock file or a local file."""
+"""Where ``test`` and ``compare`` get their contract: the server, a lock file or a local file.
+
+Each source also attaches what the contract's bound columns mean (``ContractVersion.meanings``):
+from the server in one GET, from the meanings ``pull`` cached for a locked version, or, for a
+local file, one GET per distinct term major when a server is configured. A failed lookup leaves
+the bindings without meaning text and never fails the run.
+"""
 
 from __future__ import annotations
 
+import dataclasses
 import warnings
 from collections.abc import Callable
 from pathlib import Path
@@ -11,8 +18,15 @@ import click
 
 from contractum.cli import output
 from contractum.cli.context import get_options, settings_from_ctx
-from contractum.errors import ConfigError, FrozenLockError, OfflineError, UsageError
+from contractum.errors import (
+    ConfigError,
+    ContractumError,
+    FrozenLockError,
+    OfflineError,
+    UsageError,
+)
 from contractum.lock import DEFAULT_LOCK, LockEntry, LockFile, load_lock
+from contractum.terms import extract_bindings, offline_meanings
 
 if TYPE_CHECKING:
     from contractum.client import Client
@@ -134,6 +148,40 @@ def _pinned(lock: LockFile, ref: str, version: str | None, *, frozen: bool) -> L
     )
 
 
+def _bound_document(version: ContractVersion) -> Any:
+    """The parsed document when it binds a column to a glossary term, else None."""
+    try:
+        document = version.document
+    except (ContractumError, ValueError):
+        return None
+    return document if extract_bindings(document) else None
+
+
+def _with_meanings(version: ContractVersion, meanings: Any) -> ContractVersion:
+    found = tuple(meanings)
+    return dataclasses.replace(version, meanings=found) if found else version
+
+
+def _server_meanings(client: Client, version: ContractVersion) -> ContractVersion:
+    document = _bound_document(version)
+    if document is None or version.contract_id is None or version.semver is None:
+        return version
+    return _with_meanings(
+        version, client.meanings(version.contract_id, version.semver, document=document)
+    )
+
+
+def _file_meanings(ctx: click.Context, version: ContractVersion) -> ContractVersion:
+    document = _bound_document(version)
+    if document is None:
+        return version
+    try:
+        with client_with_fallback(ctx) as client:
+            return _with_meanings(version, client.document_meanings(document))
+    except ContractumError:
+        return _with_meanings(version, offline_meanings(document))
+
+
 def _from_lock(
     ctx: click.Context,
     ref: str,
@@ -144,28 +192,36 @@ def _from_lock(
     offline: bool,
 ) -> ContractVersion:
     from contractum.cache import Cache
-    from contractum.pull import read_locked
+    from contractum.pull import locked_meanings, read_locked
 
     lock = load_lock(lock_path)
     entry = _pinned(lock, ref, version, frozen=frozen)
     if offline:
-        return read_locked(
-            entry, lock_dir=lock_path.parent, cache=Cache(), client=None, server=lock.server
+        cache = Cache()
+        found = read_locked(
+            entry, lock_dir=lock_path.parent, cache=cache, client=None, server=lock.server
+        )
+        return _with_meanings(
+            found, locked_meanings(entry, found, cache=cache, client=None, server=lock.server)
         )
     with client_with_fallback(ctx, lock.server) as client:
-        return read_locked(
+        cache = client.cache or Cache()
+        found = read_locked(
             entry,
             lock_dir=lock_path.parent,
-            cache=client.cache or Cache(),
+            cache=cache,
             client=client,
             server=lock.server,
+        )
+        return _with_meanings(
+            found, locked_meanings(entry, found, cache=cache, client=client, server=lock.server)
         )
 
 
 def _from_server(ctx: click.Context, ref: str, version: str | None) -> ContractVersion:
     with client_with_fallback(ctx) as client, warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", UserWarning)
-        contract = client.get(ref, version=version)
+        contract = _server_meanings(client, client.get(ref, version=version))
     for item in caught:
         output.warn(str(item.message))
     return contract
@@ -198,7 +254,7 @@ def resolve_contract(
     if contract_file is not None:
         if version is not None:
             raise UsageError("--version applies to --contract, not to --contract-file")
-        return ContractVersion.from_file(contract_file)
+        return _file_meanings(ctx, ContractVersion.from_file(contract_file))
     ref = contract or ""
     if frozen or offline:
         found = _from_lock(ctx, ref, version, lock_path, frozen=frozen, offline=offline)

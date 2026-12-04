@@ -6,6 +6,9 @@ read from the dataset again.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
+from contractum.models import ColumnMeaning
 from contractum.report.model import CheckResult, DatasetInfo, SourceInfo
 
 # XML 1.0 forbids these code points (C0 controls other than tab, newline and carriage return,
@@ -58,12 +61,61 @@ def sample_lines(check: CheckResult, limit: int | None = None) -> list[str]:
     return [f"row {sample.row}: {sample.value}" for sample in shown]
 
 
-def detail_lines(check: CheckResult, sample_limit: int | None = None) -> list[str]:
-    """What a reader needs about one check: its message or skip reason, counts and samples."""
+MEANING_NOT_AVAILABLE = "meaning not available"
+MAX_MEANING_CHARS = 300
+# The statuses whose column gets a "should mean" line: the check found or hit a problem.
+_SHOULD_MEAN = frozenset({"failed", "error"})
+
+
+def _one_line(text: str, limit: int) -> str:
+    """Printable characters only (no terminal control sequence), one line, at most ``limit``."""
+    flat = " ".join("".join(ch if ch.isprintable() else " " for ch in text).split())
+    return flat if len(flat) <= limit else flat[: limit - 3] + "..."
+
+
+def meaning_text(meaning: ColumnMeaning) -> str:
+    """``<name> v<version>: <meaning>`` on one bounded line, or ``meaning not available``."""
+    if not meaning.available or not meaning.name:
+        return MEANING_NOT_AVAILABLE
+    version = meaning.version or str(meaning.major)
+    body = f": {meaning.meaning}" if meaning.meaning else ""
+    return _one_line(f"{meaning.name} v{version}{body}", MAX_MEANING_CHARS)
+
+
+def meaning_lines(meanings: Sequence[ColumnMeaning]) -> list[str]:
+    """One ``<column>: <meaning text>`` line per bound column, in document order."""
+    return [f"{m.column or m.pointer}: {meaning_text(m)}" for m in meanings]
+
+
+def meaning_for(check: CheckResult, meanings: Sequence[ColumnMeaning]) -> ColumnMeaning | None:
+    """The meaning bound to the check's column (the first binding of that name), or None."""
+    if check.column is None:
+        return None
+    return next((m for m in meanings if m.column == check.column), None)
+
+
+def should_mean_line(check: CheckResult, meanings: Sequence[ColumnMeaning]) -> str | None:
+    """``should mean: ...`` for a failed or errored check on a bound column, else None."""
+    if check.status not in _SHOULD_MEAN:
+        return None
+    meaning = meaning_for(check, meanings)
+    return None if meaning is None else f"should mean: {meaning_text(meaning)}"
+
+
+def detail_lines(
+    check: CheckResult,
+    sample_limit: int | None = None,
+    meanings: Sequence[ColumnMeaning] = (),
+) -> list[str]:
+    """What a reader needs about one check: its message or skip reason, what a failing bound
+    column should mean, counts and samples."""
     lines: list[str] = []
     reason = check.message or check.skipped_reason
     if reason:
         lines.append(reason)
+    should = should_mean_line(check, meanings)
+    if should is not None:
+        lines.append(should)
     if check.failed_rows is not None:
         lines.append(f"failing rows: {failing_text(check)}")
     if check.observed is not None:

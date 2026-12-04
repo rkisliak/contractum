@@ -1,0 +1,45 @@
+- name: column pin moved to another major of the same term
+  before:
+    apiVersion: v3.2.0
+    kind: DataContract
+    id: orders-contract
+    version: 1.0.0
+    status: active
+    schema:
+    - name: orders
+      logicalType: object
+      properties:
+      - name: id
+        logicalType: integer
+      - name: amount
+        logicalType: number
+        authoritativeDefinitions:
+        - url: https://contractum/api/v1/glossary/terms/0b5f0f8e-5d0e-4b7a-9c1e-1a2b3c4d5e6f/versions/1
+          type: businessDefinition
+  after:
+    apiVersion: v3.2.0
+    kind: DataContract
+    id: orders-contract
+    version: 1.0.0
+    status: active
+    schema:
+    - name: orders
+      logicalType: object
+      properties:
+      - name: id
+        logicalType: integer
+      - name: amount
+        logicalType: number
+        authoritativeDefinitions:
+        - url: https://contractum/api/v1/glossary/terms/0b5f0f8e-5d0e-4b7a-9c1e-1a2b3c4d5e6f/versions/2
+          type: businessDefinition
+  expected:
+  - path: schema.orders.properties.amount
+    code: term-pin-moved
+    class: breaking
+  - path: schema.orders.properties.amount.authoritativeDefinitions.https://contractum/api/v1/glossary/terms/0b5f0f8e-5d0e-4b7a-9c1e-1a2b3c4d5e6f/versions/1
+    code: metadata-changed
+    class: info
+  - path: schema.orders.properties.amount.authoritativeDefinitions.https://contractum/api/v1/glossary/terms/0b5f0f8e-5d0e-4b7a-9c1e-1a2b3c4d5e6f/versions/2
+    code: metadata-changed
+    class: info

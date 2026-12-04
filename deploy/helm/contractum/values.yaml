@@ -94,7 +94,7 @@ smtp:
 
 mailpit:
   enabled: false                  # evaluation only: catches mail, never delivers it
-  image: axllent/mailpit:v1.34.0
+  image: axllent/mailpit:v1.34.1
   resources:
     requests: {cpu: 10m, memory: 32Mi}
     limits: {cpu: 200m, memory: 128Mi}
@@ -113,6 +113,8 @@ identity:
   extraEnv: {}
 contracts:
   replicas: 1
+  # Glossary candidate detection: one replica scans published contracts every intervalSeconds.
+  glossaryDetect: {enabled: true, intervalSeconds: 900}
   resources:
     requests: {cpu: 250m, memory: 384Mi}
     limits: {cpu: 1, memory: 1Gi}

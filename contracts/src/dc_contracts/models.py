@@ -332,6 +332,56 @@ class ContractReference(ContractsBase, AuditColumnsMixin):
     pointer: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class ContractTermBinding(ContractsBase, AuditColumnsMixin):
+    """One glossary binding of a published contract version (BIND-05, IMPC-01; Where used).
+
+    Written in the publish transaction (``glossary.usage.index_term_bindings``, step (g5)) with the
+    version the binding resolved to under the publish lock, or backfilled by migration 0023
+    (``backfilled``). Derived from an already audited publish, never updated; deleted only by the
+    folder purge together with the contract rows. ``term_id`` has no foreign key: a binding to an
+    unknown term is recorded too, with a null ``resolved_version``.
+    """
+
+    __tablename__ = "contract_term_binding"
+    __audit_event_required__: ClassVar[bool] = False
+    __audit_fields__: ClassVar[tuple[str, ...]] = ()
+    __table_args__ = (
+        Index(
+            "ix_contract_term_binding_term",
+            "term_id",
+            "term_major",
+            "contract_id",
+            "version_id",
+        ),
+        Index("ix_contract_term_binding_version_id", "version_id"),
+        Index("ix_contract_term_binding_ancestor_ids", "ancestor_ids", postgresql_using="gin"),
+        CheckConstraint("term_major >= 1", name="term_major_positive"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    contract_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("contract.id"), nullable=False
+    )
+    version_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("contract_version.id"), nullable=False
+    )
+    folder_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    ancestor_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(PG_UUID(as_uuid=True)), nullable=False
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    term_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    term_major: Mapped[int] = mapped_column(Integer, nullable=False)
+    # "M.m", or null when the binding resolved to nothing (proposed, not_found).
+    resolved_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pointer: Mapped[str] = mapped_column(Text, nullable=False)
+    property_pointer: Mapped[str] = mapped_column(Text, nullable=False)
+    column_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    backfilled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+
+
 class Template(ContractsBase, AuditColumnsMixin):
     """A Policy Manager's template: one editable draft plus numbered immutable versions (D-37).
 
@@ -412,9 +462,27 @@ class TemplateVersion(ContractsBase, AuditColumnsMixin):
 
 
 class OutboxEvent(OutboxMixin, ContractsBase):
+    """Contracts' transactional outbox. Rows are kept after the relay publishes them.
+
+    The two glossary indexes serve a term's history (``dc_contracts.glossary.history``): the
+    term's own events by ``aggregate_id``, and the import events whose ``after`` lists the term id.
+    """
+
     __tablename__ = "outbox"
     __table_args__ = (
         Index("ix_outbox_unpublished", "id", postgresql_where=text("published_at IS NULL")),
+        Index(
+            "ix_outbox_glossary_term_history",
+            "aggregate_id",
+            "id",
+            postgresql_where=text("aggregate_type = 'glossary_term'"),
+        ),
+        Index(
+            "ix_outbox_glossary_import_term_ids",
+            text("(after -> 'term_ids')"),
+            postgresql_using="gin",
+            postgresql_where=text("aggregate_type = 'glossary_import'"),
+        ),
     )
 
 
@@ -621,6 +689,7 @@ NOTICE_EVENT_TYPES: tuple[str, ...] = (
     "contract.version.sunset_approaching",
     "contract.version.unpublish_blocked",
     "card.subscription.removed",
+    "glossary.term.breaking_approved",
 )
 UNIQUE_NOTICE_DEDUPE_CONSTRAINT = "uq_card_notice_card_dedupe"
 

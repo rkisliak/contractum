@@ -54,6 +54,7 @@ import pyarrow as pa
 
 from contractum.errors import ExtraNotInstalledError, SourceError, UsageError
 from contractum.sources.live import LiveSource, SourceDescriptor, TableRef, gate, typemap
+from contractum.sources.live.catalog import CatalogColumn
 from contractum.sources.live.credentials import SecretValues, missing_secret_hint, resolve_secrets
 from contractum.sources.live.limits import CONNECT_TIMEOUT, DEFAULT_TIMEOUT, MAX_TIMEOUT
 from contractum.sources.live.redact import Redactor
@@ -251,6 +252,42 @@ class DatabricksAdapter:
             ref,
             [(row[column], str(row[kind]), str(row[nullable]).upper() == "YES") for row in rows],
         )
+
+    def catalog_columns(self, schema: str | None) -> list[CatalogColumn]:
+        """The columns of every table of ``schema`` (the source's schema when not given, else of
+        every schema but the information schema), with their comments, from the information
+        schema; no table row is read."""
+        wanted = schema if schema is not None else self._spec.schema
+        if wanted is None:
+            params = {"skip": INFORMATION_SCHEMA}
+        else:
+            # Unity Catalog keeps schema names in lower case and matches them that way.
+            params = {"schema": wanted.lower()}
+        rows, names = self._query(
+            "dbx.catalog", catalog_text(self._catalog, wanted is not None), params
+        )
+        at = {
+            key: _index(names, key)
+            for key in (
+                "table_schema",
+                "table_name",
+                "column_name",
+                "full_data_type",
+                "is_nullable",
+                "comment",
+            )
+        }
+        return [
+            CatalogColumn(
+                str(row[at["table_schema"]]),
+                str(row[at["table_name"]]),
+                str(row[at["column_name"]]),
+                str(row[at["full_data_type"]]),
+                str(row[at["is_nullable"]]).upper() == "YES",
+                None if row[at["comment"]] in (None, "") else str(row[at["comment"]]),
+            )
+            for row in rows
+        ]
 
     def sample(self, ref: TableRef, fields: Sequence[pa.Field], rows: int) -> Iterator[pa.Table]:
         """The first ``rows`` rows of ``fields``, as Arrow batches cast to the catalog types."""
@@ -516,6 +553,32 @@ def columns_text(catalog: str) -> str:
         .from_(_information_schema(catalog, "columns"))
         .where(exp.and_(_bound("table_schema", "schema"), _bound("table_name", "table")))
         .order_by("ordinal_position")
+    )
+    return str(select.sql(dialect=DIALECT))
+
+
+def catalog_text(catalog: str, in_schema: bool) -> str:
+    """The columns of every table of one schema (``:schema``) or of every schema but ``:skip``,
+    with their comments, in schema, table and column order (the catalog export)."""
+    from sqlglot import exp
+
+    where = (
+        _bound("table_schema", "schema")
+        if in_schema
+        else _bound("table_schema", "skip", equal=False)
+    )
+    select = (
+        exp.select(
+            "table_schema",
+            "table_name",
+            "column_name",
+            "full_data_type",
+            "is_nullable",
+            "comment",
+        )
+        .from_(_information_schema(catalog, "columns"))
+        .where(where)
+        .order_by("table_schema", "table_name", "ordinal_position")
     )
     return str(select.sql(dialect=DIALECT))
 

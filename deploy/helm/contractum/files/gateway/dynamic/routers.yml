@@ -1,4 +1,6 @@
 # One router per module, each a trailing-slash PathPrefix so /api/v1/identity-evil never matches.
+# A module that owns a second public prefix gets one more router with the same middleware list:
+# the `glossary` router sends the glossary prefix to contracts.
 # No router sends an unmatched path to an application service: the lowest-priority catch-all
 # below answers everything else (/internal/..., /healthz, /readyz, /.well-known/..., unknown
 # /api/v1/<module>/ paths) with a 404 problem, and its only target is the problem responder.
@@ -26,6 +28,12 @@ http:
       service: identity
     contracts:
       rule: "PathPrefix(`/api/v1/contracts/`)"
+      entryPoints: [websecure]
+      tls: {}
+      middlewares: [security-headers, cors, gateway-problems, strip-identity-headers, body-limit, rl-default]
+      service: contracts
+    glossary:
+      rule: "PathPrefix(`/api/v1/glossary/`)"
       entryPoints: [websecure]
       tls: {}
       middlewares: [security-headers, cors, gateway-problems, strip-identity-headers, body-limit, rl-default]

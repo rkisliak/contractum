@@ -41,14 +41,17 @@ Traefik v3.8 is configured by files only: `gateway/traefik.yml` (static) and
 
 ### Which routers exist?
 
-Each module has one router. Each router uses a `PathPrefix` that ends in a slash, so
-`/api/v1/identity-evil` never matches `/api/v1/identity/`.
+Each module has a router for its own prefix. Contracts also owns a second public prefix,
+`/api/v1/glossary/`, so it has a second router, `glossary`, with the same middleware list. Each
+router uses a `PathPrefix` that ends in a slash, so `/api/v1/identity-evil` never matches
+`/api/v1/identity/`.
 
 | Router | Rule | Service |
 |---|---|---|
 | `identity-auth` | `/api/v1/identity/auth/` | identity, with the stricter `rl-auth` limit |
 | `identity` | `/api/v1/identity/` | identity |
 | `contracts` | `/api/v1/contracts/` | contracts |
+| `glossary` | `/api/v1/glossary/` | contracts |
 | `validation` | `/api/v1/validation/` | validation |
 | `audit` | `/api/v1/audit/` | audit |
 | `api-docs` | `/api/v1/openapi.json`, `/api/v1/docs`, `/api/v1/docs/…` | api-docs |
@@ -129,7 +132,9 @@ How it works:
    problem responses, so every service uses the same `Problem` schema.
 2. At start, `gateway/api-docs/server.py` fetches the four documents from
    `http://<service>:8000` on the backend network, retrying until all answer.
-3. `merge.py` merges them. Every path must sit under its owner's `/api/v1/<service>/` prefix.
+3. `merge.py` merges them. Every path must sit under its owner's `/api/v1/<service>/` prefix,
+   or under a second prefix that `OWNED_PREFIXES` gives the service: contracts owns
+   `/api/v1/glossary/`. A path under that prefix from any other service is an error.
    The same path or `operationId` in two services is an error. Components with the same name must
    be byte-identical (like `Problem`); any difference is an error.
 4. On any merge error the container stays **unhealthy**, and the document answers 503 problem+json.
@@ -162,7 +167,7 @@ Only Traefik publishes a host port: **`8443 → 443`**.
 | Container | What it does | Network | Volumes and mounts | Health check |
 |---|---|---|---|---|
 | `dev-init` | One-shot: generates secrets and certificates, then exits | backend | `dev-secrets` at `/out`; `./infra` read-only; `./.dev` at `/out-host` | disabled (must exit 0) |
-| `postgres` | Postgres 18; one database and one login role per service | backend | `pgdata`; `infra/postgres/init` (creates the roles, databases and the `ltree` extension); `dev-secrets/postgres` | `pg_isready` over TCP |
+| `postgres` | Postgres 18; one database and one login role per service | backend | `pgdata`; `infra/postgres/init` (creates the roles, databases and the `ltree` and `pg_trgm` extensions); `dev-secrets/postgres` | `pg_isready` over TCP |
 | `nats` | NATS 2.15.3 with JetStream | backend | `natsdata` at `/data`; `dev-secrets/nats` (holds `nats.conf`) | `wget http://127.0.0.1:8222/healthz` |
 | `mock-oidc` | **Development only.** Mock OpenID Connect server; plays a generic IdP and an Entra tenant. Traefik routes `/entra/` to it, so the browser can sign in with it | backend, edge | `infra/mock-oidc` config | none |
 | `fake-graph` | **Development only.** Microsoft Graph stand-in that identity's real Graph client and the mail service call | backend | `infra/fake-graph`; `dev-secrets/fake-graph` | `GET /healthz` |

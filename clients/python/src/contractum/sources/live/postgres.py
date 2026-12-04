@@ -50,6 +50,7 @@ import pyarrow as pa
 
 from contractum.errors import ConfigError, DataLoadError, ExtraNotInstalledError, UsageError
 from contractum.sources.live import SourceDescriptor, TableRef, gate, typemap
+from contractum.sources.live.catalog import CatalogColumn
 from contractum.sources.live.credentials import missing_secret_hint, resolve_secrets
 from contractum.sources.live.limits import CONNECT_TIMEOUT, MAX_TIMEOUT
 from contractum.sources.live.redact import Redactor
@@ -124,6 +125,28 @@ _COLUMNS: LiteralString = (
     "LEFT JOIN pg_catalog.pg_type AS e ON e.oid IN (t.typelem, t.typbasetype) AND e.oid <> 0 "
     "WHERE a.attrelid = %s AND a.attnum > 0 AND NOT a.attisdropped "
     "ORDER BY a.attnum"
+)
+
+# pg_description matches on objoid and objsubid only: objsubid is a column number only for
+# columns of pg_class relations (0 for every other object), so attnum > 0 cannot match another
+# catalog's row (no ::regclass cast is needed for classoid).
+_CATALOG_SELECT: LiteralString = (
+    "SELECT n.nspname, c.relname, a.attname, t.typname, t.typcategory, t.typtype, a.atttypmod, "
+    "e.typname AS element_name, t.typtypmod, a.attnotnull, d.description "
+    "FROM pg_catalog.pg_attribute AS a "
+    "JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid "
+    "JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace "
+    "JOIN pg_catalog.pg_type AS t ON t.oid = a.atttypid "
+    "LEFT JOIN pg_catalog.pg_type AS e ON e.oid IN (t.typelem, t.typbasetype) AND e.oid <> 0 "
+    "LEFT JOIN pg_catalog.pg_description AS d ON d.objoid = c.oid AND d.objsubid = a.attnum "
+    "WHERE a.attnum > 0 AND NOT a.attisdropped AND c.relkind IN ('r', 'v', 'm', 'p', 'f') "
+)
+_CATALOG_ORDER: LiteralString = "ORDER BY n.nspname, c.relname, a.attnum"
+_CATALOG_IN_SCHEMA: LiteralString = _CATALOG_SELECT + "AND n.nspname = %s " + _CATALOG_ORDER
+_CATALOG_ANY_SCHEMA: LiteralString = (
+    _CATALOG_SELECT
+    + "AND NOT n.nspname IN ('pg_catalog', 'information_schema', 'pg_toast') "
+    + _CATALOG_ORDER
 )
 
 _Row = tuple[Any, ...]
@@ -252,6 +275,43 @@ class PostgresAdapter:
                 for name, typname, category, typtype, typmod, element, domain, notnull in rows
             ]
         )
+
+    def catalog_columns(self, schema: str | None) -> list[CatalogColumn]:
+        """The columns of every relation of ``schema`` (or of every user schema), no row read."""
+        if schema is None:
+            rows = self._query("pg.catalog", _CATALOG_ANY_SCHEMA, ())
+        else:
+            rows = self._query("pg.catalog", _CATALOG_IN_SCHEMA, (schema,))
+        return [
+            CatalogColumn(
+                str(nspname),
+                str(relname),
+                str(name),
+                typemap.postgres_type_text(
+                    str(typname),
+                    str(category),
+                    str(typtype),
+                    int(typmod),
+                    None if element is None else str(element),
+                    int(domain),
+                ),
+                not bool(notnull),
+                None if comment is None else str(comment),
+            )
+            for (
+                nspname,
+                relname,
+                name,
+                typname,
+                category,
+                typtype,
+                typmod,
+                element,
+                domain,
+                notnull,
+                comment,
+            ) in rows
+        ]
 
     def sample(self, ref: TableRef, fields: Sequence[pa.Field], rows: int) -> Iterator[pa.Table]:
         """The first ``rows`` rows of ``fields`` through a named cursor, in growing batches."""

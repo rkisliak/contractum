@@ -14,7 +14,7 @@ Run every command on this page from the repository root.
 | 6 GiB or more of memory for Docker | On Docker Desktop, set it in **Settings > Resources**. The start script only warns below 6 GiB |
 | Port 8443 free | The gateway is the only port the stack publishes |
 | `curl` and `python3` | For the smoke test in the first run. On Windows, the smoke test also needs Git Bash or WSL |
-| uv | For the tests only. CI pins uv 0.13.10; uv installs Python 3.14 from `.python-version` on first use |
+| uv | For the tests only. CI pins uv 0.13.12; uv installs Python 3.14 from `.python-version` on first use |
 | Node and pnpm | For UI development only: the Node version in `ui/.nvmrc` and the pnpm version in `packageManager` of `ui/package.json`. Without them, `scripts/ci.sh` runs the UI checks in Docker |
 
 You do not need any environment variables to start the stack. On the first start, the `dev-init` container generates
@@ -131,10 +131,11 @@ It creates these users, each with a role on one folder:
 | `ledger-subscriber` | Consumer | `acme/payments/ledger` |
 | `acme-org-admin` | Org admin | `acme` |
 | `acme-policy-manager` | Policy Manager | `acme` |
+| `acme-steward` | Data steward | `acme` |
 | `sessions-user` | Team reader | `acme/payments/ledger` |
 
-Their passwords are in `ui/e2e/personas.ts`. The demo data, such as the `Orders` contract and the
-`acme-baseline` rule set, comes from `ui/e2e/demo-seed.ts`. Each run creates only what is
+Their passwords are in `ui/e2e/personas.ts`. The demo data, such as the `Orders` contract, the
+`acme-baseline` rule set and the glossary terms, comes from `ui/e2e/demo-seed.ts`. Each run creates only what is
 missing. Sign in as a demo user on the same **Sign in** page as `admin`.
 
 ## Run the tests
@@ -394,7 +395,7 @@ result at `http://mailpit-auth:8025`. The login password is in the e2e secrets a
 | `dev-init` failed with "CA state inconsistent" | One of the certificate authority files is missing. Reset with `./run.sh reset` |
 | Browser or `curl` TLS error | Trust `.dev/ca.crt`, or use `curl --cacert .dev/ca.crt` |
 | Admin sign-in fails after a reset | The reset generated new secrets, so the old `.dev/admin_password` no longer works. `./run.sh smoke` sets a new password with the new `.dev/bootstrap_admin_secret` |
-| Every request answers a 404 problem | The gateway does not route the path. It routes only `/api/v1/<module>/...`, the docs paths and the web UI |
+| Every request answers a 404 problem | The gateway does not route the path. It routes only `/api/v1/<module>/...`, `/api/v1/glossary/...` (to contracts), the docs paths and the web UI |
 | 502 or 503 problem from the gateway | The target service is down or not healthy yet. Run `docker compose ps` and `docker compose logs <service>` |
 | 429 `too-many-requests` | The gateway's rate limit for each client address: 50 requests per second on the API, 5 per second on `/api/v1/identity/auth/` and 300 per second for web UI files. Slow down |
 | 413 `payload-too-large` | The body is over 2 MiB at the gateway, or over the service's own document limit (`DC_MAX_DOCUMENT_BYTES`, 1 MiB by default in contracts and validation) |

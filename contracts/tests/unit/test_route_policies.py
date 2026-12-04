@@ -136,6 +136,50 @@ EXPECTED = {
         "/api/v1/contracts/governance/rule-set-dry-runs",
     ): "ruleset:dry-run",
     ("GET", "/api/v1/contracts/governance/drift"): "governance:drift-read",
+    ("POST", "/api/v1/glossary/folders/{folder_id}/terms"): "glossary:propose",
+    ("POST", "/api/v1/glossary/proposals/{version_id}/approve"): "glossary:approve",
+    ("POST", "/api/v1/glossary/proposals/{version_id}/reject"): "glossary:approve",
+    ("POST", "/api/v1/glossary/proposals/{version_id}/withdraw"): "glossary:propose",
+    ("POST", "/api/v1/glossary/terms/{term_id}/deprecate"): "glossary:deprecate",
+    ("GET", "/api/v1/glossary/terms"): "glossary:list",
+    ("GET", "/api/v1/glossary/similar"): "glossary:list",
+    ("GET", "/api/v1/glossary/candidates"): "glossary:list",
+    ("GET", "/api/v1/glossary/candidates/{candidate_id}"): "glossary:list",
+    ("PATCH", "/api/v1/glossary/candidates/{candidate_id}"): "glossary:curate",
+    ("POST", "/api/v1/glossary/candidates/{candidate_id}/merge"): "glossary:curate",
+    ("POST", "/api/v1/glossary/candidates/{candidate_id}/dismiss"): "glossary:curate",
+    ("POST", "/api/v1/glossary/candidates/{candidate_id}/promote"): "glossary:curate",
+    ("POST", "/api/v1/glossary/folders/{folder_id}/candidate-sources"): "glossary:curate",
+    ("POST", "/api/v1/glossary/term-matches"): "glossary:list",
+    ("GET", "/api/v1/glossary/terms/{term_id}"): "glossary:list",
+    ("GET", "/api/v1/glossary/terms/{term_id}/versions/{ref}"): "glossary:list",
+    ("GET", "/api/v1/glossary/terms/{term_id}/versions"): "glossary:list",
+    ("GET", "/api/v1/glossary/terms/{term_id}/history"): "glossary:list",
+    ("GET", "/api/v1/glossary/review-queue"): "glossary:list",
+    ("GET", "/api/v1/glossary/review-queue/summary"): "glossary:list",
+    ("GET", "/api/v1/glossary/proposals/{version_id}"): "glossary:list",
+    ("POST", "/api/v1/glossary/terms/{term_id}/proposals"): "glossary:propose",
+    ("POST", "/api/v1/glossary/terms/{term_id}/change-check"): "glossary:propose",
+    ("POST", "/api/v1/glossary/terms/{term_id}/confirm"): "glossary:write",
+    ("GET", "/api/v1/glossary/overdue"): "glossary:list",
+    ("GET", "/api/v1/glossary/my-proposals"): "glossary:list",
+    ("GET", "/api/v1/glossary/notices"): "glossary:list",
+    ("POST", "/api/v1/glossary/notices/{version_id}/dismiss"): "glossary:write",
+    ("POST", "/api/v1/glossary/folders/{folder_id}/imports"): "glossary:curate",
+    ("GET", "/api/v1/glossary/abbreviations"): "glossary:list",
+    ("POST", "/api/v1/glossary/organizations/{organization_id}/abbreviations"): "glossary:curate",
+    (
+        "DELETE",
+        "/api/v1/glossary/organizations/{organization_id}/abbreviations/{abbreviation_id}",
+    ): "glossary:curate",
+    ("GET", "/api/v1/glossary/terms/{term_id}/usage"): "glossary:list",
+    ("GET", "/api/v1/glossary/proposals/{version_id}/impact"): "glossary:list",
+    (
+        "GET",
+        "/api/v1/contracts/contracts/{contract_id}/versions/{ref}/meanings",
+    ): "contract:read-published",
+    ("GET", "/api/v1/contracts/contracts/{contract_id}/glossary-updates"): "contract:update",
+    ("GET", "/api/v1/contracts/glossary-updates"): "contract:list",
     ("GET", "/healthz"): None,
     ("GET", "/readyz"): None,
     ("GET", "/api/v1/contracts/version"): None,
@@ -157,6 +201,8 @@ def test_every_contracts_route_declares_a_policy_and_only_the_health_routes_are_
         allowed_public=ALLOWED_PUBLIC,
         min_routes=len(EXPECTED),
         known_permissions=frozenset(PERMISSIONS),
+        # The second public prefix contracts owns (the gateway's glossary router, OWNED_PREFIXES).
+        extra_prefixes=("/api/v1/glossary/",),
     )
 
 
@@ -197,6 +243,16 @@ def test_openapi_is_served_under_the_module_prefix_and_lists_no_internal_path() 
         "text/yaml",
         "application/json",
     }
+
+
+def test_the_glossary_import_declares_the_dry_run_body_like_the_import_body() -> None:
+    # The dry run answers 200 with the same JSON as the 201 import: a generated client must be
+    # able to read it, so both statuses declare GlossaryImportOut.
+    paths = _app().openapi()["paths"]
+    responses = paths["/api/v1/glossary/folders/{folder_id}/imports"]["post"]["responses"]
+    schema = {"$ref": "#/components/schemas/GlossaryImportOut"}
+    assert responses["200"]["content"]["application/json"]["schema"] == schema
+    assert responses["201"]["content"]["application/json"]["schema"] == schema
 
 
 def test_supported_versions_setting_rejects_values_without_a_vendored_schema() -> None:

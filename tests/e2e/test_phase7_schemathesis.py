@@ -43,6 +43,7 @@ pytestmark = pytest.mark.e2e
 
 MERGED_DOCUMENT = "/api/v1/openapi.json"
 FOLDERS = "/api/v1/identity/folders"
+ME = "/api/v1/identity/me"
 MAX_EXAMPLES = 5
 RATE_LIMIT = "30/s"
 CHECKS = [
@@ -124,6 +125,33 @@ async def run_org(gateway: httpx.AsyncClient, admin_token: str) -> AsyncIterator
     yield str(created.json()["id"])
 
 
+@pytest_asyncio.fixture(scope="module", loop_scope="session")
+async def admin_display_name_kept(_admin_tokens: Any) -> AsyncIterator[None]:
+    """Put the Global admin's display name back after the run.
+
+    Generated ``PATCH /api/v1/identity/me`` bodies rename the admin the cases run as, and every
+    later e2e test and UI journey expects the bootstrap name. The calls use their own client, so
+    they are not counted as operation coverage.
+    """
+    async with httpx.AsyncClient(
+        base_url=_env("DC_E2E_GATEWAY_URL"),
+        verify=ssl.create_default_context(cafile=_env("DC_E2E_CA_FILE")),
+        timeout=httpx.Timeout(15.0),
+    ) as client:
+        before = await client.get(
+            ME, headers={"Authorization": f"Bearer {await _admin_tokens.get()}"}
+        )
+        assert before.status_code == 200, before.text
+        name = before.json()["display_name"]
+        yield
+        headers = {"Authorization": f"Bearer {await _admin_tokens.get()}"}
+        after = await client.get(ME, headers=headers)
+        assert after.status_code == 200, after.text
+        if after.json()["display_name"] != name:
+            restored = await client.patch(ME, json={"display_name": name}, headers=headers)
+            assert restored.status_code == 200, restored.text
+
+
 def _target_run_org(case: Any, org_id: str) -> None:
     for name in RUN_ORG_PARAMETERS:
         if case.path_parameters and name in case.path_parameters:
@@ -133,6 +161,7 @@ def _target_run_org(case: Any, org_id: str) -> None:
 
 
 @schema.parametrize()
+@pytest.mark.usefixtures("admin_display_name_kept")
 def test_the_live_api_answers_what_the_merged_document_says(
     case: Any, admin_token: str, run_org: str
 ) -> None:

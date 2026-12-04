@@ -9,11 +9,11 @@ Fabric), Snowflake and Databricks. For files, DataFrames, reports and exit codes
 
 The base package installs no database driver. Install the extra of your database from the wheel
 of release `v1.4.0` or later: older wheels have no database extras. The examples on this page
-pin `v1.4.0`, and the
+pin `v1.5.0`, and the
 [GitHub Releases page](https://github.com/rkisliak/contractum/releases) lists every release:
 
 ```bash
-WHEEL=https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl
+WHEEL=https://github.com/rkisliak/contractum/releases/download/v1.5.0/contractum-1.5.0-py3-none-any.whl
 uv tool install "contractum[postgres] @ $WHEEL"
 ```
 
@@ -326,7 +326,8 @@ is run as SQL.
 
 - **Every statement is checked.** The client parses each statement and compares it with the fixed
   query it must match before sending it. A second statement, a write, a lock, `SELECT ... INTO` or
-  any function call stops the run.
+  any function call stops the run. The one exception is the SQL Server catalog export, which
+  may turn the column comment into text with `CAST`.
 - **The session is read-only.** PostgreSQL runs every statement in a read-only transaction, so a
   write would fail on the server too. SQL Server has no read-only session, so there the login
   must be read-only. The client never commits on SQL Server, and rolls back after each query.
@@ -352,6 +353,31 @@ Each database section shows how to create one:
 [SQL Server](#use-a-read-only-sql-server-login),
 [Snowflake](#use-a-read-only-snowflake-role) and
 [Databricks](#use-a-read-only-databricks-principal).
+
+## Export the catalog
+
+`contractum catalog export SOURCE -o FILE` writes the column names, types, nullability and
+comments of every table to a local file, for the glossary. It reads no table row, starts no
+sample and sends nothing to Contractum. See
+[Export a catalog for the glossary](sdk-cli.md#export-a-catalog-for-the-glossary) for the flags
+and the file.
+
+Each database answers with one fixed catalog query, checked like every other statement:
+
+| Database | What the export reads | Rights it needs |
+|----------|-----------------------|-----------------|
+| PostgreSQL | `pg_attribute`, `pg_class`, `pg_namespace` and `pg_type`, with comments from `pg_description` | Connect to the database. The catalog is readable by every login. |
+| SQL Server | `sys.columns`, `sys.objects`, `sys.schemas` and `sys.types`, with the `MS_Description` extended property as the comment | `VIEW DEFINITION` on the schema, or a read-only login such as `db_datareader` |
+| Snowflake | `SHOW COLUMNS IN SCHEMA` (or `IN DATABASE` when the source names no schema), with the `comment` column. It runs without a warehouse. | `USAGE` on the database and schema, and any privilege on each table |
+| Databricks | `information_schema.columns` of the catalog, with the `comment` column. In a notebook or job, the session's table schemas and their comments, with no SQL. | `USE CATALOG`, `USE SCHEMA` and `SELECT` or `BROWSE` on the tables |
+
+- The schema is a bound value in PostgreSQL, SQL Server and Databricks, and a quoted name in
+  Snowflake. Spell a Snowflake schema as the catalog does, usually in upper case.
+- Without `--schema`, PostgreSQL and SQL Server export every user schema. Snowflake and
+  Databricks export the schema of the source, or the whole database or catalog when the source
+  names none. Inside a Databricks notebook or job, name the schema.
+- A table or column name is written as plain text. A name with quotes, semicolons or formula
+  characters never changes a query.
 
 ## PostgreSQL
 
@@ -805,7 +831,7 @@ notebook. The cluster must be able to download from `github.com`. Databricks res
 notebook's Python state after the install:
 
 ```python
-%pip install "contractum[databricks] @ https://github.com/rkisliak/contractum/releases/download/v1.4.0/contractum-1.4.0-py3-none-any.whl"
+%pip install "contractum[databricks] @ https://github.com/rkisliak/contractum/releases/download/v1.5.0/contractum-1.5.0-py3-none-any.whl"
 ```
 
 Then test the table in the next cell:

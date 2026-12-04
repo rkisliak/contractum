@@ -130,6 +130,29 @@ class ContractsSettings(CoreSettings):
     impact_page_max_folders: int = 20
     impact_page_max_bytes: int = 4 * 1024 * 1024
 
+    # Glossary import (GLOS-09): DC_GLOSSARY_IMPORT_MAX_BYTES caps the CSV or JSON file, read only
+    # after authentication (413 above it; the gateway buffers at most 2 MiB), and
+    # DC_GLOSSARY_IMPORT_MAX_ROWS caps the terms in one file (413 above it). One import is one
+    # transaction, so both bound its size.
+    glossary_import_max_bytes: int = 1048576
+    glossary_import_max_rows: int = 500
+
+    # Glossary auto-detection (DETC-01): one replica scans the Latest published versions for
+    # column names every DC_GLOSSARY_DETECT_INTERVAL_S; DC_GLOSSARY_DETECT_BATCH_VERSIONS caps the
+    # versions read per pass and DC_GLOSSARY_DETECT_MAX_KEYS the distinct keys clustered per
+    # Organization per pass; DC_GLOSSARY_DETECT_ENABLED false keeps the loop off (tests drive
+    # ``scan_once`` and ``detect_once`` by hand).
+    glossary_detect_enabled: bool = True
+    glossary_detect_interval_s: int = 900
+    glossary_detect_batch_versions: int = 100
+    glossary_detect_max_keys: int = 20000
+
+    # Candidate sources (DETC-02): DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_BYTES caps an uploaded column
+    # inventory (413 above it, below the gateway's 2 MiB) and DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_ROWS
+    # its columns (413 above it). One upload is one transaction.
+    glossary_candidate_upload_max_bytes: int = 1048576
+    glossary_candidate_upload_max_rows: int = 5000
+
     @field_validator(
         "max_document_bytes",
         "max_drafts_per_contract",
@@ -144,6 +167,13 @@ class ContractsSettings(CoreSettings):
         "notice_consumer_ack_wait_s",
         "sunset_scan_interval_s",
         "impact_request_max_bytes",
+        "glossary_import_max_bytes",
+        "glossary_import_max_rows",
+        "glossary_detect_interval_s",
+        "glossary_detect_batch_versions",
+        "glossary_detect_max_keys",
+        "glossary_candidate_upload_max_bytes",
+        "glossary_candidate_upload_max_rows",
     )
     @classmethod
     def _positive(cls, value: int, info: ValidationInfo) -> int:

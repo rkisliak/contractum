@@ -38,3 +38,9 @@
 - path: schema.orders.quality
   code: quality-added
   reason: a new quality rule is info for consumers (D-145); the oracle errors for the producer perspective
+- path: schema.orders.properties.amount
+  code: term-binding-changed
+  reason: linking a column to a different glossary term changes its meaning (BIND-04); the oracle has no glossary bindings
+- path: schema.orders.properties.amount
+  code: term-pin-moved
+  reason: moving a glossary pin to another term major changes its meaning (BIND-04); the oracle has no glossary bindings

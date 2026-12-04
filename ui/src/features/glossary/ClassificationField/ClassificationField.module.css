@@ -1,0 +1,152 @@
+/*
+ * The term form's radio groups (enterprise radios-checkboxes-toggle.md, cards.md). Tokens only.
+ * Each option is a bordered choice card holding the native radio (drawn by global.css), its label
+ * and, for a classification, a one-line meaning. A checked card takes the brand border and the
+ * brand-softer fill. The four levels sit in one row when the group is at least 44rem wide, else
+ * 2 x 2; Yes and No sit side by side.
+ */
+.fieldset {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  margin-bottom: var(--spacing-2);
+  color: var(--color-heading);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-component);
+}
+
+.legendInvalid {
+  color: var(--color-fg-danger-strong);
+}
+
+.options {
+  display: grid;
+  gap: var(--spacing-2);
+}
+
+.levels {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pair {
+  grid-template-columns: repeat(2, minmax(0, 10rem));
+}
+
+/* Two options with long labels (the Approve dialog's change types): one per row, so a label never
+ * wraps inside the 512px dialog; side by side from 36rem. */
+.split {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container (min-width: 36rem) {
+  .split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* One row only where each card fits its meaning in a few lines (the form column is narrower than
+ * the viewport); two by two otherwise. */
+@container (min-width: 44rem) {
+  .levels {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.option {
+  display: grid;
+  align-content: start;
+  gap: var(--spacing-1);
+  min-width: 0;
+  padding: var(--spacing-3) var(--spacing-4);
+  border: var(--border-width-hairline) solid var(--color-border-default);
+  border-radius: var(--radius-card);
+  background: var(--color-neutral-primary-soft);
+  box-shadow: var(--shadow-xs);
+  cursor: pointer;
+}
+
+.option:hover {
+  border-color: var(--color-border-control);
+}
+
+.option:has(input:checked) {
+  border-color: var(--color-brand);
+  background: var(--color-brand-softer);
+}
+
+.optionInvalid {
+  border-color: var(--color-border-danger);
+}
+
+.optionTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  color: var(--color-heading);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-component);
+}
+
+.meaning {
+  /* Aligned under the label text: the radio (16px) plus the title gap. */
+  padding-inline-start: calc(1rem + var(--spacing-2));
+  color: var(--color-body);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+/* Body text on the brand-softer fill is under 4.5:1. */
+.option:has(input:checked) .meaning {
+  color: var(--color-fg-brand-strong);
+}
+
+.helper {
+  color: var(--color-body);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+.error {
+  display: flex;
+  gap: var(--spacing-2);
+  color: var(--color-fg-danger-strong);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
+}
+
+.errorIcon {
+  flex-shrink: 0;
+  margin-block-start: 0.15625rem;
+}
+
+@media (pointer: coarse) {
+  .option {
+    min-height: 2.75rem;
+  }
+}
+
+/* An option that cannot be chosen (a minor change the server classed as breaking): the disabled
+ * fill and the body-subtle label of every disabled control, no hover change. */
+.optionDisabled,
+.optionDisabled:hover {
+  border-color: var(--color-border-default-medium);
+  background: var(--color-disabled);
+  box-shadow: var(--shadow-none);
+  cursor: not-allowed;
+}
+
+.optionDisabled .optionTitle,
+.optionDisabled .meaning {
+  color: var(--color-body-subtle);
+}

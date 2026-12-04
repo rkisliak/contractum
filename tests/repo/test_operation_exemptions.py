@@ -1,11 +1,12 @@
 """The two data files behind the API-04 proof are well formed (D-181 parts 1 and 3, T-7-34).
 
 * ``tests/e2e/api04_areas.json`` (the gap audit as data): exactly the twelve REQUIREMENTS API-04
-  areas, none empty; every listed operation exists in the merged document of the routed services
-  with exactly that permission declared by its route; every permission is registered in
-  ``dc_auth.roles`` with the access class the file claims; the interactive-only list equals the
-  ``interactive_only`` specs of ``dc_auth.roles``. The e2e image has no ``dc_*`` package, which is
-  why the matrix reads these from the file and this test pins the file to the code.
+  areas and the business glossary (Phase 20), none empty; every listed operation exists in the
+  merged document of the routed services with exactly that permission declared by its route;
+  every permission is registered in ``dc_auth.roles`` with the access class the file claims; the
+  interactive-only list equals the ``interactive_only`` specs of ``dc_auth.roles``. The e2e image
+  has no ``dc_*`` package, which is why the matrix reads these from the file and this test pins
+  the file to the code.
 * ``tests/e2e/operation_exemptions.json`` (operations the e2e suite does not exercise): every key
   is an operationId of the merged document and every reason is a sentence.
 
@@ -48,6 +49,7 @@ API04_AREAS = (
     "rule sets",
     "validation",
     "audit queries",
+    "glossary",
 )
 
 
@@ -100,7 +102,9 @@ def areas_file() -> dict[str, Any]:
 # --- api04_areas.json -------------------------------------------------------------------------
 
 
-def test_the_area_map_names_exactly_the_twelve_api04_areas(areas_file: dict[str, Any]) -> None:
+def test_the_area_map_names_exactly_the_api04_areas_and_the_glossary(
+    areas_file: dict[str, Any],
+) -> None:
     assert list(areas_file["areas"]) == list(API04_AREAS)
     for area, entries in areas_file["areas"].items():
         assert entries, f"area {area} lists no operation"

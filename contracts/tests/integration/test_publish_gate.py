@@ -154,6 +154,7 @@ async def test_a_mandatory_rule_at_an_organization_gates_a_contract_created_ther
             "Org naming",
             "odcs-structural",
             "odcs-consistency",
+            "odcs-glossary",
             "odcs-publication",
             "odcs-references",
         }
@@ -426,12 +427,14 @@ def pins_of_row(row: dict[str, Any]) -> list[dict[str, Any]]:
 
 SEMANTIC_PINS = [
     ("odcs-consistency", 1, "mandatory", "warn"),
+    ("odcs-glossary", 1, "mandatory", "warn"),
     ("odcs-publication", 1, "mandatory", "warn"),
     ("odcs-publication", 2, "mandatory", "warn"),
     ("odcs-references", 1, "mandatory", "warn"),
 ]
 PLATFORM_PIN_NAMES = [
     "odcs-consistency",
+    "odcs-glossary",
     "odcs-publication",
     "odcs-publication",
     "odcs-references",

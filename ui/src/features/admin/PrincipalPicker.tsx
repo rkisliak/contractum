@@ -8,7 +8,7 @@
 // the API accepts it (`allowUsername`: grants, group members) an Org admin can still name a local
 // user by exact username through the "Use local username" result. There are no free-text fields:
 // an unregistered Entra group is registered first, on Groups > New > Register Entra group.
-import { useQuery } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Alert } from "@/components/Alert";
 import {
@@ -63,6 +63,11 @@ const USERNAME_LIKE = /^[A-Za-z0-9._@-]+$/;
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+const unavailable = (typeLabel: string) =>
+  `The list of ${typeLabel}s is not available at your access level.`;
+const truncatedNote = (typeLabel: string) =>
+  `Only the first ${String(MAX_PAGES * PAGE_LIMIT)} ${typeLabel}s could be loaded.`;
+
 /** At most this many matches are rendered; the search narrows the rest. */
 const SHOWN_MAX = 20;
 
@@ -76,13 +81,13 @@ type CandidateList = {
 
 // The list endpoints have no server search, so each list is read to its end (fetchAllPages) and
 // filtered here; a record past the first page is found like any other.
-function useCandidates(
+function candidatesQuery(
+  api: ReturnType<typeof useApi>,
   type: PrincipalType,
   folderId: string | undefined,
   enabled: boolean,
 ) {
-  const api = useApi();
-  return useQuery({
+  return {
     queryKey: ["identity", "picker", type, folderId ?? null],
     enabled,
     queryFn: async (): Promise<CandidateList> => {
@@ -243,8 +248,57 @@ function useCandidates(
         }
       }
     },
-  });
+  };
 }
+
+type MergedCandidates = {
+  data: CandidateList | undefined;
+  isPending: boolean;
+  isError: boolean;
+  isSuccess: boolean;
+};
+
+/** One answer over the lists of one or more principal types (the compact picker reads several). */
+function mergeCandidates(
+  results: {
+    data?: CandidateList;
+    isPending: boolean;
+    isError: boolean;
+    isSuccess: boolean;
+  }[],
+): MergedCandidates {
+  const loaded = results.flatMap((result) =>
+    result.data ? [result.data] : [],
+  );
+  return {
+    data:
+      loaded.length === 0
+        ? undefined
+        : {
+            items: loaded.flatMap((list) => list.items),
+            partial:
+              loaded.some((list) => list.partial) ||
+              results.some((result) => result.isError),
+            truncated: loaded.some((list) => list.truncated),
+          },
+    isPending: results.some((result) => result.isPending),
+    isError: results.length > 0 && results.every((result) => result.isError),
+    isSuccess: results.some((result) => result.isSuccess),
+  };
+}
+
+/**
+ * The compact form for a filter row: one combobox under `label` that searches every type in
+ * `types` at once (no fieldset, no type select, no helper line; hints and notices are the popup's
+ * status line), with `placeholder` for "no one chosen". The text follows `value`'s label, so a
+ * filter restored from the URL shows its principal.
+ */
+export type CompactPicker = {
+  label: string;
+  placeholder?: string;
+  /** A helper line under the field (the term form's Owner); filters leave it out. */
+  helper?: string;
+};
 
 export function PrincipalPicker({
   types,
@@ -253,6 +307,7 @@ export function PrincipalPicker({
   onChange,
   error,
   allowUsername = false,
+  compact,
 }: {
   types: PrincipalType[];
   /** Granting at a folder: local groups come from that folder's grantable groups. */
@@ -262,25 +317,45 @@ export function PrincipalPicker({
   error?: string;
   /** Offer "Use local username" for a caller who cannot list users (the API accepts `username`). */
   allowUsername?: boolean;
+  compact?: CompactPicker;
 }) {
   const ids = useId();
   const me = useMe();
+  const api = useApi();
   const [type, setType] = useState<PrincipalType>(types[0] ?? "user");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(compact ? (value?.label ?? "") : "");
+  // The compact picker's text follows a value set from outside (a URL, Clear filters); typing
+  // changes the text first, so a value cleared by typing keeps what was typed.
+  const [syncedLabel, setSyncedLabel] = useState(value?.label ?? null);
+  const valueLabel = value?.label ?? null;
+  if (compact && valueLabel !== syncedLabel) {
+    setSyncedLabel(valueLabel);
+    if (valueLabel !== null) setSearch(valueLabel);
+    else if (search === syncedLabel) setSearch("");
+  }
   const typed = search.trim();
   const needle = typed.toLowerCase();
   // Both user lists need the root-level user:read: without it they are never requested.
-  const canList =
-    type !== "user" ||
-    (me.data !== undefined && hasGlobal(me.data, "user:read"));
+  const listable = (t: PrincipalType) =>
+    t !== "user" || (me.data !== undefined && hasGlobal(me.data, "user:read"));
+  const loadTypes = compact ? types.filter(listable) : [type];
+  const canList = compact ? loadTypes.length > 0 : listable(type);
   const searching = needle.length >= MIN_CHARS;
-  const candidates = useCandidates(type, folderId, searching && canList);
+  const candidates = mergeCandidates(
+    useQueries({
+      queries: loadTypes.map((t) =>
+        candidatesQuery(api, t, folderId, searching && listable(t)),
+      ),
+    }),
+  );
   // "users", "local groups", "Entra groups": Entra stays a proper noun.
-  const typeName = PRINCIPAL_TYPE_LABELS[type];
+  const typeName = compact ? compact.label : PRINCIPAL_TYPE_LABELS[type];
   const typeLabel = typeName.startsWith("Entra")
     ? typeName.charAt(0) + typeName.slice(1).toLowerCase()
     : typeName.toLowerCase();
+  const keyOf = (c: Candidate) => (compact ? `${c.type}|${c.id}` : c.id);
   const offerUsername =
+    !compact &&
     allowUsername &&
     type === "user" &&
     me.data !== undefined &&
@@ -319,9 +394,13 @@ export function PrincipalPicker({
         ]
       : []),
     ...shown.map((c) => ({
-      key: c.id,
+      key: keyOf(c),
       label: c.disabled ? `${c.label} (deactivated)` : c.label,
-      detail: c.hint,
+      // Several types share the compact list: an Entra group's hint is its object ID alone.
+      detail:
+        compact && c.type === "entra_group"
+          ? `${PRINCIPAL_TYPE_LABELS.entra_group} · ${c.hint}`
+          : c.hint,
       disabled: c.disabled,
     })),
   ];
@@ -336,6 +415,44 @@ export function PrincipalPicker({
         text: `Showing ${String(shown.length)} of ${String(matches.length)} matches. ${NARROW}.`,
       };
   }
+  // The compact picker has no lines under the field: its hint and notices are the status line.
+  if (compact && status === null) {
+    if (!searching) status = { text: HINT };
+    else if (!canList) status = { text: unavailable(typeLabel) };
+    else if (candidates.isError)
+      status = { text: `The ${typeLabel} list could not be loaded.` };
+    else if (candidates.data?.partial)
+      status = { text: "Some directories could not be listed." };
+    else if (candidates.data?.truncated)
+      status = { text: truncatedNote(typeLabel) };
+  }
+
+  if (compact)
+    return (
+      <Combobox
+        id={`${ids}-search`}
+        label={compact.label}
+        listLabel={`${compact.label} results`}
+        controlSize="small"
+        value={search}
+        placeholder={compact.placeholder}
+        helper={compact.helper}
+        options={options}
+        selectedKey={value === null ? null : `${value.type}|${value.id}`}
+        status={status}
+        error={error}
+        onValueChange={(next) => {
+          setSearch(next);
+          if (value) onChange(null);
+        }}
+        onSelect={(option) => {
+          const c = shown.find((item) => keyOf(item) === option.key);
+          if (!c) return;
+          setSearch(c.label);
+          onChange({ type: c.type, id: c.id, label: c.label });
+        }}
+      />
+    );
 
   return (
     <fieldset className={cx(styles.form, styles.fieldset)}>
@@ -389,9 +506,7 @@ export function PrincipalPicker({
         }}
       />
       {searching && !canList && !offerUsername ? (
-        <p className={styles.muted}>
-          The list of {typeLabel}s is not available at your access level.
-        </p>
+        <p className={styles.muted}>{unavailable(typeLabel)}</p>
       ) : null}
       {searching && canList && candidates.isError ? (
         <Alert intent="warning">
@@ -402,9 +517,7 @@ export function PrincipalPicker({
         <p className={styles.muted}>Some directories could not be listed.</p>
       ) : null}
       {searching && canList && candidates.data?.truncated ? (
-        <p className={styles.muted}>
-          Only the first {MAX_PAGES * PAGE_LIMIT} {typeLabel}s could be loaded.
-        </p>
+        <p className={styles.muted}>{truncatedNote(typeLabel)}</p>
       ) : null}
       {error ? (
         <p role="alert" className={styles.error}>

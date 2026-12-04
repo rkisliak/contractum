@@ -18,12 +18,17 @@ from dc_contracts.api.cards import router as cards_router
 from dc_contracts.api.contracts import router as contracts_router
 from dc_contracts.api.drafts import router as drafts_router
 from dc_contracts.api.folder_usage import internal_router as folder_usage_router
+from dc_contracts.api.glossary import router as glossary_router
+from dc_contracts.api.glossary_candidates import router as glossary_candidates_router
 from dc_contracts.api.governance import router as governance_router
 from dc_contracts.api.settings import TestEmailLimiter
 from dc_contracts.api.settings import router as settings_router
 from dc_contracts.api.templates import router as templates_router
+from dc_contracts.api.term_usage import contracts_router as term_usage_contracts_router
+from dc_contracts.api.term_usage import glossary_router as term_usage_glossary_router
 from dc_contracts.api.versions import router as versions_router
 from dc_contracts.delivery import notifier_hook
+from dc_contracts.glossary.detector import detector_hook
 from dc_contracts.migrate import VERSION_TABLE
 from dc_contracts.models import OutboxEvent
 from dc_contracts.notice_consumer import notice_consumer_hook
@@ -65,6 +70,10 @@ def create_contracts_app(
             cards_router,
             governance_router,
             settings_router,
+            glossary_router,
+            term_usage_glossary_router,
+            term_usage_contracts_router,
+            glossary_candidates_router,
         ],
         internal_routers=[
             folder_usage_router,
@@ -100,6 +109,7 @@ def create_contracts_app(
             notice_consumer_hook(settings),
             notifier_hook(settings),
             scheduler_hook(settings),
+            detector_hook(settings),
             access_log_hook(settings),
         ],
     )

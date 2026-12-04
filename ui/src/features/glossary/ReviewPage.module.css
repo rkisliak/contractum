@@ -1,0 +1,41 @@
+/* The review page: the Changes or Proposed term card beside the Proposal and Similar terms cards,
+   and the Approve and Reject dialog forms. Tokens only; phase type sizes 14 and 16. */
+
+/* One column; at 1024px and up the main cell (2fr) beside the side cell (1fr). The two cells
+   stretch to one height and the last card of each grows, so the cards end level. */
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-6);
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-6);
+  min-width: 0;
+}
+
+.cell > :last-child {
+  flex-grow: 1;
+}
+
+@media (min-width: 1024px) {
+  .body {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+/* A rejection's reason under the decision sentence. */
+.reason {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* The fields of a decision dialog, 16px apart. */
+.dialogForm {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+}

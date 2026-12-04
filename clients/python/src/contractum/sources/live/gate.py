@@ -4,8 +4,9 @@ Every statement comes from a fixed template registered in ``TEMPLATES``. Before 
 ``check`` parses it with sqlglot in the template's dialect and requires exactly one statement whose
 root is the template's root and whose whole syntax tree uses only the node types that template
 allows. ``SELECT ... INTO``, ``FOR UPDATE``/``FOR SHARE`` and every function call are refused
-(every template's function allow-list is empty, so no template may call a function, not even a
-catalog helper such as ``format_type`` or a cast), as is any statement sqlglot can only read as an
+(every template's function allow-list is empty but one, so no template may call a function, not
+even a catalog helper such as ``format_type``; the one exception is ``mssql.catalog``, which may
+cast the ``sql_variant`` column comment to text), as is any statement sqlglot can only read as an
 opaque command unless a template registers that exact ``SHOW``/``DESCRIBE`` shape. A parsed
 ``SHOW`` or ``DESCRIBE`` (Snowflake, Databricks) must also match its template's shape: the object
 kind (``TABLES``, ``COLUMNS``), the scope and every option are pinned, so ``SHOW USERS``, ``SHOW
@@ -58,12 +59,12 @@ class Template:
     ``dialect`` is the sqlglot dialect the statement is parsed in, ``root`` the class name of the
     one statement's root node (``Select``, ``Show``, ``Describe`` or ``Command``), ``nodes`` the
     sqlglot expression class names allowed anywhere in the tree, ``functions`` the function class
-    names allowed (empty for every template, pinned by a test), ``command`` the exact shape of
-    an opaque ``SHOW``/``DESCRIBE`` command, for a template whose root is ``Command``, and
-    ``shape`` the root arguments of a parsed ``Show`` or ``Describe``: each listed argument must
-    be set to one of its values (a text value in upper case, a node by its class name), and an
-    argument not listed must be unset; a ``Show`` or ``Describe`` template without a shape
-    passes nothing.
+    names allowed (empty for every template but ``mssql.catalog``, pinned by a test),
+    ``command`` the exact shape of an opaque ``SHOW``/``DESCRIBE`` command, for a template whose
+    root is ``Command``, and ``shape`` the root arguments of a parsed ``Show`` or ``Describe``:
+    each listed argument must be set to one of its values (a text value in upper case, a node by
+    its class name), and an argument not listed must be unset; a ``Show`` or ``Describe``
+    template without a shape passes nothing.
     """
 
     dialect: str
@@ -100,6 +101,13 @@ TEMPLATES: dict[str, Template] = {
     "pg.columns": Template(
         "postgres", "Select", _CATALOG | frozenset({"Alias", "GT", "NEQ", "Order", "Ordered"})
     ),
+    # The columns of every relation of one schema (or of every user schema) for a catalog
+    # export: names, type parts, NOT NULL and the column comment from pg_description, in schema,
+    # table and column order. No table row is read and no function is called; the type text is
+    # built by the client as for pg.columns.
+    "pg.catalog": Template(
+        "postgres", "Select", _CATALOG | frozenset({"Alias", "GT", "NEQ", "Order", "Ordered"})
+    ),
     # The relation names of one schema, in name order (connection checks).
     "pg.tables": Template(
         "postgres", "Select", (_CATALOG - {"Not"}) | frozenset({"Order", "Ordered"})
@@ -122,6 +130,16 @@ TEMPLATES: dict[str, Template] = {
         | frozenset({"Where", "And", "EQ", "Placeholder"})
         | frozenset({"Order", "Ordered"}),
     ),
+    # The columns of every table and view of one schema (or of every schema) for a catalog
+    # export: sys.columns with its type, nullability and the MS_Description extended property.
+    # The property is a sql_variant, which the driver cannot read, so it is cast to NVARCHAR:
+    # ``Cast`` is the one function any template allows (pinned by the gate test).
+    "mssql.catalog": Template(
+        "tsql",
+        "Select",
+        (_CATALOG - {"Not"}) | frozenset({"Order", "Ordered", "DataType", "DataTypeParam"}),
+        functions=frozenset({"Cast"}),
+    ),
     # SELECT TOP (n) of the listed columns of one table.
     "mssql.sample": Template(
         "tsql", "Select", (_SELECT_CORE - {"TableAlias"}) | frozenset({"Limit", "Literal"})
@@ -142,6 +160,18 @@ TEMPLATES: dict[str, Template] = {
         shape=(
             ("this", frozenset({"COLUMNS"})),
             ("scope_kind", frozenset({"TABLE"})),
+            ("scope", frozenset({"Table"})),
+        ),
+    ),
+    # The columns of every table of one schema (or of the session's database) for a catalog
+    # export, with their comments; the scope is quoted, never bound.
+    "sf.catalog": Template(
+        "snowflake",
+        "Show",
+        frozenset({"Show", "Table", "Identifier"}),
+        shape=(
+            ("this", frozenset({"COLUMNS"})),
+            ("scope_kind", frozenset({"SCHEMA", "DATABASE"})),
             ("scope", frozenset({"Table"})),
         ),
     ),
@@ -183,6 +213,14 @@ TEMPLATES: dict[str, Template] = {
         "Select",
         (_SELECT_CORE - {"TableAlias"})
         | frozenset({"Where", "And", "EQ", "Placeholder", "Order", "Ordered"}),
+    ),
+    # The columns of every table of one schema (``:schema``), or of every schema but the
+    # information schema (``:skip``), with their comments, for a catalog export.
+    "dbx.catalog": Template(
+        "databricks",
+        "Select",
+        (_SELECT_CORE - {"TableAlias"})
+        | frozenset({"Where", "EQ", "NEQ", "Placeholder", "Order", "Ordered"}),
     ),
     # The first rows of the listed columns of one table (runs on the SQL warehouse or cluster).
     "dbx.sample": Template(

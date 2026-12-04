@@ -25,6 +25,10 @@ evaluates, runs or changes Contractum. The linked pages have the details.
   shares this unfolding.
 - **Live-table checks only read.** The Python client sends only fixed, checked read statements to
   a database. It keeps database credentials out of URLs, reports and logs.
+- **Glossary terms are approved by a second person.** Approving or rejecting a term needs an
+  interactive sign-in, so a token or key cannot do it. Nobody approves their own proposal except a
+  Global admin, and that approval is marked. Only a Global admin approves a lower classification.
+  A term you may not see answers exactly like a missing one.
 - **Changes, refusals and contract reads are audited:** every change and every access refusal,
   with who did it and when. Each read of a contract document is logged as an access event, on a
   best-effort basis. Other reads are not audited.

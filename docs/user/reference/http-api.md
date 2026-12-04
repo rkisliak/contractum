@@ -47,6 +47,7 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `GET` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}/document` | Get the document of a draft | `contract:read` | yes |
 | `POST` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}/publish` | Publish a draft as a new version | `contract:publish` | yes |
 | `POST` | `/api/v1/contracts/contracts/{contract_id}/drafts/{draft_id}/validate` | Validate a stored draft without changing it | `contract:read` | yes |
+| `GET` | `/api/v1/contracts/contracts/{contract_id}/glossary-updates` | List the bound glossary terms of a contract that moved on | `contract:update` | yes |
 | `POST` | `/api/v1/contracts/contracts/{contract_id}/restore` | Restore a deleted contract | `contract:restore` | yes |
 | `GET` | `/api/v1/contracts/contracts/{contract_id}/rule-sets` | List the rule sets attached to a contract | `contract:read-metadata` | yes |
 | `PUT` | `/api/v1/contracts/contracts/{contract_id}/rule-sets/{rule_set_id}` | Attach a rule set to a contract or change its pinned version | `contract:update` | yes |
@@ -56,6 +57,7 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `GET` | `/api/v1/contracts/contracts/{contract_id}/versions` | List the versions of a contract | `contract:read-published` | yes |
 | `GET` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}` | Get the document of a published contract version | `contract:read-published` | yes |
 | `POST` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/deprecate` | Deprecate a contract version with a sunset date | `contract:publish` | yes |
+| `GET` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/meanings` | Get the meaning of every bound column of a published contract version | `contract:read-published` | yes |
 | `GET` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/metadata` | Get the metadata of a contract version | `contract:read-published` | yes |
 | `POST` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/promote` | Make a published version the Latest | `contract:publish` | yes |
 | `POST` | `/api/v1/contracts/contracts/{contract_id}/versions/{ref}/republish` | Republish an unpublished contract version | `contract:publish` | yes |
@@ -70,6 +72,7 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `POST` | `/api/v1/contracts/folders/{folder_id}/contracts/from-version` | Create a contract from a version or draft of another contract | `contract:create` | yes |
 | `POST` | `/api/v1/contracts/folders/{folder_id}/contracts/starter` | Create a contract from a generated starter document | `contract:create` | yes |
 | `POST` | `/api/v1/contracts/folders/{folder_id}/templates` | Create a template | `template:create` | yes |
+| `GET` | `/api/v1/contracts/glossary-updates` | List the contracts you may edit whose bound glossary terms moved on | `contract:list` | yes |
 | `GET` | `/api/v1/contracts/governance/drift` | List the published contracts that no longer pass the rules in force | `governance:drift-read` | yes |
 | `POST` | `/api/v1/contracts/governance/rule-set-dry-runs` | Dry-run a rule set version against published contracts | `ruleset:dry-run` | yes |
 | `POST` | `/api/v1/contracts/settings/test-email` | Send a test email to an address you choose | `settings:write` | yes |
@@ -82,6 +85,46 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `POST` | `/api/v1/contracts/templates/{template_id}/versions/{version_no}/deprecate` | Deprecate a template version | `template:deprecate` | yes |
 | `GET` | `/api/v1/contracts/templates/{template_id}/versions/{version_no}/document` | Get the document of a template version | `template:read-published` | yes |
 | `GET` | `/api/v1/contracts/version` | Service build version | public | no |
+
+## Glossary
+
+| Method | Path | Summary | Permission | Sign-in |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/v1/glossary/abbreviations` | List the abbreviations search and matching expand | `glossary:list` | yes |
+| `GET` | `/api/v1/glossary/candidates` | List glossary candidates | `glossary:list` | yes |
+| `GET` | `/api/v1/glossary/candidates/{candidate_id}` | Get a glossary candidate | `glossary:list` | yes |
+| `PATCH` | `/api/v1/glossary/candidates/{candidate_id}` | Fix the meaning of a glossary candidate | `glossary:curate` | yes |
+| `POST` | `/api/v1/glossary/candidates/{candidate_id}/dismiss` | Dismiss a glossary candidate | `glossary:curate` | yes |
+| `POST` | `/api/v1/glossary/candidates/{candidate_id}/merge` | Merge a glossary candidate into another | `glossary:curate` | yes |
+| `POST` | `/api/v1/glossary/candidates/{candidate_id}/promote` | Promote a glossary candidate to a proposed term | `glossary:curate` | yes |
+| `POST` | `/api/v1/glossary/folders/{folder_id}/candidate-sources` | Upload a column inventory as a glossary candidate source | `glossary:curate` | yes |
+| `POST` | `/api/v1/glossary/folders/{folder_id}/imports` | Import glossary terms from a CSV or JSON file | `glossary:curate` | yes |
+| `POST` | `/api/v1/glossary/folders/{folder_id}/terms` | Propose a glossary term | `glossary:propose` | yes |
+| `GET` | `/api/v1/glossary/my-proposals` | List your glossary proposals | `glossary:list` | yes |
+| `GET` | `/api/v1/glossary/notices` | List the recent decisions on your glossary proposals | `glossary:list` | yes |
+| `POST` | `/api/v1/glossary/notices/{version_id}/dismiss` | Dismiss a notice about your glossary proposal | `glossary:write` | yes |
+| `POST` | `/api/v1/glossary/organizations/{organization_id}/abbreviations` | Add an abbreviation to an Organization's list | `glossary:curate` | yes |
+| `DELETE` | `/api/v1/glossary/organizations/{organization_id}/abbreviations/{abbreviation_id}` | Remove an abbreviation from an Organization's list | `glossary:curate` | yes |
+| `GET` | `/api/v1/glossary/overdue` | List the glossary terms you own or steward that are overdue for review | `glossary:list` | yes |
+| `GET` | `/api/v1/glossary/proposals/{version_id}` | Get a glossary proposal for review | `glossary:list` | yes |
+| `POST` | `/api/v1/glossary/proposals/{version_id}/approve` | Approve a glossary term proposal | `glossary:approve` | yes |
+| `GET` | `/api/v1/glossary/proposals/{version_id}/impact` | Preview which contracts a glossary proposal would affect | `glossary:list` | yes |
+| `POST` | `/api/v1/glossary/proposals/{version_id}/reject` | Reject a glossary term proposal | `glossary:approve` | yes |
+| `POST` | `/api/v1/glossary/proposals/{version_id}/withdraw` | Withdraw your own glossary term proposal | `glossary:propose` | yes |
+| `GET` | `/api/v1/glossary/review-queue` | List the glossary proposals you may decide | `glossary:list` | yes |
+| `GET` | `/api/v1/glossary/review-queue/summary` | Count the glossary proposals you may decide, up to 100 | `glossary:list` | yes |
+| `GET` | `/api/v1/glossary/similar` | Find glossary terms similar to a name | `glossary:list` | yes |
+| `POST` | `/api/v1/glossary/term-matches` | Find glossary terms that match column names | `glossary:list` | yes |
+| `GET` | `/api/v1/glossary/terms` | List and search the glossary terms you can see | `glossary:list` | yes |
+| `GET` | `/api/v1/glossary/terms/{term_id}` | Get a glossary term | `glossary:list` | yes |
+| `POST` | `/api/v1/glossary/terms/{term_id}/change-check` | Check how the server would classify a glossary term change | `glossary:propose` | yes |
+| `POST` | `/api/v1/glossary/terms/{term_id}/confirm` | Confirm a glossary term is still valid | `glossary:write` | yes |
+| `POST` | `/api/v1/glossary/terms/{term_id}/deprecate` | Deprecate a glossary term | `glossary:deprecate` | yes |
+| `GET` | `/api/v1/glossary/terms/{term_id}/history` | List the changes of a glossary term | `glossary:list` | yes |
+| `POST` | `/api/v1/glossary/terms/{term_id}/proposals` | Propose a change to a glossary term, or propose it again | `glossary:propose` | yes |
+| `GET` | `/api/v1/glossary/terms/{term_id}/usage` | List the published contracts that bind a glossary term | `glossary:list` | yes |
+| `GET` | `/api/v1/glossary/terms/{term_id}/versions` | List the versions of a glossary term | `glossary:list` | yes |
+| `GET` | `/api/v1/glossary/terms/{term_id}/versions/{ref}` | Get a glossary term version | `glossary:list` | yes |
 
 ## Identity
 
@@ -185,6 +228,9 @@ OpenAPI document at `/api/v1/openapi.json`.
 | `GET` | `/api/v1/validation/folders/{folder_id}/available-rule-sets` | List the rule sets that apply at a folder | `ruleset:read-published` | yes |
 | `GET` | `/api/v1/validation/folders/{folder_id}/available-rule-sets/{rule_set_id}` | Get a rule set that applies at a folder | `ruleset:read-published` | yes |
 | `GET` | `/api/v1/validation/folders/{folder_id}/available-rule-sets/{rule_set_id}/versions/{version_no}` | Get a version of a rule set that applies at a folder | `ruleset:read-published` | yes |
+| `GET` | `/api/v1/validation/folders/{folder_id}/glossary-policy` | Get a folder's glossary binding switch | `glossary:read-approved` | yes |
+| `PUT` | `/api/v1/validation/folders/{folder_id}/glossary-policy` | Set a folder's glossary binding switch | `glossary:mandate` | yes |
+| `DELETE` | `/api/v1/validation/folders/{folder_id}/glossary-policy` | Clear a folder's glossary binding switch | `glossary:mandate` | yes |
 | `PUT` | `/api/v1/validation/folders/{folder_id}/platform-rule-sets/{rule_set_id}/paused` | Pause or resume a platform rule set | `ruleset:mandate` | yes |
 | `PUT` | `/api/v1/validation/folders/{folder_id}/platform-rule-sets/{rule_set_id}/versions/{version_no}/enforce-at` | Change when a platform rule set version is enforced | `ruleset:mandate` | yes |
 | `POST` | `/api/v1/validation/folders/{folder_id}/platform-rule-sets/{rule_set_id}/versions/{version_no}/enforce-now` | Enforce a platform rule set version now | `ruleset:mandate` | yes |

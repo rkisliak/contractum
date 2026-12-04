@@ -9,6 +9,7 @@ import {
   type Response,
 } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { DEMO_CANDIDATE_COLUMNS, DISPUTES_ODCS_ID } from "./demo-seed";
 import { expect, finishFiniteAnimations } from "./fixtures";
 
 // Playwright's Node-side client ignores Chromium's host mapping, so it reaches the gateway by its
@@ -415,7 +416,18 @@ export type Demo = {
   draftId: string | null;
   ruleSet: { id: string; name: string };
   template: { id: string; name: string };
+  /** The approved glossary term "Customer ID" at Acme. */
+  term: { id: string; name: string };
+  /** Its versions 1.0 (from) and 1.1 (to), for the Versions compare. */
+  termVersions: { from: string; to: string } | null;
+  /** The change to "Order total" waiting for review (its version id), for the review page. */
+  proposal: string;
   card: { id: string; name: string } | null;
+  /** The open glossary candidate of settlement_reference at Acme (payout_batch_number is the
+   * other open candidate, the one Merge can pick). */
+  candidate: { id: string; label: string } | null;
+  /** The Fraud contract "Disputes" and its draft, whose validation offers the glossary opt-out. */
+  disputesDraft: { contractId: string; draftId: string } | null;
   userId: string;
   groupId: string | null;
   serviceAccountId: string | null;
@@ -454,10 +466,43 @@ export async function findDemo(api: Api): Promise<Demo> {
   );
   const template = templates.items.find((t) => t.name === "Acme batch table");
   if (!template) throw new Error("demo template is missing");
+  const terms = await api.get<Page_<{ id: string; name: string }>>(
+    `glossary/terms?folder_id=${acme.id}&q=${encodeURIComponent("Customer ID")}`,
+  );
+  const term = terms.items.find((t) => t.name === "Customer ID");
+  if (!term) throw new Error("demo glossary term Customer ID is missing");
+  const termVersions = await api.get<Page_<{ id: string }>>(
+    `glossary/terms/${term.id}/versions`,
+  );
+  const [newest, previous] = termVersions.items;
+  const reviewTerms = await api.get<Page_<{ id: string; name: string }>>(
+    `glossary/terms?folder_id=${acme.id}&q=${encodeURIComponent("Order total")}`,
+  );
+  const reviewTerm = reviewTerms.items.find((t) => t.name === "Order total");
+  if (!reviewTerm) throw new Error("demo glossary term Order total is missing");
+  const reviewDetail = await api.get<{
+    pending_proposal: { version_id: string } | null;
+  }>(`glossary/terms/${reviewTerm.id}`);
+  const proposal = reviewDetail.pending_proposal?.version_id;
+  if (!proposal) throw new Error("demo proposal for Order total is missing");
   const fraud = byPath("acme/payments/fraud");
   const cards = await api.get<Page_<{ id: string; name: string }>>(
     `contracts/folders/${fraud.id}/cards`,
   );
+  const [candidateColumn] = DEMO_CANDIDATE_COLUMNS;
+  const candidates = await api.get<Page_<{ id: string; label: string }>>(
+    `glossary/candidates?state=open&partition_folder_id=${acme.id}&q=${encodeURIComponent(candidateColumn)}`,
+  );
+  const disputes = await api.get<Page_<{ id: string }>>(
+    `contracts/contracts?folder_id=${fraud.id}&odcs_id=${DISPUTES_ODCS_ID}`,
+  );
+  const disputesId = disputes.items[0]?.id;
+  const disputesDrafts = disputesId
+    ? await api.get<Page_<{ id: string }>>(
+        `contracts/contracts/${disputesId}/drafts`,
+      )
+    : { items: [] };
+  const disputesDraftId = disputesDrafts.items[0]?.id;
   const users = await api.get<Page_<{ id: string; username: string }>>(
     "identity/users?limit=100",
   );
@@ -478,7 +523,16 @@ export async function findDemo(api: Api): Promise<Demo> {
     draftId: drafts.items[0]?.id ?? null,
     ruleSet,
     template,
+    term,
+    termVersions:
+      newest && previous ? { from: previous.id, to: newest.id } : null,
+    proposal,
     card: cards.items[0] ?? null,
+    candidate: candidates.items[0] ?? null,
+    disputesDraft:
+      disputesId && disputesDraftId
+        ? { contractId: disputesId, draftId: disputesDraftId }
+        : null,
     userId:
       users.items.find((u) => u.username === "admin")?.id ??
       users.items[0]?.id ??

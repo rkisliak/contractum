@@ -54,6 +54,7 @@ Related pages outside this guide:
 | How does a client fetch the Latest contract, or a specific version? | [03](03-contracts-and-lifecycle.md) |
 | How do Latest, Preview, older, Unpublished and Deprecated differ? | [03](03-contracts-and-lifecycle.md) |
 | How does a consuming team learn that a contract it depends on changed? | [03](03-contracts-and-lifecycle.md) (subscriber cards) |
+| How does a business term get proposed, approved and versioned, and who sees it? | [03](03-contracts-and-lifecycle.md#what-is-a-business-glossary-term) (business glossary) |
 | Why was a publish refused? | [04](04-validation-and-rules.md) for 422 `contract-validation-failed` and 503 `validation-unavailable`; [03](03-contracts-and-lifecycle.md) for 409 `semver-conflict` and 412 `precondition-failed` |
 | How do rule sets work, and what makes one mandatory? | [04](04-validation-and-rules.md) |
 | What counts as a breaking change? | [04](04-validation-and-rules.md) |
@@ -126,8 +127,10 @@ Terms are in alphabetical order. Code names are in `monospace`.
 | **Accessible folders** | The set of folders where a caller holds a given permission. Services use it to trim lists, so a caller sees an empty page rather than an error. |
 | **`api-docs`** | The container that merges the OpenAPI documents of the four public services. It serves `/api/v1/openapi.json` and Swagger UI at `/api/v1/docs/`. |
 | **Audit event** | A record of a change, for example `contract.version_published`. It holds who, when, where in the tree, and before and after snapshots of allow-listed fields. The service writes it to its outbox in the same transaction as the change, and the relay sends it to the NATS stream `AUDIT`. The audit service stores it with category `change`. |
+| **Business term** | One entry of the business glossary: an agreed business word with its meaning, the technical spec a contract column should follow, a classification and an owner. A folder holds it, which decides who sees it and whose Data Stewards approve it. Every version is approved by a second person and stays at the stable address `/api/v1/glossary/terms/{term_id}/versions/{major}`. |
 | **Contract** | One data contract: an ODCS document stored byte for byte in a folder of any kind, with all its drafts and versions. |
 | **Denial** | A recorded refusal by the access check: a 404, a 403, a gate refusal or "interactive sign-in required". `identity` commits it to its outbox before it answers (subject `audit.identity.authz.check.denied`). The audit service stores it with category `denial`. |
+| **`data_steward`** | The glossary approver role, which looks after the business glossary in its folders: it reviews, approves, rejects and deprecates terms, imports terms and keeps the abbreviation list. It reads every contract there, and it never approves its own proposals. |
 | **Deprecated** | A flag on a published version, with a **sunset date**. Clients can still fetch the version, and responses carry `Deprecation` and `Sunset` headers. |
 | **Draft** | An editable working copy of a contract. Every save is a new revision, protected by `ETag` and `If-Match`. Publishing turns the draft, in place, into an immutable version. |
 | **Entra ID** | Microsoft's identity provider. Services accept Entra tokens next to the tokens of `identity`. Group membership comes from Microsoft Graph, not from the token. |

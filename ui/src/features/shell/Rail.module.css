@@ -68,3 +68,17 @@
   box-shadow: var(--shadow-button);
   color: var(--color-white);
 }
+
+/* The notification dot (badges.md): 12 x 12, fully round, -4px from the tile's top end corner,
+ * danger fill. Its 2px ring is white, not the buffer colour, so the dot keeps 3:1 against the
+ * slate rail and the brand tile (the danger fill alone is 2.4:1 on the rail). */
+.dot {
+  position: absolute;
+  inset-block-start: calc(-1 * var(--spacing-1));
+  inset-inline-end: calc(-1 * var(--spacing-1));
+  width: 0.75rem;
+  height: 0.75rem;
+  border: var(--border-width-emphasis) solid var(--color-white);
+  border-radius: var(--radius-full);
+  background: var(--color-danger);
+}

@@ -471,6 +471,13 @@ class FakeGraph:
         response = await self._client.post(f"/_fake/principals/{oid}", json=fields)
         assert response.status_code in (200, 201, 204), response.text
 
+    async def set_group(self, oid: str, display_name: str) -> None:
+        """Create (or rename) a directory group; ``reset`` removes a group the seed lacks."""
+        response = await self._client.post(
+            f"/_fake/groups/{oid}", json={"displayName": display_name}
+        )
+        assert response.status_code in (200, 201, 204), response.text
+
     async def mail_sent(self) -> list[dict[str, Any]]:
         """Every ``sendMail`` the mail app's token got accepted since the last reset."""
         response = await self._client.get("/_fake/mail/sent")
@@ -500,7 +507,7 @@ async def fake_graph() -> AsyncIterator[FakeGraph]:
 
 
 class Mailpit:
-    """The compose mail catcher's HTTP API (``DC_E2E_MAILPIT_URL``, Mailpit v1.34.0).
+    """The compose mail catcher's HTTP API (``DC_E2E_MAILPIT_URL``, Mailpit v1.34.1).
 
     Endpoints confirmed by the Plan 04.1-17 spike: ``GET /api/v1/messages`` (a ``messages`` list),
     ``GET /api/v1/search?query=`` (same shape) and ``DELETE /api/v1/messages`` (``ok``).

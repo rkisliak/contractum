@@ -61,6 +61,18 @@ export const ACME_POLICY_MANAGER: Persona = {
 };
 
 /**
+ * Phase 20: reviews and approves glossary terms at Acme and below, and reads every contract there.
+ * Holds no admin permission and cannot approve its own proposals (four eyes).
+ */
+export const ACME_STEWARD: Persona = {
+  username: "acme-steward",
+  password: "Demo-Steward-2026-pass!",
+  displayName: "Stella Acme (data steward)",
+  folderPath: "acme",
+  role: "data_steward",
+};
+
+/**
  * Quick 261120-s0p: the persona the sessions journey signs in and out. Dedicated, so revoking its
  * sessions can never disturb another spec's persona. A Team reader holds no admin permission.
  */
@@ -78,6 +90,7 @@ export const PERSONAS = [
   LEDGER_SUBSCRIBER,
   ACME_ORG_ADMIN,
   ACME_POLICY_MANAGER,
+  ACME_STEWARD,
   SESSIONS_USER,
 ];
 

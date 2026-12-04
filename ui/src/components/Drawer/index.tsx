@@ -1,9 +1,12 @@
 // Drawer (UI-SPEC 5.10): a Radix dialog that slides in from the start (navigation) or the end
 // (detail sheets). Focus is trapped, Esc and the scrim close it, focus returns to the trigger.
+// Like Dialog, it hands its content node to poppers (Combobox, Menu, Tooltip) so a picker inside a
+// drawer (the Glossary filters) opens above the modal layer.
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { IconButton } from "@/components/Button";
+import { DialogContentNode } from "@/components/Dialog/container";
 import { cx } from "@/lib/cx";
 import styles from "./Drawer.module.css";
 
@@ -35,6 +38,7 @@ export function Drawer({
   children,
 }: DrawerProps) {
   const pad = padded ?? side === "end";
+  const [contentNode, setContentNode] = useState<HTMLDivElement | null>(null);
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
@@ -46,20 +50,23 @@ export function Drawer({
             width === "wide" && styles.wide,
           )}
           aria-describedby={undefined}
+          ref={setContentNode}
         >
-          <div className={styles.head}>
-            <RadixDialog.Title
-              className={cx(styles.title, hideTitle && styles.hiddenTitle)}
-            >
-              {title}
-            </RadixDialog.Title>
-            <RadixDialog.Close asChild>
-              <IconButton icon={X} size={32} aria-label={`Close ${title}`} />
-            </RadixDialog.Close>
-          </div>
-          <div className={cx(styles.body, pad && styles.padded)}>
-            {children}
-          </div>
+          <DialogContentNode value={contentNode}>
+            <div className={styles.head}>
+              <RadixDialog.Title
+                className={cx(styles.title, hideTitle && styles.hiddenTitle)}
+              >
+                {title}
+              </RadixDialog.Title>
+              <RadixDialog.Close asChild>
+                <IconButton icon={X} size={32} aria-label={`Close ${title}`} />
+              </RadixDialog.Close>
+            </div>
+            <div className={cx(styles.body, pad && styles.padded)}>
+              {children}
+            </div>
+          </DialogContentNode>
         </RadixDialog.Content>
       </RadixDialog.Portal>
     </RadixDialog.Root>

@@ -10,7 +10,9 @@
 // The crawl clicks page buttons that only open something (dialogs, menus, forms); buttons that
 // write directly (save, validate, download, restore...) and every submit are never clicked, and
 // an opened overlay is always dismissed with Escape, so the audit leaves the demo data unchanged
-// apart from one personal access token it creates (for the show-once dialog) and revokes.
+// apart from one personal access token it creates (for the show-once dialog) and revokes. States
+// that need a click the crawl skips (a validation, Dismiss, a typed form) are opened by hand in
+// `explicitStates`.
 import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 import {
@@ -252,6 +254,177 @@ async function explicitStates(page: Page, width: Width): Promise<void> {
   await audit(page, width, "mail reset confirm", false);
   await dismiss(page);
 
+  // The term form: its leave confirmation (a typed name, then "Discard proposal", left unanswered)
+  // and a submit with every required field empty (the summary and the field errors).
+  await page.goto("/glossary/terms/new");
+  await settle(page);
+  const termName = page.getByLabel("Name", { exact: true });
+  await termName.fill("Layout probe");
+  await page.getByRole("button", { name: "Discard proposal" }).click();
+  const leave = page.getByRole("dialog", { name: "Leave without submitting?" });
+  await expect(leave).toBeVisible();
+  opened.add(await nameOfOverlay(leave));
+  await audit(page, width, "term form leave confirm", false);
+  await dismiss(page);
+  await termName.fill("");
+  await page.getByRole("button", { name: "Submit for review" }).click();
+  await expect(page.getByText(/^Fix \d+ fields to submit$/)).toBeVisible();
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    document.getElementById("main-content")?.scrollTo(0, 0);
+  });
+  await audit(page, width, "/glossary/terms/new invalid submit");
+
+  // Import terms: "Check file" with nothing chosen (the field errors), then a real dry run of a
+  // file with row errors and a near-duplicate warning (a dry run writes nothing). Below 768px the
+  // action sits in the header's More actions menu.
+  await page.goto("/glossary/terms");
+  await settle(page);
+  if (width === "phone") {
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Import terms" }).click();
+  } else {
+    await page.getByRole("button", { name: "Import terms" }).click();
+  }
+  const importDialog = page.getByRole("dialog", { name: "Import terms" });
+  await expect(importDialog).toBeVisible();
+  opened.add(await nameOfOverlay(importDialog));
+  await importDialog.getByRole("button", { name: "Check file" }).click();
+  await expect(
+    importDialog.getByText("Choose a CSV or JSON file."),
+  ).toBeVisible();
+  await audit(page, width, "import terms required", false);
+  await importDialog
+    .getByRole("combobox", { name: "Scope folder" })
+    .selectOption(demo.acme.id);
+  await importDialog.getByLabel("CSV or JSON file").setInputFiles({
+    name: "layout-probe.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      [
+        "name,meaning,logical_type,classification,pii,owner",
+        "Layout probe term with a long name that wraps in the table,A probe.,string,internal,no,no-such-owner-anywhere",
+        "Layout probe count,A probe.,decimal,internal,maybe,no-such-owner-anywhere",
+        `${demo.term.name} code,A probe.,string,internal,no,no-such-owner-anywhere`,
+      ].join("\n"),
+    ),
+  });
+  await importDialog.getByRole("button", { name: "Check file" }).click();
+  await expect(importDialog.getByText(/rows? ready · /)).toBeVisible();
+  await expect(
+    importDialog.getByRole("table", { name: "Rows with errors" }),
+  ).toBeVisible();
+  await audit(page, width, "import terms checked with errors", false);
+  await dismiss(page);
+
+  // Add abbreviation submitted with values it refuses (the field errors); nothing is sent.
+  await page.goto(`/glossary/abbreviations?org=${demo.acme.id}`);
+  await settle(page);
+  await page.getByRole("button", { name: "Add abbreviation" }).click();
+  const addAbbreviation = page.getByRole("dialog", {
+    name: "Add abbreviation",
+  });
+  await expect(addAbbreviation).toBeVisible();
+  opened.add(await nameOfOverlay(addAbbreviation));
+  await addAbbreviation.getByLabel("Abbreviation").fill("Not Valid!");
+  await addAbbreviation.getByLabel("Stands for").fill("two words");
+  await addAbbreviation
+    .getByRole("button", { name: "Add abbreviation" })
+    .click();
+  await expect(
+    addAbbreviation.getByText(/^Use 1 to 12 lowercase letters or digits/),
+  ).toBeVisible();
+  await audit(page, width, "add abbreviation invalid", false);
+  await dismiss(page);
+
+  // The draft editor's Glossary panel (a drawer at 390, an aside at 1440) and its "Propose
+  // missing term" dialog, left unanswered (Escape), which changes nothing.
+  if (demo.draftId) {
+    await page.goto(`/contracts/${demo.orders.id}/drafts/${demo.draftId}`);
+    await settle(page);
+    await page
+      .locator("main")
+      .getByRole("button", { name: "Glossary", exact: true })
+      .first()
+      .click();
+    const drawer = page.getByRole("dialog", { name: "Glossary" });
+    if (width === "phone") {
+      await expect(drawer).toBeVisible();
+      opened.add(await nameOfOverlay(drawer));
+    }
+    await audit(page, width, "draft editor glossary panel", false);
+    await page
+      .getByRole("button", { name: "Propose missing term" })
+      .filter({ visible: true })
+      .first()
+      .click();
+    const propose = page.getByRole("dialog", { name: "Propose a term" });
+    await expect(propose).toBeVisible();
+    opened.add(await nameOfOverlay(propose));
+    await audit(page, width, "propose a term dialog", false);
+    await dismiss(page);
+  }
+
+  // The demo "Disputes" draft validated (a validation changes nothing): its unbound customer_id
+  // gets a glossary binding finding, whose "Mark intentionally not bound" opens the reason dialog,
+  // left unanswered (Escape), so the buffer stays as stored.
+  if (demo.disputesDraft) {
+    const { contractId, draftId } = demo.disputesDraft;
+    await page.goto(`/contracts/${contractId}/drafts/${draftId}`);
+    await settle(page);
+    await page
+      .getByRole("toolbar", { name: "Draft actions" })
+      .getByRole("button", { name: "Validate draft" })
+      .click();
+    const markNotBound = page
+      .getByRole("button", { name: "Mark intentionally not bound" })
+      .first();
+    await expect(markNotBound).toBeVisible();
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      document.getElementById("main-content")?.scrollTo(0, 0);
+    });
+    await audit(page, width, "draft validated with a glossary binding finding");
+    await markNotBound.click();
+    const optOut = page.getByRole("dialog", {
+      name: "Mark column intentionally not bound",
+    });
+    await expect(optOut).toBeVisible();
+    opened.add(await nameOfOverlay(optOut));
+    await audit(page, width, "mark column not bound dialog", false);
+    await dismiss(page);
+  }
+
+  // The demo candidate's decisions: Promote (the term form, prefilled), Merge into (a search of
+  // the other open candidate) and Dismiss (a required reason). The crawl never presses Dismiss,
+  // and each dialog is left unanswered (Escape), which changes nothing.
+  if (demo.candidate) {
+    const candidateUrl = `/glossary/candidates/${demo.candidate.id}`;
+    const decisions = page.getByRole("group", { name: "Candidate actions" });
+    for (const [button, title, label] of [
+      [
+        /^Promote/,
+        /^Promote .+ to a proposed term$/,
+        "promote candidate dialog",
+      ],
+      [
+        /^Merge into/,
+        /^Merge .+ into another candidate$/,
+        "merge candidate dialog",
+      ],
+      [/^Dismiss$/, /^Dismiss .+\?$/, "dismiss candidate dialog"],
+    ] as const) {
+      await page.goto(candidateUrl);
+      await settle(page);
+      await decisions.getByRole("button", { name: button }).click();
+      const dialog = page.getByRole("dialog", { name: title });
+      await expect(dialog).toBeVisible();
+      opened.add(await nameOfOverlay(dialog));
+      await audit(page, width, label, false);
+      await dismiss(page);
+    }
+  }
+
   // The audit event drawer.
   await page.goto("/audit");
   await settle(page);
@@ -323,6 +496,60 @@ async function explicitStates(page: Page, width: Width): Promise<void> {
   });
   await settle(page);
   await audit(page, width, "/folders?contracts=true expanded");
+
+  // Review overdue with rows, and Home with every glossary task card. A live stack cannot hold a
+  // past review date, and the demo admin has no decided proposal from someone else, so the overdue
+  // list and the decision notices are answered in the browser with the demo term (the review
+  // queue stays live: the demo change to Order total waits). The crawl opens the row's confirm
+  // dialog and menu and never submits.
+  const overdueRow = {
+    term_id: demo.term.id,
+    name: demo.term.name,
+    folder_id: demo.acme.id,
+    version: "1.1",
+    owner: { type: "local_group", id: "0d6f3b8e-5f3a-4c1e-9a77-2b1c4d5e6f70" },
+    review_by: "2026-01-31",
+    days_overdue: 120,
+    is_owner: true,
+    last_confirmed_at: null,
+    last_confirmed_by: null,
+  };
+  await page.route("**/api/v1/glossary/overdue?*", (route) =>
+    route.fulfill({ json: { items: [overdueRow], next_cursor: null } }),
+  );
+  await page.route("**/api/v1/glossary/notices?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            version_id: demo.proposal,
+            term_id: demo.term.id,
+            name: demo.term.name,
+            version: "1.1",
+            folder_id: demo.acme.id,
+            outcome: "rejected",
+            decided_by: "local:00000000-0000-4000-8000-000000000001",
+            decided_at: "2026-11-30T11:00:00Z",
+            reason:
+              "Say which systems use this identifier, and add the CRM spelling as a synonym.",
+          },
+        ],
+        next_cursor: null,
+      },
+    }),
+  );
+  try {
+    await page.goto("/glossary/overdue");
+    await settle(page);
+    await audit(page, width, "/glossary/overdue with rows");
+    await crawl(page, width, "/glossary/overdue");
+    await page.goto("/");
+    await settle(page);
+    await audit(page, width, "home with glossary tasks");
+  } finally {
+    await page.unroute("**/api/v1/glossary/overdue?*");
+    await page.unroute("**/api/v1/glossary/notices?*");
+  }
 
   // Not found.
   await page.goto("/contracts/00000000-0000-4000-8000-000000000000");

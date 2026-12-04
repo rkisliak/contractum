@@ -16,7 +16,9 @@ are history (no foreign key to a rule set) and stay.
 ``purge_folder`` deletes the unused sets' versions and the sets, and refuses with 409
 ``folder-not-empty`` while a mandatory set is left. It runs with the delete-guard bypass
 ``dc.folder_purge`` on for that transaction only (migration 0008); the trigger still refuses unless
-the parent rule set is folder-scoped and not mandatory. Idempotent; one counts-only audit event.
+the parent rule set is folder-scoped and not mandatory. The folder's glossary binding switch
+(``glossary_policy``) is deleted in the same transaction; it never blocks a delete and has no
+count of its own. Idempotent; one counts-only audit event.
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ from dc_core.uow import UnitOfWork
 from sqlalchemy import CursorResult, delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dc_validation.models import SCOPE_FOLDER, RuleSet, RuleSetVersion
+from dc_validation.models import SCOPE_FOLDER, GlossaryPolicy, RuleSet, RuleSetVersion
 
 PURGE_SETTING = "dc.folder_purge"
 
@@ -85,6 +87,8 @@ async def purge_folder(
         )
         versions = int(deleted.rowcount)
         await session.execute(delete(RuleSet).where(RuleSet.id.in_(ids)))
+    # The folder's glossary binding switch goes with it (no usage or purge key: it never blocks).
+    await session.execute(delete(GlossaryPolicy).where(GlossaryPolicy.folder_id == folder_id))
     counts = {"rule_sets": len(ids), "rule_set_versions": versions}
     uow.audit(
         "folder.purged", "folder", folder_id, before=None, after=counts, scope_path=scope_path

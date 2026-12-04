@@ -174,5 +174,17 @@ export function contractHandlers({
     http.get(`${CONTRACT_API}/drafts`, () =>
       HttpResponse.json({ items: drafts }),
     ),
+    // The version page's meaning chips and the editors' glossary updates: none by default.
+    http.get(`${CONTRACT_API}/versions/:ref/meanings`, ({ params }) =>
+      HttpResponse.json({
+        contract_id: "c-1",
+        version_id: "v-1",
+        semver: String(params.ref),
+        bindings: [],
+      }),
+    ),
+    http.get(`${CONTRACT_API}/glossary-updates`, () =>
+      HttpResponse.json({ contract_id: "c-1", updates: [] }),
+    ),
   ];
 }

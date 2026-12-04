@@ -5,6 +5,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { tokenStore } from "@/auth/tokenStore";
+import { blockerPhrase, purgePhrase } from "@/features/folders/copy";
 import { http, HttpResponse } from "@/test/msw";
 import {
   makeFolder,
@@ -1210,6 +1211,81 @@ describe("delete folder", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.getByRole("menu")).toBeVisible();
     expect(deletes).toBe(0);
+  });
+
+  it("names glossary terms as a blocker in plain words", async () => {
+    expect(blockerPhrase({ kind: "glossary_terms", count: 1 })).toBe(
+      "1 glossary term",
+    );
+    renderApp("/folders/ledger-id", {
+      folders,
+      handlers: [deletionCheck([{ kind: "glossary_terms", count: 2 }])],
+    });
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: "Actions for Ledger" },
+        { timeout: 10_000 },
+      ),
+    );
+    const item = await screen.findByRole("menuitem", {
+      name: /Delete folder…/,
+    });
+    await waitFor(() => {
+      expect(item).toHaveAttribute("aria-disabled", "true");
+      expect(item).toHaveAccessibleDescription(
+        "Delete is unavailable while this folder contains: 2 glossary terms. Move or delete them first.",
+      );
+    });
+  });
+
+  it("names never-approved glossary terms among what goes with the folder", async () => {
+    expect(purgePhrase([{ kind: "glossary_terms_withdrawn", count: 1 }])).toBe(
+      "1 rejected or withdrawn glossary term",
+    );
+    renderApp("/folders/ledger-id", {
+      folders,
+      handlers: [
+        deletionCheck(
+          [],
+          [
+            { kind: "deleted_contracts", count: 1 },
+            { kind: "glossary_terms_withdrawn", count: 3 },
+          ],
+        ),
+      ],
+    });
+    await openMenuItem("Ledger", "Delete folder…");
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Delete Ledger?",
+    });
+    expect(
+      within(dialog).getByText(
+        /Also permanently removes 1 deleted contract and 3 rejected or withdrawn glossary terms\./,
+      ),
+    ).toBeVisible();
+  });
+
+  it("names an Organization's abbreviation list among what goes with the folder", async () => {
+    expect(purgePhrase([{ kind: "glossary_abbreviations", count: 1 }])).toBe(
+      "1 Organization glossary abbreviation",
+    );
+    renderApp("/folders/ledger-id", {
+      folders,
+      handlers: [
+        deletionCheck([], [{ kind: "glossary_abbreviations", count: 4 }]),
+      ],
+    });
+    await openMenuItem("Ledger", "Delete folder…");
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Delete Ledger?",
+    });
+    expect(
+      within(dialog).getByText(
+        /Also permanently removes 4 Organization glossary abbreviations\./,
+      ),
+    ).toBeVisible();
   });
 
   it("names the archived folder above and a failed check", async () => {

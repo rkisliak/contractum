@@ -364,8 +364,8 @@ def test_a_non_json_gateway_error_still_maps_by_status(
     assert "<html>" not in str(caught.value)
 
 
-def test_allowed_operation_modules_are_ten_sorted_dotted_names() -> None:
-    assert len(_api.ALLOWED_OPERATION_MODULES) == 10
+def test_allowed_operation_modules_are_twelve_sorted_dotted_names() -> None:
+    assert len(_api.ALLOWED_OPERATION_MODULES) == 12
     assert list(_api.ALLOWED_OPERATION_MODULES) == sorted(_api.ALLOWED_OPERATION_MODULES)
     assert all(n.startswith("contractum._generated.api.") for n in _api.ALLOWED_OPERATION_MODULES)
     assert _api.MAX_DOCUMENT_BYTES == 8 * 1024 * 1024

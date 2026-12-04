@@ -42,6 +42,7 @@ from dc_contracts.api.contracts import (
 )
 from dc_contracts.convert import negotiate, render
 from dc_contracts.drafts import get_draft, list_drafts, save_draft
+from dc_contracts.glossary.facts import chain_of, draft_term_resolver
 from dc_contracts.http_cache import etag_for_draft, precondition_required, version_etag
 from dc_contracts.ingest import parse_upload, read_body_capped, structural_report
 from dc_contracts.lifecycle import BumpKind
@@ -506,6 +507,10 @@ async def publish_contract_draft(
                     contract_id,
                     draft_id,
                     strict=True,
+                ),
+                # BIND-02: structural term facts in the contract folder's chain (no caller).
+                term_resolver=draft_term_resolver(
+                    contract_id, draft_id, chain_of(facts.ancestor_ids, facts.id)
                 ),
             ),
         )

@@ -87,6 +87,8 @@ def evaluate_rule(
         else limits.max_matches
     )
     shared = {"contract": document, "ctx": ctx, **(extra_bindings or {})}
+    # Built once per rule: the engine converts the job-wide bindings once, not per matched node.
+    bound = engine.bind(condition, shared)
     root_path = rule.target
     matched = 0
     findings: list[RuleFinding] = []
@@ -95,7 +97,7 @@ def evaluate_rule(
     try:
         for match in targeter.select(target, document, cap):
             matched += 1
-            verdict = engine.evaluate(condition, {"this": match.node, **shared})
+            verdict = bound.evaluate(match.node)
             if verdict is True:
                 if rule.match == "any":
                     return _result(rule, [], matched)

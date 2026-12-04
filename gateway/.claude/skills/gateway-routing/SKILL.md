@@ -18,6 +18,13 @@ Use when editing `gateway/traefik.yml`, `gateway/dynamic/*.yml`, `gateway/proble
      two places: the `api-docs` service in `compose.yaml` (plus its `depends_on`) and
      `deploy/helm/contractum/templates/edge.yaml`. Add it to the `urls` list of
      `api-docs/swagger-initializer.js` too.
+   - A module may own a second public prefix: contracts owns `/api/v1/glossary/` (router
+     `glossary`). Such a router uses the same trailing-slash rule form, the same middleware list as
+     the module's own router and the module's service. Declare the prefix in four places together:
+     the router (and its Helm copy), `OWNED_PREFIXES` in `api-docs/merge.py`, the
+     `EXTRA_PREFIX_ROUTERS` pin table in `tests/repo/test_gateway_config.py` and `extra_prefixes`
+     in the module's route walker test. No `DC_API_DOCS_SERVICES` or `swagger-initializer.js`
+     change: the module's own document carries both prefixes.
 2. **Copy every changed file into the Helm chart.** The chart reads byte-identical copies:
    `deploy/helm/contractum/files/gateway/traefik.yml`, `files/gateway/dynamic/routers.yml`,
    `middlewares.yml`, `tls.yml` and `files/problem-responder/responder.py`.
@@ -70,8 +77,8 @@ Use when editing `gateway/traefik.yml`, `gateway/dynamic/*.yml`, `gateway/proble
 9. **Merge collisions are fixed in the service, never in the merge.** `api-docs/merge.py` keeps a
    component with the same name and canonically identical JSON once (the shared `Problem` and
    `bearerAuth`). It refuses, naming both owners: the same name with different content, a
-   duplicate `operationId`, a duplicate path and a path outside the owner's `/api/v1/<svc>/`
-   prefix. `tests/repo/test_openapi_merge.py` runs the same merge over the four in-process apps,
+   duplicate `operationId`, a duplicate path, a path outside the owner's `/api/v1/<svc>/`
+   prefix and its `OWNED_PREFIXES` entries, and a path under another service's owned prefix. `tests/repo/test_openapi_merge.py` runs the same merge over the four in-process apps,
    so a collision fails CI; on a running stack `api-docs` stays unhealthy and serves no document.
    Rename the model (module-unique names such as `IdentityUserOut`) or the operation in the
    service. Never add renaming, prefixing or "last one wins" to the merge.

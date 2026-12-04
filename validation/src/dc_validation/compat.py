@@ -29,15 +29,13 @@ from dc_odcs.diff import DiffResult, required_bump
 from dc_odcs.diff.model import value_allowed
 
 from dc_validation.report import (
-    NATIVE_SOURCE,
     ChangeValue,
     ValidationBaselineRefOut,
     ValidationChangeCountsOut,
     ValidationChangeOut,
     ValidationCompatibilityOut,
     ValidationFindingOut,
-    ValidationLocationOut,
-    ValidationRuleSetRefOut,
+    native_finding,
 )
 
 # The report lists at most this many changes; ``changes_total`` and ``changes_truncated`` say so.
@@ -122,21 +120,7 @@ def _value(value: Any) -> ChangeValue:
 def _native(
     rule_key: str, message: str, pointer: str, path: str, *, outcome: Literal["fail", "error"]
 ) -> ValidationFindingOut:
-    return ValidationFindingOut(
-        rule_set=ValidationRuleSetRefOut(
-            id=None, name=None, folder_id=None, folder_kind=None, scope=None, version=None
-        ),
-        source=NATIVE_SOURCE,
-        mode="enforce",
-        enforce_at=None,
-        rule_key=rule_key,
-        severity="error",
-        outcome=outcome,
-        message=message,
-        location=ValidationLocationOut(pointer=pointer, path=path),
-        blocking=True,
-        error_code=None,
-    )
+    return native_finding(rule_key, message, pointer, path, outcome=outcome)
 
 
 def _empty_counts() -> ValidationChangeCountsOut:

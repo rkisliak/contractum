@@ -19,6 +19,7 @@ import pytest
 from dc_audit.migrate import SCRIPT_LOCATION as AUDIT_LOCATION
 from dc_audit.migrate import VERSION_TABLE as AUDIT_TABLE
 from dc_audit.models import AuditBase
+from dc_contracts.glossary.models import GLOSSARY_MODELS
 from dc_contracts.migrate import SCRIPT_LOCATION as CONTRACTS_LOCATION
 from dc_contracts.migrate import VERSION_TABLE as CONTRACTS_TABLE
 from dc_contracts.models import ContractsBase
@@ -47,11 +48,14 @@ class Service:
     tables: frozenset[str]  # tables the models declare
 
 
+# The glossary models live in their own module; importing them registers their tables too.
+CONTRACTS_TABLES = frozenset(ContractsBase.metadata.tables) | {
+    model.__tablename__ for model in GLOSSARY_MODELS
+}
+
 SERVICES = (
     Service("identity", IDENTITY_LOCATION, IDENTITY_TABLE, frozenset(IdentityBase.metadata.tables)),
-    Service(
-        "contracts", CONTRACTS_LOCATION, CONTRACTS_TABLE, frozenset(ContractsBase.metadata.tables)
-    ),
+    Service("contracts", CONTRACTS_LOCATION, CONTRACTS_TABLE, CONTRACTS_TABLES),
     Service(
         "validation",
         VALIDATION_LOCATION,
@@ -162,6 +166,9 @@ def test_adjacency_each_role_reaches_only_its_own_database(cluster: Cluster) -> 
     # ltree is created by the init script (as superuser) in the identity database only.
     extensions = cluster.query("identity", "identity", "SELECT extname FROM pg_extension")
     assert ("ltree",) in extensions
+    # pg_trgm is created by the init script in the contracts database, before any migration.
+    extensions = cluster.query("contracts", "contracts", "SELECT extname FROM pg_extension")
+    assert ("pg_trgm",) in extensions
 
 
 def test_adjacency_a_role_cannot_use_another_roles_objects_after_migration(

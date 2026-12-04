@@ -1,0 +1,148 @@
+{
+  "apiVersion": "v3.1.0",
+  "kind": "DataContract",
+  "id": "urn:datacontract:payments:refunds-bound",
+  "name": "Payments Refunds (bound columns)",
+  "version": "1.0.0",
+  "status": "active",
+  "domain": "payments",
+  "description": {
+    "purpose": "Records refunds, with columns bound to glossary terms."
+  },
+  "schema": [
+    {
+      "name": "refunds",
+      "physicalType": "table",
+      "properties": [
+        {
+          "name": "refund_id",
+          "logicalType": "string",
+          "required": true,
+          "authoritativeDefinitions": [
+            {
+              "type": "implementation",
+              "url": "https://contractum.example.invalid/api/v1/contracts/contracts/0198d001-0000-7000-8000-0000000000aa",
+              "description": "The upstream orders contract"
+            }
+          ]
+        },
+        {
+          "name": "placed_at",
+          "logicalType": "timestamp"
+        },
+        {
+          "name": "parcel_size",
+          "logicalType": "string",
+          "description": "The size band of a shipped parcel, measured on its longest side.",
+          "classification": "internal",
+          "examples": [
+            "M"
+          ],
+          "quality": [
+            {
+              "metric": "invalidValues",
+              "arguments": {
+                "validValues": [
+                  "S",
+                  "M",
+                  "L"
+                ]
+              },
+              "mustBe": 0
+            }
+          ],
+          "customProperties": [
+            {
+              "property": "unit",
+              "value": "cm"
+            }
+          ],
+          "authoritativeDefinitions": [
+            {
+              "type": "glossary",
+              "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000001/versions/1",
+              "description": "Parcel Size"
+            }
+          ]
+        },
+        {
+          "name": "order_date",
+          "logicalType": "date",
+          "description": "The calendar day an order was placed.",
+          "classification": "public",
+          "authoritativeDefinitions": [
+            {
+              "type": "glossary",
+              "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000004/versions/1",
+              "description": "Order Date"
+            }
+          ]
+        },
+        {
+          "name": "customer",
+          "logicalType": "object",
+          "properties": [
+            {
+              "name": "customer_id",
+              "logicalType": "string",
+              "description": "The stable identifier of a customer across every channel.",
+              "classification": "internal",
+              "examples": [
+                "C-1001"
+              ],
+              "authoritativeDefinitions": [
+                {
+                  "type": "glossary",
+                  "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000003/versions/2",
+                  "description": "Customer ID"
+                }
+              ]
+            },
+            {
+              "name": "customer_email",
+              "logicalType": "string",
+              "logicalTypeOptions": {
+                "format": "email"
+              },
+              "description": "The email address a customer receives order mail at.",
+              "classification": "confidential",
+              "examples": [
+                "jane.doe@example.com"
+              ],
+              "authoritativeDefinitions": [
+                {
+                  "type": "glossary",
+                  "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000002/versions/3",
+                  "description": "Customer Email"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "gift_options",
+          "logicalType": "array",
+          "items": {
+            "name": "gift_option",
+            "logicalType": "object",
+            "properties": [
+              {
+                "name": "gift_wrapped",
+                "logicalType": "boolean",
+                "description": "Whether the order ships gift wrapped.",
+                "classification": "public",
+                "authoritativeDefinitions": [
+                  {
+                    "type": "glossary",
+                    "url": "https://contractum.example.invalid/api/v1/glossary/terms/0198c001-0000-7000-8000-000000000005/versions/1",
+                    "description": "Gift Wrapped"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

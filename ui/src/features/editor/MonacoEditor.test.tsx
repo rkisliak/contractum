@@ -17,7 +17,14 @@ type EditorProps = {
 };
 type DiffProps = { onMount: (diff: unknown) => void; height: string };
 
+type Provider = {
+  provideCompletionItems?: (model: unknown, position: unknown) => unknown;
+  provideHover?: (model: unknown, position: unknown) => unknown;
+};
+
 type Hoisted = {
+  providers: { kind: string; language: string; provider: Provider }[];
+  disposed: string[];
   editorProps: unknown[];
   diffProps: unknown[];
   setModelMarkers: ReturnType<typeof vi.fn>;
@@ -25,6 +32,8 @@ type Hoisted = {
 };
 
 const hoisted = vi.hoisted((): Hoisted => ({
+  providers: [],
+  disposed: [],
   editorProps: [],
   diffProps: [],
   setModelMarkers: vi.fn(),
@@ -53,6 +62,28 @@ vi.mock("./monacoSetup", () => ({
     MarkerSeverity: { Error: 8, Warning: 4, Info: 2 },
     KeyMod: { CtrlCmd: 2048 },
     KeyCode: { KeyS: 49 },
+    Range: class {
+      constructor(
+        public startLineNumber: number,
+        public startColumn: number,
+        public endLineNumber: number,
+        public endColumn: number,
+      ) {}
+    },
+    languages: {
+      CompletionItemKind: { Field: 3 },
+      registerCompletionItemProvider: (
+        language: string,
+        provider: Provider,
+      ) => {
+        hoisted.providers.push({ kind: "completion", language, provider });
+        return { dispose: () => hoisted.disposed.push("completion") };
+      },
+      registerHoverProvider: (language: string, provider: Provider) => {
+        hoisted.providers.push({ kind: "hover", language, provider });
+        return { dispose: () => hoisted.disposed.push("hover") };
+      },
+    },
     editor: {
       EditorOption: { ariaLabel: 8 },
       setModelMarkers: hoisted.setModelMarkers,
@@ -92,6 +123,8 @@ const marker: EditorMarker = {
 };
 
 afterEach(() => {
+  hoisted.providers.length = 0;
+  hoisted.disposed.length = 0;
   hoisted.editorProps.length = 0;
   hoisted.diffProps.length = 0;
   hoisted.mountWith = null;
@@ -223,6 +256,231 @@ describe("MonacoEditor", () => {
     expect(() => {
       fake.save();
     }).not.toThrow();
+  });
+});
+
+describe("MonacoEditor handle edits", () => {
+  // A one-line model: offset n is column n + 1.
+  function editingEditor() {
+    const model = {
+      getOffsetAt: vi.fn((position: { column: number }) => position.column - 1),
+      getPositionAt: vi.fn((offset: number) => ({
+        lineNumber: 1,
+        column: offset + 1,
+      })),
+    };
+    const calls: string[] = [];
+    const editor = {
+      ...fakeEditor(model).editor,
+      getPosition: vi.fn(() => ({ lineNumber: 1, column: 4 })),
+      pushUndoStop: vi.fn(() => calls.push("stop")),
+      executeEdits: vi.fn(() => calls.push("edit")),
+      revealPositionInCenter: vi.fn(),
+    };
+    return { editor, calls };
+  }
+
+  it("reads the cursor offset from the model", () => {
+    const { editor } = editingEditor();
+    hoisted.mountWith = editor;
+    const ref = createRef<CodeEditorHandle>();
+    render(<MonacoEditor ref={ref} value="abc" language="yaml" label="Doc" />);
+    expect(ref.current?.cursorOffset()).toBe(3);
+  });
+
+  it("applies an edit between two undo stops and moves the cursor after it", () => {
+    const { editor, calls } = editingEditor();
+    hoisted.mountWith = editor;
+    const ref = createRef<CodeEditorHandle>();
+    render(<MonacoEditor ref={ref} value="abc" language="yaml" label="Doc" />);
+    act(() => ref.current?.applyEdit({ offset: 1, length: 1, text: "XYZ" }));
+    expect(calls).toEqual(["stop", "edit", "stop"]);
+    expect(editor.executeEdits).toHaveBeenCalledWith("dc-glossary", [
+      {
+        range: {
+          startLineNumber: 1,
+          startColumn: 2,
+          endLineNumber: 1,
+          endColumn: 3,
+        },
+        text: "XYZ",
+        forceMoveMarkers: true,
+      },
+    ]);
+    expect(editor.setPosition).toHaveBeenCalledWith({
+      lineNumber: 1,
+      column: 5,
+    });
+    expect(editor.revealPositionInCenter).toHaveBeenCalled();
+    expect(editor.focus).toHaveBeenCalled();
+  });
+
+  it("has no cursor and applies nothing before Monaco has mounted", () => {
+    const ref = createRef<CodeEditorHandle>();
+    render(<MonacoEditor ref={ref} value="" language="yaml" label="Doc" />);
+    expect(ref.current?.cursorOffset()).toBeNull();
+    expect(() =>
+      ref.current?.applyEdit({ offset: 0, length: 0, text: "x" }),
+    ).not.toThrow();
+  });
+});
+
+describe("MonacoEditor assist providers", () => {
+  type Model = ReturnType<typeof textModel>;
+  function textModel(uri: string, value = "name: cust") {
+    return {
+      uri: { toString: () => uri },
+      getValue: () => value,
+      getOffsetAt: (position: { column: number }) => position.column - 1,
+      getPositionAt: (offset: number) => ({
+        lineNumber: 1,
+        column: offset + 1,
+      }),
+    };
+  }
+  function assistEditor(model: Model) {
+    const commands: ((accessor: unknown, ...args: unknown[]) => void)[] = [];
+    const editor = {
+      ...fakeEditor(model).editor,
+      addCommand: vi.fn(
+        (
+          _keys: number,
+          run: (accessor: unknown, ...args: unknown[]) => void,
+        ) => {
+          commands.push(run);
+          return `command-${String(commands.length)}`;
+        },
+      ),
+    };
+    return { editor, commands };
+  }
+  function provider(kind: string): Provider {
+    const found = hoisted.providers.find((entry) => entry.kind === kind);
+    if (!found) throw new Error(`no ${kind} provider`);
+    return found.provider;
+  }
+
+  it("answers completion and hover for its own model only, with escaped text", async () => {
+    const own = textModel("inmemory://own");
+    const { editor, commands } = assistEditor(own);
+    hoisted.mountWith = editor;
+    const onAccept = vi.fn();
+    const assist = {
+      suggest: vi.fn(() =>
+        Promise.resolve([
+          {
+            label: "customer_id",
+            insertText: "customer_id",
+            detail: "Customer ID",
+            documentation: "The *id* <b>",
+            replace: { offset: 6, length: 4 },
+            onAccept,
+          },
+        ]),
+      ),
+      hover: vi.fn(() => Promise.resolve("A [link](x)")),
+    };
+    render(
+      <MonacoEditor
+        value="name: cust"
+        language="yaml"
+        label="Doc"
+        assist={assist}
+      />,
+    );
+    expect(
+      hoisted.providers.map((entry) => [entry.kind, entry.language]),
+    ).toEqual([
+      ["completion", "yaml"],
+      ["hover", "yaml"],
+    ]);
+    const position = { lineNumber: 1, column: 11 };
+    const result = (await provider("completion").provideCompletionItems?.(
+      own,
+      position,
+    )) as { suggestions: Record<string, unknown>[] };
+    expect(assist.suggest).toHaveBeenCalledWith("name: cust", 10);
+    expect(result.suggestions[0]).toMatchObject({
+      label: "customer_id",
+      kind: 3,
+      insertText: "customer_id",
+      detail: "Customer ID",
+      documentation: {
+        value: "The \\*id\\* \\<b\\>",
+        isTrusted: false,
+        supportHtml: false,
+      },
+      range: { startColumn: 7, endColumn: 11 },
+      command: { id: "command-2", arguments: [0] },
+    });
+    // Accepting runs the suggestion's onAccept through the editor command.
+    commands[1]?.(null, 0);
+    expect(onAccept).toHaveBeenCalledTimes(1);
+    commands[1]?.(null, "x");
+    expect(onAccept).toHaveBeenCalledTimes(1);
+
+    expect(await provider("hover").provideHover?.(own, position)).toEqual({
+      contents: [
+        { value: "A \\[link\\]\\(x\\)", isTrusted: false, supportHtml: false },
+      ],
+    });
+    const other = textModel("inmemory://other");
+    expect(
+      await provider("completion").provideCompletionItems?.(other, position),
+    ).toEqual({ suggestions: [] });
+    expect(await provider("hover").provideHover?.(other, position)).toBeNull();
+    expect(assist.suggest).toHaveBeenCalledTimes(1);
+    expect(assist.hover).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives no hover for an empty answer and no command without onAccept", async () => {
+    const own = textModel("inmemory://own");
+    hoisted.mountWith = assistEditor(own).editor;
+    const assist = {
+      suggest: () =>
+        Promise.resolve([
+          { label: "a", insertText: "a", replace: { offset: 0, length: 0 } },
+        ]),
+      hover: () => Promise.resolve(null),
+    };
+    render(
+      <MonacoEditor value="" language="json" label="Doc" assist={assist} />,
+    );
+    const position = { lineNumber: 1, column: 1 };
+    const result = (await provider("completion").provideCompletionItems?.(
+      own,
+      position,
+    )) as { suggestions: Record<string, unknown>[] };
+    expect(result.suggestions[0]?.command).toBeUndefined();
+    expect(result.suggestions[0]?.documentation).toBeUndefined();
+    expect(await provider("hover").provideHover?.(own, position)).toBeNull();
+  });
+
+  it("disposes the providers on unmount and when assist changes", () => {
+    hoisted.mountWith = assistEditor(textModel("inmemory://own")).editor;
+    const first = {
+      suggest: () => Promise.resolve([]),
+      hover: () => Promise.resolve(null),
+    };
+    const second = { ...first };
+    const { rerender, unmount } = render(
+      <MonacoEditor value="" language="yaml" label="Doc" assist={first} />,
+    );
+    // The previous test's editor is unmounted after this file's afterEach ran.
+    hoisted.disposed.length = 0;
+    rerender(
+      <MonacoEditor value="" language="yaml" label="Doc" assist={second} />,
+    );
+    expect(hoisted.disposed).toEqual(["completion", "hover"]);
+    expect(hoisted.providers).toHaveLength(4);
+    unmount();
+    expect(hoisted.disposed).toHaveLength(4);
+  });
+
+  it("registers nothing without assist", () => {
+    hoisted.mountWith = assistEditor(textModel("inmemory://own")).editor;
+    render(<MonacoEditor value="" language="yaml" label="Doc" />);
+    expect(hoisted.providers).toEqual([]);
   });
 });
 

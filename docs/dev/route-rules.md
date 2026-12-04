@@ -1097,6 +1097,19 @@ Internal routes are not in the generated reference, so their entries name the pe
   - 409 `version-not-published` for an unpublished version.
   - Audit `contract.version_deprecated` (`after.reason` when given).
 
+- `GET /api/v1/contracts/contracts/{contract_id}/versions/{ref}/meanings`
+  - The version fetch's policy (`contract:read-published` at the contract's folder) and its
+    visibility: an unpublished version is the reader's 404, recorded under `contract:publish`.
+  - One best-effort access event per 200, like a document read (`media_type`
+    `application/json`).
+  - The four term text fields only for terms the caller may read; otherwise `available` is
+    false. The term scopes are read only when a bound term is in the contract's chain.
+- `GET /api/v1/contracts/contracts/{contract_id}/glossary-updates`
+  - `contract:update` at the contract's folder; a refusal is the uniform 404.
+- `GET /api/v1/contracts/glossary-updates?cursor=`
+  - Principal-level `contract:list`, trimmed in SQL to the caller's `contract:update` scope. An
+    empty scope is an empty page; an outage is 503. Keyset pages of 50 by contract id, no count.
+
 ## Rule impact
 
 - `POST /api/v1/contracts/governance/rule-set-dry-runs`
@@ -1199,6 +1212,445 @@ Internal routes are not in the generated reference, so their entries name the pe
   - Published, non-deprecated templates held at the folder or an ancestor.
 - `GET /api/v1/contracts/folders/{folder_id}/available-templates/{template_id}/versions/{version_no}/document`
   - The published bytes of an available version.
+
+## Business glossary
+
+Contracts serves these routes under its second prefix, `/api/v1/glossary/`.
+
+- `POST /api/v1/glossary/folders/{folder_id}/terms`
+  - Checked at the path folder. Editors, admins and Data Stewards may propose. A reader of the
+    folder gets 403, anyone else the uniform 404.
+  - JSON body; an unknown field is 422. Required: `name` (1 to 120 characters, the name rule),
+    `meaning` (1 to 2000), `logical_type`, `classification`, `pii` and `owner` (`{type, id}`).
+  - Optional: up to 20 `synonyms` (like the name), up to 10 `examples` (1 to 200 characters),
+    `format` (64), up to 100 `allowed_values` (1 to 200 characters), `unit` (32) and up to 20
+    `related_term_ids`. Synonyms, allowed values and related terms may not repeat.
+  - Each related term must be another approved term the caller can see. An unknown id, a hidden
+    term, a term that is not approved and the term itself all answer the same 422 at
+    `/body/related_term_ids`. Identity is asked for the caller's scopes for any non-empty list.
+  - The owner is the caller or a typed id that identity confirms. Any other owner is 422 at
+    `/body/owner`; an identity outage is 503.
+  - An archived folder is 409 `folder-archived`.
+  - Name check against the approved terms the caller can see in the folder chain: the folder, the
+    folders above it and the folders below it. A normalised name or synonym equal to the name or a
+    synonym of such a term is 409 `term-name-taken`, naming that term. Identity is asked for the
+    caller's scopes only when the chain holds a conflict. A conflict the caller cannot see passes
+    here; approval refuses it.
+  - 201 with `Location: /api/v1/glossary/terms/{term_id}`. The term is `proposed` with a
+    provisional version 1.0. Audit `glossary_term.proposed`.
+- `POST /api/v1/glossary/folders/{folder_id}/imports?dry_run=true|false`
+  - Checked at the path folder (`glossary:curate`), held by Data Stewards and the Global admin. A
+    reader or editor of the folder gets 403, anyone else the uniform 404. An archived folder is 409
+    `folder-archived`.
+  - Raw body, `text/csv` or `application/json` (parameters such as `charset` are ignored); any
+    other type is 415. The body is read after the policy check with a cap of
+    `DC_GLOSSARY_IMPORT_MAX_BYTES` (1048576), 413 above it. More than
+    `DC_GLOSSARY_IMPORT_MAX_ROWS` terms (500) is 413 `payload-too-large`.
+  - The file must be strict UTF-8 (a byte order mark is allowed) without a NUL. CSV needs a header
+    row naming only the import columns, each once, with `name`, `meaning`, `logical_type`,
+    `classification`, `pii` and `owner` present; a CSV cell is limited to 21124 characters. JSON is
+    an array, parsed by `dc_odcs.loader.load_json` (duplicate keys, `NaN` and nesting deeper than
+    128 refused). Anything else is 422 `import-unreadable`; an unknown column is named by its
+    position only.
+  - Each row has the limits of the propose route. A row problem is `{row, field, problem}` with a
+    fixed text that never repeats a value. Owners (username, e-mail or group name) resolve through
+    identity's found-only lookup, in one batched call; unknown and ambiguous names get the same
+    error, and an identity outage is 503. Related terms (names or ids) must each be one approved
+    term the caller sees. A name or synonym an approved term the caller sees in the folder chain
+    holds is an error; a hidden one is left to the approval. Two rows with one normalised name are
+    both errors. Visible terms that resemble the name are warnings `{row, similar_term_id,
+    similar_name, folder_id}`.
+  - `dry_run=true` (the default) answers 200 and writes nothing. `dry_run=false` with any row error
+    is 422 `import-invalid` with the errors in `row_errors`, and writes nothing.
+  - Otherwise one transaction inserts every row as a `proposed` term (version 1.0, `proposed_by`
+    the caller, `import_id` on the version) and answers 201 with `imported`, `import_id` and
+    `term_ids`. One audit event `glossary_import.completed` (type `glossary_import`, keyed by
+    the import id) carries `folder_id`, `count`, at most 200 `term_ids` and `content_sha256` of
+    the checked rows, never a name or a meaning. No term gets an event of its own; each term's
+    history shows the import.
+- `POST /api/v1/glossary/proposals/{version_id}/approve`
+  - Checked at the term's folder. Data Stewards and the Global admin may approve, with an
+    interactive sign-in only. A token or key gets 403 `interactive-session-required`, an editor
+    403, a reader the uniform 404.
+  - Optional body `{review_by}`: a `YYYY-MM-DD` date, not before today (UTC). The default is 12
+    months after today. A past date is 422 at `/body/review_by`.
+  - Optional `change_type` (`minor` or `breaking`) for a change proposal. The default is the
+    server's verdict (`computed_change`). A lower choice than the verdict is 422
+    `change-type-too-low`. A new term takes none: sending one is 422 at `/body/change_type`.
+  - Approving one's own proposal is 403 `self-approval-refused`, unless the caller holds
+    `glossary:approve-own` (the Global admin). That approval sets `self_approved` on the version
+    and in the event.
+  - A proposal flagged `classification_lowered` needs `glossary:approve-downgrade` (the Global
+    admin), else 403 `classification-downgrade-refused`. The flag stays on the version and in the
+    event.
+  - A proposal that is no longer pending is 409 `term-proposal-decided`. An archived folder is 409
+    `folder-archived`.
+  - Name check over the whole folder chain, whatever the approver can see. The version's name and
+    synonyms are compared with the names and synonyms of every approved term in the chain, the
+    term itself aside. Abbreviation spellings never count, and a deprecated term reserves nothing.
+    One transaction advisory lock per normalised key, taken in sorted order, makes two approvals
+    that share a key take turns.
+  - A conflict is 409 `term-name-taken`. The unit is rolled back before identity is asked for the
+    approver's scopes. Only when the approver can see the conflicting term does the answer name it
+    in `detail` and in `conflicting_term` (`{id, name, folder_id}`). Otherwise the detail is a
+    fixed text and nothing else differs.
+  - The term row is locked first, so two approvers take turns. The first approval makes the
+    version 1.0. A change gets the number after the current approved version: `x.y+1` for minor,
+    `x+1.0` for breaking. The current version becomes `superseded`. Audit
+    `glossary_term.version_approved`.
+- `POST /api/v1/glossary/proposals/{version_id}/reject`
+  - The same policy as approve. Data Stewards and the Global admin reject, with an interactive
+    sign-in only. A token or key gets 403 `interactive-session-required`.
+  - JSON body `{reason}`: 1 to 1000 characters after trimming, line breaks allowed, no other
+    control character. A missing, empty or longer reason is 422 at `/body/reason`.
+  - Rejecting one's own proposal is 403 `self-approval-refused`, unless the caller holds
+    `glossary:approve-own`. A lowered classification does not stop a rejection.
+  - The term row is locked first, then the version is read again. A proposal that is no longer
+    pending is 409 `term-proposal-decided`. An archived folder is 409 `folder-archived`.
+  - The version becomes `rejected` with `decided_by`, `decided_at` and the reason. A
+    never-approved term becomes `rejected`; an approved term stays `approved`, and its pending
+    slot is free again. Audit `glossary_term.version_rejected`, without the reason.
+- `POST /api/v1/glossary/proposals/{version_id}/withdraw`
+  - Checked at the term's folder (`glossary:propose`). A caller who cannot propose there gets
+    the uniform 404.
+  - No body. Only the proposer may withdraw: anyone else, the Global admin included, gets 403
+    `proposal-not-yours`.
+  - The same lock and 409 `term-proposal-decided` as approve. An archived folder is 409
+    `folder-archived`.
+  - The version becomes `withdrawn`, with no decider. A never-approved term becomes `withdrawn`;
+    an approved term stays `approved` and takes a new proposal. Audit
+    `glossary_term.proposal_withdrawn`.
+- `POST /api/v1/glossary/terms/{term_id}/deprecate`
+  - Checked at the term's folder (`glossary:deprecate`), held by Data Stewards and the Global
+    admin. An editor gets 403, a reader and an unknown term the uniform 404.
+  - Optional body `{replaced_by_term_id}`. The successor must be another approved term the
+    caller can see. An unknown, hidden, unapproved or same term is one 422 at
+    `/body/replaced_by_term_id`, so a hidden term looks like a missing one. The caller's scopes
+    are read before any lock.
+  - The term row (and the successor's) is locked in id order. A deprecated term answers 200 and
+    changes nothing, with no event. A term that is not approved is 409 `term-not-approved`; one
+    with a pending proposal is 409 `term-has-pending-proposal`. An archived folder is 409
+    `folder-archived`.
+  - The term becomes `deprecated` with `deprecated_at`, `deprecated_by` and the successor. That
+    state is terminal, and the term is never deleted: `GET /terms/{term_id}` and the stable
+    address keep answering. The term no longer reserves its name or synonyms. Audit `glossary_term.deprecated`, whose `after`
+    carries `replaced_by_term_id`.
+- No route deletes a term: `DELETE /api/v1/glossary/terms/{term_id}` is 405.
+- `POST /api/v1/glossary/terms/{term_id}/proposals`
+  - Checked at the term's folder (`glossary:propose`). A reader of the folder gets 403, anyone
+    else and an unknown term the uniform 404.
+  - The body is the full new content, with the fields and limits of a new term. The folder is not
+    part of it: a term never moves.
+  - The term row is locked first. A deprecated term is 409 `term-deprecated`. A term with a
+    pending proposal, including a new term's first one, is 409 `term-has-pending-proposal`. The
+    partial unique index on pending versions answers the same 409. A rejected or withdrawn term
+    that was never approved is proposed again: see below. Any other term that is not approved is
+    409 `term-not-approved`.
+  - The server classifies the change against the current approved version. Breaking: logical
+    type, format, unit, classification, PII, and an allowed value added or removed. Minor: name,
+    meaning, synonyms, examples, related terms and owner. Lists compare as sets. Content equal to
+    the approved version is 422 at `/body`.
+  - A lower classification, or PII from yes to no, sets `classification_lowered`.
+  - The owner and the related terms are checked as for a new term; the term itself is never a
+    related term. An archived folder is 409 `folder-archived`.
+  - Related ids of the current version (of the newest one for a term proposed again) that the
+    caller cannot see are kept, after the ids sent. The change check keeps them too, so neither
+    reports them as a change.
+  - The state checks run once without a lock, so they answer before the related terms and the
+    name check. Then the name
+    and synonyms are checked like a new term's, the term itself aside, so a rename gets the same
+    409 `term-name-taken`. Approval checks the whole chain again.
+  - 201 with `Location: /api/v1/glossary/terms/{term_id}`. The term stays `approved`; its
+    `proposal` carries the provisional number, `computed_change` and `reason_codes`. Audit
+    `glossary_term.version_proposed`, whose `after` lists `changed_fields` by name only.
+  - Proposing again: for a rejected or withdrawn term that was never approved, the body is a new
+    proposal on the same term id. The term is `proposed` again, the version is a new-term
+    proposal with the provisional number 1.0 and no classification, and search finds the new
+    name. Audit `glossary_term.proposed`, whose `before` shows the old state.
+- `POST /api/v1/glossary/terms/{term_id}/change-check`
+  - The same policy, body and state checks as a change proposal, without the owner and related
+    term checks. A
+    rejected or withdrawn term is 409 `term-not-approved`: proposing it again is not a change.
+  - Answers `{change, reason_codes, classification_lowered, provisional_version}`. No row, no
+    lock and no event.
+- `GET /api/v1/glossary/terms`
+  - Checked at the principal level (`glossary:list`). The rows are trimmed in SQL by the same
+    visibility rule as the single read.
+    - Approved and deprecated terms: the caller may read approved terms or proposals in the
+      folder, or the folder lies above that scope.
+    - Every other state: the caller may read proposals in the folder.
+  - A caller who can see nothing gets an empty page and no query runs. An identity outage is 503.
+  - Query parameters:
+    - `q` (at most 200 characters) and `letter` (`A` to `Z` or `#`).
+    - `state`: `approved` (the default), `proposed`, `deprecated`, `rejected`, `withdrawn` or
+      `any`.
+    - `classification`, `pii`, `folder_id`, and `owner_type` with `owner_id`. One owner field
+      without the other is 422.
+    - `limit` (1 to 100, default 50) and `cursor`.
+  - `q` of three or more characters matches the search keys (name, synonyms and their abbreviation
+    spellings) by trigram word similarity, or the meaning by English text search. A shorter `q`
+    matches names by prefix.
+  - Order: by name without `q`, by relevance with `q`. The cursor carries the sort values of the
+    last row, so the next page never reads that row. A changed cursor, or one from the other
+    order, is 422.
+  - The answer is `{items, next_cursor, letters}`, with no total or count. `letters` are the first
+    letters among the visible terms under the same filters, the letter filter aside.
+- `GET /api/v1/glossary/similar`
+  - Checked at the principal level (`glossary:list`), then `glossary:read-approved` at the
+    `folder_id` query folder. An unknown folder and a folder the caller cannot read are the same
+    404, and identity records the refusal. An identity outage is 503.
+  - Query parameters: `name` (1 to 120 characters), `folder_id`, and an optional
+    `exclude_term_id` (the term being edited). A name under three characters after trimming, or
+    one with no letter or digit, answers an empty list.
+  - Candidates: approved and proposed terms in the folder chain that the caller can see, by the
+    same visibility rule as the list. A folder below the query folder counts only when visible;
+    a sibling folder never counts.
+  - A term matches when its normalised name or a synonym equals the name, or when their trigram
+    `similarity` reaches 0.5 (a transaction-local threshold). Abbreviation spellings do not count.
+  - Each item is `{id, name, folder_id, state, reason, blocking}`. `reason` is `same_name`,
+    `synonym_of` or `similar_to`. `blocking` is true for an exact match with an approved term,
+    which approval would refuse.
+  - At most 5 items, exact matches first, then the most similar. The answer is `{items}` with no
+    count. No row is written and no event is recorded.
+- `GET /api/v1/glossary/terms/{term_id}`
+  - Checked at the principal level, then by visibility. An approved or deprecated term is visible
+    where the caller may read approved terms in its folder, or when its folder lies above the
+    caller's scope. A never-approved term is visible only to callers who may read proposals there.
+  - A hidden term is the 404 of an unknown id. Identity records the refusal under
+    `glossary:read-approved`, or `glossary:read` for a never-approved term.
+  - `proposal` and `pending_proposal` (`{version_id, version, proposed_by, proposed_at}`) are set
+    only for callers who may read proposals in the folder; both are null for everyone else.
+  - `related` lists `{id, name, state}` for the related terms of the approved version, or of the
+    newest version while the term was never approved, that the caller can see. A related term
+    the caller cannot see is left out, with no placeholder. Every answer that returns a term
+    carries `related` and `pending_proposal` by the same rules.
+  - Every answer trims the ids of other terms to the ones the caller can see. This covers
+    `related_term_ids` in each version: term, proposal, version list and single version. It also
+    covers `replaced_by_term_id` in the history, which is null for a hidden successor.
+- `GET /api/v1/glossary/terms/{term_id}/versions/{ref}`
+  - The same visibility. `ref` is `<major>`, the newest approved or superseded minor of that
+    major, or `<major>.<minor>`, in canonical numbers.
+  - Any other `ref`, and a version that was never approved, is the uniform 404.
+  - This is the stable address a contract keeps (`stable_url` in every answer).
+- `GET /api/v1/glossary/terms/{term_id}/versions`
+  - The same policy and visibility as the term read; a hidden term is the same recorded 404.
+  - Lists the approved and superseded versions, newest first. A caller who may read proposals in
+    the term's folder also gets the proposed, rejected and withdrawn versions.
+  - Each item is a full version with `decision_reason`: the rejection reason on a rejected
+    version, else null.
+  - `limit` (1 to 100, default 50) and `cursor`. A changed cursor is 422. The answer is
+    `{items, next_cursor}`, with no total.
+- `GET /api/v1/glossary/terms/{term_id}/history`
+  - Checked at the principal level (`glossary:list`), then `glossary:read` at the term's folder.
+    Editors, admins and Data Stewards of the folder hold it. Every other caller gets the 404 of
+    an unknown term, and identity records the refusal under `glossary:read`.
+  - Reads contracts' own outbox rows of the term, and of the glossary imports that list it,
+    newest first. It does not call the audit service.
+  - Each item is `{id, occurred_at, action, actor {type, id}, version, version_state,
+    term_state, change_type, classification, pii, self_approved, classification_lowered,
+    changed_fields, replaced_by_term_id, review_by}`. These fields come from an allow-list, and
+    a field the event does not carry is null or empty. Meaning, examples, synonyms, allowed
+    values and reasons never appear.
+  - `limit` (1 to 100, default 50) and `cursor`. A changed cursor is 422. The answer is
+    `{items, next_cursor}`, with no total.
+- `GET /api/v1/glossary/review-queue`
+  - Checked at the principal level (`glossary:list`). Identity gives the caller's
+    `glossary:approve` scope. When that scope is not empty, it also gives the
+    `glossary:approve-own` scope. The rows are trimmed in SQL by those scopes, never in Python.
+  - Lists the pending proposals whose term folder the approve scope covers. The caller's own
+    proposals appear only where the approve-own scope covers the folder too. A Data Steward never
+    sees their own; the Global admin sees theirs with `flags.own` true.
+  - A proposal that lowers the classification is listed with `flags.classification_lowered`
+    true, also for a Data Steward who cannot approve it, because they may reject it.
+  - A caller without `glossary:approve` anywhere gets an empty page without a query, never a 403.
+  - Each item is `{version_id, term_id, name, version, base_version, computed_change, flags
+    {own, classification_lowered}, folder_id, proposed_by, proposed_at}`. `base_version` is null
+    for a new term.
+  - Oldest first by `(proposed_at, id)`. `limit` (1 to 100, default 50) and `cursor`; a changed
+    cursor is 422, checked before identity is asked. The answer is `{items, next_cursor}`, with no
+    total. An identity outage is 503.
+- `GET /api/v1/glossary/review-queue/summary`
+  - The same policy, scopes and rows as the queue, counted as
+    `SELECT count(*) FROM (SELECT 1 ... LIMIT 100)`. The answer is `{pending}`, 0 to 100.
+  - This is the only count the glossary answers. It counts proposals inside the caller's own
+    approve scope, which the caller can list anyway, and the cap keeps it cheap whatever the
+    backlog. Every other glossary list has no total.
+- `GET /api/v1/glossary/proposals/{version_id}`
+  - Checked at the principal level (`glossary:list`), then `glossary:read` at the term's folder
+    with one identity check. Editors, admins and Data Stewards of the folder hold it. Every other
+    caller gets the 404 of an unknown id, and identity records the refusal under `glossary:read`.
+  - Any version has a page, also a decided one. The answer is `{proposal, base, folder_id,
+    state, computed_change, reason_codes, flags {own, classification_lowered}, near_duplicates,
+    decision, can_approve, can_reject, approve_blocked_reason}`.
+  - `base` is the version the proposal was classified against (`base_version_id`), null for a
+    new term. While a change waits, that is the current approved version.
+  - `near_duplicates` are the items of the similar-terms route for the proposal's name in the
+    term's folder chain, the term itself left out: visible terms only, at most 5.
+  - `decision` is `{by, at, reason}` once the proposal was approved or rejected; `reason` is the
+    rejection reason. A withdrawn proposal has no decision.
+  - The three hints come from the permissions identity reports at the term's folder
+    (`Decision.permissions`), never from a role name. Without `glossary:approve`, or once
+    decided, both are false and the reason null. An own proposal without `glossary:approve-own`
+    gives both false and `own`. A lowered classification without `glossary:approve-downgrade`
+    gives approve false, reject true and `downgrade`.
+  - The hints only shape the screen. The approve and reject routes check everything again with
+    a fresh decision.
+- `GET /api/v1/glossary/overdue`
+  - Checked at the principal level (`glossary:list`). Identity gives the caller's grantees (the
+    user and its groups), the `glossary:approve` scope and the two visibility scopes.
+  - Lists approved terms whose `review_by` is before today (UTC). The owner of the approved
+    version is one of the caller's grantees, or the approve scope covers the term's folder. The
+    rows are also trimmed by the visibility rule, in SQL. A caller with neither gets an empty
+    page without a query.
+  - Each item is `{term_id, name, folder_id, version, owner {type, id}, review_by, days_overdue,
+    is_owner, last_confirmed_at, last_confirmed_by}`.
+  - Most overdue first by `(review_by, id)`, served by `ix_glossary_term_overdue`. `limit` (1 to
+    100, default 50) and `cursor`; a changed cursor is 422, checked before identity is asked. The
+    answer is `{items, next_cursor}`, with no total. An identity outage is 503.
+- `POST /api/v1/glossary/terms/{term_id}/confirm`
+  - Checked at the principal level (`glossary:write`, a write, so a read-only PAT gets 403). The
+    term must be visible to the caller; otherwise the 404 of an unknown term, recorded by identity
+    under the decisive read permission.
+  - A term that is not approved is 409 `term-not-approved`.
+  - Authority is data: the owner of the approved version is one of the caller's grantees, or a
+    fresh `glossary:approve` check at the term's folder allows. Anyone else is 403 `forbidden`.
+    `glossary:approve` is interactive-only, so a steward's token gets 403
+    `interactive-session-required`. Identity is asked before the term lock.
+  - Optional body `{review_by}` (`YYYY-MM-DD`, today or later, else 422 at `/body/review_by`);
+    the default is 12 months from today, clamped to the end of the month.
+  - Locks the term, sets `review_by`, `last_confirmed_at` and `last_confirmed_by`, and creates
+    no version. 200 with the term. Audit `glossary_term.review_confirmed`, whose `before` and
+    `after` carry the old and new `review_by`.
+  - Confirming does not check whether the folder is archived: it changes no content.
+- `GET /api/v1/glossary/my-proposals`
+  - Checked at the principal level (`glossary:list`). Lists the versions whose `proposed_by` is
+    the caller, in SQL; nobody else's row is read.
+  - Each item is `{version_id, term_id, name, version, base_version, computed_change,
+    change_type, folder_id, state, term_state, proposed_at, decided_by, decided_at,
+    rejection_reason, withdrawable}`. `rejection_reason` is set on a rejected version only, and
+    `withdrawable` is true while the version is pending.
+  - Newest first by version id (UUIDv7), served by `ix_glossary_term_version_proposed_by`.
+    `limit` (1 to 100, default 50) and `cursor`; a changed cursor is 422. No total.
+- `GET /api/v1/glossary/notices`
+  - Checked at the principal level (`glossary:list`). Lists the caller's versions that someone
+    else approved or rejected in the last 30 days and that the caller has not dismissed. A
+    decision the caller made on their own proposal is not a notice.
+  - Each item is `{version_id, term_id, name, version, folder_id, outcome, decided_by,
+    decided_at, reason}`. `outcome` is `approved` (also for a version superseded since) or
+    `rejected`; `reason` is set for a rejection.
+  - Newest decision first by `(decided_at, id)`. `limit` (1 to 100, default 50) and `cursor`; a
+    changed cursor is 422. No total. Nothing is sent by email.
+- `POST /api/v1/glossary/notices/{version_id}/dismiss`
+  - Checked at the principal level (`glossary:write`, so a read-only PAT gets 403).
+  - A version the caller did not propose, or one nobody decided, is the uniform 404.
+  - Inserts a `glossary_notice_dismissal` row for the caller with `ON CONFLICT DO NOTHING`, so a
+    second dismissal is the same 200. The row is a preference: no audit event.
+- `GET /api/v1/glossary/abbreviations`
+  - Checked at the principal level (`glossary:list`). Lists the 27 built-in rows and the rows of
+    every Organization whose terms the caller reads. A built-in row has `source` `builtin` and no
+    `id`, `organization_id`, `added_by` or `added_at`.
+  - The caller reads an Organization's terms when they may read approved terms or proposals in
+    its folder, or when the folder lies above that scope. Trimmed in SQL; another Organization's
+    rows never appear. An identity outage is 503.
+  - `organization_id` keeps the built-in rows and that Organization's rows. An Organization the
+    caller cannot read adds no rows, so it answers like one without a list, never 403. `q` (1 to
+    64 characters) keeps rows whose abbreviation or word contains it, case-insensitively.
+  - Order: abbreviation (byte order), then the built-in row, then the Organization id. `limit`
+    (1 to 100, default 50) and `cursor`; a changed cursor is 422. The answer is
+    `{items, next_cursor}`, with no total.
+- `POST /api/v1/glossary/organizations/{organization_id}/abbreviations`
+  - Checked at the path folder (`glossary:curate`), held by Data Stewards and the Global admin.
+    A reader or an Organization admin of the folder gets 403, anyone else the uniform 404. A
+    folder that is not an Organization (a Project, a Team, ROOT) is the same 404. An archived
+    Organization is 409 `folder-archived`.
+  - Body `{abbr, expansion}`, no other field. `abbr` is 1 to 12 lowercase letters or digits.
+    `expansion` (at most 64 characters) is normalised like a term name and must then be one word
+    of letters or digits, different from `abbr`; "Settlements" is stored as `settlement`.
+    Anything else is 422.
+  - An `abbr` in the built-in list or already in the Organization's list is 409
+    `abbreviation-exists`. Two Organizations may use one `abbr` for different words.
+  - 201 with the new row. The same transaction rebuilds the abbreviation keys of every term of
+    the Organization, so the next search finds them by the new short form. No other
+    Organization's keys change.
+  - Audit `glossary_abbreviation.added`: type `glossary_abbreviation`, keyed by the row id, scope
+    the Organization's chain. It carries the abbreviation, the word and the Organization id.
+- `DELETE /api/v1/glossary/organizations/{organization_id}/abbreviations/{abbreviation_id}`
+  - The policy, the folder-kind check and the archived check of the add route. A row of another
+    Organization, or an unknown id, is the uniform 404. Built-in rows have no id, so they cannot
+    be removed.
+  - Answers 204. The Organization's terms lose the short form's keys in the same transaction. Audit
+    `glossary_abbreviation.removed`, whose `before` holds the removed row.
+  - A list change takes a transaction-scoped advisory lock on the Organization's list. It then
+    takes a share lock on each of its terms. A new term reads the list under that advisory lock in
+    shared mode, and an approval reads it under the term's own lock. So a list change and a term
+    write never miss each other.
+
+- `GET /api/v1/glossary/candidates` and `GET /api/v1/glossary/candidates/{candidate_id}`
+  - Principal-level `glossary:list`, then the caller's `contract:read-published` and
+    `glossary:curate` scopes, read once per request. An identity outage is 503, never an
+    unfiltered answer.
+  - A candidate is listed only with at least one visible evidence row: contract evidence in the
+    published-read scope, uploaded evidence in the curate scope. The label (the most common
+    visible spelling), the inferred type and the evidence come from visible rows only.
+  - The list is a keyset page by id with a strict `g:` cursor (a changed cursor is 422) and
+    filters `state`, `partition_folder_id`, `q` (NUL is 422) and `limit` (1 to 100). It carries
+    no count or total.
+  - The detail returns at most 50 visible evidence rows. A hidden and an unknown candidate are
+    the same 404. `can_act` is true when the curate scope covers the partition folder.
+
+- `POST /api/v1/glossary/folders/{folder_id}/candidate-sources?dry_run=true|false`
+  - Checked at the path folder (`glossary:curate`). A reader or editor of the folder gets 403 when
+    the folder is visible to them, anyone else the uniform 404. An archived folder is 409
+    `folder-archived`.
+  - Raw body, `text/csv` or `application/json`, else 415. The body is read after the policy check
+    with a cap of `DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_BYTES` (1048576); more than
+    `DC_GLOSSARY_CANDIDATE_UPLOAD_MAX_ROWS` columns (5000) or 1000 tables is 413
+    `payload-too-large`. Parsing runs off the event loop.
+  - Strict UTF-8 without a NUL, else 422 `import-unreadable`. Models refuse unknown fields. A
+    table, column or type cell that starts with `= + - @`, a tab or a carriage return after NFKC,
+    or holds a control character, is a row error. Row errors are fixed texts.
+  - The dry run answers 200 and stores nothing. The real upload answers 422 `import-invalid` with
+    `row_errors` on any row error.
+  - Otherwise it answers 201. It writes one upload row and its evidence rows (table, column, key,
+    type family, physical type) and removes older upload evidence of the same folder and table.
+    It marks the partition dirty and records `glossary_candidate_source.uploaded` (ids, counts,
+    content hash). The detector is woken after the commit.
+
+- `PATCH /api/v1/glossary/candidates/{candidate_id}`, `POST .../merge`, `POST .../dismiss` and
+  `POST .../promote`
+  - The target resolver `candidate_partition` answers the uniform 404 for an unknown candidate and
+    for one without a visible evidence row, before the policy runs. The policy is
+    `glossary:curate` at the partition folder (403 when the caller sees that folder).
+  - Each decision locks the candidate row first; one that is not open is 409
+    `candidate-closed`. Merge locks both candidates in id order, then the moving key rows.
+  - Merge into itself, an invisible, closed or foreign candidate is 422
+    `candidate-merge-refused`. Dismiss takes a 1 to 500 character reason, stored only in the row.
+  - Promote first checks `glossary:curate` at `folder_id`: outside the partition or not visible
+    is 422 `candidate-target-refused`, visible without curate 403, archived 409.
+  - Before the lock it also checks the owner, the related terms and the visible name conflicts
+    (409 `term-name-taken`). Then it inserts a proposed term through
+    `service.insert_proposed_term`. It answers 201 with the
+    term and version ids and never approves or binds.
+  - One event each: `glossary_candidate.updated` (changed field names), `.merged`
+    (`keys_moved`), `.dismissed`, `.promoted` (term and version ids). No meaning text and no
+    reason in any event.
+
+- `GET /api/v1/glossary/terms/{term_id}/usage?cursor=&limit=`
+  - Principal-level `glossary:list`, then the term's visibility rule: a hidden term is the same
+    404 as an unknown one, after identity recorded the refusal. Then the caller's
+    `contract:read-published` scope, read once; an outage is 503.
+  - A keyset page by contract id (a strict cursor, a changed one is 422) of the live contracts in
+    that scope whose published versions bind the term. `limit` is 1 to 100, 50 by default.
+  - Each contract carries its newest binding version with the bound columns, at most 20 older
+    binding versions and `more_versions`. No count or total.
+- `GET /api/v1/glossary/proposals/{version_id}/impact?cursor=`
+  - Principal-level `glossary:list`, then one `check(glossary:read, term folder)`, whose refusal
+    identity records. An unreadable and an unknown proposal are the same 404. A decided or
+    withdrawn proposal is 409 `term-proposal-decided`.
+  - Pages of 25 candidates by contract id: live contracts with a Latest in the term's folder or
+    below, inside the caller's `contract:read-published` scope. A page lists only the affected
+    ones and keeps `next_cursor` while candidates remain. Nothing hidden is counted.
+  - The documents are matched off the event loop after the database session is closed.
 
 ## Subscriber card routes
 
@@ -1497,8 +1949,8 @@ Internal routes are not in the generated reference, so their entries name the pe
     Global admin).
   - No body.
   - The same audited write as `enforce-now`, for the seeded platform rule sets
-    (`odcs-consistency`, `odcs-references`, `odcs-publication`). They hold no folder, so the route
-    scoped to a folder cannot reach them.
+    (`odcs-consistency`, `odcs-references`, `odcs-publication`, `odcs-glossary`). They hold no
+    folder, so the route scoped to a folder cannot reach them.
   - Answers 200 with the version. An already enforced version is a 200 that changes nothing and
     writes no event.
   - 404 for any other folder, a rule set that is not a platform set or an unknown version (one
@@ -1523,7 +1975,8 @@ Internal routes are not in the generated reference, so their entries name the pe
   - Checked **at the folder in the path, which must be the ROOT folder** (a Global Policy Manager or
     Global admin).
   - The same body, rules and audited write as the folder-scoped `enforce-at`, for the platform rule
-    sets (`odcs-structural`, `odcs-consistency`, `odcs-references`, `odcs-publication`).
+    sets (`odcs-structural`, `odcs-consistency`, `odcs-references`, `odcs-publication`,
+    `odcs-glossary`).
   - Answers 200 with the version. A repeat is a 200 that changes nothing.
   - 404 for any other folder, a rule set that is not a platform set or an unknown version (one
     response).
@@ -1665,10 +2118,15 @@ None of these is routed by the gateway or listed in the OpenAPI documents.
   - Folder usage for a folder delete. Identity calls it with the caller's forwarded bearer token.
   - `folder:delete` at the folder (Global admin only). Counts only. Internal, never in OpenAPI and
     never routed by the gateway.
-  - Answers
-    `{folder_id, contracts, templates, subscriber_cards, deleted_contracts, archived_subscriber_cards}`:
-    - the first three count blockers and the last two count leftovers, as defined in
+  - Answers `{folder_id, contracts, templates, subscriber_cards, glossary_terms, deleted_contracts,
+    archived_subscriber_cards, glossary_terms_withdrawn, glossary_abbreviations}`:
+    - the first four count blockers and the last four count leftovers, as defined in
       [Folder deletion](api-design-decisions.md#folder-deletion).
+    - `glossary_terms` counts terms that are proposed, approved or deprecated, and
+      `glossary_terms_withdrawn` the terms that were only ever rejected or withdrawn.
+    - `glossary_abbreviations` counts the rows of an Organization folder's abbreviation list that
+      the purge removes. Any other folder answers 0.
+    - Identity answers 503 when a key is missing, so identity and contracts are upgraded together.
 - `POST /internal/v1/contracts/folders/{folder_id}/purge`
   - Permanent removal of a folder's leftovers. Identity calls it after every blocker is zero.
   - `folder:delete`, with the forwarded bearer token. 409 `folder-not-empty` (with `blockers`) if a
@@ -1676,9 +2134,12 @@ None of these is routed by the gateway or listed in the OpenAPI documents.
   - Removes the contracts service's leftovers listed in [Folder deletion](api-design-decisions.md#folder-deletion), and clears the origin link of
     copies made from a purged contract.
   - Idempotent.
-  - Answers the removed counts.
+  - Answers the removed counts, `glossary_terms_withdrawn` and `glossary_abbreviations` among
+    them.
   - Audit `folder.purged` (counts only).
-  - Immutable rows are deleted under the delete bypass of migration 0017 (see [Folder deletion](api-design-decisions.md#folder-deletion)).
+  - Locks the folder's contract and card rows, then the Organization list's lock, then the term
+    rows. A list change takes the list lock before the term rows too, so the two never deadlock.
+  - Immutable rows are deleted under the delete bypass of migrations 0017 and 0020 (see [Folder deletion](api-design-decisions.md#folder-deletion)).
 - `GET /internal/v1/validation/folders/{folder_id}/usage`
   - The same for validation: `{folder_id, rule_sets, unused_rule_sets}`.
   - `rule_sets` counts folder rule sets that are in use (mandatory) and block a delete,
@@ -1756,13 +2217,23 @@ None of these is routed by the gateway or listed in the OpenAPI documents.
     gateway.
 - `/internal/v1/...`
   - Service-to-service routes, never routed by the gateway:
-    - `/internal/v1/authz/check` and `/internal/v1/authz/accessible-folders`;
+    - `/internal/v1/authz/check` and `/internal/v1/authz/accessible-folders`. With
+      `include_ancestors: true` the scope answer also lists `ancestor_ids`: the folders above the
+      scope, from the folder tree only, never a folder the scope covers. Without it the answer has
+      no such field;
     - `/internal/v1/authz/grantees`: the groups and identities a forwarded caller answers to;
     - `/internal/v1/authz/members/check`: may a group or service account be linked at a folder;
     - `/internal/v1/authz/principal`: resolves a forwarded `dcp_` token, never cached;
     - `/internal/v1/authz/principals/resolve`: up to 100 user names and 100 group names, each
       answered `found`, `not_found` or `unverifiable` and nothing else. Over the caps the answer is
       422, and over the budget per principal 429 `too-many-requests`;
+    - `/internal/v1/authz/principals/lookup`: up to 100 names of at most 254 characters, the same
+      gate and budget as resolve. It answers `found` with the typed id (`{type, id}`) of each name
+      that matches exactly one active user or group, and nothing for any other name;
+    - `/internal/v1/authz/principals/known`: up to 100 typed ids (`{type, id}`, ids of at most 200
+      characters), the same gate and budget as resolve. It answers the ids that name an active
+      user, an existing local group or an active Entra group registration, and nothing for any
+      other id;
     - `/internal/v1/events`: `audit:read`, Global admin only, kept for polling on the internal
       service network. The public `GET /api/v1/audit/events` is the supported way to read events;
     - `/internal/v1/settings/runtime?sections=a,b`: identity only, `settings:read-runtime`. The

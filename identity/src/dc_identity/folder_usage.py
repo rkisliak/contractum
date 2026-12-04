@@ -13,10 +13,16 @@ negative or not an integer, a body about another folder) is 503 ``service-unavai
 caller deletes nothing. 401 stays the 401 of an expired token. The token is never logged.
 
 The two services' kinds are split on purpose. ``RemoteFolderUsage`` carries the **blockers**
-(live contracts of any lifecycle state, templates, subscriber cards that are not archived, rule
-sets that are in use) and the **purges** (contracts already soft-deleted, archived subscriber
-cards, rule sets that are not in use). Purging is a second call (:meth:`FolderUsagePort.purge`)
-made only after every blocker is zero; it is idempotent.
+(live contracts of any lifecycle state, templates, subscriber cards that are not archived,
+glossary terms that are proposed, approved or deprecated, rule sets that are in use) and the
+**purges** (contracts already soft-deleted, archived subscriber cards, glossary terms that were
+only ever rejected or withdrawn, an Organization's glossary abbreviation list, rule sets that are
+not in use). Purging is a second call
+(:meth:`FolderUsagePort.purge`) made only after every blocker is zero; it is idempotent.
+
+Every key is required: an answer from a contracts service that predates a key (a rolling upgrade
+with identity ahead) is a 503, never "none of that kind". Identity and contracts are therefore
+upgraded together, in one release.
 
 This module never imports ``dc_contracts`` or ``dc_validation``; it parses the JSON by hand.
 """
@@ -51,8 +57,11 @@ _CONTRACTS_USAGE_KEYS = (
     "contracts",
     "templates",
     "subscriber_cards",
+    "glossary_terms",
     "deleted_contracts",
     "archived_subscriber_cards",
+    "glossary_terms_withdrawn",
+    "glossary_abbreviations",
 )
 _VALIDATION_USAGE_KEYS = ("rule_sets", "unused_rule_sets")
 _CONTRACTS_PURGE_KEYS = (
@@ -61,6 +70,8 @@ _CONTRACTS_PURGE_KEYS = (
     "archived_subscriber_cards",
     "card_subscriptions",
     "origin_cleared",
+    "glossary_terms_withdrawn",
+    "glossary_abbreviations",
 )
 _VALIDATION_PURGE_KEYS = ("rule_sets", "rule_set_versions")
 
@@ -70,16 +81,21 @@ class RemoteFolderUsage:
     """Counts from contracts and validation for one folder.
 
     Blockers: ``contracts`` (not soft-deleted, any state), ``templates``, ``subscriber_cards``
-    (not archived) and ``rule_sets`` (in use). Purges: ``deleted_contracts``,
-    ``archived_subscriber_cards`` and ``unused_rule_sets``.
+    (not archived), ``glossary_terms`` (proposed, approved or deprecated) and ``rule_sets`` (in
+    use). Purges: ``deleted_contracts``, ``archived_subscriber_cards``,
+    ``glossary_terms_withdrawn`` (never approved), ``glossary_abbreviations`` (an Organization's
+    abbreviation list) and ``unused_rule_sets``.
     """
 
     contracts: int = 0
     templates: int = 0
     subscriber_cards: int = 0
+    glossary_terms: int = 0
     rule_sets: int = 0
     deleted_contracts: int = 0
     archived_subscriber_cards: int = 0
+    glossary_terms_withdrawn: int = 0
+    glossary_abbreviations: int = 0
     unused_rule_sets: int = 0
 
 
@@ -92,6 +108,8 @@ class RemotePurge:
     archived_subscriber_cards: int = 0
     card_subscriptions: int = 0
     origin_cleared: int = 0
+    glossary_terms_withdrawn: int = 0
+    glossary_abbreviations: int = 0
     rule_sets: int = 0
     rule_set_versions: int = 0
 
@@ -208,9 +226,12 @@ class HttpFolderUsage:
             contracts=c["contracts"],
             templates=c["templates"],
             subscriber_cards=c["subscriber_cards"],
+            glossary_terms=c["glossary_terms"],
             rule_sets=v["rule_sets"],
             deleted_contracts=c["deleted_contracts"],
             archived_subscriber_cards=c["archived_subscriber_cards"],
+            glossary_terms_withdrawn=c["glossary_terms_withdrawn"],
+            glossary_abbreviations=c["glossary_abbreviations"],
             unused_rule_sets=v["unused_rule_sets"],
         )
 

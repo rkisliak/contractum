@@ -73,6 +73,8 @@ EMPTY_REFS: dict[str, Any] = {
     "contracts": {},
     "principals": {},
     "teams": {},
+    # Glossary term facts by binding URL (Phase 22, D-R6): an additive data key of cel-2.
+    "terms": {},
 }
 
 _DETAIL_CHARS = 300
@@ -120,6 +122,10 @@ def scale_probe_document() -> dict[str, Any]:
     }
 
 
+def _probe_term_id(n: int) -> str:
+    return f"00000000-0000-7000-8000-{n:012d}"
+
+
 def probe_bindings(document: Any) -> dict[str, Any]:
     """The cel-2 bindings of the scale probe: ``previous`` is the probe document itself, plus a
     200-entry ``changes`` list and 100-entry ``refs`` maps, so a rule that scans any of them is
@@ -147,6 +153,18 @@ def probe_bindings(document: Any) -> dict[str, Any]:
         },
         "principals": {f"user{n}@example.com": "found" for n in range(PROBE_REFS)},
         "teams": {f"team{n}": "found" for n in range(PROBE_REFS)},
+        "terms": {
+            f"https://dc.example/api/v1/glossary/terms/{_probe_term_id(n)}/versions/1": {
+                "state": "approved",
+                "term_id": _probe_term_id(n),
+                "major": 1,
+                "version": "1.0",
+                "logical_type": "string",
+                "classification": "internal",
+                "allowed_values": [],
+            }
+            for n in range(PROBE_REFS)
+        },
     }
     return {"previous": document, "changes": changes, "refs": refs}
 

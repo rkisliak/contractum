@@ -14,6 +14,7 @@ Two layers enforce it:
 from __future__ import annotations
 
 import inspect
+import re
 import typing
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -25,6 +26,10 @@ from fastapi.routing import APIRoute, iter_route_contexts
 from dc_core.nul_guard import NulGuardRoute
 
 POLICY_ATTR = "_dc_policy"
+
+# An extra public prefix is exactly one lowercase segment under /api/v1/ with a trailing slash, so a
+# typo or a bare "/api/v1/" can never widen the walker's allow-list.
+_EXTRA_PREFIX = re.compile(r"/api/v1/[a-z0-9]+(?:-[a-z0-9]+)*/")
 
 
 @dataclass(frozen=True)
@@ -126,13 +131,22 @@ def assert_all_routes_have_policy(
     allowed_public: frozenset[tuple[str, str]],
     min_routes: int = 1,
     known_permissions: frozenset[str] | None = None,
+    extra_prefixes: Sequence[str] = (),
 ) -> None:
     """Fail (one AssertionError, sorted by path) if any reachable route lacks a policy.
 
     When ``known_permissions`` is given, every non-public route must also declare a permission
     that is a member of it (a typo in ``require("...")`` is an authorization bug). The set is
     passed in by the caller because ``dc_core`` must not import ``dc_auth``.
+
+    A service may own a second public prefix (contracts owns ``/api/v1/glossary/``), declared by
+    its walker test in ``extra_prefixes``; each entry must be one ``/api/v1/<segment>/`` prefix,
+    otherwise a ValueError names it.
     """
+    for extra in extra_prefixes:
+        if not _EXTRA_PREFIX.fullmatch(extra):
+            raise ValueError(f"extra prefix {extra!r} is not one /api/v1/<segment>/ prefix")
+    own_prefixes = (f"/api/v1/{module}/", *extra_prefixes)
     allowed_non_api = allowed_non_api | ({app.openapi_url} if app.openapi_url else frozenset())
     violations: list[tuple[str, str]] = []
     walked = 0
@@ -151,10 +165,11 @@ def assert_all_routes_have_policy(
         if meta is None:
             violations.append((path, f"{label} has no policy"))
 
-        prefix_ok = path.startswith((f"/api/v1/{module}/", "/internal/")) or path in allowed_non_api
+        prefix_ok = path.startswith((*own_prefixes, "/internal/")) or path in allowed_non_api
         if not prefix_ok:
+            allowed = ", ".join(own_prefixes)
             violations.append(
-                (path, f"{label} is outside /api/v1/{module}/, /internal/ and the allow-list")
+                (path, f"{label} is outside {allowed}, /internal/ and the allow-list")
             )
         if path.startswith("/api/v1/") and "/internal" in path:
             violations.append((path, f"{label} exposes an /internal path under /api/v1/"))

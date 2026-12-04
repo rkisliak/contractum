@@ -42,6 +42,12 @@ from fastapi import FastAPI, Request
 
 from dc_contracts.compat import BaselineFacts, baseline_and_floor, baseline_payload
 from dc_contracts.drafts import get_draft
+from dc_contracts.glossary.facts import (
+    TermFactsResolver,
+    chain_of,
+    draft_term_resolver,
+    within_budget,
+)
 from dc_contracts.ingest import parse_upload
 from dc_contracts.link_facts import LinkFactsResolver, draft_link_resolver
 from dc_contracts.settings import ContractsSettings
@@ -117,6 +123,13 @@ class GateContext:
     ref_facts: dict[str, dict[str, Any]] | None = None
     # Reads ``ref_facts`` for the draft in the caller's unlocked read session (never a lock).
     link_resolver: LinkFactsResolver | None = field(default=None, repr=False)
+    # BIND-02: structural facts about the document's glossary bindings (``glossary.facts``),
+    # keyed by ``dc_odcs.term_fact_key``; resolved in the same unlocked read block.
+    term_facts: dict[str, dict[str, Any]] | None = None
+    # MAND-01 to MAND-03: the document's column keys that equal an approved term's name or synonym
+    # key in the chain, ``{key: {"since": iso}}``; sent inside the same budget as ``term_facts``.
+    term_keys: dict[str, dict[str, str]] | None = None
+    term_resolver: TermFactsResolver | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -153,6 +166,16 @@ def _problem_type(content: bytes) -> str | None:
         return None
     value = body.get("type") if isinstance(body, dict) else None
     return value[:100] if isinstance(value, str) and value.startswith("urn:dc:problem:") else None
+
+
+def glossary_facts_too_large() -> ProblemError:
+    """422 ``glossary-facts-too-large``: the bound terms' facts exceed the run request budget."""
+    return ProblemError(
+        422,
+        "glossary-facts-too-large",
+        "Unprocessable Content",
+        "The glossary terms this document binds carry too much data to validate; bind fewer terms.",
+    )
 
 
 class FailClosedGate:
@@ -202,6 +225,17 @@ class ValidationClient:
         }
         if ctx.ref_facts is not None:
             payload["ref_facts"] = {"contracts": ctx.ref_facts}
+        if ctx.term_facts is not None:
+            if within_budget(ctx.term_facts, ctx.term_keys):
+                payload["term_facts"] = ctx.term_facts
+                if ctx.term_keys:
+                    payload["term_keys"] = ctx.term_keys
+            elif mode == "publish":
+                # publish_draft refuses this before the gate; never publish on missing facts.
+                raise glossary_facts_too_large()
+            else:
+                # Advisory: validation then reports every binding as unverifiable.
+                _log.warning("term_facts_over_budget")
         try:
             # httpx timeouts bound each socket operation, not the whole call: the deadline below
             # bounds the call itself, so a validation service that answers slowly is a refusal.
@@ -522,6 +556,19 @@ async def _save_mode_run(
             contract_id,
             draft_id,
         )(session)
+        # BIND-02: structural term facts in the contract folder's chain (no caller identity).
+        # Advisory here: a failure sends no facts and every binding is unverifiable.
+        term_facts: dict[str, dict[str, Any]] | None = None
+        term_keys: dict[str, dict[str, str]] | None = None
+        try:
+            resolved = await draft_term_resolver(
+                contract_id, draft_id, chain_of(facts.ancestor_ids, facts.id)
+            )(session)
+            term_facts = resolved.facts
+            term_keys = resolved.keys
+        except Exception as exc:
+            _log.warning("term_facts_unavailable", error=type(exc).__name__)
+            await session.rollback()
     ctx = GateContext(
         contract_id=contract_id,
         draft_id=draft_id,
@@ -532,6 +579,8 @@ async def _save_mode_run(
         baseline=baseline,
         stable_major_floor=baseline.floor if baseline is not None else None,
         ref_facts=link_facts.facts,
+        term_facts=term_facts,
+        term_keys=term_keys,
     )
     return await client.run(ctx, raw, media_type, "save")
 

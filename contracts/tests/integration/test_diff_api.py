@@ -124,7 +124,7 @@ async def test_a_consumer_diffs_two_published_versions_in_either_order(
 
         assert forward.status_code == 200, forward.text
         body = forward.json()
-        assert body["classifier_version"] == "odcs-compat-1"
+        assert body["classifier_version"] == "odcs-compat-2"
         assert body["required_bump"] == "major"
         assert body["counts"] == {"breaking": 1, "warning": 0, "info": 0}
         assert body["changes_total"] == 1

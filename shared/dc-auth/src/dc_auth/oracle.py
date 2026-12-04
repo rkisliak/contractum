@@ -154,3 +154,28 @@ def folders_with(
         for fid in tree.folders
         if permission in permissions_at(tree, blocks, grant_list, grantees, fid)
     )
+
+
+def ancestors_outside(tree: Tree, folders: Collection[UUID]) -> frozenset[UUID]:
+    """Every ancestor of a folder in ``folders`` that is not itself in ``folders``.
+
+    Read off the tree alone: a folder's ancestors are its parents up to ROOT, whatever grants or
+    block flags sit on them.
+    """
+    inside = frozenset(folders)
+    return frozenset(a for fid in inside for a in tree.chain(fid) if a not in inside)
+
+
+def scope_ancestors(
+    tree: Tree,
+    blocks: Collection[UUID],
+    grants: Iterable[Grant],
+    grantees: Collection[Grantee],
+    permission: str,
+) -> frozenset[UUID]:
+    """The ancestors of the folders where the grantees hold ``permission``, outside that set.
+
+    The answer identity gives for ``accessible-folders`` with ``include_ancestors``: lower folders
+    see their ancestors' glossary terms, independent of block flags.
+    """
+    return ancestors_outside(tree, folders_with(tree, blocks, grants, grantees, permission))

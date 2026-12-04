@@ -1,5 +1,5 @@
 {
-  "description": "The API-04 gap audit as data (D-181 part 1): every area named in REQUIREMENTS API-04 with a representative read and, where the area writes, its representative writes. kind is the permission's access class (a POST that validates without storing is a read). The principal matrix (test_phase7_principal_matrix.py) runs every operation as each principal type; tests/repo/test_operation_exemptions.py proves each operation exists in the merged document and each permission matches dc_auth.roles.",
+  "description": "The API-04 gap audit as data (D-181 part 1): every area named in REQUIREMENTS API-04, and the business glossary (Phase 20), with a representative read and, where the area writes, its representative writes. kind is the permission's access class (a POST that validates without storing is a read). The principal matrix (test_phase7_principal_matrix.py) runs every operation as each principal type; tests/repo/test_operation_exemptions.py proves each operation exists in the merged document and each permission matches dc_auth.roles.",
   "areas": {
     "folders": [
       {"method": "GET", "path": "/api/v1/identity/folders/{folder_id}", "kind": "read", "permission": "folder:read"},
@@ -54,6 +54,14 @@
     "audit queries": [
       {"method": "GET", "path": "/api/v1/audit/events", "kind": "read", "permission": "audit:list"},
       {"method": "GET", "path": "/api/v1/audit/events/{event_id}", "kind": "read", "permission": "audit:list"}
+    ],
+    "glossary": [
+      {"method": "GET", "path": "/api/v1/glossary/terms", "kind": "read", "permission": "glossary:list"},
+      {"method": "GET", "path": "/api/v1/glossary/terms/{term_id}", "kind": "read", "permission": "glossary:list"},
+      {"method": "GET", "path": "/api/v1/glossary/review-queue", "kind": "read", "permission": "glossary:list"},
+      {"method": "POST", "path": "/api/v1/glossary/folders/{folder_id}/terms", "kind": "write", "permission": "glossary:propose"},
+      {"method": "POST", "path": "/api/v1/glossary/proposals/{version_id}/approve", "kind": "write", "permission": "glossary:approve"},
+      {"method": "POST", "path": "/api/v1/glossary/terms/{term_id}/deprecate", "kind": "write", "permission": "glossary:deprecate"}
     ]
   },
   "interactive_only": [
@@ -71,6 +79,7 @@
     "service-account:manage",
     "service-account:manage-keys",
     "service-account:deactivate",
-    "settings:write"
+    "settings:write",
+    "glossary:approve"
   ]
 }

@@ -46,7 +46,7 @@ def test_removed_property_is_one_breaking_change_with_name_keyed_path() -> None:
     assert change.pointer_before == "/schema/0/properties/1"
     assert change.pointer_after is None
     assert result.counts == {"breaking": 1, "warning": 0, "info": 0}
-    assert result.classifier_version == CLASSIFIER_VERSION == "odcs-compat-1"
+    assert result.classifier_version == CLASSIFIER_VERSION == "odcs-compat-2"
 
 
 def test_removed_object_is_one_change_at_the_object_root() -> None:
@@ -350,7 +350,7 @@ def test_top_level_names_are_exported() -> None:
 
     for name in ("compare", "required_bump", "DiffResult", "Change", "BumpVerdict"):
         assert hasattr(dc_odcs, name), name
-    assert dc_odcs.CLASSIFIER_VERSION == "odcs-compat-1"
+    assert dc_odcs.CLASSIFIER_VERSION == "odcs-compat-2"
 
 
 # --- bounds ------------------------------------------------------------------------------------

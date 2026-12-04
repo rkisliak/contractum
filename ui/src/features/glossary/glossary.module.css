@@ -1,0 +1,164 @@
+/* Glossary screens: the merged Term cell of the list. Tokens only. */
+.termCell {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.termName {
+  overflow-wrap: anywhere;
+}
+
+/* Line 2 of the Term cell: the meaning preview, one line with an ellipsis (two below 768px). The
+   clamp wraps rather than forbidding breaks, so a long meaning never widens the table. */
+.meaning {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--color-body);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+@media (max-width: 767px) {
+  .meaning {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
+/* Line 3: why a search matched (a synonym or an abbreviation). */
+.matched {
+  margin: 0;
+  color: var(--color-body-subtle);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+/* Below 768px the Classification column leaves the table and its badges follow in the Term cell. */
+.phoneBadges {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .phoneBadges {
+    display: block;
+    margin-block-start: var(--spacing-1);
+  }
+}
+
+/* A short value that must not break inside (a format, "Company-wide"). */
+.oneLine {
+  white-space: nowrap;
+}
+
+/* Secondary text in a cell: the format after the logical type ("string · email"). */
+.subtle {
+  color: var(--color-body-subtle);
+}
+
+/* Badges side by side that wrap as whole badges (the queue's change and flags). */
+.badgeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+
+/* Line 2 of a rejected row's State cell: the full reason, which wraps. */
+.reason {
+  margin: 0;
+  color: var(--color-body);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+/* "3 days overdue": warning text with its calendar icon, under the review date. */
+.overdue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  color: var(--color-fg-warning);
+  white-space: nowrap;
+}
+
+/* A row's actions side by side, level with each other, at the end of the row. */
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-2);
+}
+
+/* A badge under a cell's text: a scroll container, so a long Organization name never sets the
+ * cell's minimum width; the badge then ends in its ellipsis inside the cell. */
+.badgeBox {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Below 768px the abbreviation's word and source, under the abbreviation (Abbreviations tab). */
+.phoneDetails {
+  display: none;
+}
+
+.phoneWord {
+  max-width: 100%;
+  color: var(--color-body);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .phoneDetails {
+    display: grid;
+    /* One track as wide as the cell, so a long word wraps instead of sizing the track. */
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: var(--spacing-1);
+  }
+}
+
+/* An abbreviation as it appears in column names: real code, so monospace. */
+.abbr {
+  font-family: var(--font-family-monospace);
+}
+
+/* A dialog's fields one under the other (Add abbreviation). */
+.dialogForm {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+/* The Abbreviations toolbar: Organization (with more than one) and the search box side by side,
+ * one under the other below 768px. */
+.abbreviationToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-4);
+}
+
+.abbreviationOrg {
+  flex: 1 1 12rem;
+  max-width: 20rem;
+}
+
+.abbreviationSearch {
+  flex: 2 1 16rem;
+  max-width: 32rem;
+}
+
+@media (max-width: 767px) {
+  .abbreviationOrg,
+  .abbreviationSearch {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}

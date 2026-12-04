@@ -12,16 +12,18 @@ import hashlib
 import json
 import time
 import uuid
-from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from typing import Any, Literal, cast
 
 import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from dc_auth.authz_wire import PrincipalResolveOut, RefState
+from dc_auth.authorizer import AuthorizerUnavailable, Decision, FolderFacts, FolderScope, Outcome
+from dc_auth.authz_wire import PrincipalRef, PrincipalResolveOut, RefState
 from dc_auth.issuers import IssuerConfig
+from dc_auth.oracle import Grant, Grantee, Tree, decide, folders_with, scope_ancestors
 from dc_auth.principal import Principal
 
 _ISSUER = "https://fake-issuer.test"
@@ -214,12 +216,18 @@ class FakeIssuer:
 
 
 class FakePrincipalDirectory:
-    """In-process stand-in for ``RemoteAuthorizer.resolve_principals`` (configurable directory).
+    """In-process stand-in for ``RemoteAuthorizer.resolve_principals``, ``lookup_principals`` and
+    ``known_principals``.
 
     ``users`` and ``groups`` are the names that exist (matched lower-cased and trimmed, like
     identity), ``unverifiable_users`` the names identity could not check (an Entra user it has never
     seen). Anything else is ``not_found``. Set ``outage`` to answer every name ``unverifiable``,
     as the real client does when identity is down.
+
+    ``ids`` maps a name to the ``(type, id)`` that ``lookup_principals`` returns for it (found
+    only, matched the same way); a name that is absent stays absent. Those refs are also the live
+    principals ``known_principals`` confirms. During an ``outage`` both raise
+    ``AuthorizerUnavailable``, as the real client does.
     """
 
     def __init__(
@@ -228,11 +236,16 @@ class FakePrincipalDirectory:
         users: Iterable[str] = (),
         groups: Iterable[str] = (),
         unverifiable_users: Iterable[str] = (),
+        ids: Mapping[str, tuple[str, str]] | None = None,
         outage: bool = False,
     ) -> None:
         self.users = {self._key(n) for n in users}
         self.groups = {self._key(n) for n in groups}
         self.unverifiable_users = {self._key(n) for n in unverifiable_users}
+        self.ids = {
+            self._key(name): PrincipalRef.model_validate({"type": kind, "id": ident})
+            for name, (kind, ident) in (ids or {}).items()
+        }
         self.outage = outage
 
     @staticmethod
@@ -257,6 +270,96 @@ class FakePrincipalDirectory:
             users={name: self._user_state(name) for name in users},
             groups={name: self._group_state(name) for name in groups},
         )
+
+    async def lookup_principals(
+        self, principal: Principal, names: Sequence[str]
+    ) -> Mapping[str, PrincipalRef]:
+        if self.outage:
+            raise AuthorizerUnavailable("injected outage")
+        return {name: self.ids[self._key(name)] for name in names if self._key(name) in self.ids}
+
+    async def known_principals(
+        self, principal: Principal, refs: Sequence[PrincipalRef]
+    ) -> frozenset[PrincipalRef]:
+        """The refs among the ``ids`` values (the live principals); an outage raises."""
+        if self.outage:
+            raise AuthorizerUnavailable("injected outage")
+        live = set(self.ids.values())
+        return frozenset(ref for ref in refs if ref in live)
+
+
+FolderKind = Literal["root", "organization", "project", "team"]
+
+
+class OracleAuthorizer:
+    """An ``AncestorAuthorizer`` answered by ``dc_auth.oracle`` over an in-memory folder tree.
+
+    ``grantees_of`` turns a principal into its grantee set (itself and its groups). Scopes are
+    exact folder sets (never ``all``), so ``FolderScope.covers`` equals the oracle; ancestors are
+    ``oracle.scope_ancestors``. ``check`` answers the oracle's decision with folder facts built
+    from the tree (slugs are the folder ids). Set ``outage`` to fail every call closed.
+    """
+
+    def __init__(
+        self,
+        tree: Tree,
+        *,
+        blocks: Collection[uuid.UUID] = (),
+        grants: Iterable[Grant] = (),
+        grantees_of: Callable[[Principal], Collection[Grantee]] | None = None,
+        outage: bool = False,
+    ) -> None:
+        self.tree = tree
+        self.blocks = frozenset(blocks)
+        self.grants = tuple(grants)
+        self.grantees_of = grantees_of or (lambda principal: {("user", principal.id)})
+        self.outage = outage
+
+    def _grantees(self, principal: Principal) -> Collection[Grantee]:
+        if self.outage:
+            raise AuthorizerUnavailable("injected outage")
+        return self.grantees_of(principal)
+
+    def facts(self, folder_id: uuid.UUID) -> FolderFacts:
+        chain = self.tree.chain(folder_id)
+        return FolderFacts(
+            id=folder_id,
+            kind=cast(FolderKind, self.tree.folders[folder_id].kind),
+            slug=str(folder_id),
+            path="/".join(str(f) for f in chain[1:]),
+            ancestor_ids=chain,
+            organization_id=chain[1] if len(chain) > 1 else None,
+            archived=False,
+        )
+
+    async def check(
+        self,
+        principal: Principal,
+        permission: str,
+        folder_id: uuid.UUID | None = None,
+        *,
+        fresh: bool = False,
+    ) -> Decision:
+        grantees = self._grantees(principal)
+        outcome = decide(self.tree, self.blocks, self.grants, grantees, permission, folder_id)
+        if outcome != "allow":
+            return Decision(outcome=Outcome(outcome))
+        return Decision(
+            outcome=Outcome.ALLOW, folder=None if folder_id is None else self.facts(folder_id)
+        )
+
+    async def accessible_folders(self, principal: Principal, permission: str) -> FolderScope:
+        grantees = self._grantees(principal)
+        folders = folders_with(self.tree, self.blocks, self.grants, grantees, permission)
+        return FolderScope(all=False, folder_ids=folders)
+
+    async def accessible_folders_with_ancestors(
+        self, principal: Principal, permission: str
+    ) -> tuple[FolderScope, frozenset[uuid.UUID]]:
+        scope = await self.accessible_folders(principal, permission)
+        grantees = self._grantees(principal)
+        ancestors = scope_ancestors(self.tree, self.blocks, self.grants, grantees, permission)
+        return scope, ancestors
 
 
 _ISSUER_SINGLETON: FakeIssuer | None = None

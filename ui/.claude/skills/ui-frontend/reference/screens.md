@@ -68,7 +68,8 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
 - `OwningFolder.tsx` renders an owning folder in body text ("Platform", the path, or a muted
   `HIDDEN_FOLDER_LABEL` "Folder you cannot see"). Use it instead of a monospace cell.
 - `FolderSelect.tsx` (`FolderSelect`, `useFolderPathLabel`, `useRootFolder`) is the folder picker
-  for any screen.
+  for any screen. `rootLabel` renames the ROOT option (the Glossary Scope filter reads
+  "Company-wide").
 
 ## Contracts
 
@@ -149,6 +150,220 @@ requires? }`; `tabVisible(tab, folder, caps)`: `requires` is any-of at the folde
 - `src/features/governance/`: `DryRunPage` (`/governance/dry-run?rule_set_id=&version=&folder_id=`),
   `DriftPage` (`/governance/drift?folder_id=`), `DryRunResults`, client-side `filters.ts`, shared
   `gov.module.css`.
+
+## Glossary
+
+- `src/features/glossary/`: `api.ts` keys under `["glossary"]`: `useTermList(params)` (keyset
+  pages through `useCursorList`, the filters of `GET /glossary/terms` minus `limit` and
+  `cursor`), `useTerm(id)`, `useTermVersion(id, ref)`, `useTermVersions(id)` (100 per page) and
+  `useTermHistory(id, enabled)`; the form adds `useSimilarTerms(name, folderId, excludeTermId)`
+  (from 3 characters), `useRelatedTermOptions(q)` (from 2), `useChangeCheck(termId, body)` (a
+  no-write `POST`, asked only with a complete changed body) and the mutations `useProposeTerm`
+  and `useProposeChange`. `copy.ts` holds every Glossary string (`glossaryCopy`,
+  `termStateLabel`, `CLASSIFICATION_MEANINGS`, `termFieldLabel`, `historyActionLabel`,
+  `formatDay` for "30 Nov 2026" in UTC).
+- `search.ts` owns the list's typed search params (`q`, `letter`, `state`, `classification`,
+  `pii` as `yes` or `no`, `folder`, `owner` as `<type>:<id>`): `validateGlossarySearch` drops
+  anything invalid, `termListParams` sends only the set filters (Approved, the default state, is
+  never sent), `filterCount` counts the five filters for "Filters (n)".
+- `GlossaryPage` (`/glossary/terms`) is a search-first dictionary table. The toolbar is one
+  `role="search"` form named "Search and filter terms": the search box (300 ms debounce, Enter
+  applies at once, at most 200 characters), State (only the states the caller reads: Proposed and
+  Rejected need `glossary:read` somewhere), Classification, PII, Scope (`FolderSelect`,
+  `rootLabel` "Company-wide") and Owner (`PrincipalPicker` `compact`, users and groups), then a
+  ghost "Clear filters" only while something is set. Container queries on the toolbar frame
+  put the search box on its own row when the six do not fit (below 66.5rem, which includes 1440px
+  with the sidebar open) and the filters three to a row below 52rem, so a wrap never leaves one
+  control alone. Below 768px the
+  five filters move into a `Drawer` ("Filters", end side, applied on "Show results") opened by a
+  "Filters (n)" button beside the search box.
+- `AlphabetFilter` (under the toolbar) is a filter nav, never in-page anchors: All, A to Z and #
+  as links that set `?letter=` and keep the other params. Letters missing from the response's
+  `letters` render as `aria-disabled` spans (not focusable, no hover); without `letters` every
+  letter links. The router marks the current one `aria-current="page"` (`activeOptions`
+  `includeSearch` and `explicitUndefined`, so All is current only without a letter). One row,
+  `overflow-x: auto` with `scroll-snap-type: x proximity`, 28px items, 44px under a coarse pointer
+  or below 768px; the strip, never the page, scrolls the current letter into view.
+- `TermTable` keeps the server order (no client sorting on a keyset page): the merged Term cell
+  (the name link, the meaning clamped to one line, two on phones, the synonym or abbreviation that
+  matched, and on phones the classification badges), Type ("string · email", from 1280px),
+  Classification (from 768px), State and Scope (`Breakable` path, Root reads "Company-wide", from
+  1280px), with "Load more terms" (`DataTable` `loadMore.label`) and no total. The scope comes
+  from `useScopeLabel()(folderId, organizationId)`: an `organization_id` of null is Root, so a
+  Team member, whose folder list leaves Root out, still reads "Company-wide" (the list item, the
+  term page fact row and the Overview's Governance card pass it).
+- `TermBadges` renders state, "Version x.y", classification, PII (only when yes) and Review
+  overdue (only when overdue) in that order from the `statusBadges` rows; pass only the facts a
+  place shows. There is no "No PII" badge.
+- `TermPage` (`/glossary/terms/$termId`) is the layout route of the term tabs: the name as the
+  h1 under Home > Glossary with `TermBadges`, the fact row "Owner · Scope · Review by", notices
+  only when they apply (a waiting change with "Open proposal" to the review page for a holder
+  of `glossary:approve` in the folder, else to the Versions comparison, Review overdue for an
+  approved term, Deprecated), and a `TabNav` Overview, Versions, History (History
+  only with `glossary:read` in the term's folder). `useTermFolderCapabilities` asks
+  `/me/capabilities` for that folder only when it is in the caller's folder list: a term read from
+  a folder above the caller's own would answer 404, and no role there gives `glossary:read`. 404 renders `NotFound` with "Back to the
+  glossary". Folder pages have no Terms tab: scope is a filter.
+- Bound meaning (Phase 22): `meaningApi.ts` (keys under `["glossary"]`) and `meaningCopy.ts`.
+  The folder tab `glossary` (`/folders/$folderId/glossary`, `policy/GlossaryPolicyPanel`, tab
+  hidden without `glossary:read-approved`) shows the effective switch and, with
+  `glossary:mandate`, the level choice; levels weaker than the inherited one are disabled and a
+  409 `glossary-policy-weaker` shows in `ProblemAlert`. `TermUsage` is the term page's Where used
+  tab (`/glossary/terms/$termId/usage`, keyset, no count). `ImpactPreview` renders in the Approve
+  dialog and never disables Approve. `MeaningChips` and `GlossaryUpdatesNotice` (only with
+  `contract:update`) sit above the version tabs of `VersionDetail`; Home's
+  `GlossaryUpdatesCard` asks `GET /contracts/glossary-updates` only when the caller holds
+  `contract:update` somewhere. `picker/OptOutAction` adds "Mark intentionally not bound" to
+  report rows through `FindingsPanel`'s `rowAction`; a server binding finding hides the local
+  look-alike hint on the same column (`withoutDuplicateHints`).
+- "Propose term" (primary, `Plus`) sits on the `GlossaryPage` header and in the no-terms empty
+  state for callers who hold `glossary:propose` anywhere; it passes the Scope filter's folder as
+  `?folder=`. "Propose change" sits on the `TermPage` header for an approved term, with
+  `glossary:propose` in its folder.
+- `TermForm` (`/glossary/terms/new` with `?folder=`, `NewTermPage`; `/glossary/terms/$termId/edit`,
+  `ChangeTermPage`, which the `$termId` layout renders without the term header and tabs): three
+  `Card` sections (Meaning, Technical spec, Governance) and the `OdcsColumnPreview` card fed by
+  the form state, sticky in its own column from 1280px and after Governance below. Required:
+  name, meaning, logical type, scope (new only), `ClassificationField` and `PiiField` (fieldsets,
+  no default) and the owner (`PrincipalPicker` `compact` with a `helper`, defaulting to the caller
+  or the current owner). `proposableFolders` narrows the Scope options to the folders below a
+  `glossary:propose` grant, up to a folder that blocks inheritance (a Global admin gets all); the
+  only option, or `?folder=` when it is one, is preselected. The four classification cards sit in
+  one row only in a group at least 44rem wide (a container query), else two by two. Errors show on
+  submit: a danger Alert "Fix {n} fields to submit" whose links focus each field (focus moves to
+  it once per failed submit), and server 422 pointers
+  (`/body/<field>/...`) map onto their fields with the rest in the `ProblemAlert`. The Name field
+  runs the similar check 400 ms after typing: a blocking approved match is the field error, the
+  rest `NearDuplicates` (warning Alert, links open in a new tab). A change shows the change check
+  as a neutral hint ("Expected: breaking change, new version 3.0, because the logical type
+  changed.") and links the preview to the provisional major. `useBlocker` asks "Leave without
+  submitting?" while the form differs from its start; success toasts "{name} submitted for
+  review" and opens the term page. Without `glossary:propose` the page renders `NotAvailable`.
+- `TermOverview` (index route): Meaning (Lead 70ch, synonyms, "Examples (made-up values)"),
+  Technical spec, Governance (classification with its meaning, PII, owner, scope, review by,
+  approved by with Self-approved), Related terms (left out when empty) and ODCS column. DOM order
+  is the phone order; at 1024px and up a `2fr 1fr` grid of two rows puts Meaning beside Technical
+  spec and the ODCS column beside Governance and Related terms. The cells of a row stretch to one
+  height and the last card in each grows, so cards side by side end level (layout audit R8).
+  Empty optional fields are left out, never "None".
+- `odcs.ts`: `termToOdcsProperty(term, apiVersion, { origin })` is the one term-to-ODCS mapping
+  (the form preview and the contract field picker reuse it): `name` = `snakeCaseColumnName`,
+  `logicalType`, `logicalTypeOptions.format` (only types whose options define it), `description`,
+  `classification`, `examples`, `enum` on 3.2.0 or an `invalidValues` quality check with
+  `mustBe: 0` on 3.1.0, `synonyms` objects on 3.2.0 only, the unit as a custom property (`vendor`
+  on 3.2.0), and the glossary `authoritativeDefinitions` link (`UNSAVED_TERM_ID` and major 1
+  before the term exists). Never the physical type or name, never PII. `odcsPropertyYaml` writes
+  one `properties` item with the column-name comment; `OdcsColumnPreview` shows it in a `pre`,
+  one block per YAML line with a hanging indent, so a long meaning wraps under its key.
+- `TermVersions` (`versions`, `?from=&to=` version ids): Version (rejected and withdrawn read
+  "Based on x.y", the reason on line 2), Change and State (from 768px), Proposed by (from
+  1280px), Decided by with `DecisionFlags` (from 768px) and Date; below 768px the State, Change
+  and flag badges follow in the Version cell. The compare bar renders with two or more versions
+  and writes the URL on "Compare versions"; `TermDiff` compares two version rows (changed fields
+  in form order, list values marked Added or Removed, a table from 768px, Before and After blocks
+  below).
+- `TermHistory` (`history`): When, Who, Action, Details from the allow-listed history (the review
+  date only on approvals and confirmations, which set it); a caller without `glossary:read` gets
+  `NotAvailable` and no request.
+- `ReviewQueuePage` (`/glossary/review`, `useReviewQueue`, "Load more proposals", no total):
+  Proposal (name link to the review page, line 2 "New term" or "Change to version x.y"), Change
+  (empty for a new term), Flags (`ProposalFlags`: "Your proposal", "Classification lowered"; an
+  empty cell otherwise), Scope, Proposed by and Waiting since (`waitedFor`, the full date as
+  `title`); below 768px Proposal and Waiting since, the badges in the Proposal cell. Empty state
+  "Nothing to review".
+- `ReviewPage` (`/glossary/review/$versionId`, `useProposal`): "Review {name}" with the change,
+  flag and state badges. The actions follow the detail's hints only: "Approve version" ("Approve
+  and flag" when `flags.own` or `flags.classification_lowered`) with `can_approve`, "Reject
+  proposal" with `can_reject`; `approve_blocked_reason` "downgrade" shows Approve with
+  `aria-disabled` (focusable, so its Tooltip and `aria-describedby` reason show), "own" a neutral
+  notice and no actions. A decided proposal shows "This proposal was {approved|rejected} by
+  {name} on {date}." and the reason. The body is a `2fr 1fr` grid from 1024px (cells stretch, the
+  last card grows): Changes (`TermDiff captionHidden`, base vs proposal) or Proposed term,
+  beside Proposal (`computedChangeText`) and Similar terms (`NearDuplicates bare`, rows 16px
+  apart, left out when empty). 404 is `NotFound`.
+- `ApproveDialog` (Dialog 512, "Approve {name} {x.y}"): Change type through the shared
+  `ChoiceFieldset` (`layout="split"`: one option per row below a 36rem group, minor disabled
+  when the server classed breaking, with `breakingNote`), none for a new term; Review by (`inTwelveMonths`, not in the past); the flag
+  notice; `useApproveProposal`. `RejectDialog` (Dialog 512, "Reject {name} {x.y}"): a required
+  reason (max 1,000) focused on open through `Dialog initialFocus`; `useRejectProposal`. Both stay
+  open on failure: `decision.tsx` maps `interactive-session-required`, `term-proposal-decided`
+  ("Reload proposal"), `self-approval-refused` and `classification-downgrade-refused` to the fixed
+  copy, anything else to `ProblemAlert`; success toasts and returns to the queue. Every decision
+  invalidates the `glossary` keys (queue, count, proposal, term).
+- `GlossaryListHeader` (exported from `GlossaryPage.tsx`) is the shared head of the list tabs:
+  the "Glossary" `PageHeader` with "Propose term" (`ProposeTermLink`) and "Import terms"
+  (`ImportTermsAction`, `glossary:curate` anywhere: a secondary `Upload` button, below 768px the
+  IconButton `Menu` "More actions"), a `TabNav` "Glossary sections" from
+  `glossaryTabs({ propose, approve })` (Terms always, My proposals with `glossary:propose`
+  anywhere, Review overdue with propose or approve, Abbreviations always) and an optional tab
+  description under it. A tab may pass its own `actions` instead of Propose term and Import terms
+  (Abbreviations does). The nav entry Terms stays current through its `activeFor`.
+- `ImportDialog` (Dialog 896, "Import terms", `useImportTerms`): the Choose state has the Scope
+  folder (`FolderSelect` narrowed by `useCuratableFolderIds`, `foldersHolding(..., CURATE)`), a
+  native file input in a field frame (`accept=".csv,.json"`) and the two `data:` template links
+  (`importTemplates.ts`: `csvTemplate(owner)`, `jsonTemplate(owner)`, the caller's username as the
+  example owner, no cell starting with `= + - @`). "Check file" reads the file once into bytes and
+  posts them with `importMediaType(file)` and `dry_run=true`; the import posts the same bytes with
+  `dry_run=false`. The Checked state shows the summary in a live region, "Rows with errors" (Term
+  name from `rowNames(bytes, mediaType)`, because row problems never repeat file values) and "Rows
+  with warnings". With errors the footer offers "Choose another file"; without, "Import {a}
+  terms", whose success toasts and navigates to `/glossary/proposals`. 422 `import-unreadable`
+  shows the fixed copy with the server's detail; 422 `import-invalid` reads `row_errors` (an
+  allow-listed problem member, `rowErrorsOf`) back into the table. The empty terms list offers
+  `ImportTermsButton` next to "Propose term".
+- `AbbreviationsPage` (`/glossary/abbreviations`, `?org=&q=` through `validateAbbreviationSearch`,
+  `useAbbreviations(organizationId, q)`, "Load more abbreviations"): the selected Organization is
+  `selectedOrganization` (the URL's, else the first the caller curates, else the first by name);
+  the "Organization" `SelectField` shows only with more than one Organization, otherwise the tab
+  description names it. Columns: Abbreviation (monospace row header), Stands for, Source
+  ("Built-in" or the Organization badge with `Building2`), Added by (`PrincipalName`, hidden below
+  768px) and, only with `glossary:curate` at the selected Organization (`useCapabilities`), the
+  ghost "Remove abbreviation {abbr}" on that Organization's rows. Remove confirms through
+  `ConfirmDialog` ("Remove abbreviation “{abbr}”?", the Organization named in the body). The tab's
+  header action is "Add abbreviation" (`AddAbbreviationDialog`, Dialog 448: `abbreviationErrors`
+  checks `^[a-z0-9]{1,12}$` and one word of letters or digits; 409 `abbreviation-exists` lands on
+  the Abbreviation field, a refused field gets the dialog's own words). The demo seed adds Acme's
+  `rmt` so the layout audit opens the remove confirmation.
+- `MyProposalsPage` (`/glossary/proposals`, `useMyProposals`, "Load more proposals"): Term (link
+  to the term page, line 2 "New term" or "Change to version x.y"), Change, Scope, State
+  (`TermBadges`, a rejected row adds "Reason: {text}") and Updated (decision, else submission
+  date); the row `Menu` "Actions for {name}" holds "Propose again" for a rejected row and
+  "Withdraw proposal" (danger) while `withdrawable`, and is left out when empty. `WithdrawDialog`
+  ("Withdraw the proposal for {name}?", `useWithdrawProposal`) is shared with the term page.
+  "Propose again" navigates with `?again=<versionId>`: `/glossary/terms/$termId/edit` for a
+  rejected change to an approved term, else `/glossary/terms/new?folder=`. The form reads the
+  rejected version through `useProposal` and the related term names through `useTermNames` (a
+  hidden one is left out); a change measures the change hint against the approved values
+  (`TermForm baseline`).
+- `OverduePage` (`/glossary/overdue`, `useOverdue`, "Load more terms"): Term, Scope, Owner
+  (`OwnerName`), Review by (`OverdueBy`: the date, then "{n} days overdue" in `fg-warning` with
+  `CalendarClock`) and the action cell: a secondary "Confirm still valid" and, only where
+  `proposableFolders` allows, the row `Menu` with "Propose change". A live stack cannot hold a
+  past review date, so `e2e/layout.spec.ts` answers overdue rows in the browser to measure it.
+- `ConfirmValidDialog` (Dialog 448, `useConfirmTerm`): "Confirm {name} is still valid?", "No new
+  version is created. The next review date becomes {date}." (`inTwelveMonths`), "Confirm still
+  valid" and "Keep current date"; it stays open on failure and toasts the date the server stored.
+  The term page, the Overdue list and Home share it.
+- `TermActions` on the `TermPage` header, after "Propose change": an IconButton `Menu` "More
+  actions" (`Ellipsis`) with Confirm still valid (approved term; `ownsTerm`: the owner user or a
+  member of the owner group from `useMe`, or `glossary:approve` in the folder), Copy term link
+  (`stable_url` made absolute; a refused clipboard shows the link in a dismissable notice),
+  Withdraw proposal (danger, when `pendingOf(term)` was proposed by the caller) and Deprecate term
+  (danger, `glossary:deprecate`, approved only; ConfirmDialog "Deprecate {name}?", "Keep term",
+  `useDeprecateTerm`). Unusable items are hidden and an empty menu is not rendered. The overdue
+  notice offers "Confirm still valid" to the same callers.
+- The draft editor's Glossary panel (`picker/GlossaryPanel.tsx`, Phase 21): a "Glossary" toggle
+  (`aria-expanded`, `aria-controls`) in the draft toolbar and the full-screen toolbar, hidden on a
+  read-only draft. `GlossaryWorkspace` keeps the editor at one tree position (opening the panel
+  never remounts Monaco) and puts the panel beside it from 1024px (22rem, content scrolls inside)
+  or in an end `Drawer` below. Search and an Approved | Proposed `SegmentedControl` drive
+  `useTermList`; `PickerTermDetail` reads `useTerm` and links `linkableVersion(term)` (the approved
+  version, else the proposal). Insert and Link come from `columnEdit.ts`; a refusal disables the
+  button and names the reason (`glossaryCopy.picker.refusals`, linked by `aria-describedby`). The
+  panel reads the cursor when the pointer or focus enters it and again on click; Escape inside it
+  closes it and focus returns to the toggle. "Propose missing term" (hidden without a proposable
+  folder) opens `ProposeTermDialog`: `TermForm` in embedded mode (`onDone`, `onCancel`: no
+  navigation and no router guard), then selects the new term under Proposed.
 
 ## Subscriber cards
 
@@ -311,3 +526,10 @@ and card members) is search-only:
   user by exact username.
 - There is no free-text username or group object ID field: an unregistered Entra group is
   registered first on Groups > New > Register Entra group.
+- `compact={{ label, placeholder?, helper? }}` is the one-combobox form (the Glossary Owner filter
+  and the term form's Owner): one `Combobox` named `label` that searches every type in `types` at
+  once (`useQueries`, one list per type, option keys `type|id`), with no fieldset or type select;
+  only the term form passes a `helper` line. The hint and the
+  notices (unavailable, could not be loaded, some directories not listed, truncated) are the
+  popup's status line. Its text follows `value.label`, so a filter restored from the URL shows its
+  principal, and clearing the value from outside empties it.

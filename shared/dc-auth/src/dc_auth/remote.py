@@ -6,12 +6,13 @@ identity's explicit authentication answers (AUTH-03): its 401 and its two known 
 (``principal-not-registered``, ``interactive-session-required``) are answers, not outages.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from uuid import UUID
 
 import httpx
 import structlog
 from asgi_correlation_id import correlation_id
+from dc_core.problems import ProblemError
 from fastapi import Request
 from pydantic import SecretStr, ValidationError
 
@@ -23,6 +24,8 @@ from dc_auth.authorizer import (
     FolderScope,
 )
 from dc_auth.authz_wire import (
+    MAX_LOOKUP_NAME_LENGTH,
+    MAX_LOOKUP_NAMES,
     MAX_RESOLVE_NAME_LENGTH,
     MAX_RESOLVE_NAMES,
     AccessibleFoldersIn,
@@ -34,6 +37,11 @@ from dc_auth.authz_wire import (
     GranteeRef,
     MemberCheckIn,
     MemberCheckOut,
+    PrincipalKnownIn,
+    PrincipalKnownOut,
+    PrincipalLookupIn,
+    PrincipalLookupOut,
+    PrincipalRef,
     PrincipalResolveIn,
     PrincipalResolveOut,
     RefState,
@@ -51,6 +59,8 @@ _FOLDERS_PATH = "/internal/v1/authz/accessible-folders"
 _GRANTEES_PATH = "/internal/v1/authz/grantees"
 _MEMBERS_PATH = "/internal/v1/authz/members/check"
 _RESOLVE_PATH = "/internal/v1/authz/principals/resolve"
+_LOOKUP_PATH = "/internal/v1/authz/principals/lookup"
+_KNOWN_PATH = "/internal/v1/authz/principals/known"
 
 
 class RemoteAuthorizer:
@@ -94,6 +104,16 @@ class RemoteAuthorizer:
         problem = passthrough_problem(response.status_code, response.content)
         if problem is not None:
             raise problem
+        if response.status_code == 429 and path == _LOOKUP_PATH:
+            # The caller's own lookup budget: tell them to wait, not that authorization is down.
+            retry_after = response.headers.get("Retry-After", "")
+            raise ProblemError(
+                429,
+                "too-many-requests",
+                "Too Many Requests",
+                "Too many principal lookups. Try again later.",
+                headers={"Retry-After": retry_after} if retry_after.isdigit() else None,
+            )
         if response.status_code != 200:
             _log.warning("authz_bad_status", path=path, status=response.status_code)
             raise AuthorizerUnavailable(f"identity answered {response.status_code}")
@@ -126,9 +146,9 @@ class RemoteAuthorizer:
         )
 
     async def accessible_folders(self, principal: Principal, permission: str) -> FolderScope:
-        raw = await self._post(
-            _FOLDERS_PATH, AccessibleFoldersIn(permission=permission).model_dump_json()
-        )
+        # The plain scope keeps its old body: ``include_ancestors`` is only sent when asked for.
+        payload = AccessibleFoldersIn(permission=permission)
+        raw = await self._post(_FOLDERS_PATH, payload.model_dump_json(exclude_defaults=True))
         try:
             out = AccessibleFoldersOut.model_validate_json(raw)
         except ValidationError as exc:
@@ -138,6 +158,27 @@ class RemoteAuthorizer:
             folder_ids=frozenset(out.folder_ids),
             excluded_subtrees=frozenset(out.excluded_subtrees),
         )
+
+    async def accessible_folders_with_ancestors(
+        self, principal: Principal, permission: str
+    ) -> tuple[FolderScope, frozenset[UUID]]:
+        """The scope plus the ancestor ids of every folder in it (``include_ancestors``).
+
+        Any identity problem, timeout or unreadable answer is ``AuthorizerUnavailable``, so a
+        caller answers 503 and never shows an unfiltered page.
+        """
+        payload = AccessibleFoldersIn(permission=permission, include_ancestors=True)
+        raw = await self._post(_FOLDERS_PATH, payload.model_dump_json())
+        try:
+            out = AccessibleFoldersOut.model_validate_json(raw)
+        except ValidationError as exc:
+            raise AuthorizerUnavailable("invalid authorization response") from exc
+        scope = FolderScope(
+            all=out.all,
+            folder_ids=frozenset(out.folder_ids),
+            excluded_subtrees=frozenset(out.excluded_subtrees),
+        )
+        return scope, frozenset(out.ancestor_ids)
 
     async def grantees(self, principal: Principal) -> frozenset[tuple[str, str]]:
         # `principal` is deliberately not sent: identity derives it from the forwarded token.
@@ -197,6 +238,54 @@ class RemoteAuthorizer:
                 for name in names:
                     target[name] = answered.get(name, "unverifiable")
         return out
+
+    async def lookup_principals(
+        self, principal: Principal, names: Sequence[str]
+    ) -> Mapping[str, PrincipalRef]:
+        """The typed id of each name that matches exactly one active principal (found only).
+
+        For owner fields, which store a typed id. A name that is unknown, ambiguous, empty or
+        longer than the route accepts is simply absent. Unlike ``resolve_principals`` any identity
+        problem is ``AuthorizerUnavailable``: an owner can never be stored from a guess. Names
+        are sent in chunks of the route's cap.
+        """
+        # `principal` is deliberately not sent: identity derives it from the forwarded token.
+        sendable = list(dict.fromkeys(n for n in names if n and len(n) <= MAX_LOOKUP_NAME_LENGTH))
+        found: dict[str, PrincipalRef] = {}
+        for start in range(0, len(sendable), MAX_LOOKUP_NAMES):
+            chunk = sendable[start : start + MAX_LOOKUP_NAMES]
+            raw = await self._post(_LOOKUP_PATH, PrincipalLookupIn(names=chunk).model_dump_json())
+            try:
+                out = PrincipalLookupOut.model_validate_json(raw)
+            except ValidationError as exc:
+                raise AuthorizerUnavailable("invalid authorization response") from exc
+            found.update((name, out.found[name]) for name in chunk if name in out.found)
+        return found
+
+    async def known_principals(
+        self, principal: Principal, refs: Sequence[PrincipalRef]
+    ) -> frozenset[PrincipalRef]:
+        """The refs that name a live principal (an active user, an existing local group or an
+        active Entra group registration); the rest are simply absent.
+
+        For owner fields picked as typed ids. Like ``lookup_principals`` any identity problem is
+        ``AuthorizerUnavailable``, and an answer that names a ref nobody asked about is too, so an
+        owner is never stored from a guess. Refs are sent in chunks of the route's cap.
+        """
+        # `principal` is deliberately not sent: identity derives it from the forwarded token.
+        wanted = list(dict.fromkeys(refs))
+        known: set[PrincipalRef] = set()
+        for start in range(0, len(wanted), MAX_LOOKUP_NAMES):
+            chunk = wanted[start : start + MAX_LOOKUP_NAMES]
+            raw = await self._post(_KNOWN_PATH, PrincipalKnownIn(refs=chunk).model_dump_json())
+            try:
+                out = PrincipalKnownOut.model_validate_json(raw)
+            except ValidationError as exc:
+                raise AuthorizerUnavailable("invalid authorization response") from exc
+            if not set(out.known) <= set(chunk):
+                raise AuthorizerUnavailable("unexpected authorization response")
+            known.update(out.known)
+        return frozenset(known)
 
 
 def _sendable(names: Sequence[str], target: dict[str, RefState]) -> list[str]:

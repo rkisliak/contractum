@@ -1,0 +1,91 @@
+/* The candidates queue and the candidate evidence page. Tokens only. */
+
+.stack {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+/* The State row and the search field on one line, wrapping on narrow screens. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-4);
+}
+
+.search {
+  flex: 1 1 16rem;
+  max-width: 32rem;
+}
+
+/* Below 768px the type and the state follow under the label in the Candidate cell. */
+.phoneDetails {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .phoneDetails {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: var(--spacing-1);
+  }
+
+  .search {
+    max-width: none;
+  }
+}
+
+/* The evidence page: the facts card above the evidence table. */
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-6);
+  min-width: 0;
+}
+
+/* A column name with its description under it; long text wraps inside the cell. */
+.columnCell {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.columnName {
+  overflow-wrap: anywhere;
+}
+
+.description {
+  margin: 0;
+  color: var(--color-body-subtle);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-body-subtle);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
+}
+
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+/* The candidate page's decisions: a row of small buttons that wraps on narrow screens. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+/* A fixed definition keeps the steward's line breaks and wraps long words. */
+.multiline {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

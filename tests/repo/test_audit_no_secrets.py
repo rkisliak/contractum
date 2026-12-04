@@ -6,6 +6,8 @@ Audit events are built from two kinds of allow-list, and this test pins both sta
   contracts, validation). No name in any of those tuples may look like a secret, a credential hash,
   a password, an encrypted value, raw or parsed document content or rule bodies. A few names match
   the pattern on purpose and are allowed below, each with its reason;
+* glossary snapshots: no glossary allow-list may name a term's content (its meaning, examples,
+  synonyms or allowed values) or a decision reason, which stay in the version row;
 * denial and access events: the producers emit only their module's ``DETAIL_KEYS``
   (``dc_identity.denials`` and ``dc_contracts.access_events``). Those sets must equal the
   documented allow-lists exactly, so a new key has to be argued for here and in the docs.
@@ -64,9 +66,62 @@ ACCESS_DETAIL_KEYS = frozenset(
     {"contract_id", "version_id", "draft_id", "semver", "ref", "media_type"}
 )
 
+# Term content and decision reasons: readable on the term page, never copied into an audit event.
+# The same holds for a candidate's fixed meaning and its dismissal reason, and for the columns an
+# uploaded candidate source holds.
+GLOSSARY_CONTENT_COLUMNS = frozenset(
+    {
+        "meaning",
+        "examples",
+        "synonyms",
+        "allowed_values",
+        "decision_reason",
+        "meaning_name",
+        "meaning_definition",
+        "dismiss_reason",
+        "column_name",
+        "table_name",
+        "physical_type",
+        "description",
+    }
+)
+# Every aggregate type a glossary event uses, with the table whose allow-list builds its snapshot
+# (None: the event carries ids and counts only, built at the call site).
+GLOSSARY_EVENT_AGGREGATES = {
+    "glossary_term": "glossary_term",
+    "glossary_import": None,
+    "glossary_abbreviation": "glossary_abbreviation",
+    "glossary_candidate": "glossary_candidate",
+    "glossary_candidate_source": "glossary_candidate_upload",
+}
+GLOSSARY_TABLES = frozenset(
+    {
+        "glossary_term",
+        "glossary_term_version",
+        "glossary_term_key",
+        "glossary_abbreviation",
+        "glossary_notice_dismissal",
+        "glossary_candidate",
+        "glossary_candidate_key",
+        "glossary_candidate_upload",
+        "glossary_candidate_evidence",
+        "glossary_detect_scan",
+        "glossary_detect_partition",
+    }
+)
+
+
+def _glossary_models() -> tuple[type[DeclarativeBase], ...]:
+    # The glossary models live in their own module; importing it registers them on ContractsBase.
+    from dc_contracts.glossary.models import GLOSSARY_MODELS
+
+    return GLOSSARY_MODELS
+
 
 def _bases() -> dict[str, type[DeclarativeBase]]:
     from dc_contracts.models import ContractsBase
+
+    _glossary_models()
     from dc_identity.models import IdentityBase
     from dc_validation.models import ValidationBase
 
@@ -125,6 +180,35 @@ def test_no_audit_allow_list_names_a_sensitive_column_of_its_own_table() -> None
         if name in KNOWN_SENSITIVE_COLUMNS
     ]
     assert not offending, offending
+
+
+def test_every_glossary_model_is_audited_and_checked() -> None:
+    models = _glossary_models()
+    assert {model.__tablename__ for model in models} == GLOSSARY_TABLES
+    audited = {model for _, model in _audited_models()}
+    assert set(models) <= audited
+
+
+def test_no_glossary_allow_list_names_term_content_or_a_decision_reason() -> None:
+    columns = {column.name for model in _glossary_models() for column in model.__table__.columns}
+    # Not vacuous: every forbidden name is a real glossary column.
+    assert columns >= GLOSSARY_CONTENT_COLUMNS
+    offending = [
+        f"{model.__name__}.{name}"
+        for model in _glossary_models()
+        for name in getattr(model, "__audit_fields__", ())
+        if name in GLOSSARY_CONTENT_COLUMNS
+    ]
+    assert not offending, f"a glossary audit allow-list names term content: {offending}"
+
+
+def test_every_glossary_event_aggregate_snapshots_an_audited_glossary_table() -> None:
+    from dc_contracts.glossary.events import ACTION_AGGREGATES
+
+    assert set(ACTION_AGGREGATES.values()) == set(GLOSSARY_EVENT_AGGREGATES)
+    tables = {model.__tablename__: model for model in _glossary_models()}
+    for table in filter(None, GLOSSARY_EVENT_AGGREGATES.values()):
+        assert tables[table].__audit_fields__, f"{table} has no audit allow-list"
 
 
 def _module(name: str) -> ModuleType:

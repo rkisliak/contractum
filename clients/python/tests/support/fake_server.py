@@ -15,6 +15,7 @@ import respx
 BASE = "https://contractum.example"
 CONTRACTS = "/api/v1/contracts/contracts"
 FOLDERS = "/api/v1/identity/folders"
+TERMS = "/api/v1/glossary/terms"
 YAML = "application/yaml"
 PROBLEM = "application/problem+json"
 _NOW = "2026-11-21T09:30:15.123456Z"
@@ -46,6 +47,9 @@ class FakeVersion:
     not_modified: bool = False
     headers_only: bool = False
     """Deprecation and sunset appear in headers but not in the metadata."""
+    meanings: list[dict[str, Any]] = field(default_factory=list)
+    """The ``bindings`` rows of the version's meanings answer."""
+    meanings_status: int = 200
 
     @property
     def digest(self) -> str:
@@ -94,6 +98,45 @@ def _version_json(contract: FakeContract, version: FakeVersion) -> dict[str, Any
         "version_id": str(
             uuid.uuid5(uuid.NAMESPACE_URL, f"{contract.contract_id}/{version.semver}")
         ),
+    }
+
+
+def term_version_json(
+    term_id: str, version: str, name: str, meaning: str, classification: str = "internal"
+) -> dict[str, Any]:
+    """A complete ``GlossaryTermVersionOut`` answer."""
+    major, _, minor = version.partition(".")
+    return {
+        "id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"{term_id}/{version}")),
+        "term_id": term_id,
+        "term_state": "approved",
+        "version": version,
+        "major": int(major),
+        "minor": int(minor or 0),
+        "state": "approved",
+        "name": name,
+        "meaning": meaning,
+        "synonyms": [],
+        "examples": [],
+        "logical_type": "string",
+        "format": None,
+        "allowed_values": [],
+        "unit": None,
+        "classification": classification,
+        "pii": False,
+        "owner": {"type": "group", "id": "g1"},
+        "related_term_ids": [],
+        "change_type": "major",
+        "computed_change": "major",
+        "reason_codes": [],
+        "content_sha256": "0" * 64,
+        "proposed_by": "user:1",
+        "proposed_at": _NOW,
+        "decided_by": "user:2",
+        "decided_at": _NOW,
+        "self_approved": False,
+        "classification_lowered": False,
+        "stable_url": None,
     }
 
 
@@ -165,6 +208,8 @@ class FakeContractum:
             },
             {"code": "description.changed", "class": "info", "path": "orders"},
         ]
+        self.terms: dict[str, dict[str, Any] | int] = {}
+        """Glossary term versions by ``"<term id>/<ref>"``: an answer body or an error status."""
         self._snapshot: list[httpx.Request] | None = None
         self._router = respx.mock(base_url=base_url, assert_all_called=False)
         self._register()
@@ -252,6 +297,12 @@ class FakeContractum:
             side_effect=self._validation_report
         )
         self._router.get(path__regex=f"^{pattern}/diff$").mock(side_effect=self._diff)
+        self._router.get(path__regex=f"^{pattern}/versions/(?P<ref>[^/]+)/meanings$").mock(
+            side_effect=self._meanings
+        )
+        self._router.get(
+            path__regex="^" + re.escape(TERMS) + r"/(?P<term_id>[^/]+)/versions/(?P<ref>[^/]+)$"
+        ).mock(side_effect=self._term_version)
 
     def _find(self, cid: str) -> FakeContract | None:
         return next((c for c in self.contracts if c.contract_id == cid), None)
@@ -395,6 +446,31 @@ class FakeContractum:
                 "next_cursor": None,
             },
         )
+
+    def _meanings(self, request: httpx.Request, cid: str, ref: str) -> httpx.Response:
+        contract = self._find(cid)
+        version = self._pick(contract, ref) if contract else None
+        if contract is None or version is None:
+            return _problem(404, "not-found", "Version not found")
+        if version.meanings_status != 200:
+            return _problem(version.meanings_status, "unavailable", "Meanings unavailable")
+        return httpx.Response(
+            200,
+            json={
+                "contract_id": contract.contract_id,
+                "version_id": str(
+                    uuid.uuid5(uuid.NAMESPACE_URL, f"{contract.contract_id}/{version.semver}")
+                ),
+                "semver": version.semver,
+                "bindings": version.meanings,
+            },
+        )
+
+    def _term_version(self, request: httpx.Request, term_id: str, ref: str) -> httpx.Response:
+        answer = self.terms.get(f"{term_id}/{ref}", 404)
+        if isinstance(answer, int):
+            return _problem(answer, "not-found" if answer == 404 else "failed", "Term problem")
+        return httpx.Response(200, json=answer)
 
     def _validation_report(self, request: httpx.Request, cid: str, ref: str) -> httpx.Response:
         contract = self._find(cid)

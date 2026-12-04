@@ -183,7 +183,8 @@ class ValidationLink(httpx.AsyncBaseTransport):
 class FlakyAuthorizer:
     """Delegates to the real authorizer; raises ``AuthorizerUnavailable`` for chosen calls.
 
-    It defines ``grantees`` and ``check_members`` so it still satisfies ``GranteeAuthorizer``.
+    It defines ``grantees`` and ``check_members`` so it still satisfies ``GranteeAuthorizer``, and
+    ``accessible_folders_with_ancestors`` so it satisfies ``AncestorAuthorizer``.
     """
 
     def __init__(
@@ -217,6 +218,17 @@ class FlakyAuthorizer:
         if permission in self._fail:
             raise AuthorizerUnavailable("injected failure")
         return await self._inner.accessible_folders(principal, permission)
+
+    async def accessible_folders_with_ancestors(
+        self, principal: Principal, permission: str
+    ) -> tuple[FolderScope, frozenset[uuid.UUID]]:
+        # The same rule as the plain scope: a failing permission fails its ancestors call too.
+        if permission in self._fail:
+            raise AuthorizerUnavailable("injected failure")
+        answer: tuple[
+            FolderScope, frozenset[uuid.UUID]
+        ] = await self._inner.accessible_folders_with_ancestors(principal, permission)
+        return answer
 
     async def grantees(self, principal: Principal) -> frozenset[tuple[str, str]]:
         if self._fail_grantees:
@@ -937,6 +949,8 @@ def make_stack(
             settings_overrides.setdefault("notify_worker_enabled", False)
             # Tests drive ``app.state.sunset_scheduler.scan_once()`` by hand too.
             settings_overrides.setdefault("sunset_scheduler_enabled", False)
+            # And ``app.state.candidate_detector.pass_once()``.
+            settings_overrides.setdefault("glossary_detect_enabled", False)
             contracts_settings = ContractsSettings(
                 database_url=second_db_url,  # type: ignore[arg-type]
                 **settings_overrides,

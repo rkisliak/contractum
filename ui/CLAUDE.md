@@ -103,6 +103,14 @@ generated client.
   `MonacoEnvironment.getWorker` to the Vite `?worker` bundles (editor and JSON), so the editor is
   bundled and no CDN script loads (CSP `script-src 'self'`, `worker-src 'self' blob:`; checked by
   `e2e/contracts.spec.ts` under the CSP fixture).
+- `src/features/glossary/picker/` is the glossary picker's client-side engine: `documentModel.ts`
+  maps the ODCS schema to source ranges, `columnEdit.ts` turns "insert a term's column" and "bind
+  this column" into one byte-faithful `TextEdit` (it never re-serialises the buffer and refuses an
+  unsafe edit with a reason), and `termBindings.ts` is the `dc_odcs` binding rule, kept equal by a
+  byte copy of its golden corpus (`tests/repo/test_term_binding_corpus_sync.py`). The editor
+  applies an edit through `CodeEditorHandle.applyEdit` as one undo step. `optOut.ts` builds the
+  "Mark intentionally not bound" edit (one `customProperties` entry through
+  `appendCustomPropertyEdit`) for a `glossary-binding-required` or `-suggested` finding.
 
 ## Reference notes
 
@@ -112,7 +120,7 @@ Per-area detail lives next to the ui-frontend skill, in `.claude/skills/ui-front
   `DataTable`, API problems, the editor, brand and versions.
 - `auth-shell-access.md`: session and tokens, Entra sign-in, the forced rotation, the app shell
   and navigation registry, the access hooks, Home and the account pages.
-- `screens.md`: folders, contracts, governance, subscriber cards, audit and access
+- `screens.md`: folders, contracts, governance, the glossary, subscriber cards, audit and access
   administration.
 - `settings.md`: the settings tabs, including the Mail tab and the Microsoft re-authentication.
 - `testing.md`: msw and `renderApp`, Playwright setup and projects, personas, the layout and
@@ -131,6 +139,10 @@ Per-area detail lives next to the ui-frontend skill, in `.claude/skills/ui-front
 - The Playwright runner image (`infra/docker/playwright.Dockerfile`) must equal the
   `@playwright/test` version (`tests/repo/test_compose_topology.py` checks it). The nginx runtime
   image is the `runtime` stage of `infra/docker/ui.Dockerfile`.
+
+`pnpm-workspace.yaml` holds `dompurify` at 3.5.1 over `monaco-editor`'s own pin, and a plugin in
+`vite.config.ts` replaces the copy Monaco ships in its sources. Drop both once Monaco requires a
+patched DOMPurify.
 
 ## Known exceptions
 
@@ -160,12 +172,20 @@ adds its route here and its file at the matching path.
 - Home: `/`.
 - Account: `/account/profile`, `/account/password`, `/account/tokens`.
 - Folders: `/folders` (`?archived=&contracts=`), `/folders/$folderId` with the tab child routes
-  `folders`, `contracts`, `templates`, `rule-sets`, `cards` and `access`.
+  `folders`, `contracts`, `templates`, `rule-sets`, `glossary` (`/folders/$folderId/glossary`, the
+  mandatory binding switch), `cards` and `access`.
 - Contracts: `/contracts` (`?q=&status=&domain=`), `/contracts/new`, and `/contracts/$contractId`
   with the child routes `document`, `drafts`, `drafts/$draftId`, `versions`, `versions/$ref`,
   `diff`, `rule-sets` and `subscribers`.
 - Governance: `/templates`, `/templates/$templateId`, `/rule-sets`, `/rule-sets/$ruleSetId`,
   `/governance/dry-run`, `/governance/drift`.
+- Glossary: `/glossary` (redirects to `/glossary/terms`), `/glossary/terms`
+  (`?q=&letter=&state=&classification=&pii=&folder=&owner=`), `/glossary/terms/new`
+  (`?folder=&again=`), `/glossary/terms/$termId` with the child routes `overview` (index),
+  `versions` (`?from=&to=`), `usage` (`/glossary/terms/$termId/usage`, Where used), `history` and
+  `edit` (`?again=`), `/glossary/proposals`,
+  `/glossary/overdue`, `/glossary/abbreviations` (`?org=&q=`), `/glossary/review` and
+  `/glossary/review/$versionId`.
 - Subscriptions and audit: `/cards`, `/cards/$cardId`, `/audit`.
 - Admin: `/admin/users`, `/admin/groups` and `/admin/service-accounts` (each with
   `?source=local|entra&q=`; absent source means All), their details `/admin/users/$userId`,

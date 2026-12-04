@@ -10,7 +10,11 @@ conventions at any depth of the document:
   ``<odcs-id>.yaml#...`` (or ``.yml``): the target is named by its ODCS id (``odcs_id``).
 
 The walk is iterative (an explicit stack, never recursion, so a deeply nested document cannot
-exhaust the interpreter stack) and capped, so a document cannot make the extraction unbounded.
+exhaust the interpreter stack) and capped: a document with more distinct links than the cap raises
+``TooManyLinks`` and is never answered with a shortened list (WR-04). The ingest gate refuses such a
+document with 422 ``too-many-links``, so every gated document fits ``MAX_REFS``.
+A glossary binding URL (``/api/v1/glossary/terms/<uuid>/versions/<major>``, see ``dc_odcs.terms``)
+matches neither rule and is never a contract link.
 Detection rules are data (``_UUID_URL``, ``_FILE_REF``): a team that links differently gets a new
 rule here, nothing else changes.
 """
@@ -20,6 +24,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from typing import Any, Literal
+
+from dc_odcs.errors import TooManyLinks
 
 MAX_REFS = 1000
 
@@ -93,7 +99,10 @@ def _link_values(node: dict[str, Any]) -> list[tuple[str, str]]:
 def extract_contract_refs(
     document: Any, *, max_refs: int = MAX_REFS, distinct: Literal["target", "raw"] = "target"
 ) -> list[ContractRef]:
-    """The distinct contract links of ``document``, in document order, at most ``max_refs``.
+    """The distinct contract links of ``document``, in document order; raises past ``max_refs``.
+
+    Finding distinct link number ``max_refs + 1`` raises ``TooManyLinks(kind="contract")``: the
+    list is complete or there is no list (WR-04). Exactly ``max_refs`` links return normally.
 
     With ``distinct="target"`` (the reference index and delete guard) duplicates by
     ``(kind, value)`` collapse and keep the first pointer. With ``distinct="raw"`` (link facts)
@@ -106,7 +115,7 @@ def extract_contract_refs(
     # Each stack item is (node, parent link, key): the pointer is only built for a match, by
     # following the parent chain, so a very deep document costs no quadratic string building.
     stack: list[tuple[Any, tuple[Any, ...] | None, str]] = [(document, None, "")]
-    while stack and len(refs) < max_refs:
+    while stack:
         node, parent, key = stack.pop()
         link = (parent, key)
         if isinstance(node, dict):
@@ -120,10 +129,10 @@ def extract_contract_refs(
                     continue
                 if prefix is None:
                     prefix = _pointer(link)
+                if len(refs) >= max_refs:
+                    raise TooManyLinks(kind="contract", limit=max_refs)
                 seen.add(identity)
                 refs.append(ContractRef(classified[0], classified[1], prefix + relative))
-                if len(refs) >= max_refs:
-                    return refs
             # reversed, so the first child is popped first (document order)
             for child_key, child in reversed(list(node.items())):
                 if isinstance(child, dict | list):

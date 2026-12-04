@@ -13,9 +13,15 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
 import pytest
 from dc_auth.testing import ENTRA_TENANT_ID
-from dc_identity.folder_usage import RemoteFolderUsage, RemotePurge, unavailable
+from dc_identity.folder_usage import (
+    HttpFolderUsage,
+    RemoteFolderUsage,
+    RemotePurge,
+    unavailable,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -169,6 +175,85 @@ async def test_a_global_admin_deletes_an_empty_team_with_its_grants_and_one_even
         assert again["id"] != team
 
 
+async def test_live_glossary_terms_block_and_never_approved_ones_go_with_the_folder(
+    make_identity: Callable[..., Any], asgi_client: Any, admin_token: AdminFlow, sql: Sql
+) -> None:
+    port = FakeUsage(usage=RemoteFolderUsage(glossary_terms=2))
+    env = make_identity(folder_usage=port)
+    async with asgi_client(env.app) as client:
+        token = await admin_token(client, env)
+        c = await chain(client, token, sql, env)
+        team = c["team"]["id"]
+        check = await client.get(f"{FOLDERS}/{team}/deletion-check", headers=auth(token))
+        assert check.status_code == 200, check.text
+        assert check.json()["blockers"] == [{"kind": "glossary_terms", "count": 2}]
+        refused = await client.delete(f"{FOLDERS}/{team}", headers=auth(token))
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["type"] == "urn:dc:problem:folder-not-empty"
+        assert refused.json()["blockers"] == [{"kind": "glossary_terms", "count": 2}]
+        assert port.purged == []
+
+        # Only terms that were never approved are left: they are purged with the folder.
+        port.usage = RemoteFolderUsage(glossary_terms_withdrawn=3)
+        port.purge_result = RemotePurge(glossary_terms_withdrawn=3)
+        check = await client.get(f"{FOLDERS}/{team}/deletion-check", headers=auth(token))
+        assert check.json() == {
+            "folder_id": team,
+            "deletable": True,
+            "blockers": [],
+            "purges": [{"kind": "glossary_terms_withdrawn", "count": 3}],
+        }
+        deleted = await client.delete(f"{FOLDERS}/{team}", headers=auth(token))
+        assert deleted.status_code == 204, deleted.text
+        assert port.purged == [(uuid.UUID(team), token)]
+    rows = events(sql, env, "folder.deleted")
+    assert len(rows) == 1
+    assert rows[0]["before"]["purged"]["glossary_terms_withdrawn"] == 3
+
+
+def _contracts_without_glossary_keys(request: httpx.Request) -> httpx.Response:
+    """A contracts service one release behind: its usage answer has no glossary keys."""
+    folder_id = request.url.path.split("/")[-2]
+    if request.url.host == "validation":
+        return httpx.Response(
+            200, json={"folder_id": folder_id, "rule_sets": 0, "unused_rule_sets": 0}
+        )
+    return httpx.Response(
+        200,
+        json={
+            "folder_id": folder_id,
+            "contracts": 0,
+            "templates": 0,
+            "subscriber_cards": 0,
+            "deleted_contracts": 0,
+            "archived_subscriber_cards": 0,
+        },
+    )
+
+
+async def test_a_contracts_answer_without_the_glossary_keys_is_503_and_the_folder_stays(
+    make_identity: Callable[..., Any], asgi_client: Any, admin_token: AdminFlow, sql: Sql
+) -> None:
+    transport = httpx.MockTransport(_contracts_without_glossary_keys)
+    port = HttpFolderUsage(
+        httpx.AsyncClient(transport=transport, base_url="http://contracts"),
+        httpx.AsyncClient(transport=transport, base_url="http://validation"),
+        timeout_s=5.0,
+    )
+    env = make_identity(folder_usage=port)
+    async with asgi_client(env.app) as client:
+        token = await admin_token(client, env)
+        c = await chain(client, token, sql, env)
+        team = c["team"]["id"]
+        check = await client.get(f"{FOLDERS}/{team}/deletion-check", headers=auth(token))
+        assert check.status_code == 503, check.text
+        assert check.json()["type"] == "urn:dc:problem:service-unavailable"
+        refused = await client.delete(f"{FOLDERS}/{team}", headers=auth(token))
+        assert refused.status_code == 503, refused.text
+    assert count(sql, env, "SELECT count(*) AS n FROM folder WHERE id = %s", uuid.UUID(team)) == 1
+    assert events(sql, env, "folder.deleted") == []
+
+
 async def test_organization_and_project_folders_can_be_deleted_too(
     make_identity: Callable[..., Any], asgi_client: Any, admin_token: AdminFlow, sql: Sql
 ) -> None:
@@ -193,7 +278,13 @@ async def test_a_folder_with_live_content_is_409_with_blockers_in_kind_order_and
 ) -> None:
     port = FakeUsage(
         usage=RemoteFolderUsage(
-            contracts=2, templates=1, subscriber_cards=1, rule_sets=3, deleted_contracts=1
+            contracts=2,
+            templates=1,
+            subscriber_cards=1,
+            glossary_terms=2,
+            rule_sets=3,
+            deleted_contracts=1,
+            glossary_terms_withdrawn=1,
         )
     )
     env = make_identity(folder_usage=port)
@@ -213,6 +304,7 @@ async def test_a_folder_with_live_content_is_409_with_blockers_in_kind_order_and
             {"kind": "templates", "count": 1},
             {"kind": "rule_sets", "count": 3},
             {"kind": "subscriber_cards", "count": 1},
+            {"kind": "glossary_terms", "count": 2},
         ]
         # Nothing was purged or deleted: the folder, its grant and the audit trail are untouched.
         assert port.purged == []
@@ -413,9 +505,12 @@ async def test_deletion_check_matches_the_delete_and_writes_nothing(
 
         port.usage = RemoteFolderUsage(
             contracts=1,
+            glossary_terms=2,
             rule_sets=1,
             deleted_contracts=4,
             archived_subscriber_cards=2,
+            glossary_terms_withdrawn=5,
+            glossary_abbreviations=6,
             unused_rule_sets=3,
         )
         project = c["project"]["id"]
@@ -427,10 +522,13 @@ async def test_deletion_check_matches_the_delete_and_writes_nothing(
             {"kind": "subfolders", "count": 1},
             {"kind": "contracts", "count": 1},
             {"kind": "rule_sets", "count": 1},
+            {"kind": "glossary_terms", "count": 2},
         ]
         assert body["purges"] == [
             {"kind": "deleted_contracts", "count": 4},
             {"kind": "archived_subscriber_cards", "count": 2},
+            {"kind": "glossary_terms_withdrawn", "count": 5},
+            {"kind": "glossary_abbreviations", "count": 6},
             {"kind": "unused_rule_sets", "count": 3},
         ]
         refused = await client.delete(f"{FOLDERS}/{project}", headers=auth(token))

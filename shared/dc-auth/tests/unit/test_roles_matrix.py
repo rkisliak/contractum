@@ -25,7 +25,7 @@ def _contract(roles: list[str]) -> frozenset[str]:
     return frozenset(p for p in permissions_of(roles) if p.startswith("contract:"))
 
 
-def test_there_are_exactly_twelve_roles_with_the_decided_names() -> None:
+def test_there_are_exactly_thirteen_roles_with_the_decided_names() -> None:
     assert {r.value for r in Role} == {
         "global_admin",
         "global_reader",
@@ -37,9 +37,12 @@ def test_there_are_exactly_twelve_roles_with_the_decided_names() -> None:
         "team_editor",
         "team_reader",
         "policy_manager",
+        "data_steward",
         "consumer",
         "notifier",
     }
+    assert Role.DATA_STEWARD.value == "data_steward"
+    assert list(Role).index(Role.DATA_STEWARD) == list(Role).index(Role.POLICY_MANAGER) + 1
 
 
 def test_every_role_has_a_nonempty_level_binding() -> None:
@@ -58,13 +61,14 @@ def test_levels_follow_the_role_prefix() -> None:
         elif role.startswith("team_"):
             assert ROLE_LEVELS[role] == {"team"}
     assert ROLE_LEVELS[Role.POLICY_MANAGER] == ALL_KINDS
+    assert ROLE_LEVELS[Role.DATA_STEWARD] == ALL_KINDS
     assert ROLE_LEVELS[Role.CONSUMER] == ALL_KINDS
     assert ROLE_LEVELS[Role.NOTIFIER] == {"root"}
 
 
-def test_is_bound_to_agrees_with_levels_for_all_48_pairs() -> None:
+def test_is_bound_to_agrees_with_levels_for_all_52_pairs() -> None:
     pairs = list(itertools.product(Role, sorted(ALL_KINDS)))
-    assert len(pairs) == 48
+    assert len(pairs) == 52
     for role, kind in pairs:
         assert is_bound_to(role, kind) == (kind in ROLE_LEVELS[role])
     assert not is_bound_to("not_a_role", "root")
@@ -154,6 +158,8 @@ def test_global_admin_holds_every_phase_5_permission() -> None:
 def test_folder_read_goes_with_ruleset_read_published(role: Role) -> None:
     held = ROLE_PERMISSIONS[role]
     assert ("folder:read" in held) == ("ruleset:read-published" in held)
+    # Every folder reader also reads the approved glossary terms there (_FOLDER_READ).
+    assert ("folder:read" in held) == ("glossary:read-approved" in held)
     if role is Role.NOTIFIER:
         assert "folder:read" not in held
 
@@ -178,6 +184,7 @@ def test_consumer_reads_published_versions_only() -> None:
     assert permissions_of([Role.CONSUMER]) == {
         "folder:read",
         "ruleset:read-published",
+        "glossary:read-approved",
         "contract:read-published",
         "contract:view",
         "card:create",
@@ -269,6 +276,8 @@ def test_permission_registry_shape() -> None:
         "principal:read-names",
         "settings:read-public",
         "settings:read-runtime",
+        "glossary:list",
+        "glossary:write",
     }
     assert {n for n, s in PERMISSIONS.items() if s.target == "root"} == {
         "user:create",
@@ -368,6 +377,7 @@ def test_contract_restore_is_held_by_org_and_global_admin_only_and_is_its_own_vi
     assert permissions_of([Role.CONSUMER]) == {
         "folder:read",
         "ruleset:read-published",
+        "glossary:read-approved",
         "contract:read-published",
         "contract:view",
         "card:create",
@@ -417,6 +427,8 @@ INTERACTIVE_ONLY_GOLDEN = frozenset(
         "service-account:deactivate",
         # D-79: issuing or rotating a card's webhook signing secret is credential management.
         "card:manage-secret",
+        # Approving a glossary term needs a person at the keyboard, never a token or a key.
+        "glossary:approve",
     }
 )
 
@@ -491,6 +503,9 @@ READ_GOLDEN = frozenset(
         "settings:read",
         "settings:read-public",
         "settings:read-runtime",
+        "glossary:list",
+        "glossary:read-approved",
+        "glossary:read",
     }
 )
 
@@ -507,7 +522,7 @@ def test_every_permission_is_classified_read_or_write() -> None:
 
 def test_read_permissions_are_exactly_the_golden_set() -> None:
     # A new permission must declare its access; a new read must extend this set on purpose.
-    assert len(READ_GOLDEN) == 35
+    assert len(READ_GOLDEN) == 38
     assert _read_permissions() == READ_GOLDEN
     assert READ_GOLDEN == {n for n, s in PERMISSIONS.items() if getattr(s, "access", "") == "read"}
 
@@ -725,3 +740,139 @@ def test_only_the_global_admin_holds_the_root_settings_permissions() -> None:
     for permission in ("settings:read", "settings:write"):
         holders = {role for role, perms in ROLE_PERMISSIONS.items() if permission in perms}
         assert holders == {Role.GLOBAL_ADMIN}, permission
+
+
+# --- The Data Steward role and the glossary permissions ------------------------------------------
+
+GLOSSARY_EDITORS = frozenset(
+    {
+        "global_admin",
+        "org_admin",
+        "project_admin",
+        "project_editor",
+        "team_admin",
+        "team_editor",
+        "data_steward",
+    }
+)
+
+
+def test_the_glossary_permissions_are_registered_with_their_shape() -> None:
+    expected = {
+        "glossary:list": ("principal", "read", None, False),
+        "glossary:write": ("principal", "write", None, False),
+        "glossary:read-approved": ("folder", "read", "glossary:read-approved", False),
+        "glossary:read": ("folder", "read", "glossary:read", False),
+        "glossary:propose": ("folder", "write", "folder:read", False),
+        "glossary:approve": ("folder", "write", "glossary:read", True),
+        "glossary:approve-own": ("folder", "write", "glossary:read", False),
+        "glossary:approve-downgrade": ("folder", "write", "glossary:read", False),
+        "glossary:deprecate": ("folder", "write", "glossary:read", False),
+        "glossary:curate": ("folder", "write", "glossary:read", False),
+        "glossary:mandate": ("folder", "write", "glossary:read-approved", False),
+    }
+    assert {n for n in PERMISSIONS if n.startswith("glossary:")} == set(expected)
+    for name, (target, access, visible_via, interactive) in expected.items():
+        spec = PERMISSIONS[name]
+        assert (spec.target, spec.access, spec.visible_via) == (target, access, visible_via), name
+        assert spec.interactive_only is interactive, name
+        assert spec.evaluated_at == "target", name
+
+
+def test_glossary_list_is_a_principal_level_gate_held_through_no_role() -> None:
+    assert not roles_with("glossary:list")
+
+
+def test_glossary_write_is_a_principal_level_write_gate_held_through_no_role() -> None:
+    # The handler decides who may confirm a term or dismiss a notice; the gate only keeps a
+    # read-only personal access token out, because it is a write.
+    assert not roles_with("glossary:write")
+    assert "glossary:write" not in READ_GOLDEN
+
+
+def test_only_the_global_admin_approves_own_proposals_or_a_lower_classification() -> None:
+    # Four-eyes authority is data: the handler reads these from Decision.permissions and never
+    # tests a role name.
+    for name in ("glossary:approve-own", "glossary:approve-downgrade"):
+        holders = {role for role, perms in ROLE_PERMISSIONS.items() if name in perms}
+        assert holders == {Role.GLOBAL_ADMIN}, name
+
+
+def test_only_the_data_steward_and_the_global_admin_approve_terms() -> None:
+    holders = {role for role, perms in ROLE_PERMISSIONS.items() if "glossary:approve" in perms}
+    assert holders == {Role.GLOBAL_ADMIN, Role.DATA_STEWARD}
+    assert "glossary:approve" not in ROLE_PERMISSIONS[Role.ORG_ADMIN]
+
+
+def test_editors_admins_and_stewards_read_all_terms_and_propose() -> None:
+    for name in ("glossary:read", "glossary:propose"):
+        assert roles_with(name) == GLOSSARY_EDITORS, name
+
+
+@pytest.mark.parametrize("name", ["glossary:deprecate", "glossary:curate"])
+def test_only_the_data_steward_and_the_global_admin_deprecate_and_curate(name: str) -> None:
+    assert roles_with(name) == {"global_admin", "data_steward"}
+
+
+def test_stewards_policy_managers_and_the_global_admin_hold_the_glossary_mandate() -> None:
+    assert roles_with("glossary:mandate") == {"global_admin", "data_steward", "policy_manager"}
+
+
+def test_the_notifier_holds_no_glossary_permission() -> None:
+    assert not {p for p in ROLE_PERMISSIONS[Role.NOTIFIER] if p.startswith("glossary:")}
+
+
+def test_the_data_steward_reads_full_contracts_and_curates_the_glossary() -> None:
+    from dc_auth.roles import _CONTRACT_READ, _FOLDER_READ
+
+    held = ROLE_PERMISSIONS[Role.DATA_STEWARD]
+    assert held == _FOLDER_READ | _CONTRACT_READ | {
+        "glossary:read",
+        "glossary:propose",
+        "glossary:approve",
+        "glossary:deprecate",
+        "glossary:curate",
+        "glossary:mandate",
+    }
+    assert "contract:read" in held
+    for denied in (
+        "contract:create",
+        "contract:update",
+        "contract:publish",
+        "contract:delete",
+        "grant:manage",
+        "glossary:approve-own",
+        "glossary:approve-downgrade",
+    ):
+        assert denied not in held
+
+
+def test_the_policy_manager_gains_the_glossary_mandate_and_still_reads_no_content() -> None:
+    held = ROLE_PERMISSIONS[Role.POLICY_MANAGER]
+    assert "glossary:mandate" in held
+    assert "glossary:read-approved" in held
+    assert "contract:read" not in held
+    assert not {"glossary:read", "glossary:propose", "glossary:approve"} & held
+
+
+def test_policy_manager_plus_data_steward_reads_content_through_the_steward_grant_only() -> None:
+    # The union of both roles reads content; the Policy Manager alone never does. Where each
+    # grant applies is folder data, proven by the oracle and the identity PDP tests.
+    assert "contract:read" in permissions_of([Role.POLICY_MANAGER, Role.DATA_STEWARD])
+    assert "contract:read" not in permissions_of([Role.POLICY_MANAGER])
+
+
+def test_admins_grant_the_data_steward_and_the_steward_grants_nothing() -> None:
+    granters = {role for role in Role if Role.DATA_STEWARD in GRANTABLE[role]}
+    assert granters == {Role.GLOBAL_ADMIN, Role.ORG_ADMIN, Role.PROJECT_ADMIN, Role.TEAM_ADMIN}
+    assert GRANTABLE[Role.DATA_STEWARD] == frozenset()
+    for role in Role:
+        assert not can_grant(["data_steward"], role)
+    for admin in ("org_admin", "project_admin", "team_admin", "global_admin"):
+        assert can_grant([admin], "data_steward")
+    assert not can_grant(["policy_manager"], "data_steward")
+
+
+def test_the_data_steward_binds_to_every_folder_kind() -> None:
+    for kind in sorted(ALL_KINDS):
+        assert is_bound_to("data_steward", kind)

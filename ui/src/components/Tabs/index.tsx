@@ -1,9 +1,11 @@
 // Tabs and TabNav (UI-SPEC 5.10): underline flavour only. `Tabs` switches panels in place (Radix,
 // roving tabindex, arrow keys). `TabNav` is a nav of route links, the current one marked
 // aria-current="page" by the router. Never mix the two in one list. A TabNav with a single tab
-// is not rendered.
+// is not rendered. When the tabs scroll sideways (a phone), the current one is scrolled into
+// view, so the page always shows which tab it is.
 import * as RadixTabs from "@radix-ui/react-tabs";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import styles from "./Tabs.module.css";
 
@@ -69,10 +71,26 @@ export function TabNav({
   label: string;
   items: TabNavItem[];
 }) {
+  const list = useRef<HTMLUListElement>(null);
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const count = items.length;
+  // Scroll the list (never the page) so the current tab is fully visible.
+  useLayoutEffect(() => {
+    const box = list.current;
+    const current = box?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!box || !current) return;
+    const start = current.offsetLeft - box.offsetLeft;
+    const end = start + current.offsetWidth;
+    if (end > box.scrollLeft + box.clientWidth)
+      box.scrollLeft = end - box.clientWidth;
+    else if (start < box.scrollLeft) box.scrollLeft = start;
+  }, [pathname, count]);
   if (items.length < 2) return null;
   return (
     <nav aria-label={label} className={styles.nav}>
-      <ul className={styles.list}>
+      <ul ref={list} className={styles.list}>
         {items.map((item) => (
           <li key={item.to}>
             <Link

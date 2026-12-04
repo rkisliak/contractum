@@ -34,7 +34,7 @@ from dc_core.app import read_session
 from dc_core.body import read_body_capped
 from dc_core.policy import PolicyRouter
 from dc_core.problems import ProblemError
-from dc_odcs import ALLOWED_MEDIA_TYPES, MAX_VERSION_CHARS
+from dc_odcs import ALLOWED_MEDIA_TYPES, MAX_VERSION_CHARS, TERM_WIRE_MAX_BYTES
 from fastapi import Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -73,11 +73,22 @@ _ENVELOPE_SLACK = 64 * 1024
 # a non-BMP character is two ``\uXXXX`` escapes), a pinned version of at most MAX_VERSION_CHARS
 # plain characters and the fixed members (state, flags, punctuation).
 _REF_FACTS_SLACK = MAX_LINK_FACTS * (12 * MAX_LINK_KEY_CHARS + MAX_VERSION_CHARS + 128)
+# ``term_facts`` and ``term_keys`` on top (BIND-02, MAND-01): contracts sends them only when their
+# ASCII-escaped JSON (``{"term_facts": ..., "term_keys": ...}``, the run request's own encoding) is
+# at most ``dc_odcs.TERM_WIRE_MAX_BYTES``; a save over it sends neither and a publish over it is
+# refused. 64 KiB covers the separators. The coupling test is
+# ``tests/repo/test_term_wire_caps_coupling.py``.
+_TERM_SLACK = TERM_WIRE_MAX_BYTES + 64 * 1024
 
 
 def run_body_cap(settings: ValidationSettings) -> int:
-    """The internal run body cap: document and baseline base64, the envelope and ``ref_facts``."""
-    return 2 * math.ceil(settings.max_document_bytes * 4 / 3) + _ENVELOPE_SLACK + _REF_FACTS_SLACK
+    """The internal run body cap: document and baseline base64, the envelope and the facts."""
+    return (
+        2 * math.ceil(settings.max_document_bytes * 4 / 3)
+        + _ENVELOPE_SLACK
+        + _REF_FACTS_SLACK
+        + _TERM_SLACK
+    )
 
 
 async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:

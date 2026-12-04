@@ -1,7 +1,9 @@
-// The UI as non-admin users against the real stack (no mocks): the Team editor and the Team reader
-// of Acme > Payments > Ledger (e2e/personas.ts, recreated idempotently). Every area the persona is
-// shown (sidebar entries, the Ledger folder and each of its tabs, the Orders contract and each of
-// its tabs, the account pages) must render an h1 with no ProblemAlert, no console or page error,
+// The UI as non-admin users against the real stack (no mocks): the Team editor, the Team reader and
+// the consumer of Acme > Payments > Ledger, and the Acme Data steward (e2e/personas.ts, recreated
+// idempotently). Every area the persona is shown (sidebar entries, the Ledger folder and each of
+// its tabs, the Orders contract and each of its tabs, the Glossary tabs, the demo term and each of
+// its tabs, the propose form and the review pages where the persona may open them, the account
+// pages) must render an h1 with no ProblemAlert, no console or page error,
 // no API error of any status (nothing is allow-listed) and no serious axe violation. Admin-only
 // navigation must be absent, and "Your access" on Home must stay collapsed until "See details".
 import type { Page } from "@playwright/test";
@@ -16,6 +18,7 @@ import {
 } from "./journey-helpers";
 import {
   ACME_ORG_ADMIN,
+  ACME_STEWARD,
   ensurePersonas,
   LEDGER_EDITOR,
   LEDGER_READER,
@@ -57,6 +60,7 @@ const EXPECTED_NAV: Record<string, string[]> = {
     "Home",
     "Folders",
     "Contracts",
+    "Terms",
     "Rule sets",
     "Subscriptions",
   ],
@@ -64,6 +68,7 @@ const EXPECTED_NAV: Record<string, string[]> = {
     "Home",
     "Folders",
     "Contracts",
+    "Terms",
     "Rule sets",
     "Subscriptions",
   ],
@@ -71,9 +76,30 @@ const EXPECTED_NAV: Record<string, string[]> = {
     "Home",
     "Folders",
     "Contracts",
+    "Terms",
     "Rule sets",
     "Subscriptions",
   ],
+  // The steward approves terms, so it also has the Review queue (its count pill is not part of
+  // the label compared here), and it curates the glossary, so it has Candidates.
+  [ACME_STEWARD.username]: [
+    "Home",
+    "Folders",
+    "Contracts",
+    "Terms",
+    "Review queue",
+    "Candidates",
+    "Rule sets",
+    "Subscriptions",
+  ],
+};
+
+/** The folder the account menu names for each persona's role. */
+const ROLE_FOLDER: Record<string, string> = {
+  [LEDGER_EDITOR.username]: "Ledger",
+  [LEDGER_READER.username]: "Ledger",
+  [LEDGER_SUBSCRIBER.username]: "Ledger",
+  [ACME_STEWARD.username]: "Acme",
 };
 
 /** Cards the subscriber journey creates in Ledger are named with this prefix. */
@@ -112,8 +138,9 @@ async function journey(page: Page, persona: Persona) {
 
   // Navigation: exactly the areas the persona can use.
   const nav = page.getByRole("navigation", { name: "Primary" });
+  // A count pill ("Review queue 3") is not part of the entry's label.
   const labels = (await nav.getByRole("link").allInnerTexts()).map((t) =>
-    t.trim(),
+    t.replace(/\s+\d+\+?$/, "").trim(),
   );
   expect(labels).toEqual(EXPECTED_NAV[persona.username]);
   for (const label of ADMIN_ONLY)
@@ -122,7 +149,11 @@ async function journey(page: Page, persona: Persona) {
     ).toHaveCount(0);
   // The account menu (the rail's avatar) names the folder where the role is held.
   await openAccountMenu(page);
-  await expect(page.getByRole("menu").getByText(/· Ledger$/)).toBeVisible();
+  await expect(
+    page
+      .getByRole("menu")
+      .getByText(new RegExp(`· ${ROLE_FOLDER[persona.username] ?? ""}$`)),
+  ).toBeVisible();
   // "Versions" leads with the platform version and lists every component with its build; every
   // component answers, all with the same version (one build of the stack).
   await page.getByRole("menuitem", { name: "Versions" }).click();
@@ -219,12 +250,72 @@ async function journey(page: Page, persona: Persona) {
     await visit(page, issues, href, { h1: /.+/ });
   }
 
+  await glossaryWalk(page, issues);
+
   // Account pages.
   await visit(page, issues, "/account/password", { h1: "Change password" });
   await visit(page, issues, "/account/tokens", { h1: "Access tokens" });
 }
 
-for (const persona of [LEDGER_EDITOR, LEDGER_READER, LEDGER_SUBSCRIBER]) {
+/**
+ * The Glossary as far as the persona may go: the list and every tab it shows, the demo term and
+ * every tab it shows (plus the Versions compare), the propose form and the change form when their
+ * links are shown, and the review queue and the demo review page when the Review queue is.
+ */
+async function glossaryWalk(page: Page, issues: IssueCollector) {
+  const main = page.getByRole("main");
+  await visit(page, issues, "/glossary/terms", { h1: "Glossary" });
+  const propose = main.getByRole("link", { name: "Propose term" });
+  const proposeHref =
+    (await propose.count()) > 0 ? await propose.getAttribute("href") : null;
+  for (const href of await tabHrefs(page, "Glossary sections"))
+    await visit(page, issues, href, { h1: "Glossary" });
+  if (proposeHref)
+    await visit(page, issues, proposeHref, { h1: "Propose a term" });
+
+  const term = `/glossary/terms/${demo.term.id}`;
+  await visit(page, issues, term, { h1: demo.term.name });
+  const change = main.getByRole("link", { name: "Propose change" });
+  const changeHref =
+    (await change.count()) > 0 ? await change.getAttribute("href") : null;
+  for (const href of await tabHrefs(page, "Term sections"))
+    await visit(page, issues, href, { h1: demo.term.name });
+  if (demo.termVersions)
+    await visit(
+      page,
+      issues,
+      `${term}/versions?from=${demo.termVersions.from}&to=${demo.termVersions.to}`,
+      { h1: demo.term.name },
+    );
+  if (changeHref)
+    await visit(page, issues, changeHref, {
+      h1: `Propose a change to ${demo.term.name}`,
+    });
+
+  const queue = page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("link", { name: /^Review queue/ });
+  if ((await queue.count()) > 0) {
+    await visit(page, issues, "/glossary/review", { h1: "Review queue" });
+    await visit(page, issues, `/glossary/review/${demo.proposal}`, {
+      h1: /^Review /,
+    });
+  }
+  const candidates = page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("link", { name: /^Candidates/ });
+  if ((await candidates.count()) > 0)
+    await visit(page, issues, "/glossary/candidates", {
+      h1: "Candidate terms",
+    });
+}
+
+for (const persona of [
+  LEDGER_EDITOR,
+  LEDGER_READER,
+  LEDGER_SUBSCRIBER,
+  ACME_STEWARD,
+]) {
   test(`${persona.username}: every reachable area renders cleanly`, async ({
     page,
   }) => {

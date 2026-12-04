@@ -83,4 +83,4 @@ def test_report_survives_a_json_round_trip() -> None:
     again = Report.model_validate_json(report.model_dump_json())
 
     assert again == report
-    assert again.schema_version == "1"
+    assert again.schema_version == "2"

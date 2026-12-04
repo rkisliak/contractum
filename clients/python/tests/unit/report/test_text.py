@@ -148,3 +148,44 @@ def test_source_text_names_the_catalog_read_that_answered_the_columns() -> None:
     source = live_source(kind="databricks", port=None, columns_from="information_schema.columns")
 
     assert source_text(source).endswith(", columns from information_schema.columns")
+
+
+def test_meaning_text_names_the_term_version_and_meaning() -> None:
+    from support.reports import meaning
+
+    from contractum.report.text import MEANING_NOT_AVAILABLE, meaning_lines, meaning_text
+
+    assert meaning_text(meaning("id")) == "Customer ID v1.2: Who placed the order."
+    assert meaning_text(meaning("id", version=None, meaning=None)) == "Customer ID v1"
+    assert meaning_text(meaning("id", available=False)) == MEANING_NOT_AVAILABLE
+    assert MEANING_NOT_AVAILABLE == "meaning not available"
+    hostile = meaning("id", meaning="line\none\x1b[31m red" + "x" * 400)
+    text = meaning_text(hostile)
+    assert "\n" not in text
+    assert "\x1b" not in text
+    assert len(text) == 300
+    assert text.endswith("...")
+    assert meaning_lines([meaning("id"), meaning("x", column=None, available=False)]) == [
+        "id: Customer ID v1.2: Who placed the order.",
+        "/schema/0/properties/x: meaning not available",
+    ]
+
+
+def test_only_a_failed_or_errored_bound_column_says_what_it_should_mean() -> None:
+    from support.reports import meaning
+
+    from contractum.report.text import detail_lines, should_mean_line
+
+    meanings = [meaning("id"), meaning("amount", available=False)]
+    failed = check("orders.id.required", "failed", column="id", message="nulls")
+    assert detail_lines(failed, meanings=meanings)[:2] == [
+        "nulls",
+        "should mean: Customer ID v1.2: Who placed the order.",
+    ]
+    errored = check("orders.amount.type", "error", column="amount", message="x")
+    assert should_mean_line(errored, meanings) == "should mean: meaning not available"
+    assert should_mean_line(check("a", "passed", column="id"), meanings) is None
+    assert should_mean_line(check("a", "warning", column="id"), meanings) is None
+    assert should_mean_line(check("a", "failed", column="other"), meanings) is None
+    assert should_mean_line(check("a", "failed"), meanings) is None
+    assert detail_lines(failed) == ["nulls"]

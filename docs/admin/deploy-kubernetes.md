@@ -3,7 +3,7 @@
 This guide is for operators who install Contractum with its Helm chart. The chart runs on any
 Kubernetes cluster, for example AKS, EKS, GKE, OpenShift or an on-premises cluster.
 
-The examples pin release `1.4.0`. Every release is listed on the
+The examples pin release `1.5.0`. Every release is listed on the
 [GitHub Releases page](https://github.com/rkisliak/contractum/releases).
 
 - To try the chart on your own machine first, see
@@ -37,7 +37,8 @@ The services find each other by fixed names, such as `identity`, `contracts`, `p
 - Kubernetes 1.28 or newer, `kubectl`, and Helm 3.8 or newer (for charts from an OCI registry).
 - Access to the release images on `ghcr.io/rkisliak`, or a registry of your own that the cluster
   can pull from (see [Images](#images)).
-- **PostgreSQL 18** with the `ltree` extension, or the bundled one for evaluation.
+- **PostgreSQL 18** with the `ltree` and `pg_trgm` extensions, or the bundled one for evaluation.
+  A managed server must allow both extensions (see [Managed PostgreSQL](#managed-postgresql)).
 - **NATS 2.15 with JetStream** and persistent storage, or the bundled one.
 - An SMTP server or a Microsoft Graph mailbox for email. [Outgoing mail](outgoing-mail.md) helps
   you choose.
@@ -98,7 +99,7 @@ browser warns once.
 Install a released chart straight from the registry. Its default image tag is its own version:
 
 ```bash
-helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.4.0 \
+helm install dc oci://ghcr.io/rkisliak/charts/contractum --version 1.5.0 \
   -n contractum -f values-prod.yaml
 ```
 
@@ -121,7 +122,7 @@ same images; it does not rebuild them.
 
 The chart in a source checkout has placeholder versions. Its default image tag is `dev`, the tag of
 images you build locally, and it pins no digests. To install a released version from a checkout,
-set `global.imageTag`, for example `--set global.imageTag=1.4.0`.
+set `global.imageTag`, for example `--set global.imageTag=1.5.0`.
 
 An explicit `global.imageTag` always renders the tag alone, without a digest. That way your tag is
 never paired with the digest of another build. The tag is also the version the platform reports.
@@ -133,9 +134,9 @@ Every image and the chart archive carry SLSA build provenance, and every image c
 Check them with the GitHub CLI before you use them:
 
 ```bash
-gh attestation verify oci://ghcr.io/rkisliak/contractum/identity:1.4.0 --repo rkisliak/contractum
-gh release download v1.4.0 --repo rkisliak/contractum --pattern 'contractum-*.tgz'
-gh attestation verify contractum-1.4.0.tgz --repo rkisliak/contractum
+gh attestation verify oci://ghcr.io/rkisliak/contractum/identity:1.5.0 --repo rkisliak/contractum
+gh release download v1.5.0 --repo rkisliak/contractum --pattern 'contractum-*.tgz'
+gh attestation verify contractum-1.5.0.tgz --repo rkisliak/contractum
 ```
 
 ### Run from your own registry
@@ -144,7 +145,7 @@ Mirror the release images by digest, then set `global.imageRegistry` to your reg
 names below it stay `contractum/<component>:<tag>`.
 
 ```bash
-docker buildx imagetools create --tag myregistry.azurecr.io/contractum/identity:1.4.0 \
+docker buildx imagetools create --tag myregistry.azurecr.io/contractum/identity:1.5.0 \
   ghcr.io/rkisliak/contractum/identity@sha256:<digest>
 ```
 
@@ -158,7 +159,7 @@ the tag alone.
 Run this from the repository root. Set `REG` to your registry and `TAG` to your version:
 
 ```bash
-REG=myregistry.azurecr.io TAG=1.4.0
+REG=myregistry.azurecr.io TAG=1.5.0
 ARGS="--build-arg GIT_SHA=$(git rev-parse --short=12 HEAD) \
   --build-arg BUILD_TIME=$(git log -1 --format=%cI HEAD)"
 for svc in identity contracts validation audit mail; do
@@ -188,9 +189,9 @@ create a pull Secret and list it in `global.imagePullSecrets`.
 
 ### Managed PostgreSQL
 
-Set `postgres.bundled: false`. Then create one database and one login role per service, and the
-`ltree` extension in the `identity` database. Use the passwords you put into the Secrets (see
-[Secrets](#secrets)):
+Set `postgres.bundled: false`. Then create one database and one login role per service, the
+`ltree` extension in the `identity` database and the `pg_trgm` extension in the `contracts`
+database. Use the passwords you put into the Secrets (see [Secrets](#secrets)):
 
 ```sql
 CREATE ROLE identity   LOGIN PASSWORD '<identity db_password>';   CREATE DATABASE identity   OWNER identity;
@@ -200,7 +201,15 @@ CREATE ROLE audit      LOGIN PASSWORD '<audit db_password>';      CREATE DATABAS
 REVOKE ALL ON DATABASE identity, contracts, validation, audit FROM PUBLIC;
 \c identity
 CREATE EXTENSION IF NOT EXISTS ltree;
+\c contracts
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
 ```
+
+`pg_trgm` powers the glossary search. The contracts migration also creates this trusted extension
+as the database owner when the database lacks it. A managed service only creates extensions on
+its allow-list. Add `ltree` and `pg_trgm` to that list first, for example the `azure.extensions`
+server parameter on Azure Database for PostgreSQL. The bundled Postgres creates both extensions
+itself.
 
 Set `postgres.host` and `postgres.port`. Some servers need TLS options or another user name
 format, such as `user@server` on some managed services. For those, put a full SQLAlchemy URL into
@@ -248,7 +257,7 @@ the repository, with Docker and access to the identity image:
 ```bash
 NAMESPACE=contractum KUBE_CONTEXT=my-cluster \
 TLS_CERT=fullchain.pem TLS_KEY=privkey.pem SMTP_PASSWORD='...' \
-IMAGE=ghcr.io/rkisliak/contractum/identity:1.4.0 \
+IMAGE=ghcr.io/rkisliak/contractum/identity:1.5.0 \
   bash deploy/helm/contractum/scripts/create-secrets.sh
 ```
 
@@ -330,7 +339,7 @@ To rotate the key by hand and keep tokens of the old key valid until they expire
    both keys in its JSON Web Key Set (JWKS).
 
    ```bash
-   helm upgrade dc oci://ghcr.io/rkisliak/charts/contractum --version 1.4.0 -n contractum \
+   helm upgrade dc oci://ghcr.io/rkisliak/charts/contractum --version 1.5.0 -n contractum \
      --reuse-values \
      --set identity.extraEnv.DC_JWT_PREVIOUS_PUBLIC_KEY_FILE=/run/secrets/jwt_previous_public_key.pem
    ```
@@ -444,7 +453,7 @@ file:
 ```yaml
 global:
   imageRegistry: myregistry.azurecr.io
-  imageTag: "1.4.0"
+  imageTag: "1.5.0"
   publicUrl: https://contractum.example.com
 postgres:
   bundled: false
@@ -510,6 +519,19 @@ for an administrator.
 
 ### Other values
 
+**Glossary candidates.** The contracts service looks for column names that two or more published
+contracts share and lists them as glossary candidates. One replica does this at a time.
+
+- `contracts.glossaryDetect.enabled` (default `true`) sets `DC_GLOSSARY_DETECT_ENABLED`. With
+  `false` the service finds no new candidates. The candidates it already found stay readable, and
+  it still removes the columns of contracts that no longer have a published version.
+- `contracts.glossaryDetect.intervalSeconds` (default `900`) sets `DC_GLOSSARY_DETECT_INTERVAL_S`,
+  the wait between two passes.
+- Two more settings bound the work of one pass. `DC_GLOSSARY_DETECT_BATCH_VERSIONS` (default
+  `100`) is the number of contract versions read. `DC_GLOSSARY_DETECT_MAX_KEYS` (default `20000`)
+  is the number of distinct column names grouped per Organization. Set them through
+  `contracts.extraEnv`.
+
 **Extra environment.** `identity.extraEnv`, `contracts.extraEnv`, `validation.extraEnv` and
 `audit.extraEnv` add environment variables to that service, for example
 `--set identity.extraEnv.DC_MAX_SESSIONS_PER_USER=10`.
@@ -543,6 +565,8 @@ ingress must do what the bundled gateway does:
 - Routing:
   - `/api/v1/identity/`, `/api/v1/contracts/`, `/api/v1/validation/` and `/api/v1/audit/` go to
     the service of the same name on port 8000;
+  - `/api/v1/glossary/` goes to `contracts:8000` too. The contracts service owns this second
+    prefix for the business glossary, so your ingress must forward it as well;
   - `/api/v1/openapi.json` and `/api/v1/docs` go to `api-docs:8080`;
   - other `GET` and `HEAD` requests go to `ui:8080`.
 - **Never** route `/internal/`, `/healthz`, `/readyz` or `/.well-known/`. Answer them, and unknown

@@ -89,6 +89,10 @@ spec:
               value: {{ $root.Values.notifications.webhookRequireHttps | quote }}
             - name: DC_WEBHOOK_ALLOWED_PRIVATE_HOSTS
               value: {{ $root.Values.notifications.webhookAllowedPrivateHosts | toJson | quote }}
+            - name: DC_GLOSSARY_DETECT_ENABLED
+              value: {{ $root.Values.contracts.glossaryDetect.enabled | quote }}
+            - name: DC_GLOSSARY_DETECT_INTERVAL_S
+              value: {{ $root.Values.contracts.glossaryDetect.intervalSeconds | int64 | quote }}
             {{- end }}
             {{- if eq $svc "validation" }}
             - name: DC_WORKER_MEMORY_BYTES

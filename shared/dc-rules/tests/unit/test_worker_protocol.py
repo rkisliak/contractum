@@ -70,6 +70,9 @@ class CountingEngine:
             raise self._boom
         return self._inner.compile(expression, dsl_version)
 
+    def bind(self, compiled: Any, shared: Mapping[str, Any]) -> Any:
+        return self._inner.bind(compiled, shared)
+
     def evaluate(self, compiled: Any, bindings: Mapping[str, Any]) -> Any:
         return self._inner.evaluate(compiled, bindings)
 
@@ -188,12 +191,13 @@ def test_serve_emits_start_done_markers_in_order_and_ends_the_job() -> None:
 def test_a_published_rule_compiles_once_per_cache_key() -> None:
     engine = CountingEngine(CelEngine())
     unit = EvalUnit(id=0, cache_key="version-1:rule-a", rule=make_rule("true", key="rule-a"))
-    run_serve(
+    messages = run_serve(
         [evaluate_line([unit], {}), evaluate_line([unit, unit.model_copy(update={"id": 1})], {})],
         engine,
         JsonPathTargeter(),
     )
     assert engine.compiles == 1
+    assert [m["result"]["outcome"] for m in messages if "result" in m] == ["pass"] * 3
 
 
 def test_a_draft_unit_without_a_cache_key_is_compiled_every_time() -> None:

@@ -50,6 +50,7 @@ import pyarrow as pa
 
 from contractum.errors import ExtraNotInstalledError, SourceError, UsageError
 from contractum.sources.live import SourceDescriptor, TableRef, gate, typemap
+from contractum.sources.live.catalog import CatalogColumn
 from contractum.sources.live.credentials import SecretValues, missing_secret_hint, resolve_secrets
 from contractum.sources.live.limits import CONNECT_TIMEOUT, MAX_TIMEOUT
 from contractum.sources.live.redact import Redactor
@@ -118,6 +119,25 @@ _COLUMNS = (
     "WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? "
     "ORDER BY ORDINAL_POSITION"
 )
+
+# The columns of every table and view for a catalog export. sys.columns gives the length in
+# bytes (halved for nchar and nvarchar by the client); the MS_Description extended property is a
+# sql_variant, cast to text because the driver cannot read that type.
+_CATALOG_SELECT = (
+    "SELECT s.name, o.name, c.name, t.name, c.max_length, c.precision, c.scale, c.is_nullable, "
+    "CAST(ep.value AS NVARCHAR(4000)) "
+    "FROM sys.columns AS c "
+    "JOIN sys.objects AS o ON o.object_id = c.object_id "
+    "JOIN sys.schemas AS s ON s.schema_id = o.schema_id "
+    "JOIN sys.types AS t ON t.user_type_id = c.user_type_id "
+    "LEFT JOIN sys.extended_properties AS ep ON ep.major_id = c.object_id "
+    "AND ep.minor_id = c.column_id AND ep.class = 1 AND ep.name = 'MS_Description' "
+    "WHERE o.type IN ('U', 'V') AND o.is_ms_shipped = 0 "
+)
+_CATALOG_ORDER = "ORDER BY s.name, o.name, c.column_id"
+_CATALOG_IN_SCHEMA = _CATALOG_SELECT + "AND s.name = ? " + _CATALOG_ORDER
+_CATALOG_ANY_SCHEMA = _CATALOG_SELECT + _CATALOG_ORDER
+_WIDE_TYPES = frozenset({"nchar", "nvarchar"})
 
 # Catalog DATA_TYPE words whose type text carries a length, a precision and scale, or a
 # fractional-seconds precision. Every other word is used as it is (int, money, xml, ...).
@@ -271,6 +291,34 @@ class SqlServerAdapter:
                 for name, data_type, length, precision, scale, fraction, nullable in rows
             ]
         )
+
+    def catalog_columns(self, schema: str | None) -> list[CatalogColumn]:
+        """The columns of every table and view of ``schema`` (or of every schema), no row read."""
+        if schema is None:
+            rows = self._query("mssql.catalog", _CATALOG_ANY_SCHEMA, ())
+        else:
+            rows = self._query("mssql.catalog", _CATALOG_IN_SCHEMA, (schema,))
+        return [
+            CatalogColumn(
+                str(schema_name),
+                str(table),
+                str(name),
+                type_text(data_type, _chars(data_type, length), precision, scale, scale),
+                bool(nullable),
+                None if comment is None else str(comment),
+            )
+            for (
+                schema_name,
+                table,
+                name,
+                data_type,
+                length,
+                precision,
+                scale,
+                nullable,
+                comment,
+            ) in rows
+        ]
 
     def sample(self, ref: TableRef, fields: Sequence[pa.Field], rows: int) -> Iterator[pa.Table]:
         """The first ``rows`` rows of ``fields``, as Arrow batches cast to the catalog types."""
@@ -445,6 +493,13 @@ def type_text(
     if word in _FRACTION_TYPES and isinstance(fraction, int):
         return f"{word}({fraction})"
     return word
+
+
+def _chars(data_type: object, length: object) -> object:
+    """The character length of a ``sys.columns`` byte length (-1 for ``max`` stays -1)."""
+    if isinstance(length, int) and length > 0 and str(data_type).strip().lower() in _WIDE_TYPES:
+        return length // 2
+    return length
 
 
 def sample_text(ref: TableRef, fields: Sequence[pa.Field], rows: int) -> str:

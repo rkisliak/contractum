@@ -86,7 +86,7 @@ type(scope): description
   `fix(sdk): keep contract files byte-exact in git`.
 - A breaking change adds `!` before the colon (`feat(api)!: remove the v0 routes`) or a
   `BREAKING CHANGE:` footer that explains what breaks.
-- Dependency updates use `build(deps):`, for example `build(deps): update FastAPI to 0.165.0`.
+- Dependency updates use `build(deps):`, for example `build(deps): update FastAPI to 0.165.1`.
 
 How pull requests work:
 

@@ -389,9 +389,15 @@ class CandidateDetector:
                 for row in rows
                 if not is_approved(str(row.key), abbreviations, approved)
             ]
-            clusters = await asyncio.to_thread(
-                cluster, observations, abbreviations, partial(_log_pair_budget, len(observations))
-            )
+        # Outside any transaction: comparing is slow, and the list lock above would make every
+        # new proposal of the Organization wait behind a list edit queued on it.
+        clusters = await asyncio.to_thread(
+            cluster, observations, abbreviations, partial(_log_pair_budget, len(observations))
+        )
+        async with self._session_factory() as session, session.begin():
+            # A purge may have removed the partition's evidence while it was compared.
+            if not (await session.execute(_KEY_COUNT, {"partition": partition})).scalar_one():
+                clusters = []
             created = await assign_clusters(
                 session,
                 partition,

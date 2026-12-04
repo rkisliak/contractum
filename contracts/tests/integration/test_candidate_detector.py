@@ -26,6 +26,7 @@ from typing import Any
 
 import pytest
 import structlog
+from dc_contracts.glossary import candidates as candidates_module
 from dc_contracts.glossary import clustering
 from dc_contracts.glossary import detector as detector_module
 from dc_contracts.glossary.detector import CandidateDetector
@@ -474,3 +475,68 @@ async def test_generic_names_give_nothing_and_type_families_stay_apart(
         for row in rows:
             by_candidate.setdefault(str(row["candidate_id"]), set()).add(row["type_family"])
         assert sorted(map(sorted, by_candidate.values())) == [["integer"], ["string"]]
+
+
+async def test_comparing_holds_no_abbreviation_list_lock(
+    make_stack: MakeStack, sql: Sql, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        await published(stack, chain.team, "customers", ["customer_email"])
+        real = detector_module.cluster
+        held: list[int] = []
+
+        def watched(*args: Any) -> Any:
+            [row] = sql(
+                stack.contracts_db_url,
+                "SELECT count(*) AS n FROM pg_locks WHERE locktype = 'advisory' "
+                "AND mode = 'ShareLock'",
+            )
+            held.append(row["n"])
+            return real(*args)
+
+        monkeypatch.setattr(detector_module, "cluster", watched)
+        await stack.contracts_app.state.candidate_detector.pass_once()
+        assert held == [0]
+
+
+async def test_a_merge_committed_while_filing_takes_the_new_key_to_the_target(
+    make_stack: MakeStack, sql: Sql, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        partition = uuid.UUID(chain.org)
+        sessions = stack.contracts_app.state.candidate_detector._session_factory
+        async with sessions() as session, session.begin():
+            await candidates_module.assign_clusters(
+                session, partition, [[("alpha", "string")], [("omega", "string")]]
+            )
+        owners = {
+            row["key"]: row["candidate_id"]
+            for row in sql(
+                stack.contracts_db_url, "SELECT key, candidate_id FROM glossary_candidate_key"
+            )
+        }
+        resolve = candidates_module._resolve_owner
+
+        async def merged_just_after(session: Any, candidate_id: uuid.UUID) -> uuid.UUID:
+            owner = await resolve(session, candidate_id)
+            sql(
+                stack.contracts_db_url,
+                "UPDATE glossary_candidate SET state = 'merged', merged_into_id = %s, "
+                "decided_by = 'test', decided_at = now() WHERE id = %s RETURNING id",
+                owners["omega"],
+                owners["alpha"],
+            )
+            return owner
+
+        monkeypatch.setattr(candidates_module, "_resolve_owner", merged_just_after)
+        async with sessions() as session, session.begin():
+            await candidates_module.assign_clusters(
+                session, partition, [[("alpha", "string"), ("alpha two", "string")]]
+            )
+        [filed] = sql(
+            stack.contracts_db_url,
+            "SELECT candidate_id FROM glossary_candidate_key WHERE key = 'alpha two'",
+        )
+        assert filed["candidate_id"] == owners["omega"]

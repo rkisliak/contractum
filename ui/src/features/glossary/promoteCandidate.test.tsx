@@ -159,6 +159,11 @@ describe("promotion helpers", () => {
     expect(
       promotionPrefill(candidate({ meaning: null, logical_type: "varchar" })),
     ).toEqual({ name: "customer_id", meaning: "", logicalType: "" });
+    // A column name may be longer than the 120 characters a term name takes.
+    expect(
+      promotionPrefill(candidate({ meaning: null, label: "c".repeat(128) }))
+        .name,
+    ).toBe("c".repeat(120));
   });
 
   it("keeps the curatable folders of the partition and below", () => {

@@ -58,10 +58,12 @@ type CandidateQuery = NonNullable<
   paths["/api/v1/glossary/candidates"]["get"]["parameters"]["query"]
 >;
 
-/** The candidate filters the queue sends: the state and, when set, the search text. */
+/** The candidate filters: the state and, when set, the search text (the queue and the merge
+ * search) and the Organization folder (the merge search). */
 export type CandidateListParams = {
   state: NonNullable<CandidateQuery["state"]>;
   q?: string;
+  partitionFolderId?: string;
 };
 
 export const glossaryKeys = {
@@ -312,13 +314,17 @@ export function useRelatedTermOptions(q: string) {
   return useQuery({
     queryKey: glossaryKeys.relatedOptions(trimmed),
     enabled: trimmed.length >= RELATED_MIN_CHARS,
-    queryFn: async (): Promise<GlossaryTermListItem[]> => {
+    queryFn: async (): Promise<{
+      items: GlossaryTermListItem[];
+      /** More terms match than the one page holds. */
+      more: boolean;
+    }> => {
       const { data } = await api.GET("/api/v1/glossary/terms", {
         params: { query: { q: trimmed, limit: RELATED_PAGE_SIZE } },
       });
       if (data === undefined)
         throw new Error("GET /glossary/terms had no body");
-      return data.items;
+      return { items: data.items, more: Boolean(data.next_cursor) };
     },
     staleTime: 30_000,
   });
@@ -904,6 +910,9 @@ export function useCandidateList(filters: CandidateListParams, enabled = true) {
           query: {
             state: filters.state,
             ...(filters.q === undefined ? {} : { q: filters.q }),
+            ...(filters.partitionFolderId === undefined
+              ? {}
+              : { partition_folder_id: filters.partitionFolderId }),
             limit: CANDIDATE_PAGE_SIZE,
             ...(cursor === null ? {} : { cursor }),
           },

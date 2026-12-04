@@ -96,8 +96,12 @@ function renderPage(
       http.get("*/api/v1/glossary/review-queue/summary", () =>
         HttpResponse.json({ pending: 0 }),
       ),
-      http.get("*/api/v1/glossary/candidates", () =>
-        HttpResponse.json({
+      http.get("*/api/v1/glossary/candidates", ({ request }) => {
+        // Like the server: one Organization's candidates when the folder is asked for.
+        const partition = new URL(request.url).searchParams.get(
+          "partition_folder_id",
+        );
+        return HttpResponse.json({
           items: [
             item({ id: "c-1", label: "customer_id" }),
             item({}),
@@ -106,10 +110,13 @@ function renderPage(
               label: "client_id",
               partition_folder_id: "other",
             }),
-          ],
+          ].filter(
+            (row) =>
+              partition === null || row.partition_folder_id === partition,
+          ),
           next_cursor: null,
-        }),
-      ),
+        });
+      }),
       http.get("*/api/v1/glossary/candidates/:candidateId", ({ params }) =>
         HttpResponse.json(params.candidateId === "c-2" ? target : current),
       ),

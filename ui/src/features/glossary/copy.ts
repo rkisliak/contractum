@@ -193,6 +193,8 @@ export const glossaryCopy = {
     relatedItem: "related term",
     relatedSearching: "Searching terms…",
     relatedNoMatch: "No approved terms match.",
+    relatedNarrow: (shown: number) =>
+      `Showing the first ${String(shown)} matches. Type more to narrow the list.`,
     reviewBy: "Review by",
     reviewByText:
       "Set when the term is approved: 12 months later by default. The approver can choose another date.",

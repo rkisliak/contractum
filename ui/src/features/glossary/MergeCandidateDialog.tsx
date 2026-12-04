@@ -51,16 +51,17 @@ export function MergeCandidateDialog({
   }
 
   const q = useDebouncedValue(text.trim(), SEARCH_DEBOUNCE_MS);
+  // Asked per Organization: other Organizations' candidates must not fill the page.
   const list = useCandidateList(
-    q === "" ? { state: "open" } : { state: "open", q },
+    {
+      state: "open",
+      partitionFolderId: detail.partition_folder_id,
+      ...(q === "" ? {} : { q }),
+    },
     open,
   );
   const options: ComboboxOption[] = list.rows
-    .filter(
-      (row) =>
-        row.id !== detail.id &&
-        row.partition_folder_id === detail.partition_folder_id,
-    )
+    .filter((row) => row.id !== detail.id)
     .map((row) => ({
       key: row.id,
       label: row.label,

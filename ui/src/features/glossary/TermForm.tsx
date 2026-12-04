@@ -1034,7 +1034,7 @@ function RelatedTermsField({
   const debounced = useDebouncedValue(text, CHECK_DEBOUNCE_MS);
   const options = useRelatedTermOptions(debounced);
   const chosen = new Set(value.map((related) => related.id));
-  const offered = (options.data ?? []).filter(
+  const offered = (options.data?.items ?? []).filter(
     (term) =>
       term.id !== termId && term.state === "approved" && !chosen.has(term.id),
   );
@@ -1045,6 +1045,8 @@ function RelatedTermsField({
     status = { text: copy.relatedSearching, busy: true };
   else if (options.isError) status = { text: copy.relatedNoMatch };
   else if (offered.length === 0) status = { text: copy.relatedNoMatch };
+  else if (options.data?.more)
+    status = { text: copy.relatedNarrow(offered.length) };
   const comboOptions: ComboboxOption[] = searching
     ? offered.map((term) => ({ key: term.id, label: term.name }))
     : [];

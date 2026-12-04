@@ -14,7 +14,7 @@ import { useMe } from "@/features/access/useMe";
 import { useFolderList } from "@/features/folders/api";
 import { glossaryCopy, LOGICAL_TYPES } from "./copy";
 import { CURATE } from "./ImportDialog";
-import { emptyValues, foldersHolding, TermForm } from "./TermForm";
+import { emptyValues, foldersHolding, LIMITS, TermForm } from "./TermForm";
 
 const copy = glossaryCopy.candidateActions;
 
@@ -49,7 +49,10 @@ export function promotionFolders(
   );
 }
 
-/** The term form's starting values: the fixed meaning first, then the label and inferred type. */
+/**
+ * The term form's starting values: the fixed meaning first, then the label and inferred type. A
+ * column name may be longer than a term name, so the suggested name is cut to the term limit.
+ */
 export function promotionPrefill(detail: GlossaryCandidate): {
   name: string;
   meaning: string;
@@ -60,7 +63,9 @@ export function promotionPrefill(detail: GlossaryCandidate): {
     LOGICAL_TYPES.find((value) => value === detail.logical_type) ??
     "";
   return {
-    name: detail.meaning?.name ?? detail.label,
+    name: Array.from(detail.meaning?.name ?? detail.label)
+      .slice(0, LIMITS.name)
+      .join(""),
     meaning: detail.meaning?.definition ?? "",
     logicalType: type,
   };

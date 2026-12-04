@@ -95,6 +95,7 @@ function renderForm(
     term = termFixture(),
     similar = [] as GlossarySimilarItem[],
     related = [listItem()],
+    relatedCursor = null as string | null,
     propose = (): Response | undefined => undefined,
     change = (): Response | undefined => undefined,
   } = {},
@@ -116,7 +117,11 @@ function renderForm(
         return HttpResponse.json({ items: similar });
       }),
       http.get("*/api/v1/glossary/terms", () =>
-        HttpResponse.json({ items: related, letters: [], next_cursor: null }),
+        HttpResponse.json({
+          items: related,
+          letters: [],
+          next_cursor: relatedCursor,
+        }),
       ),
       http.post(
         "*/api/v1/glossary/folders/:folderId/terms",
@@ -555,6 +560,23 @@ describe("similar terms and related terms", () => {
     await waitFor(() => {
       expect(calls.proposals[0]?.body.related_term_ids).toEqual(["term-2"]);
     });
+  });
+
+  it("says to type more when more terms match than the list holds", async () => {
+    const user = userEvent.setup();
+    renderForm("/glossary/terms/new?folder=acme-id", {
+      relatedCursor: "next",
+    });
+    await formHeading();
+    await user.type(
+      screen.getByRole("combobox", { name: /^Related terms/ }),
+      "or",
+    );
+    expect(
+      await screen.findAllByText(
+        "Showing the first 1 matches. Type more to narrow the list.",
+      ),
+    ).not.toHaveLength(0);
   });
 
   it("removes a related term with its chip button", async () => {

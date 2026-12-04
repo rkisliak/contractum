@@ -306,3 +306,12 @@ def test_a_long_key_is_cut_like_a_term_key_so_it_fits_its_index() -> None:
     [column] = parsed.columns
     assert column.key == match_key(name)
     assert len(column.key) <= MAX_MATCH_KEY_CHARS
+
+
+@pytest.mark.parametrize("field", ["table", "column", "type"])
+def test_a_lone_surrogate_is_a_row_error_not_a_failing_upload(field: str) -> None:
+    row = {"table": "t", "column": "c", "type": "int", field: "a\ud800"}
+    parsed = parse_candidate_source(json.dumps([row]).encode(), JSON_MEDIA_TYPE, CAPS)
+    assert [error.problem for error in parsed.errors] == [CONTROL_CHARACTER]
+    assert parsed.columns == ()
+    assert parsed.content_sha256

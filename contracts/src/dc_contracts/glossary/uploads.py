@@ -74,7 +74,7 @@ MAX_COMMENT_CHARS = 1000
 MAX_META_CHARS = 128
 _NULLABLE_WORDS = {"true": True, "false": False, "yes": True, "no": False}
 _FORMULA_STARTS = frozenset("=+-@\t\r")
-_CONTROL_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
+_CONTROL_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
 
 # ---- fixed texts (never a submitted value) ---------------------------------------------------
 

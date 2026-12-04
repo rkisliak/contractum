@@ -416,6 +416,9 @@ def _check_names(rows: Sequence[ParsedRow], names: Sequence[tuple[int, str]]) ->
     ]
     by_key: defaultdict[str, list[int]] = defaultdict(list)
     for row, name in names:
+        # A longer name already has its row error, and the normaliser refuses a very long one.
+        if len(name) > TERM_NAME_MAX_CHARS:
+            continue
         key = term_key(name)
         if key:
             by_key[key].append(row)

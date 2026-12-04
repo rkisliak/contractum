@@ -316,3 +316,10 @@ def test_the_import_caps_are_positive_settings() -> None:
     for field in ("glossary_import_max_bytes", "glossary_import_max_rows"):
         with pytest.raises(ValidationError):
             ContractsSettings(**{field: 0})
+
+
+@pytest.mark.parametrize("length", [121, 513, 5000])
+def test_a_name_far_over_the_limit_is_a_row_error_not_a_crash(length: int) -> None:
+    parsed = json_parse([json_row(name="n" * length)])
+    assert parsed.rows == ()
+    assert [(error.row, error.field) for error in parsed.errors] == [(1, "name")]

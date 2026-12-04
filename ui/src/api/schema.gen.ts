@@ -15836,7 +15836,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The candidate was dismissed, merged or promoted already */
+            /** @description The candidate was dismissed, merged or promoted already, or the Organization folder is archived */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15943,7 +15943,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The candidate was dismissed, merged or promoted already */
+            /** @description The candidate was dismissed, merged or promoted already, or the Organization folder is archived */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16050,7 +16050,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The candidate was dismissed, merged or promoted already */
+            /** @description The candidate was dismissed, merged or promoted already, or the Organization folder is archived */
             409: {
                 headers: {
                     [name: string]: unknown;

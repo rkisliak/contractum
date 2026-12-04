@@ -23740,7 +23740,7 @@
                 }
               }
             },
-            "description": "The candidate was dismissed, merged or promoted already"
+            "description": "The candidate was dismissed, merged or promoted already, or the Organization folder is archived"
           },
           "413": {
             "content": {
@@ -23879,7 +23879,7 @@
                 }
               }
             },
-            "description": "The candidate was dismissed, merged or promoted already"
+            "description": "The candidate was dismissed, merged or promoted already, or the Organization folder is archived"
           },
           "413": {
             "content": {
@@ -24018,7 +24018,7 @@
                 }
               }
             },
-            "description": "The candidate was dismissed, merged or promoted already"
+            "description": "The candidate was dismissed, merged or promoted already, or the Organization folder is archived"
           },
           "413": {
             "content": {

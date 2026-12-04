@@ -33,6 +33,22 @@ export default defineConfig(
     },
   },
   {
+    // User text is never rendered as HTML (T-20-24, T-23-15).
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: "Render text as text: raw HTML opens an injection path.",
+        },
+        {
+          selector: "Property[key.name='dangerouslySetInnerHTML']",
+          message: "Render text as text: raw HTML opens an injection path.",
+        },
+      ],
+    },
+  },
+  {
     // TanStack Router's `redirect()` and `notFound()` return plain objects that route hooks
     // throw by design (beforeLoad, loader); every other non-Error throw stays an error.
     rules: {

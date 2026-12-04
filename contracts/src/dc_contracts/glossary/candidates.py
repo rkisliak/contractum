@@ -162,6 +162,25 @@ async def _resolve_owner(session: AsyncSession, candidate_id: uuid.UUID) -> uuid
     return current
 
 
+async def _lock_owner(session: AsyncSession, candidate_id: uuid.UUID) -> uuid.UUID:
+    """Lock the owner row and follow a merge that committed after the owner was resolved.
+
+    The lock holds until the keys are filed, so no merge can strand them under a closed row.
+    """
+    current = candidate_id
+    while True:
+        target = (
+            await session.execute(
+                select(GlossaryCandidate.merged_into_id)
+                .where(GlossaryCandidate.id == current)
+                .with_for_update()
+            )
+        ).scalar_one()
+        if target is None:
+            return current
+        current = target
+
+
 async def assign_clusters(
     session: AsyncSession,
     partition_id: uuid.UUID,
@@ -198,7 +217,7 @@ async def assign_clusters(
         ).all()
         if owned:
             owners = {await _resolve_owner(session, cid) for cid in owned}
-            owner = min(owners)
+            owner = await _lock_owner(session, min(owners))
         else:
             owner = (
                 await session.execute(

@@ -170,3 +170,9 @@ def test_bad_history_cursors_are_422(raw: str) -> None:
     with pytest.raises(ProblemError) as caught:
         decode_history_cursor(raw)
     assert caught.value.status == 422
+
+
+def test_a_history_cursor_beyond_a_bigint_is_a_422() -> None:
+    assert decode_history_cursor(encode_history_cursor(2**63 - 1)) == 2**63 - 1
+    with pytest.raises(ProblemError):
+        decode_history_cursor(encode_history_cursor(2**63))

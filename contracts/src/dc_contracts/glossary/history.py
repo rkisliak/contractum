@@ -116,6 +116,10 @@ def decode_version_cursor(raw: str) -> uuid.UUID:
     return version_id
 
 
+# The outbox id is a bigint: a larger number would fail in the database.
+_MAX_ROW_ID = 2**63 - 1
+
+
 def encode_history_cursor(row_id: int) -> str:
     """The history cursor: base64url (no padding) of ``h:<outbox row id>``."""
     return _b64(f"{_HISTORY_CURSOR}{row_id}")
@@ -131,7 +135,7 @@ def decode_history_cursor(raw: str) -> int:
         if not digits.isascii() or not digits.isdigit():
             raise ValueError("not a row id")
         row_id = int(digits)
-        if row_id < 1 or encode_history_cursor(row_id) != raw:
+        if not 1 <= row_id <= _MAX_ROW_ID or encode_history_cursor(row_id) != raw:
             raise ValueError("not the canonical cursor")
     except ValueError, UnicodeError, binascii.Error:
         raise _invalid_cursor() from None

@@ -37,6 +37,14 @@ and actions their roles allow.
 
 <table>
 <tr>
+<td width="50%"><a href="docs/images/ui/glossary-term.png"><img src="docs/images/ui/glossary-term.png" width="100%" alt="A glossary term: its meaning, synonyms, technical spec, classification, owner and the ODCS column it gives a contract"></a></td>
+<td width="50%"><a href="docs/images/ui/glossary-review.png"><img src="docs/images/ui/glossary-review.png" width="100%" alt="The review of a proposed term change: the changed field, the Breaking change mark and the Reject and Approve buttons"></a></td>
+</tr>
+<tr>
+<td valign="top"><b>Business glossary.</b> One agreed meaning, type and classification for each business term, ready to bind to a contract column.</td>
+<td valign="top"><b>Term review.</b> A second person approves every change, and sees when it breaks the contracts that use the term.</td>
+</tr>
+<tr>
 <td width="50%"><a href="docs/images/ui/draft-editor.png"><img src="docs/images/ui/draft-editor.png" width="100%" alt="The draft editor: the contract document, the Save draft, Validate draft, Publish and Compare with Latest buttons, and the validation findings"></a></td>
 <td width="50%"><a href="docs/images/ui/contract-versions.png"><img src="docs/images/ui/contract-versions.png" width="100%" alt="A contract's versions with their lifecycle state (Preview and Latest) and how to fetch each one"></a></td>
 </tr>

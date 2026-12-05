@@ -25,7 +25,6 @@ module sends nothing.
 from __future__ import annotations
 
 import base64
-import binascii
 import re
 import uuid
 from collections.abc import Collection
@@ -33,6 +32,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 from dc_auth.authorizer import FolderScope
+from dc_core.problems import ProblemError
 from sqlalchemy import ColumnElement, and_, exists, func, literal, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,6 +47,8 @@ from dc_contracts.glossary.service import field_error, not_found
 from dc_contracts.glossary.visibility import TermScopes, visible_terms_clause
 from dc_contracts.search import scope_clause
 
+_NOT_CANONICAL = "not the canonical cursor"
+
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 100
 MAX_CURSOR_CHARS = 128
@@ -58,9 +60,9 @@ _OVERDUE_CURSOR = "o:"
 _MINE_CURSOR = "m:"
 _NOTICE_CURSOR = "d:"
 _UUID_CHARS = 36
-_ISO_DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$", re.ASCII)
 # Microseconds since the epoch: no sign, no leading zero, at most 18 digits.
-_MICROS = re.compile(r"^(0|[1-9][0-9]{0,17})$")
+_MICROS = re.compile(r"^(0|[1-9]\d{0,17})$", re.ASCII)
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _ONE_MICROSECOND = timedelta(microseconds=1)
 
@@ -68,7 +70,7 @@ _ONE_MICROSECOND = timedelta(microseconds=1)
 # ---- cursors --------------------------------------------------------------------------------
 
 
-def _invalid_cursor() -> Exception:
+def _invalid_cursor() -> ProblemError:
     return field_error("/query/cursor", "cursor is not valid")
 
 
@@ -108,8 +110,8 @@ def decode_overdue_cursor(raw: str) -> tuple[date, uuid.UUID]:
             raise ValueError("bad position")
         position = date.fromisoformat(day_text), _uuid(id_text)
         if encode_overdue_cursor(*position) != raw:
-            raise ValueError("not the canonical cursor")
-    except ValueError, UnicodeError, binascii.Error:
+            raise ValueError(_NOT_CANONICAL)
+    except ValueError:
         raise _invalid_cursor() from None
     return position
 
@@ -124,8 +126,8 @@ def decode_mine_cursor(raw: str) -> uuid.UUID:
     try:
         version_id = _uuid(_unb64(raw, _MINE_CURSOR))
         if encode_mine_cursor(version_id) != raw:
-            raise ValueError("not the canonical cursor")
-    except ValueError, UnicodeError, binascii.Error:
+            raise ValueError(_NOT_CANONICAL)
+    except ValueError:
         raise _invalid_cursor() from None
     return version_id
 
@@ -147,8 +149,8 @@ def decode_notice_cursor(raw: str) -> tuple[datetime, uuid.UUID]:
             raise ValueError("bad position")
         position = _EPOCH + timedelta(microseconds=int(micros_text)), _uuid(id_text)
         if encode_notice_cursor(*position) != raw:
-            raise ValueError("not the canonical cursor")
-    except ValueError, OverflowError, UnicodeError, binascii.Error:
+            raise ValueError(_NOT_CANONICAL)
+    except ValueError, OverflowError:
         raise _invalid_cursor() from None
     return position
 

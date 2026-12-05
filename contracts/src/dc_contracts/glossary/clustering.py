@@ -36,6 +36,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import combinations
 
 from rapidfuzz import fuzz, utils
 
@@ -227,12 +228,54 @@ def _fuzzy_pairs(blocks: Mapping[tuple[str, str], list[int]]) -> Iterator[tuple[
     for block in (blocks[name] for name in sorted(blocks)):
         if len(block) > TOKEN_BLOCK_CAP:
             continue
-        for position, first in enumerate(block):
-            for second in block[position + 1 :]:
-                pair = (first, second) if first < second else (second, first)
-                if pair not in seen:
-                    seen.add(pair)
-                    yield first, second
+        for first, second in combinations(block, 2):
+            pair = (first, second) if first < second else (second, first)
+            if pair not in seen:
+                seen.add(pair)
+                yield first, second
+
+
+def _exact_groups(
+    nodes: Sequence[_Node], canonical: Sequence[str], links: _UnionFind
+) -> dict[tuple[str, str], list[int]]:
+    """The node indexes per (canonical key, family), each group linked into one component."""
+    groups: dict[tuple[str, str], list[int]] = {}
+    for index, node in enumerate(nodes):
+        groups.setdefault((canonical[index], node.family), []).append(index)
+    for members in groups.values():
+        for index in members[1:]:
+            links.union(members[0], index)
+    return groups
+
+
+def _word_blocks(
+    groups: Mapping[tuple[str, str], list[int]], generic_words: set[str]
+) -> dict[tuple[str, str], list[int]]:
+    """The group representatives per (family, shared non-generic word)."""
+    blocks: dict[tuple[str, str], list[int]] = {}
+    for (text, family), members in sorted(groups.items()):
+        if family == UNKNOWN_FAMILY or _is_short(text):
+            continue
+        for word in sorted(set(text.split()) - generic_words)[:MAX_BLOCK_WORDS]:
+            blocks.setdefault((family, word), []).append(members[0])
+    return blocks
+
+
+def _components(canonical: Sequence[str], links: _UnionFind) -> list[list[int]]:
+    """The linked components; one over the key cap is split back into its canonical groups."""
+    components: dict[int, list[int]] = {}
+    for index in range(len(canonical)):
+        components.setdefault(links.find(index), []).append(index)
+    parts: list[list[int]] = []
+    for members in components.values():
+        if len(members) <= MAX_CLUSTER_KEYS:
+            parts.append(members)
+            continue
+        split: dict[str, list[int]] = {}
+        for index in members:
+            split.setdefault(canonical[index], []).append(index)
+        parts.extend(split.values())
+    return parts
 
 
 def cluster(
@@ -251,20 +294,9 @@ def cluster(
     links = _UnionFind(len(nodes))
 
     # Exact canonical groups: one representative (the lowest index) per (canonical, family).
-    groups: dict[tuple[str, str], list[int]] = {}
-    for index, node in enumerate(nodes):
-        groups.setdefault((canonical[index], node.family), []).append(index)
-    for members in groups.values():
-        for index in members[1:]:
-            links.union(members[0], index)
-
+    groups = _exact_groups(nodes, canonical, links)
     # Fuzzy links between representatives, blocked by (family, shared non-generic word).
-    blocks: dict[tuple[str, str], list[int]] = {}
-    for (text, family), members in sorted(groups.items()):
-        if family == UNKNOWN_FAMILY or _is_short(text):
-            continue
-        for word in sorted(set(text.split()) - generic_words)[:MAX_BLOCK_WORDS]:
-            blocks.setdefault((family, word), []).append(members[0])
+    blocks = _word_blocks(groups, generic_words)
     described = {members[0]: _group_description(nodes, members) for members in groups.values()}
     for count, (first, second) in enumerate(_fuzzy_pairs(blocks)):
         if count >= MAX_COMPARED_PAIRS:
@@ -274,18 +306,7 @@ def cluster(
         if _linked(canonical[first], canonical[second], described[first], described[second]):
             links.union(first, second)
 
-    components: dict[int, list[int]] = {}
-    for index in range(len(nodes)):
-        components.setdefault(links.find(index), []).append(index)
-    parts: list[list[int]] = []
-    for members in components.values():
-        if len(members) > MAX_CLUSTER_KEYS:
-            split: dict[str, list[int]] = {}
-            for index in members:
-                split.setdefault(canonical[index], []).append(index)
-            parts.extend(split.values())
-        else:
-            parts.append(members)
+    parts = _components(canonical, links)
     clusters = [
         Cluster(
             members=tuple(sorted((nodes[i].key, nodes[i].family) for i in part)),

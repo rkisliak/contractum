@@ -429,6 +429,17 @@ class CandidateDetector:
             pass
         self._wake.clear()
 
+    async def _live_lock(self, lock_conn: AsyncConnection | None) -> AsyncConnection | None:
+        """``lock_conn`` while it answers; a dead one is closed and None is returned."""
+        if lock_conn is None:
+            return None
+        try:
+            await lock_conn.execute(text("SELECT 1"))
+        except Exception:
+            await self._close_lock(lock_conn)
+            return None
+        return lock_conn
+
     async def run(self, *, detect: bool = True) -> None:
         """Detection loop (cancellable). Only the replica holding the advisory lock works.
 
@@ -441,12 +452,7 @@ class CandidateDetector:
         try:
             while True:
                 try:
-                    if lock_conn is not None:
-                        try:
-                            await lock_conn.execute(text("SELECT 1"))
-                        except Exception:
-                            await self._close_lock(lock_conn)
-                            lock_conn = None
+                    lock_conn = await self._live_lock(lock_conn)
                     if lock_conn is None:
                         lock_conn = await self._try_lock()
                     if lock_conn is not None and not detect:

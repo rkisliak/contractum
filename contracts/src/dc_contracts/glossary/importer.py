@@ -322,6 +322,23 @@ def _has_nul(value: object) -> bool:
     return False
 
 
+def _field_errors(row: int, exc: ValidationError, refused: set[str | None]) -> list[RowError]:
+    """The fixed texts for a refused row; a column already refused is not reported twice."""
+    errors: list[RowError] = []
+    for problem in exc.errors():
+        loc = problem["loc"]
+        column = loc[0] if loc and loc[0] in IMPORT_COLUMNS else None
+        if problem["type"] == "extra_forbidden" or column is None:
+            errors.append(RowError(row, None, UNKNOWN_FIELD))
+        elif column in refused:
+            continue
+        elif problem["type"] == "missing":
+            errors.append(RowError(row, str(column), REQUIRED))
+        else:
+            errors.append(RowError(row, str(column), FIELD_PROBLEMS[str(column)]))
+    return errors
+
+
 def _check_record(
     row: int, record: Mapping[str, object]
 ) -> tuple[ImportRow | None, list[RowError]]:
@@ -336,17 +353,7 @@ def _check_record(
     try:
         parsed = ImportRow.model_validate(data)
     except ValidationError as exc:
-        for problem in exc.errors():
-            loc = problem["loc"]
-            column = loc[0] if loc and loc[0] in IMPORT_COLUMNS else None
-            if problem["type"] == "extra_forbidden" or column is None:
-                errors.append(RowError(row, None, UNKNOWN_FIELD))
-            elif column in refused:
-                continue
-            elif problem["type"] == "missing":
-                errors.append(RowError(row, str(column), REQUIRED))
-            else:
-                errors.append(RowError(row, str(column), FIELD_PROBLEMS[str(column)]))
+        errors.extend(_field_errors(row, exc, refused))
         return None, errors
     if errors:
         return None, errors

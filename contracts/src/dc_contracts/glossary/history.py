@@ -23,7 +23,6 @@ query, so a read never scans the whole outbox.
 from __future__ import annotations
 
 import base64
-import binascii
 import json
 import uuid
 from collections.abc import Mapping, Sequence
@@ -31,6 +30,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
+from dc_core.problems import ProblemError
 from sqlalchemy import (
     ColumnElement,
     Select,
@@ -80,7 +80,7 @@ _HISTORY_CURSOR = "h:"
 # ---- cursors --------------------------------------------------------------------------------
 
 
-def _invalid_cursor() -> Exception:
+def _invalid_cursor() -> ProblemError:
     return field_error("/query/cursor", "cursor is not valid")
 
 
@@ -111,7 +111,7 @@ def decode_version_cursor(raw: str) -> uuid.UUID:
         version_id = uuid.UUID(text.removeprefix(_VERSION_CURSOR))
         if encode_version_cursor(version_id) != raw:
             raise ValueError("not the canonical cursor")
-    except ValueError, UnicodeError, binascii.Error:
+    except ValueError:
         raise _invalid_cursor() from None
     return version_id
 
@@ -137,7 +137,7 @@ def decode_history_cursor(raw: str) -> int:
         row_id = int(digits)
         if not 1 <= row_id <= _MAX_ROW_ID or encode_history_cursor(row_id) != raw:
             raise ValueError("not the canonical cursor")
-    except ValueError, UnicodeError, binascii.Error:
+    except ValueError:
         raise _invalid_cursor() from None
     return row_id
 

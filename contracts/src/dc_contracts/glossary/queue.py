@@ -26,7 +26,6 @@ hints for the screen: the approve and reject routes check everything again.
 from __future__ import annotations
 
 import base64
-import binascii
 import re
 import uuid
 from collections.abc import Collection
@@ -35,6 +34,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from dc_auth.authorizer import AuthorizerUnavailable, FolderScope
+from dc_core.problems import ProblemError
 from fastapi import Request
 from sqlalchemy import ColumnElement, Select, and_, func, literal, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -56,7 +56,7 @@ MAX_CURSOR_CHARS = 128
 _CURSOR = "p:"
 _UUID_CHARS = 36
 # Microseconds since the epoch: no sign, no leading zero, at most 18 digits.
-_MICROS = re.compile(r"^(0|[1-9][0-9]{0,17})$")
+_MICROS = re.compile(r"^(0|[1-9]\d{0,17})$", re.ASCII)
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _ONE_MICROSECOND = timedelta(microseconds=1)
 _EMPTY = FolderScope(all=False)
@@ -106,7 +106,7 @@ async def load_approve_scopes(request: Request) -> ApproveScopes:
 # ---- cursor ---------------------------------------------------------------------------------
 
 
-def _invalid_cursor() -> Exception:
+def _invalid_cursor() -> ProblemError:
     return field_error("/query/cursor", "cursor is not valid")
 
 
@@ -138,7 +138,7 @@ def decode_queue_cursor(raw: str) -> tuple[datetime, uuid.UUID]:
         version_id = uuid.UUID(id_text)
         if encode_queue_cursor(proposed_at, version_id) != raw:
             raise ValueError("not the canonical cursor")
-    except ValueError, OverflowError, UnicodeError, binascii.Error:
+    except ValueError, OverflowError:
         raise _invalid_cursor() from None
     return proposed_at, version_id
 

@@ -28,7 +28,6 @@ skip a row.
 from __future__ import annotations
 
 import base64
-import binascii
 import re
 import uuid
 from collections.abc import Collection
@@ -36,6 +35,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+from dc_core.problems import ProblemError
 from dc_odcs.terms import normalise_name
 from sqlalchemy import (
     ColumnElement,
@@ -86,7 +86,7 @@ MAX_RANK_BUCKET = 999_999
 _NAME_PREFIX = "n:"
 _RANK_PREFIX = "r:"
 _UUID_CHARS = 36
-_BUCKET = re.compile(r"^(0|[1-9][0-9]{0,5})$")
+_BUCKET = re.compile(r"^(0|[1-9]\d{0,5})$", re.ASCII)
 
 STATE_FILTERS = (*TERM_STATES, "any")
 _KIND_ORDER = {"name": 0, "synonym": 1, "abbreviation": 2}
@@ -140,7 +140,7 @@ class TermPage:
 # ---- cursors --------------------------------------------------------------------------------
 
 
-def _invalid_cursor() -> Exception:
+def _invalid_cursor() -> ProblemError:
     return field_error("/query/cursor", "cursor is not valid")
 
 
@@ -182,7 +182,7 @@ def decode_name_cursor(raw: str) -> tuple[str, uuid.UUID]:
         term_id, key = _split_id_key(text[len(_NAME_PREFIX) :])
         if encode_name_cursor(key, term_id) != raw:
             raise ValueError("not the canonical cursor")
-    except ValueError, binascii.Error, UnicodeError:
+    except ValueError:
         raise _invalid_cursor() from None
     return key, term_id
 
@@ -205,7 +205,7 @@ def decode_rank_cursor(raw: str) -> tuple[int, str, uuid.UUID]:
         term_id, key = _split_id_key(rest)
         if encode_rank_cursor(bucket, key, term_id) != raw:
             raise ValueError("not the canonical cursor")
-    except ValueError, binascii.Error, UnicodeError:
+    except ValueError:
         raise _invalid_cursor() from None
     return bucket, key, term_id
 

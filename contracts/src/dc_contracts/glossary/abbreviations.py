@@ -30,7 +30,6 @@ terms (``hold_organization_list``), then removes the list of a deleted Organizat
 from __future__ import annotations
 
 import base64
-import binascii
 import re
 import uuid
 from dataclasses import dataclass
@@ -252,7 +251,7 @@ def decode_cursor(raw: str) -> tuple[str, uuid.UUID]:
         position = abbr, uuid.UUID(id_text)
         if encode_cursor(*position) != raw:
             raise ValueError("not the canonical cursor")
-    except ValueError, UnicodeError, binascii.Error:
+    except ValueError:
         raise _invalid_cursor() from None
     return position
 

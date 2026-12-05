@@ -41,10 +41,11 @@ share one wire budget (``TERM_WIRE_MAX_BYTES``).
 
 from __future__ import annotations
 
+import copy
 import json
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Any
 
 from dc_odcs import (
@@ -289,7 +290,7 @@ async def recheck_term_facts(
     chain = facts.chain_ids if chain_ids is None else tuple(chain_ids)
     if document is not None:
         keys = await resolve_term_keys(session, document, chain)
-        if not keys.keys() <= facts.keys.keys():
+        if keys.keys() - facts.keys.keys():
             return False
     if not facts.term_ids:
         return True
@@ -324,7 +325,7 @@ def draft_term_resolver(
         if document is None:
             return TermFacts(facts={})
         facts = await resolve_term_facts(session, document, chain)
-        return replace(facts, keys=await resolve_term_keys(session, document, chain))
+        return copy.replace(facts, keys=await resolve_term_keys(session, document, chain))
 
     return _resolve
 

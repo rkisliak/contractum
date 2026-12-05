@@ -91,34 +91,40 @@ def added_keys(
     return version_keys(proposal) - (version_keys(current) if current is not None else frozenset())
 
 
+def _matched_columns(document: Any, keys: frozenset[str]) -> tuple[ImpactColumn, ...]:
+    """The unbound, not opted-out columns of one document whose matching key is in ``keys``."""
+    bound = {
+        binding.property_pointer
+        for binding in extract_term_bindings(document, max_bindings=sys.maxsize)
+    }
+    properties = dict(iter_properties(document))
+    columns: list[ImpactColumn] = []
+    for found in column_match_keys(document):
+        if found.key not in keys or found.pointer in bound:
+            continue
+        prop = properties.get(found.pointer)
+        if prop is None or is_opted_out(prop):
+            continue
+        name = prop.get("name")
+        columns.append(
+            ImpactColumn(
+                pointer=found.pointer,
+                column=name[:MAX_COLUMN_NAME_CHARS] if isinstance(name, str) else None,
+                key=found.key,
+            )
+        )
+    return tuple(columns)
+
+
 def new_matches(
     documents: Mapping[uuid.UUID, Any], keys: frozenset[str]
 ) -> dict[uuid.UUID, tuple[ImpactColumn, ...]]:
     """Per version, the unbound, not opted-out columns whose matching key is in ``keys`` (pure)."""
     out: dict[uuid.UUID, tuple[ImpactColumn, ...]] = {}
     for version_id, document in documents.items():
-        bound = {
-            binding.property_pointer
-            for binding in extract_term_bindings(document, max_bindings=sys.maxsize)
-        }
-        properties = dict(iter_properties(document))
-        columns: list[ImpactColumn] = []
-        for found in column_match_keys(document):
-            if found.key not in keys or found.pointer in bound:
-                continue
-            prop = properties.get(found.pointer)
-            if prop is None or is_opted_out(prop):
-                continue
-            name = prop.get("name")
-            columns.append(
-                ImpactColumn(
-                    pointer=found.pointer,
-                    column=name[:MAX_COLUMN_NAME_CHARS] if isinstance(name, str) else None,
-                    key=found.key,
-                )
-            )
+        columns = _matched_columns(document, keys)
         if columns:
-            out[version_id] = tuple(columns)
+            out[version_id] = columns
     return out
 
 

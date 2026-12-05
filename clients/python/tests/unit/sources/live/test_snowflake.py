@@ -710,8 +710,9 @@ def test_a_sample_of_a_table_whose_columns_were_not_read_is_refused(
     ref = TableRef(("PUBLIC", "ORDERS"), "PUBLIC.ORDERS")
 
     fields = [pa.field("ID", pa.int64())]
+    rows = source._adapter.sample(ref, fields, 3)
     with pytest.raises(UsageError, match="were not read"):
-        next(source._adapter.sample(ref, fields, 3))
+        next(rows)
 
 
 def test_a_closed_connection_is_reported_not_crashed(open_source: Callable[..., Opened]) -> None:

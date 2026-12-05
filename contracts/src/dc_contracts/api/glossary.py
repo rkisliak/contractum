@@ -2162,7 +2162,7 @@ _IMPORT_FILE = {"schema": {"type": "string", "format": "binary"}}
 _IMPORT_BODY = {
     "requestBody": {
         "required": True,
-        "content": {media_type: _IMPORT_FILE for media_type in MEDIA_TYPES},
+        "content": {media_type: dict(_IMPORT_FILE) for media_type in MEDIA_TYPES},
     }
 }
 

@@ -550,8 +550,9 @@ def test_a_sample_before_the_connection_opens_is_refused(
     source._adapter.close()
 
     ref = TableRef(("sales", "orders"), "x")
+    rows = source._adapter.sample(ref, [], 1)
     with pytest.raises(UsageError, match="not open"):
-        next(source._adapter.sample(ref, [], 1))
+        next(rows)
 
 
 def test_values_that_do_not_fit_the_catalog_type_name_the_column(

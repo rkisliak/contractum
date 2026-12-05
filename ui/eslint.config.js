@@ -33,6 +33,16 @@ export default defineConfig(
     },
   },
   {
+    // The folder tree is the WAI-ARIA APG treegrid, whose markup is <table role="treegrid">.
+    // The rule has no allowance for it by default; only that one role on that one element is added.
+    rules: {
+      "jsx-a11y/no-noninteractive-element-to-interactive-role": [
+        "error",
+        { table: ["treegrid"] },
+      ],
+    },
+  },
+  {
     // User text is never rendered as HTML (T-20-24, T-23-15).
     rules: {
       "no-restricted-syntax": [

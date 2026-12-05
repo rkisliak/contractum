@@ -278,10 +278,11 @@ async def test_unpublishing_needs_its_timestamp_and_a_published_row_needs_its_se
                 "UPDATE contract_version SET state = 'published' WHERE id = %s",
                 second,
             )
+        statement = PUBLISH_SECOND.replace("semver_major = 2", "semver_major = -1")
         with pytest.raises(psycopg.errors.CheckViolation, match="semver_parts_non_negative"):
             sql(
                 stack.contracts_db_url,
-                PUBLISH_SECOND.replace("semver_major = 2", "semver_major = -1"),
+                statement,
                 second,
             )
         sql(stack.contracts_db_url, PUBLISH_SECOND, second)
@@ -361,12 +362,13 @@ async def test_publishing_cannot_change_the_content_in_the_same_statement(
         chain = await stack.chain()
         _contract, first = await published(stack, chain.team)
         second = second_row(stack, sql, first)
+        statement = PUBLISH_SECOND.replace(
+            "state = 'published',", "state = 'published', raw_document = '\\x78'::bytea,"
+        )
         with pytest.raises(psycopg.errors.RaiseException, match="publishing must not change"):
             sql(
                 stack.contracts_db_url,
-                PUBLISH_SECOND.replace(
-                    "state = 'published',", "state = 'published', raw_document = '\\x78'::bytea,"
-                ),
+                statement,
                 second,
             )
         assert invariant(stack.contracts_db_url) == []

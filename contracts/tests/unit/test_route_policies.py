@@ -256,8 +256,9 @@ def test_the_glossary_import_declares_the_dry_run_body_like_the_import_body() ->
 
 
 def test_supported_versions_setting_rejects_values_without_a_vendored_schema() -> None:
+    versions = frozenset({"v3.0.2"})
     with pytest.raises(ValueError, match="supported_odcs_versions"):
-        ContractsSettings(supported_odcs_versions=frozenset({"v3.0.2"}))  # type: ignore[arg-type]
+        ContractsSettings(supported_odcs_versions=versions)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="supported_odcs_versions"):
         ContractsSettings(supported_odcs_versions=frozenset())  # type: ignore[arg-type]
 

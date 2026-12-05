@@ -131,10 +131,11 @@ def test_the_downgrade_restores_the_previous_guard_and_the_upgrade_installs_it_a
     # restored guard holds: a column it does not name must not change in the publish statement.
     sql(fresh_db_url, "ALTER TABLE contract_version ADD COLUMN validation_run_id uuid")
     on_0013 = _seed_draft(fresh_db_url, sql)
+    statement = PUBLISH.format(extra=", validation_run_id = gen_random_uuid()")
     with pytest.raises(psycopg.errors.RaiseException, match="publishing must not change"):
         sql(
             fresh_db_url,
-            PUBLISH.format(extra=", validation_run_id = gen_random_uuid()"),
+            statement,
             on_0013,
         )
     sql(fresh_db_url, PUBLISH.format(extra=""), on_0013)

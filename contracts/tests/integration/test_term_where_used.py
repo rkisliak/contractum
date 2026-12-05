@@ -16,7 +16,6 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
-from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -138,7 +137,7 @@ def _sync_url(db_url: str) -> str:
 
 
 @pytest.fixture
-def dbs(fresh_db_url: str, second_db_url: str) -> Iterator[Databases]:
+def dbs(fresh_db_url: str, second_db_url: str) -> Databases:
     run_alembic(
         script_location=IDENTITY_SCRIPTS,
         version_table=IDENTITY_VERSION_TABLE,
@@ -151,7 +150,7 @@ def dbs(fresh_db_url: str, second_db_url: str) -> Iterator[Databases]:
         url=second_db_url,
         command="upgrade",
     )
-    yield Databases(identity=fresh_db_url, contracts=second_db_url)
+    return Databases(identity=fresh_db_url, contracts=second_db_url)
 
 
 def insert_term(conn: psycopg.Connection[Any], folder_id: uuid.UUID, name: str) -> uuid.UUID:

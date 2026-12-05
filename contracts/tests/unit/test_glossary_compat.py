@@ -151,8 +151,9 @@ def test_the_owner_moving_to_a_group_gives_one_owner_reason() -> None:
 
 
 def test_identical_content_is_no_change() -> None:
+    content = changed()
     with pytest.raises(NoChange):
-        classify(BASE, changed())
+        classify(BASE, content)
 
 
 def test_reordering_the_same_values_is_no_change() -> None:

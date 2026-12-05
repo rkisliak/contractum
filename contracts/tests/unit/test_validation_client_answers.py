@@ -123,10 +123,10 @@ async def test_run_with_link_facts_wraps_them_under_contracts() -> None:
 
 
 async def test_run_maps_an_unrecognised_403_to_forbidden() -> None:
+    client = client_for(answering_json(403, {"type": "urn:dc:problem:forbidden"}))
+    context = ctx()
     with pytest.raises(ProblemError) as exc:
-        await client_for(answering_json(403, {"type": "urn:dc:problem:forbidden"})).run(
-            ctx(), b"doc", "application/yaml", "publish"
-        )
+        await client.run(context, b"doc", "application/yaml", "publish")
     assert exc.value.status == 403
     assert exc.value.slug == "forbidden"
 
@@ -146,10 +146,9 @@ async def test_available_rule_set_returns_the_body_or_none() -> None:
 
 @pytest.mark.parametrize("content", [b"{not json", b"[1, 2, 3]"])
 async def test_available_rule_set_with_an_unreadable_200_is_unavailable(content: bytes) -> None:
+    client = client_for(answering(200, body=content))
     with pytest.raises(ProblemError) as exc:
-        await client_for(answering(200, body=content)).available_rule_set(
-            BEARER, FOLDER_ID, RULE_SET_ID
-        )
+        await client.available_rule_set(BEARER, FOLDER_ID, RULE_SET_ID)
     assert_unavailable(exc)
 
 
@@ -170,8 +169,9 @@ async def test_get_run_returns_a_run_with_a_report_and_none_for_a_404() -> None:
 
 
 async def test_get_run_passes_the_callers_401_through() -> None:
+    client = client_for(answering(401))
     with pytest.raises(ProblemError) as exc:
-        await client_for(answering(401)).get_run(RUN_ID, CONTRACT_ID, BEARER)
+        await client.get_run(RUN_ID, CONTRACT_ID, BEARER)
     assert exc.value.status == 401
     assert exc.value.slug == "unauthenticated"
 
@@ -180,16 +180,16 @@ async def test_get_run_passes_the_callers_401_through() -> None:
     "content", [b"{not json", b'{"run_id": "x"}', b'{"report": "not an object"}']
 )
 async def test_get_run_with_an_unreadable_or_reportless_200_is_unavailable(content: bytes) -> None:
+    client = client_for(answering(200, body=content))
     with pytest.raises(ProblemError) as exc:
-        await client_for(answering(200, body=content)).get_run(RUN_ID, CONTRACT_ID, BEARER)
+        await client.get_run(RUN_ID, CONTRACT_ID, BEARER)
     assert_unavailable(exc)
 
 
 async def test_get_run_keeps_a_numeric_retry_after_on_a_5xx() -> None:
+    client = client_for(answering(503, headers={"Retry-After": "7"}))
     with pytest.raises(ProblemError) as exc:
-        await client_for(answering(503, headers={"Retry-After": "7"})).get_run(
-            RUN_ID, CONTRACT_ID, BEARER
-        )
+        await client.get_run(RUN_ID, CONTRACT_ID, BEARER)
     assert_unavailable(exc)
     assert exc.value.headers == {"Retry-After": "7"}
 
@@ -215,14 +215,16 @@ async def test_rule_set_folder_is_none_for_a_platform_rule_set() -> None:
 
 
 async def test_rule_set_folder_with_a_5xx_is_unavailable() -> None:
+    client = client_for(answering(502))
     with pytest.raises(ProblemError) as exc:
-        await client_for(answering(502)).rule_set_folder(RULE_SET_ID, BEARER)
+        await client.rule_set_folder(RULE_SET_ID, BEARER)
     assert_unavailable(exc)
 
 
 async def test_rule_set_folder_passes_the_callers_401_through() -> None:
+    client = client_for(answering(401))
     with pytest.raises(ProblemError) as exc:
-        await client_for(answering(401)).rule_set_folder(RULE_SET_ID, BEARER)
+        await client.rule_set_folder(RULE_SET_ID, BEARER)
     assert exc.value.status == 401
 
 
@@ -237,8 +239,9 @@ async def test_rule_set_folder_passes_the_callers_401_through() -> None:
     ],
 )
 async def test_rule_set_folder_with_a_doubtful_200_is_unavailable(content: bytes) -> None:
+    client = client_for(answering(200, body=content))
     with pytest.raises(ProblemError) as exc:
-        await client_for(answering(200, body=content)).rule_set_folder(RULE_SET_ID, BEARER)
+        await client.rule_set_folder(RULE_SET_ID, BEARER)
     assert_unavailable(exc)
 
 
@@ -267,39 +270,42 @@ async def test_dry_run_posts_the_page_and_returns_the_body() -> None:
 
 @pytest.mark.parametrize("content", [b"{not json", b"[1]"])
 async def test_batch_with_an_unreadable_200_is_unavailable(content: bytes) -> None:
+    client = client_for(answering(200, body=content))
     with pytest.raises(ProblemError) as exc:
-        await client_for(answering(200, body=content)).drift(FOLDER_ID, [], BEARER)
+        await client.drift(FOLDER_ID, [], BEARER)
     assert_unavailable(exc)
     assert exc.value.detail == "Contract validation answered with an unreadable response."
 
 
 async def test_batch_passes_the_callers_401_through() -> None:
+    client = client_for(answering(401))
     with pytest.raises(ProblemError) as exc:
-        await client_for(answering(401)).drift(FOLDER_ID, [], BEARER)
+        await client.drift(FOLDER_ID, [], BEARER)
     assert exc.value.status == 401
 
 
 async def test_batch_passes_a_known_identity_403_through() -> None:
     body = {"type": "urn:dc:problem:interactive-session-required"}
+    client = client_for(answering_json(403, body))
     with pytest.raises(ProblemError) as exc:
-        await client_for(answering_json(403, body)).drift(FOLDER_ID, [], BEARER)
+        await client.drift(FOLDER_ID, [], BEARER)
     assert exc.value.status == 403
     assert exc.value.slug == "interactive-session-required"
 
 
 async def test_batch_404_is_the_uniform_not_found() -> None:
+    client = client_for(answering(404))
     with pytest.raises(ProblemError) as exc:
-        await client_for(answering(404)).drift(FOLDER_ID, [], BEARER)
+        await client.drift(FOLDER_ID, [], BEARER)
     assert exc.value.status == 404
     assert exc.value.slug == "not-found"
 
 
 @pytest.mark.parametrize("status", [408, 429, 500, 503])
 async def test_batch_saturation_or_failure_is_unavailable_with_retry_after(status: int) -> None:
+    client = client_for(answering(status, headers={"Retry-After": "3"}))
     with pytest.raises(ProblemError) as exc:
-        await client_for(answering(status, headers={"Retry-After": "3"})).drift(
-            FOLDER_ID, [], BEARER
-        )
+        await client.drift(FOLDER_ID, [], BEARER)
     assert_unavailable(exc)
     assert exc.value.headers == {"Retry-After": "3"}
 
@@ -307,8 +313,9 @@ async def test_batch_saturation_or_failure_is_unavailable_with_retry_after(statu
 @pytest.mark.parametrize("status", [400, 403, 413, 422])
 async def test_batch_any_other_4xx_is_a_limit_mismatch_and_unavailable(status: int) -> None:
     body = {"type": "urn:dc:problem:batch-too-large"}
+    client = client_for(answering_json(status, body))
     with pytest.raises(ProblemError) as exc:
-        await client_for(answering_json(status, body)).drift(FOLDER_ID, [], BEARER)
+        await client.drift(FOLDER_ID, [], BEARER)
     assert_unavailable(exc)
     assert exc.value.detail == "Contract validation could not process the request."
     assert exc.value.headers is None
@@ -318,8 +325,9 @@ async def test_batch_transport_error_is_unavailable() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("refused", request=request)
 
+    client = client_for(handler)
     with pytest.raises(ProblemError) as exc:
-        await client_for(handler).drift(FOLDER_ID, [], BEARER)
+        await client.drift(FOLDER_ID, [], BEARER)
     assert_unavailable(exc)
 
 

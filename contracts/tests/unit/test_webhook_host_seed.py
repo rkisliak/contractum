@@ -117,8 +117,10 @@ async def test_a_seed_without_the_notifier_key_is_refused_loudly() -> None:
     settings = ContractsSettings(
         database_url="postgresql+psycopg://nobody:nobody@127.0.0.1:1/never",  # type: ignore[arg-type]
     )
+    app = _app(lambda r: httpx.Response(200), _Client())
+    host_seed = WebhookHostSeed()
     with pytest.raises(ValueError, match="notifier key"):
-        await run_seed(_app(lambda r: httpx.Response(200), _Client()), settings, WebhookHostSeed())
+        await run_seed(app, settings, host_seed)
 
 
 def _seeded(request: httpx.Request) -> httpx.Response:
@@ -149,7 +151,9 @@ async def test_cancelling_the_seed_stops_it_without_marking_done(
     monkeypatch.setattr(seed_module, "configured_hosts", cancelled)
     client = _Client()
     seed = WebhookHostSeed()
+    app = _app(_seeded, client)
+    config = _settings()
     with pytest.raises(asyncio.CancelledError):
-        await run_seed(_app(_seeded, client), _settings(), seed)
+        await run_seed(app, config, seed)
     assert seed.done is False
     assert client.invalidated == 0

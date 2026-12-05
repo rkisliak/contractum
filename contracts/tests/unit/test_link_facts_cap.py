@@ -48,6 +48,7 @@ def test_skipped_links_do_not_use_up_the_fact_cap() -> None:
 
 
 def test_an_ungated_document_over_the_cap_is_a_422() -> None:
+    document = doc(MAX_REFS + 1)
     with pytest.raises(ProblemError) as excinfo:
-        _document_links(doc(MAX_REFS + 1))
+        _document_links(document)
     assert (excinfo.value.status, excinfo.value.slug) == (422, "too-many-links")

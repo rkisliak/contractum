@@ -141,8 +141,9 @@ def test_the_request_accepts_the_caps_exactly() -> None:
     ],
 )
 def test_the_request_refuses_more_than_the_caps_and_unknown_keys(overrides: dict[str, Any]) -> None:
+    body = _body(**overrides)
     with pytest.raises(ValidationError):
-        GlossaryTermMatchesIn.model_validate(_body(**overrides))
+        GlossaryTermMatchesIn.model_validate(body)
 
 
 def _binding(n: int = 1, major: Any = 1) -> dict[str, Any]:
@@ -173,8 +174,9 @@ def test_the_request_accepts_the_binding_caps_exactly() -> None:
     ],
 )
 def test_the_request_refuses_bad_bindings(bindings: list[Any]) -> None:
+    body = _body(bindings=bindings)
     with pytest.raises(ValidationError):
-        GlossaryTermMatchesIn.model_validate(_body(bindings=bindings))
+        GlossaryTermMatchesIn.model_validate(body)
 
 
 def test_duplicate_bindings_are_answered_once_in_order() -> None:

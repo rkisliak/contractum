@@ -139,9 +139,10 @@ def test_build_from_template_strips_a_bom_and_sets_the_new_id() -> None:
 def test_build_from_template_refuses_an_override_that_is_not_utf_8() -> None:
     raw = b"apiVersion: v3.2.0\nkind: DataContract\nid: tpl\n"
 
+    version = template_version(raw)
     with pytest.raises(ProblemError) as exc:
         build_from_template(
-            template_version(raw),  # type: ignore[arg-type]
+            version,  # type: ignore[arg-type]
             odcs_id="urn:dc:new",
             overrides={"name": "bad \ud800 surrogate"},
         )

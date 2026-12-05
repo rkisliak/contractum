@@ -120,8 +120,9 @@ def test_validate_publish_accepts_exactly_a_version_greater_than_every_existing_
 def test_a_declared_version_that_is_not_a_strict_semver_string_is_422(
     bad: object, existing: list[str]
 ) -> None:
+    taken = [parts(text) for text in existing]
     with pytest.raises(ProblemError) as raised:
-        validate_publish(bad, [parts(text) for text in existing])
+        validate_publish(bad, taken)
     assert raised.value.status == 422
     assert raised.value.slug == "invalid-version"
 

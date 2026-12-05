@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from typing import Any
 
@@ -56,9 +56,9 @@ async def create_audit_stream(url: str) -> None:
 
 
 @pytest.fixture
-async def audit_stream(nats_url: str) -> AsyncIterator[str]:
+async def audit_stream(nats_url: str) -> str:
     await create_audit_stream(nats_url)
-    yield nats_url
+    return nats_url
 
 
 async def test_a_removal_published_by_the_relay_becomes_the_card_notice_over_nats(

@@ -143,8 +143,9 @@ async def test_a_host_resolving_to_an_embedded_forbidden_address_is_blocked(
     monkeypatch: pytest.MonkeyPatch, address: str
 ) -> None:
     resolves_to(monkeypatch, PUBLIC, address)
+    config = settings()
     with pytest.raises(InvalidWebhookUrl) as caught:
-        await guard("https://hooks.example.test/x", settings())
+        await guard("https://hooks.example.test/x", config)
     assert caught.value.code == "ssrf-blocked"
 
 
@@ -160,8 +161,9 @@ async def test_a_host_resolving_to_a_non_global_address_is_blocked(
     monkeypatch: pytest.MonkeyPatch, address: str
 ) -> None:
     resolves_to(monkeypatch, address)
+    config = settings()
     with pytest.raises(InvalidWebhookUrl) as caught:
-        await guard("https://hooks.example.test/x", settings())
+        await guard("https://hooks.example.test/x", config)
     assert caught.value.code == "ssrf-blocked"
 
 
@@ -169,8 +171,9 @@ async def test_one_private_address_among_public_ones_blocks_the_host(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     resolves_to(monkeypatch, PUBLIC, "10.0.0.1")
+    config = settings()
     with pytest.raises(InvalidWebhookUrl) as caught:
-        await guard("https://hooks.example.test/x", settings())
+        await guard("https://hooks.example.test/x", config)
     assert caught.value.code == "ssrf-blocked"
 
 
@@ -185,12 +188,14 @@ async def test_a_resolver_error_or_an_empty_answer_is_a_dns_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     resolver_fails(monkeypatch)
+    config = settings()
     with pytest.raises(InvalidWebhookUrl) as failed:
-        await guard("https://hooks.example.test/x", settings())
+        await guard("https://hooks.example.test/x", config)
     assert failed.value.code == "dns-error"
     resolves_to(monkeypatch)
+    config = settings()
     with pytest.raises(InvalidWebhookUrl) as empty:
-        await guard("https://hooks.example.test/x", settings())
+        await guard("https://hooks.example.test/x", config)
     assert empty.value.code == "dns-error"
 
 
@@ -245,8 +250,9 @@ async def test_the_allow_list_does_not_excuse_a_url_that_fails_the_shape_rules(
 )
 def test_a_url_that_fails_the_shape_rules_is_invalid(url: str, code: str) -> None:
     assert len(url) > 2048 or code != "too-long"
+    config = settings()
     with pytest.raises(InvalidWebhookUrl) as caught:
-        webhooks.validate_webhook_url(url, settings())
+        webhooks.validate_webhook_url(url, config)
     assert caught.value.code == code
 
 
@@ -255,23 +261,26 @@ def test_the_exact_length_limit_is_accepted_and_one_more_is_not() -> None:
     ok = prefix + "a" * (webhooks.MAX_URL_LENGTH - len(prefix))
     assert len(ok) == webhooks.MAX_URL_LENGTH
     assert webhooks.validate_webhook_url(ok, settings()).host == "hooks.example.test"
+    config = settings()
     with pytest.raises(InvalidWebhookUrl) as caught:
-        webhooks.validate_webhook_url(ok + "a", settings())
+        webhooks.validate_webhook_url(ok + "a", config)
     assert caught.value.code == "too-long"
 
 
 def test_plain_http_is_accepted_only_when_https_is_not_required() -> None:
     url = "http://hooks.example.test/x"
+    config = settings()
     with pytest.raises(InvalidWebhookUrl):
-        webhooks.validate_webhook_url(url, settings())
+        webhooks.validate_webhook_url(url, config)
     parsed = webhooks.validate_webhook_url(url, settings(webhook_require_https=False))
     assert (parsed.scheme, parsed.host, parsed.port) == ("http", "hooks.example.test", 80)
 
 
 def test_the_guard_error_never_carries_the_url() -> None:
     secret_url = "ftp://hooks.example.test/hooks/token-abc"
+    config = settings()
     with pytest.raises(InvalidWebhookUrl) as caught:
-        webhooks.validate_webhook_url(secret_url, settings())
+        webhooks.validate_webhook_url(secret_url, config)
     assert "token-abc" not in str(caught.value)
     assert "token-abc" not in repr(caught.value)
 
@@ -301,6 +310,7 @@ async def test_a_resolver_that_never_answers_is_a_dns_error(
         return []
 
     monkeypatch.setattr(webhooks, "_resolve", hangs)
+    config = settings(webhook_timeout_s=0.05)
     with pytest.raises(InvalidWebhookUrl) as caught:
-        await guard("https://hooks.example.test/x", settings(webhook_timeout_s=0.05))
+        await guard("https://hooks.example.test/x", config)
     assert caught.value.code == "dns-error"

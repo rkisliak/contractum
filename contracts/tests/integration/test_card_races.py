@@ -176,8 +176,9 @@ async def test_a_move_racing_an_archive_or_an_unsubscribe_is_refused_under_the_l
             lambda card_id: behind(sql, stack, card_id),
         )
         async with unit(stack) as uow:
+            authorizer = AllowAll()
             with pytest.raises(ProblemError) as caught:
-                await move_subscription(uow, AllowAll(), ACTOR, w["card"], w["pin"], "1.1.0")
+                await move_subscription(uow, authorizer, ACTOR, w["card"], w["pin"], "1.1.0")
         assert_slug(caught, status, slug)
         active = sql(
             stack.contracts_db_url,
@@ -192,8 +193,9 @@ async def test_a_card_that_is_gone_is_not_found_under_the_lock(make_stack: MakeS
         w = await pinned_world(stack)
         gone = SimpleNamespace(id=uuid.uuid4())
         async with unit(stack) as uow:
+            authorizer = AllowAll()
             with pytest.raises(ProblemError) as pin_caught:
-                await subscribe(uow, AllowAll(), ACTOR, gone, w["contract"], "1.1.0")  # type: ignore[arg-type]
+                await subscribe(uow, authorizer, ACTOR, gone, w["contract"], "1.1.0")  # type: ignore[arg-type]
         assert_slug(pin_caught, 404, "not-found")
         async with unit(stack) as uow:
             with pytest.raises(ProblemError) as edit_caught:

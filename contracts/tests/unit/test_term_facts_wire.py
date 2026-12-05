@@ -111,8 +111,10 @@ async def test_save_over_the_budget_drops_the_facts() -> None:
 
 async def test_publish_over_the_budget_is_refused_before_the_call() -> None:
     capture = Capture()
+    sender = client(capture)
+    context = ctx(huge_facts())
     with pytest.raises(ProblemError) as exc:
-        await client(capture).run(ctx(huge_facts()), b"{}", "application/json", "publish")
+        await sender.run(context, b"{}", "application/json", "publish")
     assert exc.value.status == 422
     assert exc.value.slug == "glossary-facts-too-large"
     assert capture.payloads == []

@@ -64,8 +64,9 @@ def _factory(conn: _Conn | None) -> Any:
 
 
 async def test_an_unbound_session_factory_is_refused_with_the_owner_named() -> None:
+    factory = _factory(None)
     with pytest.raises(RuntimeError, match="CardNotifier needs a session factory"):
-        await try_session_lock(_factory(None), "k", "CardNotifier")
+        await try_session_lock(factory, "k", "CardNotifier")
 
 
 async def test_the_lock_is_taken_on_an_autocommit_connection_that_stays_open() -> None:
@@ -87,8 +88,9 @@ async def test_a_lock_held_elsewhere_returns_none_and_closes_the_connection() ->
 
 async def test_a_failed_lock_statement_closes_the_connection_and_raises() -> None:
     conn = _Conn(fail=ConnectionError("gone"))
+    factory = _factory(conn)
     with pytest.raises(ConnectionError):
-        await try_session_lock(_factory(conn), "k", "owner")
+        await try_session_lock(factory, "k", "owner")
     assert conn.closed
 
 

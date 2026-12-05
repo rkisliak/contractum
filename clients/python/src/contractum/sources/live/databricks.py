@@ -62,6 +62,7 @@ from contractum.sources.live.spec import SourceSpec
 from contractum.sources.live.sqlbase import (
     CatalogRow,
     ConnectFailure,
+    SqlAdapter,
     SqlSource,
     cast_to_schema,
     stderr_notice,
@@ -100,14 +101,14 @@ _SIGN_IN_WORDS = (
     "credential",
 )
 _WAREHOUSE_PATH = re.compile(r"/sql/1\.0/(?:warehouses|endpoints)/([A-Za-z0-9]+)/?")
-_CLUSTER_PATH = re.compile(r"/sql/protocolv1/o/[0-9]+/([A-Za-z0-9-]+)/?")
+_CLUSTER_PATH = re.compile(r"/sql/protocolv1/o/\d+/([A-Za-z0-9-]+)/?", re.ASCII)
 
 
 class _Cancelled(Exception):
     """The client deadline stopped the running statement."""
 
 
-class DatabricksAdapter:
+class DatabricksAdapter(SqlAdapter):
     """The Databricks SQL side of a ``SqlSource``: connection, catalog statements, the sample."""
 
     label = "Databricks"

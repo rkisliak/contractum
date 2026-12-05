@@ -467,7 +467,6 @@ class SqlSource:
         The ``SourceError`` keeps no link to the driver exception (no cause, no context), so no
         traceback can print the driver's text.
         """
-        failure: SourceError | None = None
         try:
             with quiet_driver_loggers(self._adapter.redactor):
                 yield
@@ -475,7 +474,6 @@ class SqlSource:
             raise
         except Exception as exc:
             failure = self._failure(stage, exc)
-        if failure is not None:
             try:
                 raise failure from None
             finally:
@@ -582,6 +580,30 @@ def _wanted(table: pa.Table, fields: Sequence[pa.Field]) -> pa.Table:
     return table.select([field.name for field in fields]) if fields else table
 
 
+def _collect(
+    batches: Iterator[Batch],
+    chunks: list[pa.Table],
+    max_rows: int,
+    max_bytes: int,
+    deadline: Deadline,
+) -> str | None:
+    """Append batches to ``chunks`` up to a limit and return why the read stopped, None at the
+    end. ``chunks`` keeps what was read when a batch raises."""
+    rows = 0
+    size = 0
+    for batch in batches:
+        piece, stop = _fit(_as_table(batch), max_rows - rows, max_bytes - size, rows)
+        if piece.num_rows:
+            chunks.append(piece)
+            rows += piece.num_rows
+            size += piece.nbytes
+        if stop is None and deadline.expired:
+            stop = "timeout"
+        if stop is not None:
+            return stop
+    return None
+
+
 def bounded_read(
     batches: Callable[[], Iterable[Batch]],
     schema: pa.Schema,
@@ -607,23 +629,12 @@ def bounded_read(
     if deadline is None:
         deadline = Deadline(limits.timeout)
     chunks: list[pa.Table] = []
-    rows = 0
-    size = 0
     stop: str | None = None
     iterator: Iterator[Batch] | None = None
     with deadline.watchdog(cancel):
         try:
             iterator = iter(batches())
-            for batch in iterator:
-                piece, stop = _fit(_as_table(batch), limits.rows - rows, max_bytes - size, rows)
-                if piece.num_rows:
-                    chunks.append(piece)
-                    rows += piece.num_rows
-                    size += piece.nbytes
-                if stop is None and deadline.expired:
-                    stop = "timeout"
-                if stop is not None:
-                    break
+            stop = _collect(iterator, chunks, limits.rows, max_bytes, deadline)
         except Exception:
             if not deadline.fired:
                 _discard(iterator)
@@ -636,6 +647,7 @@ def bounded_read(
         _discard(iterator)
     else:
         _finish(iterator)
+    rows = sum(piece.num_rows for piece in chunks)
     if stop == "timeout" and rows == 0:
         raise SourceError(
             "timeout",

@@ -55,7 +55,13 @@ from contractum.sources.live.credentials import SecretValues, missing_secret_hin
 from contractum.sources.live.limits import CONNECT_TIMEOUT, MAX_TIMEOUT
 from contractum.sources.live.redact import Redactor
 from contractum.sources.live.spec import SourceSpec
-from contractum.sources.live.sqlbase import CatalogRow, ConnectFailure, SqlSource, cast_to_schema
+from contractum.sources.live.sqlbase import (
+    CatalogRow,
+    ConnectFailure,
+    SqlAdapter,
+    SqlSource,
+    cast_to_schema,
+)
 
 DIALECT = "tsql"
 # The query timeout of a new connection, until a read or catalog lookup sets its own.
@@ -152,7 +158,7 @@ class _Cancelled(Exception):
     """The client deadline closed the running read."""
 
 
-class SqlServerAdapter:
+class SqlServerAdapter(SqlAdapter):
     """The SQL Server side of a ``SqlSource``: connection, catalog statements and the sample."""
 
     label = "SQL Server"

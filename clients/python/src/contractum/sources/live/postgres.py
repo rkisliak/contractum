@@ -55,7 +55,12 @@ from contractum.sources.live.credentials import missing_secret_hint, resolve_sec
 from contractum.sources.live.limits import CONNECT_TIMEOUT, MAX_TIMEOUT
 from contractum.sources.live.redact import Redactor
 from contractum.sources.live.spec import SourceSpec
-from contractum.sources.live.sqlbase import CatalogRow, ConnectFailure, SqlSource
+from contractum.sources.live.sqlbase import (
+    CatalogRow,
+    ConnectFailure,
+    SqlAdapter,
+    SqlSource,
+)
 
 if TYPE_CHECKING:
     import psycopg
@@ -152,7 +157,7 @@ _CATALOG_ANY_SCHEMA: LiteralString = (
 _Row = tuple[Any, ...]
 
 
-class PostgresAdapter:
+class PostgresAdapter(SqlAdapter):
     """The PostgreSQL side of a ``SqlSource``: connection, catalog statements and the sample."""
 
     label = "PostgreSQL"

@@ -54,7 +54,13 @@ from contractum.sources.live.credentials import SecretValues, missing_secret_hin
 from contractum.sources.live.limits import CONNECT_TIMEOUT, MAX_TIMEOUT
 from contractum.sources.live.redact import Redactor
 from contractum.sources.live.spec import SourceSpec
-from contractum.sources.live.sqlbase import CatalogRow, ConnectFailure, SqlSource, cast_to_schema
+from contractum.sources.live.sqlbase import (
+    CatalogRow,
+    ConnectFailure,
+    SqlAdapter,
+    SqlSource,
+    cast_to_schema,
+)
 
 DIALECT = "snowflake"
 # Every statement stops after the largest --timeout (server and connector backstop).
@@ -87,12 +93,15 @@ _SIGN_IN_WORDS = (
 )
 _TRUE = frozenset({"true", "y", "yes"})
 
+_SHOW_COLUMNS = "SHOW COLUMNS"
+_NULL_FLAG = "null?"
+
 
 class _Cancelled(Exception):
     """The client deadline stopped the running statement."""
 
 
-class SnowflakeAdapter:
+class SnowflakeAdapter(SqlAdapter):
     """The Snowflake side of a ``SqlSource``: connection, catalog statements and the sample."""
 
     label = "Snowflake"
@@ -231,9 +240,9 @@ class SnowflakeAdapter:
             if self._cancelled:
                 raise
             return self._described(ref, database)
-        _check_limit(rows, "SHOW COLUMNS", f"the column list of {ref.display}")
+        _check_limit(rows, _SHOW_COLUMNS, f"the column list of {ref.display}")
         column, data_type, nullable = (
-            _index(names, key, "SHOW COLUMNS") for key in ("column_name", "data_type", "null?")
+            _index(names, key, _SHOW_COLUMNS) for key in ("column_name", "data_type", _NULL_FLAG)
         )
         return self._schema(
             ref,
@@ -249,10 +258,17 @@ class SnowflakeAdapter:
         database = self.descriptor.database
         wanted = schema if schema is not None else self._spec.schema
         rows, names = self._query("sf.catalog", catalog_text(database, wanted))
-        _check_limit(rows, "SHOW COLUMNS", "the column list")
+        _check_limit(rows, _SHOW_COLUMNS, "the column list")
         at = {
-            key: _index(names, key, "SHOW COLUMNS")
-            for key in ("schema_name", "table_name", "column_name", "data_type", "null?", "comment")
+            key: _index(names, key, _SHOW_COLUMNS)
+            for key in (
+                "schema_name",
+                "table_name",
+                "column_name",
+                "data_type",
+                _NULL_FLAG,
+                "comment",
+            )
         }
         # SHOW COLUMNS has no column position: a stable sort by table keeps each table's order.
         rows = sorted(
@@ -264,7 +280,7 @@ class SnowflakeAdapter:
                 str(row[at["table_name"]]),
                 str(row[at["column_name"]]),
                 typemap.mapping(DIALECT, _type_json(row[at["data_type"]])).native,
-                _flag(row[at["null?"]]),
+                _flag(row[at[_NULL_FLAG]]),
                 _comment(row[at["comment"]]),
             )
             for row in rows
@@ -349,7 +365,7 @@ class SnowflakeAdapter:
         rows, names = self._query("sf.describe", describe_text(database, ref))
         _check_limit(rows, "DESCRIBE TABLE", f"the column list of {ref.display}")
         column, kind, nullable = (
-            _index(names, key, "DESCRIBE TABLE") for key in ("name", "type", "null?")
+            _index(names, key, "DESCRIBE TABLE") for key in ("name", "type", _NULL_FLAG)
         )
         return self._schema(
             ref, [(row[column], str(row[kind]), _flag(row[nullable])) for row in rows]

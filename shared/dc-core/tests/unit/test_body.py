@@ -35,16 +35,18 @@ def _request(spy: _Spy, content_length: str | None) -> Request:
 
 async def test_a_declared_length_above_the_cap_is_413_before_reading() -> None:
     spy = _Spy([b"x" * 11])
+    request = _request(spy, "11")
     with pytest.raises(ProblemError) as caught:
-        await read_body_capped(_request(spy, "11"), 10)
+        await read_body_capped(request, 10)
     assert (caught.value.status, caught.value.slug) == (413, "payload-too-large")
     assert spy.reads == 0
 
 
 async def test_a_streamed_body_one_byte_over_the_cap_is_413() -> None:
     spy = _Spy([b"x" * 6, b"x" * 5])
+    request = _request(spy, None)
     with pytest.raises(ProblemError) as caught:
-        await read_body_capped(_request(spy, None), 10)
+        await read_body_capped(request, 10)
     assert caught.value.status == 413
 
 
@@ -55,19 +57,22 @@ async def test_a_body_exactly_at_the_cap_is_returned_whole() -> None:
 
 async def test_a_non_numeric_content_length_falls_through_to_the_streaming_cap() -> None:
     spy = _Spy([b"x" * 11])
+    request = _request(spy, "abc")
     with pytest.raises(ProblemError) as caught:
-        await read_body_capped(_request(spy, "abc"), 10)
+        await read_body_capped(request, 10)
     assert caught.value.status == 413
     assert spy.reads >= 1
 
 
 async def test_the_default_detail_names_the_limit() -> None:
+    request = _request(_Spy([]), "99")
     with pytest.raises(ProblemError) as caught:
-        await read_body_capped(_request(_Spy([]), "99"), 10)
+        await read_body_capped(request, 10)
     assert caught.value.detail == "The document exceeds the 10-byte limit."
 
 
 async def test_a_custom_detail_replaces_the_default() -> None:
+    request = _request(_Spy([]), "99")
     with pytest.raises(ProblemError) as caught:
-        await read_body_capped(_request(_Spy([]), "99"), 10, detail="Rule set too large.")
+        await read_body_capped(request, 10, detail="Rule set too large.")
     assert caught.value.detail == "Rule set too large."

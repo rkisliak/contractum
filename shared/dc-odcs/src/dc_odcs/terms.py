@@ -388,6 +388,16 @@ def iter_properties(document: Any) -> Iterator[tuple[str, dict[str, Any]]]:
         yield pointer, prop
 
 
+def _definition_urls(prop: Mapping[str, Any]) -> Iterator[tuple[int, str]]:
+    """``(index, url)`` of every ``authoritativeDefinitions`` entry with a string url."""
+    definitions = prop.get("authoritativeDefinitions")
+    if not isinstance(definitions, list):
+        return
+    for index, entry in enumerate(definitions):
+        if isinstance(entry, dict) and isinstance(entry.get("url"), str):
+            yield index, entry["url"]
+
+
 def extract_term_bindings(
     document: Any, *, max_bindings: int = MAX_TERM_BINDINGS
 ) -> list[TermBinding]:
@@ -400,15 +410,7 @@ def extract_term_bindings(
     """
     bindings: list[TermBinding] = []
     for pointer, prop in iter_properties(document):
-        definitions = prop.get("authoritativeDefinitions")
-        if not isinstance(definitions, list):
-            continue
-        for index, entry in enumerate(definitions):
-            if not isinstance(entry, dict):
-                continue
-            url = entry.get("url")
-            if not isinstance(url, str):
-                continue
+        for index, url in _definition_urls(prop):
             parsed = parse_term_binding_url(url)
             if parsed is None:
                 continue

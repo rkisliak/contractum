@@ -325,11 +325,12 @@ def _fixture_bindings(fixture: Fixture, changes_for: ChangesFor | None) -> tuple
         return [], True
 
 
-def _plan(
-    content: RuleSetContent, limits: Limits, changes_for: ChangesFor | None = None
-) -> list[tuple[int, CheckUnit]]:
-    """(rule position, unit) pairs in draft order; unit ids are the list positions."""
-    pending: list[tuple[int, str, Literal["pass", "fail"] | None, int | None]] = []
+_PendingUnit = tuple[int, str, Literal["pass", "fail"] | None, int | None]
+
+
+def _pending_units(content: RuleSetContent, limits: Limits) -> list[_PendingUnit]:
+    """(rule position, unit kind, fixture kind, fixture index) of every unit worth running."""
+    pending: list[_PendingUnit] = []
     for position, rule in enumerate(content.rules):
         if _has_size_problem(rule, limits):
             continue
@@ -345,6 +346,30 @@ def _plan(
                 if _fixture_bytes(fixture) <= limits.max_fixture_bytes:
                     pending.append((position, "fixture", kind, index))
         pending.append((position, "probe", None, None))
+    return pending
+
+
+def _cel2_bindings(
+    rule: RuleDef,
+    fixture_kind: Literal["pass", "fail"],
+    fixture_index: int,
+    changes_for: ChangesFor | None,
+) -> dict[str, Any]:
+    source = (rule.fixtures.pass_ if fixture_kind == "pass" else rule.fixtures.fail)[fixture_index]
+    changes, unavailable = _fixture_bindings(source, changes_for)
+    return {
+        "previous": source.previous,
+        "changes": changes,
+        "refs": source.refs if source.refs is not None else EMPTY_REFS,
+        "changes_unavailable": unavailable,
+    }
+
+
+def _plan(
+    content: RuleSetContent, limits: Limits, changes_for: ChangesFor | None = None
+) -> list[tuple[int, CheckUnit]]:
+    """(rule position, unit) pairs in draft order; unit ids are the list positions."""
+    pending = _pending_units(content, limits)
     plan: list[tuple[int, CheckUnit]] = []
     for unit_id, (position, kind_name, fixture_kind, fixture_index) in enumerate(pending):
         rule = content.rules[position]
@@ -353,21 +378,14 @@ def _plan(
             assert fixture_kind is not None and fixture_index is not None  # noqa: S101
             unit_rule = _fixture_unit_rule(rule, fixture_kind, fixture_index)
             if content.dsl_version == "cel-2":
-                source = (rule.fixtures.pass_ if fixture_kind == "pass" else rule.fixtures.fail)[
-                    fixture_index
-                ]
-                changes, unavailable = _fixture_bindings(source, changes_for)
-                bindings = {
-                    "previous": source.previous,
-                    "changes": changes,
-                    "refs": source.refs if source.refs is not None else EMPTY_REFS,
-                    "changes_unavailable": unavailable,
-                }
+                bindings = _cel2_bindings(rule, fixture_kind, fixture_index, changes_for)
         else:
             unit_rule = _stripped(rule)
-        unit_kind: Literal["compile", "fixture", "probe"] = (
-            "fixture" if kind_name == "fixture" else "probe" if kind_name == "probe" else "compile"
-        )
+        unit_kind: Literal["compile", "fixture", "probe"] = "compile"
+        if kind_name == "fixture":
+            unit_kind = "fixture"
+        elif kind_name == "probe":
+            unit_kind = "probe"
         plan.append(
             (
                 position,
@@ -493,6 +511,58 @@ def _unanswered(rule: RuleDef, unit: CheckUnit) -> CheckProblem:
     )
 
 
+def _compile_problem(rule: RuleDef, result: UnitResult) -> CheckProblem | None:
+    if result.outcome == "invalid":
+        return CheckProblem(
+            rule_key=rule.key,
+            code=result.problem_code or "compile_error",
+            detail=(result.detail or "")[:_DETAIL_CHARS] or None,
+        )
+    if result.outcome == "error":
+        return CheckProblem(
+            rule_key=rule.key,
+            code="compile_error",
+            detail="the check did not finish",
+            error_code=_error_code_of(result),
+        )
+    return None
+
+
+def _fixture_problem(rule: RuleDef, unit: CheckUnit, result: UnitResult) -> CheckProblem | None:
+    if result.problem_code == "fixture_changes_unavailable":
+        return CheckProblem(
+            rule_key=rule.key,
+            code="fixture_changes_unavailable",
+            detail="the fixture has a previous document but its changes could not be derived",
+            fixture_kind=unit.fixture_kind,
+            fixture_index=unit.fixture_index,
+        )
+    expected = "pass" if unit.fixture_kind == "pass" else "fail"
+    if result.outcome == expected:
+        return None
+    return CheckProblem(
+        rule_key=rule.key,
+        code="fixture_misbehaved",
+        detail=f"the {unit.fixture_kind} fixture evaluated to {result.outcome}",
+        fixture_kind=unit.fixture_kind,
+        fixture_index=unit.fixture_index,
+        error_code=_error_code_of(result),
+    )
+
+
+def _probe_problem(rule: RuleDef, result: UnitResult) -> CheckProblem | None:
+    code = _error_code_of(result) if result.outcome == "error" else None
+    if code is None or code not in SCALE_ERROR_CODES:
+        return None
+    return CheckProblem(
+        rule_key=rule.key,
+        code="scale_probe_failed",
+        detail=f"the rule errored with {code} on {PROBE_TABLES} tables of "
+        f"{PROBE_COLUMNS} properties",
+        error_code=code,
+    )
+
+
 def _unit_problem(
     rule: RuleDef,
     unit: CheckUnit,
@@ -501,54 +571,15 @@ def _unit_problem(
     rule_position: int,
 ) -> CheckProblem | None:
     if unit.kind == "compile":
-        if result.outcome == "invalid":
+        problem = _compile_problem(rule, result)
+        if problem is not None:
             compile_failed.add(rule_position)
-            return CheckProblem(
-                rule_key=rule.key,
-                code=result.problem_code or "compile_error",
-                detail=(result.detail or "")[:_DETAIL_CHARS] or None,
-            )
-        if result.outcome == "error":
-            compile_failed.add(rule_position)
-            return CheckProblem(
-                rule_key=rule.key,
-                code="compile_error",
-                detail="the check did not finish",
-                error_code=_error_code_of(result),
-            )
-        return None
+        return problem
     unavailable = result.problem_code == "fixture_changes_unavailable"
     if rule_position in compile_failed or (result.outcome == "invalid" and not unavailable):
         # The compile problem already says everything; a fixture of a rule that does not
         # compile has no behaviour to judge.
         return None
     if unit.kind == "fixture":
-        if result.problem_code == "fixture_changes_unavailable":
-            return CheckProblem(
-                rule_key=rule.key,
-                code="fixture_changes_unavailable",
-                detail="the fixture has a previous document but its changes could not be derived",
-                fixture_kind=unit.fixture_kind,
-                fixture_index=unit.fixture_index,
-            )
-        expected = "pass" if unit.fixture_kind == "pass" else "fail"
-        if result.outcome == expected:
-            return None
-        return CheckProblem(
-            rule_key=rule.key,
-            code="fixture_misbehaved",
-            detail=f"the {unit.fixture_kind} fixture evaluated to {result.outcome}",
-            fixture_kind=unit.fixture_kind,
-            fixture_index=unit.fixture_index,
-            error_code=_error_code_of(result),
-        )
-    code = _error_code_of(result) if result.outcome == "error" else None
-    if code is not None and code in SCALE_ERROR_CODES:
-        return CheckProblem(
-            rule_key=rule.key,
-            code="scale_probe_failed",
-            detail=f"the rule errored with {code} on {PROBE_TABLES} tables of "
-            f"{PROBE_COLUMNS} properties",
-            error_code=code,
-        )
-    return None
+        return _fixture_problem(rule, unit, result)
+    return _probe_problem(rule, result)

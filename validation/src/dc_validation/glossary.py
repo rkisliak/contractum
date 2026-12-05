@@ -27,7 +27,13 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any, Final
 
-from dc_odcs import column_match_keys, extract_term_bindings, is_opted_out, iter_properties
+from dc_odcs import (
+    TermBinding,
+    column_match_keys,
+    extract_term_bindings,
+    is_opted_out,
+    iter_properties,
+)
 from dc_odcs.pointer import string_at
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -129,6 +135,69 @@ def _proposed_block_at(policy: EffectiveGlossaryPolicy) -> datetime | None:
     return min(dates) if dates else None
 
 
+def _unbound_finding(
+    pointer: str,
+    prop: Mapping[str, Any],
+    since: datetime | None,
+    policy: EffectiveGlossaryPolicy,
+    now: datetime,
+) -> ValidationFindingOut | None:
+    """The finding of one column with no binding: opted out, required, or suggested."""
+    if is_opted_out(prop):
+        return native_finding(
+            BINDING_OPTOUT,
+            OPTOUT_MESSAGE,
+            pointer,
+            json_path(pointer),
+            severity="info",
+            mode="warn",
+            blocking=False,
+        )
+    required = _required(pointer, since, policy, now)
+    if required is not None or since is None:
+        return required
+    return native_finding(
+        BINDING_SUGGESTED,
+        SUGGESTED_MESSAGE,
+        pointer,
+        json_path(pointer),
+        severity="warning",
+        mode="warn",
+        blocking=False,
+    )
+
+
+def _proposed_findings(
+    document: Any,
+    bindings: Sequence[TermBinding],
+    refs_terms: Mapping[str, Any],
+    policy: EffectiveGlossaryPolicy,
+    now: datetime,
+) -> list[ValidationFindingOut]:
+    """One finding per binding to a term that is still only proposed, once the policy asks."""
+    block_at = _proposed_block_at(policy)
+    if block_at is None:
+        return []
+    blocking = block_at <= now
+    findings: list[ValidationFindingOut] = []
+    for binding in bindings:
+        raw = string_at(document, binding.pointer)
+        fact = refs_terms.get(raw) if raw is not None else None
+        if isinstance(fact, Mapping) and fact.get("state") == "proposed":
+            findings.append(
+                native_finding(
+                    BINDING_PROPOSED,
+                    PROPOSED_MESSAGE,
+                    binding.pointer,
+                    json_path(binding.pointer),
+                    mode="enforce" if blocking else "warn",
+                    enforce_at=block_at,
+                    blocking=blocking,
+                )
+            )
+    return findings
+
+
 def glossary_findings(
     document: Any,
     refs_terms: Mapping[str, Any],
@@ -150,54 +219,12 @@ def glossary_findings(
         name = prop.get("name")
         if pointer in bound or not isinstance(name, str) or not name:
             continue
-        if is_opted_out(prop):
-            findings.append(
-                native_finding(
-                    BINDING_OPTOUT,
-                    OPTOUT_MESSAGE,
-                    pointer,
-                    json_path(pointer),
-                    severity="info",
-                    mode="warn",
-                    blocking=False,
-                )
-            )
-            continue
         key = keys.get(pointer)
         since = term_keys.get(key) if key is not None else None
-        required = _required(pointer, since, policy, now)
-        if required is not None:
-            findings.append(required)
-        elif since is not None:
-            findings.append(
-                native_finding(
-                    BINDING_SUGGESTED,
-                    SUGGESTED_MESSAGE,
-                    pointer,
-                    json_path(pointer),
-                    severity="warning",
-                    mode="warn",
-                    blocking=False,
-                )
-            )
-    block_at = _proposed_block_at(policy)
-    if block_at is not None:
-        blocking = block_at <= now
-        for binding in bindings:
-            raw = string_at(document, binding.pointer)
-            fact = refs_terms.get(raw) if raw is not None else None
-            if isinstance(fact, Mapping) and fact.get("state") == "proposed":
-                findings.append(
-                    native_finding(
-                        BINDING_PROPOSED,
-                        PROPOSED_MESSAGE,
-                        binding.pointer,
-                        json_path(binding.pointer),
-                        mode="enforce" if blocking else "warn",
-                        enforce_at=block_at,
-                        blocking=blocking,
-                    )
-                )
+        found = _unbound_finding(pointer, prop, since, policy, now)
+        if found is not None:
+            findings.append(found)
+    findings.extend(_proposed_findings(document, bindings, refs_terms, policy, now))
     return findings
 
 

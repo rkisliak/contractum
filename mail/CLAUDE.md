@@ -96,7 +96,7 @@ identity over HTTP through `dc_auth.remote`. The `dc_*` libraries never import s
   helm, saved or default setup) and `EffectiveMailConfig`. `src/dc_mail/keyring.py`:
   `PrivateKeyRing` (`keys`, `kids`, `refresh`). `src/dc_mail/status_client.py`: `StatusReporter`.
   `src/dc_mail/guards.py`: `resolve_destination`. `smtp.py` also holds `PinnedSMTP` and
-  `PinnedSMTP_SSL`; `Transports` carries the `settings` the guards read.
+  `PinnedSmtpSsl`; `Transports` carries the `settings` the guards read.
 - `src/dc_mail/main.py` also holds `resolve_sender` and `settings_client_hook`. Mail's About reports
   `setting_defaults` computed on every request: `notifications.sender.address` (`DC_SMTP_FROM`) and
   `mail` with `mode`, sorted `allowed_hosts` (or null) and `allowed_ports`, the sorted `key_ids` of the

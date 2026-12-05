@@ -73,14 +73,16 @@ async def test_one_denied_answer_refuses_the_whole_host() -> None:
 
 
 async def test_a_name_that_does_not_resolve_is_a_connection_failure() -> None:
+    resolver = StubResolver(socket.gaierror(-2, "no such host"))
     with pytest.raises(DeliveryFailed) as caught:
-        await _resolve("relay.example.com", StubResolver(socket.gaierror(-2, "no such host")))
+        await _resolve("relay.example.com", resolver)
     assert caught.value.code == "connection-failed"
 
 
 async def test_an_empty_answer_is_a_connection_failure() -> None:
+    resolver = StubResolver([])
     with pytest.raises(DeliveryFailed) as caught:
-        await _resolve("relay.example.com", StubResolver([]))
+        await _resolve("relay.example.com", resolver)
     assert caught.value.code == "connection-failed"
 
 

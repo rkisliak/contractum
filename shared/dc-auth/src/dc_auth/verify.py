@@ -35,6 +35,18 @@ def unauthenticated() -> ProblemError:
     )
 
 
+def _algorithm_and_kid(token: str) -> tuple[str, str]:
+    """The ``alg`` and ``kid`` header values a JWT must carry before any key is looked up."""
+    header = jwt.get_unverified_header(token)
+    alg = header.get("alg")
+    if not isinstance(alg, str):
+        raise ValueError("algorithm not allowed")
+    kid = header.get("kid")
+    if not isinstance(kid, str) or not kid:
+        raise ValueError("kid missing")
+    return alg, kid
+
+
 class TokenVerifier:
     def __init__(
         self,
@@ -77,21 +89,18 @@ class TokenVerifier:
             _log.info("token_rejected", reason=type(exc).__name__)
             raise unauthenticated() from exc
 
+    async def _resolve_opaque(self, token: str) -> Principal:
+        # No JWT starts with "dcp_" (JWTs start "eyJ"): never parse an opaque token as one.
+        if self._opaque is None:
+            raise ValueError("opaque tokens not supported")
+        return await self._opaque.resolve(token)
+
     async def _verify(self, token: str) -> Principal:
         if not token or len(token) > _MAX_TOKEN_BYTES:
             raise ValueError("token size")
         if token.startswith(DCP_PREFIX):
-            # No JWT starts with "dcp_" (JWTs start "eyJ"): never parse an opaque token as one.
-            if self._opaque is None:
-                raise ValueError("opaque tokens not supported")
-            return await self._opaque.resolve(token)
-        header = jwt.get_unverified_header(token)
-        alg = header.get("alg")
-        if not isinstance(alg, str):
-            raise ValueError("algorithm not allowed")
-        kid = header.get("kid")
-        if not isinstance(kid, str) or not kid:
-            raise ValueError("kid missing")
+            return await self._resolve_opaque(token)
+        alg, kid = _algorithm_and_kid(token)
         candidates = self._registry.for_algorithm(alg)
         if not candidates:
             raise ValueError("algorithm not allowed")
@@ -124,9 +133,8 @@ class TokenVerifier:
                 continue
             # Issuers are unique, so the first verified token is the only possible owner: a
             # mapper failure is a rejection, never a reason to try another issuer.
-            if cfg.kind == "entra":
-                return _entra_principal(cfg, claims)
-            return _principal_from_claims(cfg, claims)
+            mapper = _entra_principal if cfg.kind == "entra" else _principal_from_claims
+            return mapper(cfg, claims)
         if unavailable is not None:
             # The token may belong to the issuer that is down: fail closed with a retryable 503.
             raise unavailable

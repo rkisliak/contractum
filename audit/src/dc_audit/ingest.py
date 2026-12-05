@@ -90,6 +90,21 @@ def _refuse_content(envelope: AuditEnvelope) -> None:
         raise SubjectMismatchError("access and denial events must have null before and after")
 
 
+def _subject_prefix(subject: str, envelope: AuditEnvelope) -> str:
+    """The subject's first token, once the whole subject is the one this envelope belongs on."""
+    prefix = subject.split(".", 1)[0]
+    if prefix in SUBJECT_PREFIXES:
+        expected = subject_for(
+            envelope.service,
+            envelope.aggregate_type,
+            envelope.action,
+            prefix="access" if prefix == "access" else "audit",
+        )
+        if subject == expected:
+            return prefix
+    raise SubjectMismatchError("envelope does not match the subject it was published on")
+
+
 def category_for(subject: str | None, envelope: AuditEnvelope) -> Category:
     """The category this envelope must be stored with; raises ``SubjectMismatchError``.
 
@@ -98,17 +113,7 @@ def category_for(subject: str | None, envelope: AuditEnvelope) -> Category:
     write as another service. Without one (direct calls), the prefix follows the claimed category.
     """
     if subject is not None:
-        prefix = subject.split(".", 1)[0]
-        if prefix not in SUBJECT_PREFIXES:
-            raise SubjectMismatchError("envelope does not match the subject it was published on")
-        expected = subject_for(
-            envelope.service,
-            envelope.aggregate_type,
-            envelope.action,
-            prefix="access" if prefix == "access" else "audit",
-        )
-        if subject != expected:
-            raise SubjectMismatchError("envelope does not match the subject it was published on")
+        prefix = _subject_prefix(subject, envelope)
     else:
         prefix = "access" if envelope.category == "access" else "audit"
     if prefix == "access":

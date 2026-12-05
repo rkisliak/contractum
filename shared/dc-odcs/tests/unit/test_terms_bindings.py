@@ -191,15 +191,17 @@ def test_1000_bindings_return_and_binding_1001_raises() -> None:
     ]
     assert len(extract_term_bindings(doc(*columns))) == MAX_TERM_BINDINGS
     columns.append({"name": "extra", "authoritativeDefinitions": [link(url(major=5000))]})
+    document = doc(*columns)
     with pytest.raises(TooManyLinks) as excinfo:
-        extract_term_bindings(doc(*columns))
+        extract_term_bindings(document)
     assert (excinfo.value.kind, excinfo.value.limit) == ("term", MAX_TERM_BINDINGS)
 
 
 def test_a_repeated_binding_counts_toward_the_cap() -> None:
     column = {"name": "a", "authoritativeDefinitions": [link(url()), link(url())]}
+    document = doc(column)
     with pytest.raises(TooManyLinks):
-        extract_term_bindings(doc(column), max_bindings=1)
+        extract_term_bindings(document, max_bindings=1)
 
 
 def test_a_deeply_nested_document_does_not_recurse() -> None:

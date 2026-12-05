@@ -79,7 +79,7 @@ _WRAP_TAIL = "\n))"  # the newline ends a trailing line comment of the author's 
 # A string literal (optionally raw), so a name inside one is not counted, and a job-wide binding
 # named as a bare identifier. Only a cost heuristic: a wrong answer changes speed, never a result.
 _STRING_LITERAL = re.compile(r"""[rR]?"(?:[^"\\\n]|\\.)*"|[rR]?'(?:[^'\\\n]|\\.)*'""")
-_JOB_BINDING = re.compile(r"(?<![A-Za-z0-9_.])(?:contract|previous|changes|refs)(?![A-Za-z0-9_])")
+_JOB_BINDING = re.compile(r"(?<![\w.])(?:contract|previous|changes|refs)(?!\w)", re.ASCII)
 
 
 def _reads_job_binding(source: str) -> bool:

@@ -63,8 +63,10 @@ def test_items_decode_to_their_raw_bytes() -> None:
 
 def test_a_bad_base64_value_is_a_422_naming_its_position_without_echoing_it() -> None:
     good = base64.b64encode(b"{}").decode()
+    items = [item_in(good), item_in("not*base64!")]
+    caps = settings()
     with pytest.raises(ProblemError) as caught:
-        decode_items([item_in(good), item_in("not*base64!")], settings())
+        decode_items(items, caps)
     problem = caught.value
     assert (problem.status, problem.slug) == (422, "validation-error")
     assert problem.extensions["errors"] == [
@@ -79,8 +81,10 @@ class DownAuthorizer:
 
 
 async def test_an_authorizer_outage_is_a_503_never_an_unchecked_folder() -> None:
+    down_authorizer = DownAuthorizer()
+    caller = principal()
     with pytest.raises(ProblemError) as caught:
-        await folder_facts(DownAuthorizer(), principal(), "ruleset:dry-run", [FOLDER], FOLDER)
+        await folder_facts(down_authorizer, caller, "ruleset:dry-run", [FOLDER], FOLDER)
     assert (caught.value.status, caught.value.slug) == (503, "service-unavailable")
 
 
@@ -145,6 +149,8 @@ class NoRowSession:
 
 
 async def test_a_rule_set_gone_after_the_policy_check_is_the_uniform_404() -> None:
+    session = NoRowSession()
+    random_id = uuid.uuid4()
     with pytest.raises(ProblemError) as caught:
-        await _load_dry_run_version(NoRowSession(), uuid.uuid4(), "draft")  # type: ignore[arg-type]
+        await _load_dry_run_version(session, random_id, "draft")  # type: ignore[arg-type]
     assert (caught.value.status, caught.value.slug) == (404, "not-found")

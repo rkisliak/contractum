@@ -57,7 +57,7 @@ async def resolve_destination(
     lookup = (resolver or _system_resolver)(host, port)
     try:
         answers = await asyncio.wait_for(lookup, timeout_s) if timeout_s else await lookup
-    except OSError, TimeoutError:
+    except OSError:
         raise DeliveryFailed("connection-failed") from None
     addresses = list(dict.fromkeys(str(answer[4][0]) for answer in answers))
     if not addresses or any(denied_address(address) for address in addresses):

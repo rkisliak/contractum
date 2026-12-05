@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import socket
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 from typing import Any
@@ -194,8 +194,11 @@ def test_an_envelope_served_next_to_a_changed_destination_does_not_open(
 ) -> None:
     config = _stored(mail_key)
     config["smtp"] = {**STORED_SMTP, **change}
+    settings = _settings()
+    fetched = _fetched(config)
+    ring = PrivateKeyRing(key_dir)
     with pytest.raises(EffectiveConfigError) as caught:
-        resolve_effective(_settings(), _fetched(config), PrivateKeyRing(key_dir))
+        resolve_effective(settings, fetched, ring)
     assert caught.value.code == "secret-unreadable"
     assert PASSWORD not in repr(caught.value)
 
@@ -204,8 +207,10 @@ def test_an_empty_ring_cannot_open_a_stored_setup_but_serves_the_default(
     tmp_path: Path, mail_key: rsa.RSAPrivateKey
 ) -> None:
     ring = PrivateKeyRing(tmp_path)
+    settings = _settings()
+    fetched = _fetched(_stored(mail_key))
     with pytest.raises(EffectiveConfigError) as caught:
-        resolve_effective(_settings(), _fetched(_stored(mail_key)), ring)
+        resolve_effective(settings, fetched, ring)
     assert caught.value.code == "secret-unreadable"
     default = resolve_effective(_settings(), _fetched({"revision": 0, "provider": None}), ring)
     assert default.source == "default"
@@ -218,8 +223,10 @@ def test_a_stored_provider_without_its_secret_or_target_is_incomplete(
     no_secret = {**_stored(mail_key), "secret": None}
     no_target = {**_stored(mail_key), "smtp": None}
     for config in (no_secret, no_target):
+        settings = _settings()
+        fetched = _fetched(config)
         with pytest.raises(EffectiveConfigError) as caught:
-            resolve_effective(_settings(), _fetched(config), ring)
+            resolve_effective(settings, fetched, ring)
         assert caught.value.code == "incomplete"
 
 
@@ -241,8 +248,11 @@ def test_a_stored_graph_setup_opens_its_client_secret(
     assert effective.connection is None
     assert effective.secret == "graph-secret"
     no_graph = {**config, "graph": None}
+    settings = _settings()
+    fetched = _fetched(no_graph)
+    ring = PrivateKeyRing(key_dir)
     with pytest.raises(EffectiveConfigError):
-        resolve_effective(_settings(), _fetched(no_graph), PrivateKeyRing(key_dir))
+        resolve_effective(settings, fetched, ring)
 
 
 # --- the config client -------------------------------------------------------------------------
@@ -288,8 +298,9 @@ async def test_the_client_has_no_answer_to_reuse_at_first() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("down", request=request)
 
+    client = _client_for(handler)
     with pytest.raises(ConfigUnavailable):
-        await _client_for(handler).get("tok")
+        await client.get("tok")
 
 
 @pytest.mark.parametrize("status", [401, 403, 409, 404])
@@ -377,7 +388,7 @@ class _FakeSmtp:
 
 
 @pytest.fixture
-def smtp_calls(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[tuple[str, ...]]]:
+def smtp_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
     calls: list[tuple[str, ...]] = []
     _FakeSmtp.calls = calls
     monkeypatch.setattr("smtplib.SMTP", lambda host, port, **kw: _FakeSmtp("SMTP", host, port))
@@ -399,9 +410,9 @@ def smtp_calls(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[tuple[str, ...]
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (RELAY_ADDRESS, port))]
 
     monkeypatch.setattr("dc_mail.smtp.PinnedSMTP", _pinned("SMTP"))
-    monkeypatch.setattr("dc_mail.smtp.PinnedSMTP_SSL", _pinned("SMTP_SSL"))
+    monkeypatch.setattr("dc_mail.smtp.PinnedSmtpSsl", _pinned("SMTP_SSL"))
     monkeypatch.setattr("dc_mail.guards._system_resolver", _dns)
-    yield calls
+    return calls
 
 
 def _app(fake_issuer: FakeIssuer, identity: httpx.AsyncClient, key_dir: Path) -> Any:

@@ -38,12 +38,8 @@ def parse_bearer(request: Request) -> str:
     return token
 
 
-async def bearer_token(request: Request) -> str:
-    return parse_bearer(request)
-
-
 async def authenticate(request: Request) -> Principal:
-    token = await bearer_token(request)
+    token = parse_bearer(request)
     principal: Principal = await request.app.state.verifier.verify(token)
     request.state.principal = principal
     structlog.contextvars.bind_contextvars(principal_id=principal.id)

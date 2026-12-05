@@ -206,14 +206,17 @@ def test_pre_release_without_any_tag_is_the_first_candidate_of_1_0_0() -> None:
 
 
 def test_pre_release_stops_when_nothing_releasable_landed() -> None:
+    released = {ver("1.2.0"): "s" * 40}
+    new_commits = [commit("docs: a")]
     with pytest.raises(nv.ReleaseStopError, match=r"nothing to release.*since v1\.2\.0"):
-        nv.plan_pre_release({ver("1.2.0"): "s" * 40}, "h" * 40, [commit("docs: a")])
+        nv.plan_pre_release(released, "h" * 40, new_commits)
 
 
 def test_pre_release_stops_when_the_head_already_is_that_candidate() -> None:
     tags = {ver("1.2.0"): "s" * 40, ver("1.2.1-rc.1"): "h" * 40}
+    new_commits = [commit("fix: a")]
     with pytest.raises(nv.ReleaseStopError, match=r"already the release candidate v1\.2\.1-rc\.1"):
-        nv.plan_pre_release(tags, "h" * 40, [commit("fix: a")])
+        nv.plan_pre_release(tags, "h" * 40, new_commits)
 
 
 def test_promote_releases_the_commit_of_the_newest_candidate() -> None:
@@ -232,8 +235,9 @@ def test_promote_releases_the_commit_of_the_newest_candidate() -> None:
 
 
 def test_promote_stops_without_a_candidate() -> None:
+    released = {ver("1.2.0"): "s" * 40}
     with pytest.raises(nv.ReleaseStopError, match="no release candidate"):
-        nv.plan_promote({ver("1.2.0"): "s" * 40})
+        nv.plan_promote(released)
 
 
 def test_promote_stops_when_the_newest_candidate_was_already_promoted() -> None:

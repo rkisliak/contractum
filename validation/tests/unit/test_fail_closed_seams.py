@@ -70,16 +70,19 @@ async def test_a_check_the_sandbox_cannot_run_is_503_never_a_pass(
     error: Exception, retry_after: dict[str, str] | None
 ) -> None:
     content = RuleSetContent.model_validate({"rules": [RULE]})
+    failing_sandbox = FailingSandbox(error)
+    limits = Limits()
     with pytest.raises(ProblemError) as caught:
-        await run_check(FailingSandbox(error), content, Limits())  # type: ignore[arg-type]
+        await run_check(failing_sandbox, content, limits)  # type: ignore[arg-type]
     assert_problem(caught, 503, "validation-unavailable")
     assert caught.value.headers == retry_after
 
 
 async def test_an_evaluation_the_sandbox_cannot_start_is_503_without_retry_after() -> None:
     units = [EvalUnit(id=0, rule=RuleDef.model_validate(RULE))]
+    failing_sandbox = FailingSandbox(SandboxUnavailable("no worker"))
     with pytest.raises(ProblemError) as caught:
-        await _evaluate(FailingSandbox(SandboxUnavailable("no worker")), units, {}, {})  # type: ignore[arg-type]
+        await _evaluate(failing_sandbox, units, {}, {})  # type: ignore[arg-type]
     assert_problem(caught, 503, "validation-unavailable")
     assert caught.value.headers is None
 
@@ -103,8 +106,9 @@ def resolved(dsl_version: str) -> ResolvedRuleSet:
 
 def test_a_stored_dsl_this_engine_does_not_know_is_refused_not_evaluated() -> None:
     _require_known_dsl(resolved("cel-2"))  # a known DSL passes silently
+    unknown_dsl = resolved("cel-99")
     with pytest.raises(ProblemError) as caught:
-        _require_known_dsl(resolved("cel-99"))
+        _require_known_dsl(unknown_dsl)
     assert_problem(caught, 503, "validation-unavailable")
 
 

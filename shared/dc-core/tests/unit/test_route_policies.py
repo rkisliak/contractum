@@ -66,8 +66,9 @@ def test_policy_router_refuses_route_without_policy() -> None:
 
 def test_policy_router_refuses_decorated_route_without_policy() -> None:
     router = PolicyRouter()
+    get = router.get("/api/v1/probe/bad")
     with pytest.raises(RuntimeError, match="PolicyRouter refused"):
-        router.get("/api/v1/probe/bad")(unguarded)
+        get(unguarded)
 
 
 def test_policy_router_refuses_empty_dependency_list() -> None:
@@ -184,8 +185,9 @@ def test_walker_rejects_unknown_permission_naming_method_path_and_permission() -
         methods=["POST"],
         dependencies=[guard("widget:frobnicate")],
     )
+    known = frozenset({"widget:read"})
     with pytest.raises(AssertionError) as info:
-        _walk(app, known_permissions=frozenset({"widget:read"}))
+        _walk(app, known_permissions=known)
     assert "[POST] /api/v1/probe/widgets declares unknown permission 'widget:frobnicate'" in str(
         info.value
     )
@@ -263,8 +265,9 @@ def test_unresolvable_annotations_fall_back_to_the_plain_signature() -> None:
 
 def test_a_dependency_without_a_signature_carries_no_policy() -> None:
     router = PolicyRouter()
+    dependencies = [Depends(min)]
     with pytest.raises(RuntimeError, match="PolicyRouter refused"):
-        router.add_api_route("/api/v1/probe/builtin", unguarded, dependencies=[Depends(min)])
+        router.add_api_route("/api/v1/probe/builtin", unguarded, dependencies=dependencies)
 
 
 def test_the_walker_looks_past_a_dependency_without_policy() -> None:

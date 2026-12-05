@@ -12,7 +12,6 @@ already passed; that is accepted and documented (research Pitfall 15).
 from __future__ import annotations
 
 import base64
-import binascii
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -93,7 +92,7 @@ def decode_cursor(raw: str) -> tuple[datetime, int]:
         row_id = int(number)
         if encode_cursor(at, row_id) != raw:
             raise ValueError("not the canonical cursor")
-    except ValueError, binascii.Error, UnicodeError:
+    except ValueError:
         raise _invalid("/query/cursor", "cursor is not valid") from None
     return at, row_id
 

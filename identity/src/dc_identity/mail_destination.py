@@ -58,7 +58,7 @@ async def _host_usable(
         return not denied_address(literal)
     try:
         answers = await asyncio.wait_for(resolver(host, port), LOOKUP_TIMEOUT_S)
-    except OSError, TimeoutError:
+    except OSError:
         return False
     addresses = {str(answer[4][0]) for answer in answers}
     return bool(addresses) and not any(denied_address(address) for address in addresses)

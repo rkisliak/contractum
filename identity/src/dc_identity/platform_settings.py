@@ -172,11 +172,26 @@ def mail_default_view(service_defaults: Mapping[str, Mapping[str, Any]]) -> dict
     """The mail defaults: the SMTP setup the mail service runs on its own (Helm or built-in), as
     its About reports it. ``service_defaults`` maps ``mail`` to that About entry; the password is
     only the flag ``password_set``. Without an answer nothing is known and every field is empty."""
-    view: dict[str, Any] = {name: None for name in SECTIONS["mail"].model_fields}
+    view: dict[str, Any] = dict.fromkeys(SECTIONS["mail"].model_fields)
     smtp = service_defaults.get("mail", {}).get("smtp")
     if isinstance(smtp, Mapping):
         view["provider"] = "smtp"
         view["smtp"] = {key: smtp.get(key) for key in _SMTP_DEFAULT_KEYS}
+    return view
+
+
+def _field_defaults(
+    section: str,
+    service_defaults: Mapping[str, Mapping[str, Any]],
+    identity_defaults: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """One value per field of the section model, filled from whoever knows its default."""
+    view: dict[str, Any] = dict.fromkeys(SECTIONS[section].model_fields)
+    if section == "security" and identity_defaults is not None:
+        view.update(identity_defaults)
+    elif section in ("governance", "platform"):
+        for answer in service_defaults.values():
+            view.update({k: v for k, v in answer.items() if k in view})
     return view
 
 
@@ -201,16 +216,7 @@ def section_defaults(
         return notifications_default_view(service_defaults or {})
     if section == "mail":
         return mail_default_view(service_defaults or {})
-    view: dict[str, Any] = {name: None for name in SECTIONS[section].model_fields}
-    if section == "security" and identity_defaults is not None:
-        view.update(identity_defaults)
-    elif section == "governance":
-        for answer in (service_defaults or {}).values():
-            view.update({k: v for k, v in answer.items() if k in view})
-    elif section == "platform":
-        for answer in (service_defaults or {}).values():
-            view.update({k: v for k, v in answer.items() if k in view})
-    return view
+    return _field_defaults(section, service_defaults or {}, identity_defaults)
 
 
 def defaults_source(section: str, *, service_defaults: Mapping[str, Any] | None = None) -> str:
@@ -258,6 +264,64 @@ async def _check_owner(session: AsyncSession, folder_id: uuid.UUID) -> None:
         )
 
 
+async def _check_entra(
+    session: AsyncSession,
+    value: Mapping[str, Any],
+    entra_tenant_ids: tuple[str, ...],
+    pointer_base: str,
+) -> None:
+    tenant = value.get("default_tenant_id")
+    if tenant is not None and tenant not in entra_tenant_ids:
+        raise _invalid(
+            f"{pointer_base}/default_tenant_id", "This is not a configured Entra tenant."
+        )
+    owner = value.get("default_owner_folder_id")
+    if owner is None:
+        return
+    try:
+        await _check_owner(session, uuid.UUID(owner))
+    except ProblemError as exc:
+        if pointer_base:
+            exc.extensions["errors"] = [
+                {"pointer": f"{pointer_base}/default_owner_folder_id", "detail": exc.detail}
+            ]
+        raise
+
+
+def _check_governance(value: Mapping[str, Any], pointer_base: str) -> None:
+    version = value.get("default_odcs_api_version")
+    if version is not None and version not in SUPPORTED_API_VERSIONS:
+        raise _invalid(
+            f"{pointer_base}/default_odcs_api_version",
+            "This ODCS version is not supported by the platform.",
+        )
+
+
+async def _check_security(
+    session: AsyncSession,
+    value: dict[str, Any],
+    security: SecurityContext | None,
+    current: Mapping[str, Any],
+    pointer_base: str,
+) -> None:
+    if security is None:  # pragma: no cover - every caller passes the context
+        raise RuntimeError("saving the security section needs a SecurityContext")
+    idle = value.get("idle_timeout_s")
+    if idle is not None and "session_max_s" not in value and idle > security.session_max_default:
+        raise _invalid(
+            f"{pointer_base}/idle_timeout_s",
+            "The idle timeout must not exceed the session length.",
+        )
+    await check_signin_change(
+        session,
+        actor=security.actor,
+        current=current,
+        proposed=value,
+        entra_configured=security.entra_configured,
+        pointer_base=pointer_base,
+    )
+
+
 async def validate_section(
     session: AsyncSession,
     section: str,
@@ -280,49 +344,11 @@ async def validate_section(
         first = exc.errors()[0]
         raise _invalid(pointer_of(tuple(first["loc"]), pointer_base), "Invalid setting.") from None
     if section == "entra":
-        tenant = value.get("default_tenant_id")
-        if tenant is not None and tenant not in entra_tenant_ids:
-            raise _invalid(
-                f"{pointer_base}/default_tenant_id", "This is not a configured Entra tenant."
-            )
-        owner = value.get("default_owner_folder_id")
-        if owner is not None:
-            try:
-                await _check_owner(session, uuid.UUID(owner))
-            except ProblemError as exc:
-                if pointer_base:
-                    exc.extensions["errors"] = [
-                        {"pointer": f"{pointer_base}/default_owner_folder_id", "detail": exc.detail}
-                    ]
-                raise
+        await _check_entra(session, value, entra_tenant_ids, pointer_base)
     elif section == "governance":
-        version = value.get("default_odcs_api_version")
-        if version is not None and version not in SUPPORTED_API_VERSIONS:
-            raise _invalid(
-                f"{pointer_base}/default_odcs_api_version",
-                "This ODCS version is not supported by the platform.",
-            )
+        _check_governance(value, pointer_base)
     elif section == "security" and value != (current or {}):
-        if security is None:  # pragma: no cover - every caller passes the context
-            raise RuntimeError("saving the security section needs a SecurityContext")
-        idle = value.get("idle_timeout_s")
-        if (
-            idle is not None
-            and "session_max_s" not in value
-            and idle > security.session_max_default
-        ):
-            raise _invalid(
-                f"{pointer_base}/idle_timeout_s",
-                "The idle timeout must not exceed the session length.",
-            )
-        await check_signin_change(
-            session,
-            actor=security.actor,
-            current=current or {},
-            proposed=value,
-            entra_configured=security.entra_configured,
-            pointer_base=pointer_base,
-        )
+        await _check_security(session, value, security, current or {}, pointer_base)
     return value
 
 

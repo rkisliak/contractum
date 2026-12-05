@@ -49,6 +49,8 @@ from pydantic_core import PydanticCustomError
 from dc_core.http import make_client
 from dc_core.names import name_problem
 
+_SECTIONS_POINTER = "/sections"
+
 _log = structlog.get_logger("dc_core.platform_settings")
 
 EXPORT_FORMAT = "contractum-settings"
@@ -238,6 +240,18 @@ class TemplateError(ValueError):
     of a harmless shape is named, never any other part of the input."""
 
 
+def _placeholder(text: str, start: int, allowed: frozenset[str]) -> tuple[str, int]:
+    """The allow-listed name of the placeholder opening at ``start`` and its closing index."""
+    end = text.find("}", start + 1)
+    name = text[start + 1 : end] if end != -1 else ""
+    if end == -1 or "{" in name:
+        raise TemplateError("A '{' must be doubled ('{{') or start a {placeholder}.")
+    if name not in allowed:
+        shown = f" '{name}'" if _PLACEHOLDER_NAME.fullmatch(name) else ""
+        raise TemplateError(f"Unknown placeholder{shown}.")
+    return name, end
+
+
 def _tokens(text: str, allowed: frozenset[str]) -> Iterator[tuple[str, str]]:
     """The one tokenizer of validation and rendering: ``("text", s)`` and ``("field", name)``.
 
@@ -249,28 +263,17 @@ def _tokens(text: str, allowed: frozenset[str]) -> Iterator[tuple[str, str]]:
     literal: list[str] = []
     while i < n:
         ch = text[i]
-        if ch == "{":
-            if text.startswith("{{", i):
-                literal.append("{")
-                i += 2
-                continue
-            end = text.find("}", i + 1)
-            name = text[i + 1 : end] if end != -1 else ""
-            if end == -1 or "{" in name:
-                raise TemplateError("A '{' must be doubled ('{{') or start a {placeholder}.")
-            if name not in allowed:
-                shown = f" '{name}'" if _PLACEHOLDER_NAME.fullmatch(name) else ""
-                raise TemplateError(f"Unknown placeholder{shown}.")
+        if ch in "{}" and text.startswith(ch * 2, i):
+            literal.append(ch)
+            i += 2
+        elif ch == "{":
+            name, end = _placeholder(text, i, allowed)
             if literal:
                 yield "text", "".join(literal)
                 literal = []
             yield "field", name
             i = end + 1
         elif ch == "}":
-            if text.startswith("}}", i):
-                literal.append("}")
-                i += 2
-                continue
             raise TemplateError("A '}' must be doubled ('}}').")
         else:
             literal.append(ch)
@@ -724,13 +727,8 @@ def build_export(
     }
 
 
-def parse_export(data: object) -> dict[str, dict[str, Any]]:
-    """Validate an export document; returns ``{section: normalised stored overrides}``.
-
-    A section missing from the file is simply absent from the result (it stays unchanged on
-    import). Raises ``SettingsImportError`` carrying a JSON pointer for an unknown format,
-    version, section or field.
-    """
+def _export_sections(data: object) -> dict[Any, Any]:
+    """The ``sections`` object of an export whose envelope is of this format and version."""
     if not isinstance(data, dict):
         raise SettingsImportError("", "the file must be a JSON object")
     for key in data:
@@ -746,21 +744,37 @@ def parse_export(data: object) -> dict[str, dict[str, Any]]:
         raise SettingsImportError("/exported_at", "exported_at must be a string")
     sections = data.get("sections")
     if not isinstance(sections, dict):
-        raise SettingsImportError("/sections", "sections must be an object")
+        raise SettingsImportError(_SECTIONS_POINTER, "sections must be an object")
+    return sections
+
+
+def _export_section(name: Any, raw: object) -> dict[str, Any]:
+    if name not in SECTIONS:
+        raise SettingsImportError(_pointer((name,), _SECTIONS_POINTER), "unknown settings section")
+    if not isinstance(raw, dict):
+        raise SettingsImportError(
+            _pointer((name,), _SECTIONS_POINTER), "a section must be an object"
+        )
+    try:
+        return normalise_section(name, raw)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        raise SettingsImportError(
+            _pointer(tuple(first["loc"]), _pointer((name,), _SECTIONS_POINTER)),
+            "invalid or unknown setting",
+        ) from None
+
+
+def parse_export(data: object) -> dict[str, dict[str, Any]]:
+    """Validate an export document; returns ``{section: normalised stored overrides}``.
+
+    A section missing from the file is simply absent from the result (it stays unchanged on
+    import). Raises ``SettingsImportError`` carrying a JSON pointer for an unknown format,
+    version, section or field.
+    """
     result: dict[str, dict[str, Any]] = {}
-    for name, raw in sections.items():
-        if name not in SECTIONS:
-            raise SettingsImportError(_pointer((name,), "/sections"), "unknown settings section")
-        if not isinstance(raw, dict):
-            raise SettingsImportError(_pointer((name,), "/sections"), "a section must be an object")
-        try:
-            result[name] = normalise_section(name, raw)
-        except ValidationError as exc:
-            first = exc.errors()[0]
-            raise SettingsImportError(
-                _pointer(tuple(first["loc"]), _pointer((name,), "/sections")),
-                "invalid or unknown setting",
-            ) from None
+    for name, raw in _export_sections(data).items():
+        result[name] = _export_section(name, raw)
     return result
 
 

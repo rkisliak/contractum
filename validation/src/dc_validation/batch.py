@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import binascii
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
@@ -230,7 +229,7 @@ def decode_items(
     for index, item in enumerate(items):
         try:
             raw = base64.b64decode(item.document_b64, validate=True)
-        except (binascii.Error, ValueError) as exc:
+        except ValueError as exc:
             raise _invalid(
                 f"/items/{index}/document_b64", "document_b64 is not valid base64."
             ) from exc

@@ -117,8 +117,9 @@ def test_the_run_request_carries_term_facts_to_the_decoded_request() -> None:
     ],
 )
 def test_a_non_canonical_key_is_422(key: str) -> None:
+    run_body = body({key: FACT})
     with pytest.raises(ValidationError) as exc:
-        ValidationRunIn.model_validate(body({key: FACT}))
+        ValidationRunIn.model_validate(run_body)
     problem = _shape_problem(exc.value)
     assert problem.status == 422
     assert problem.slug == "validation-error"
@@ -138,14 +139,16 @@ def test_a_non_canonical_key_is_422(key: str) -> None:
     ],
 )
 def test_fact_fields_are_capped_and_closed(change: dict[str, Any]) -> None:
+    run_body = body({f"{TERM}/1": FACT | change})
     with pytest.raises(ValidationError):
-        ValidationRunIn.model_validate(body({f"{TERM}/1": FACT | change}))
+        ValidationRunIn.model_validate(run_body)
 
 
 def test_more_facts_than_bindings_allowed_is_422() -> None:
     many = {f"{uuid.UUID(int=index)}/1": {"state": "not_found"} for index in range(1001)}
+    run_body = body(many)
     with pytest.raises(ValidationError):
-        ValidationRunIn.model_validate(body(many))
+        ValidationRunIn.model_validate(run_body)
 
 
 async def test_build_refs_adds_the_terms_key() -> None:

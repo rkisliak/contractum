@@ -131,7 +131,7 @@ class PinnedSMTP(smtplib.SMTP):
         return cast(Any, super())._get_socket(self._pinned_ip, port, timeout)
 
 
-class PinnedSMTP_SSL(smtplib.SMTP_SSL):  # noqa: N801 - mirrors smtplib.SMTP_SSL
+class PinnedSmtpSsl(smtplib.SMTP_SSL):
     """Implicit TLS to one validated address, with the handshake verified against the host name
     (``SMTP_SSL`` wraps the socket with ``server_hostname=self._host``)."""
 
@@ -169,7 +169,7 @@ def _connect(
     host, port, timeout = connection.host, connection.port, connection.timeout_s
     if connection.tls == "implicit":
         if pinned_ip is not None:
-            return PinnedSMTP_SSL(
+            return PinnedSmtpSsl(
                 host,
                 port,
                 pinned_ip=pinned_ip,

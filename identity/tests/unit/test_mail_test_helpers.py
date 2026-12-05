@@ -119,10 +119,12 @@ def test_the_status_throttle_writes_a_change_at_once_and_a_repeat_once_a_minute(
 
 async def test_an_entra_account_without_an_address_shaped_sign_in_name_is_refused() -> None:
     for hint in (None, "", "alice", "a b@example.com", "x@y"):
+        stub_session = StubSession(None)
+        caller = principal("entra:11111111-2222-4333-8444-555555555555:abc", hint)
         with pytest.raises(ProblemError) as caught:
             await resolve_recipient(
-                StubSession(None),  # type: ignore[arg-type]
-                principal("entra:11111111-2222-4333-8444-555555555555:abc", hint),
+                stub_session,  # type: ignore[arg-type]
+                caller,
             )
         assert caught.value.slug == "mail-test-address-unusable"
         assert caught.value.status == 409
@@ -141,8 +143,9 @@ async def test_an_entra_sign_in_name_that_is_an_address_is_the_destination() -> 
 @pytest.mark.parametrize("pid", ["fake:someone", "sa:" + str(uuid.uuid4()), "local:not-a-guid"])
 async def test_an_account_that_is_neither_local_nor_entra_has_no_address(pid: str) -> None:
     session = StubSession("admin@example.com")
+    caller = principal(pid, "x@example.com")
     with pytest.raises(ProblemError) as caught:
-        await resolve_recipient(session, principal(pid, "x@example.com"))  # type: ignore[arg-type]
+        await resolve_recipient(session, caller)  # type: ignore[arg-type]
     assert caught.value.slug == "mail-test-address-unusable"
     assert session.asked == 0
 
@@ -153,8 +156,10 @@ async def test_a_local_user_without_an_email_or_with_an_unusable_one() -> None:
         ("", "mail-test-no-address"),
         ("not an address", "mail-test-address-unusable"),
     ):
+        stub_session = StubSession(stored)
+        caller = principal(LOCAL)
         with pytest.raises(ProblemError) as caught:
-            await resolve_recipient(StubSession(stored), principal(LOCAL))  # type: ignore[arg-type]
+            await resolve_recipient(stub_session, caller)  # type: ignore[arg-type]
         assert caught.value.slug == slug
 
 

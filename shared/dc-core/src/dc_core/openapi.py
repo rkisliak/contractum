@@ -123,18 +123,8 @@ def _process_operation(operation: dict[str, Any], *, path: str, public: bool, se
     )
 
 
-def build_openapi(app: FastAPI, *, service: str) -> dict[str, Any]:
-    """Generate the service document with tags, security and problem responses."""
-    # FastAPI's own generator passes every app-level setting (summary, terms, contact, license,
-    # webhooks, tags, servers, separate_input_output_schemas, external_docs). It caches its raw
-    # result on ``app.openapi_schema``, so start from an empty cache and put the old value back.
-    cached, app.openapi_schema = app.openapi_schema, None
-    try:
-        schema = copy.deepcopy(FastAPI.openapi(app))
-    finally:
-        app.openapi_schema = cached
-    paths: dict[str, dict[str, Any]] = schema.setdefault("paths", {})
-
+def _process_routes(app: FastAPI, paths: dict[str, dict[str, Any]], *, service: str) -> None:
+    """Add security and problem responses to every operation an ``APIRoute`` declares."""
     for rc in iter_route_contexts(app.routes):
         if not isinstance(rc.original_route, APIRoute):
             continue
@@ -149,6 +139,21 @@ def build_openapi(app: FastAPI, *, service: str) -> dict[str, Any]:
             operation = item.get(method.lower())
             if operation is not None:
                 _process_operation(operation, path=path, public=public, service=service)
+
+
+def build_openapi(app: FastAPI, *, service: str) -> dict[str, Any]:
+    """Generate the service document with tags, security and problem responses."""
+    # FastAPI's own generator passes every app-level setting (summary, terms, contact, license,
+    # webhooks, tags, servers, separate_input_output_schemas, external_docs). It caches its raw
+    # result on ``app.openapi_schema``, so start from an empty cache and put the old value back.
+    cached, app.openapi_schema = app.openapi_schema, None
+    try:
+        schema = copy.deepcopy(FastAPI.openapi(app))
+    finally:
+        app.openapi_schema = cached
+    paths: dict[str, dict[str, Any]] = schema.setdefault("paths", {})
+
+    _process_routes(app, paths, service=service)
 
     # Operations no APIRoute claimed (should not happen) still get the guarded defaults.
     for path, item in paths.items():

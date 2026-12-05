@@ -93,8 +93,9 @@ async def test_identity_401_becomes_problem_401() -> None:
     http = make_client()
     with respx.mock() as router:
         router.post(CHECK).respond(401)
+        authorizer = _authorizer(http)
         with pytest.raises(ProblemError) as info:
-            await _authorizer(http).check(PRINCIPAL, "x:y")
+            await authorizer.check(PRINCIPAL, "x:y")
     await http.aclose()
     assert info.value.status == 401
     assert info.value.slug == "unauthenticated"
@@ -115,8 +116,9 @@ async def test_failures_are_authorizer_unavailable(mock: Any) -> None:
     http = make_client()
     with respx.mock() as router:
         mock(router.post(CHECK))
+        authorizer = _authorizer(http)
         with pytest.raises(AuthorizerUnavailable):
-            await _authorizer(http).check(PRINCIPAL, "x:y")
+            await authorizer.check(PRINCIPAL, "x:y")
     await http.aclose()
 
 
@@ -150,8 +152,9 @@ async def test_an_invalid_accessible_folders_answer_is_authorizer_unavailable(
     http = make_client()
     with respx.mock() as router:
         router.post(FOLDERS).respond(200, **body)
+        authorizer = _authorizer(http)
         with pytest.raises(AuthorizerUnavailable, match="invalid authorization response"):
-            await _authorizer(http).accessible_folders(PRINCIPAL, "contract:read")
+            await authorizer.accessible_folders(PRINCIPAL, "contract:read")
     await http.aclose()
 
 
@@ -192,8 +195,9 @@ async def test_grantees_failures_are_authorizer_unavailable_never_a_partial_set(
     http = make_client()
     with respx.mock() as router:
         mock(router.post(GRANTEES))
+        authorizer = _authorizer(http)
         with pytest.raises(AuthorizerUnavailable):
-            await _authorizer(http).grantees(PRINCIPAL)
+            await authorizer.grantees(PRINCIPAL)
     await http.aclose()
 
 
@@ -201,8 +205,9 @@ async def test_grantees_identity_401_is_the_401_problem() -> None:
     http = make_client()
     with respx.mock() as router:
         router.post(GRANTEES).respond(401)
+        authorizer = _authorizer(http)
         with pytest.raises(ProblemError) as info:
-            await _authorizer(http).grantees(PRINCIPAL)
+            await authorizer.grantees(PRINCIPAL)
     await http.aclose()
     assert info.value.status == 401
     assert info.value.slug == "unauthenticated"
@@ -254,8 +259,10 @@ async def test_check_members_failures_and_missing_members_are_authorizer_unavail
     http = make_client()
     with respx.mock() as router:
         mock(router.post(MEMBERS))
+        authorizer = _authorizer(http)
+        random_id = uuid4()
         with pytest.raises(AuthorizerUnavailable):
-            await _authorizer(http).check_members(PRINCIPAL, uuid4(), [("local_group", "g")])
+            await authorizer.check_members(PRINCIPAL, random_id, [("local_group", "g")])
     await http.aclose()
 
 
@@ -439,8 +446,9 @@ async def test_identity_known_403_problems_pass_through_with_a_fixed_detail(slug
     http = make_client()
     with respx.mock() as router:
         router.post(CHECK).respond(403, json=_problem_body(slug, "secret internal detail"))
+        authorizer = _authorizer(http)
         with pytest.raises(ProblemError) as info:
-            await _authorizer(http).check(PRINCIPAL, "x:y")
+            await authorizer.check(PRINCIPAL, "x:y")
     await http.aclose()
     assert info.value.status == 403
     assert info.value.slug == slug
@@ -452,14 +460,17 @@ async def test_accessible_folders_follows_the_same_mapping() -> None:
     http = make_client()
     with respx.mock() as router:
         router.post(FOLDERS).respond(403, json=_problem_body("principal-not-registered"))
+        authorizer = _authorizer(http)
         with pytest.raises(ProblemError) as info:
-            await _authorizer(http).accessible_folders(PRINCIPAL, "contract:read")
+            await authorizer.accessible_folders(PRINCIPAL, "contract:read")
         router.post(FOLDERS).respond(401)
+        second_authorizer = _authorizer(http)
         with pytest.raises(ProblemError) as unauthenticated:
-            await _authorizer(http).accessible_folders(PRINCIPAL, "contract:read")
+            await second_authorizer.accessible_folders(PRINCIPAL, "contract:read")
         router.post(FOLDERS).respond(403, json=_problem_body("something-else"))
+        third_authorizer = _authorizer(http)
         with pytest.raises(AuthorizerUnavailable):
-            await _authorizer(http).accessible_folders(PRINCIPAL, "contract:read")
+            await third_authorizer.accessible_folders(PRINCIPAL, "contract:read")
     await http.aclose()
     assert info.value.status == 403
     assert info.value.slug == "principal-not-registered"
@@ -486,8 +497,9 @@ async def test_any_other_identity_answer_stays_authorizer_unavailable(mock: Any)
     http = make_client()
     with respx.mock() as router:
         mock(router.post(CHECK))
+        authorizer = _authorizer(http)
         with pytest.raises(AuthorizerUnavailable):
-            await _authorizer(http).check(PRINCIPAL, "x:y")
+            await authorizer.check(PRINCIPAL, "x:y")
     await http.aclose()
 
 
@@ -571,8 +583,9 @@ async def test_resolve_principals_still_raises_identitys_authentication_answers(
     http = make_client()
     with respx.mock() as router:
         router.post(RESOLVE).respond(401)
+        authorizer = _authorizer(http)
         with pytest.raises(ProblemError) as caught:
-            await _authorizer(http).resolve_principals(PRINCIPAL, ["alice"], [])
+            await authorizer.resolve_principals(PRINCIPAL, ["alice"], [])
     await http.aclose()
     assert caught.value.status == 401
 
@@ -817,8 +830,9 @@ async def test_lookup_maps_every_identity_problem_to_unavailable(answer: httpx.R
     http = make_client()
     with respx.mock() as router:
         router.post(LOOKUP).mock(return_value=answer)
+        authorizer = _authorizer(http)
         with pytest.raises(AuthorizerUnavailable):
-            await _authorizer(http).lookup_principals(PRINCIPAL, ["a"])
+            await authorizer.lookup_principals(PRINCIPAL, ["a"])
     await http.aclose()
 
 
@@ -826,8 +840,9 @@ async def test_lookup_timeout_is_unavailable() -> None:
     http = make_client()
     with respx.mock() as router:
         router.post(LOOKUP).mock(side_effect=httpx.ConnectTimeout("down"))
+        authorizer = _authorizer(http)
         with pytest.raises(AuthorizerUnavailable):
-            await _authorizer(http).lookup_principals(PRINCIPAL, ["a"])
+            await authorizer.lookup_principals(PRINCIPAL, ["a"])
     await http.aclose()
 
 
@@ -843,8 +858,9 @@ async def test_the_fake_directory_looks_up_configured_ids_and_fails_closed() -> 
         " ana ": ("user", "local:x"),
         "EDITORS": ("local_group", group),
     }
+    directory = FakePrincipalDirectory(outage=True)
     with pytest.raises(AuthorizerUnavailable):
-        await FakePrincipalDirectory(outage=True).lookup_principals(PRINCIPAL, ["ana"])
+        await directory.lookup_principals(PRINCIPAL, ["ana"])
 
 
 # --- known principal ids for owner fields (live refs only, fails closed) --------------------
@@ -902,8 +918,10 @@ async def test_known_maps_every_identity_problem_to_unavailable(answer: httpx.Re
     http = make_client()
     with respx.mock() as router:
         router.post(KNOWN).mock(return_value=answer)
+        authorizer = _authorizer(http)
+        refs = [_ref("user", 1)]
         with pytest.raises(AuthorizerUnavailable):
-            await _authorizer(http).known_principals(PRINCIPAL, [_ref("user", 1)])
+            await authorizer.known_principals(PRINCIPAL, refs)
     await http.aclose()
 
 
@@ -911,8 +929,10 @@ async def test_known_timeout_is_unavailable() -> None:
     http = make_client()
     with respx.mock() as router:
         router.post(KNOWN).mock(side_effect=httpx.ConnectTimeout("down"))
+        authorizer = _authorizer(http)
+        refs = [_ref("user", 1)]
         with pytest.raises(AuthorizerUnavailable):
-            await _authorizer(http).known_principals(PRINCIPAL, [_ref("user", 1)])
+            await authorizer.known_principals(PRINCIPAL, refs)
     await http.aclose()
 
 
@@ -922,16 +942,18 @@ async def test_the_fake_directory_knows_its_configured_ids_and_fails_closed() ->
     live = _ref("local_group", 5)
     fake = FakePrincipalDirectory(ids={"editors": ("local_group", live.id)})
     assert await fake.known_principals(PRINCIPAL, [live, _ref("user", 6)]) == frozenset({live})
+    directory = FakePrincipalDirectory(outage=True)
     with pytest.raises(AuthorizerUnavailable):
-        await FakePrincipalDirectory(outage=True).known_principals(PRINCIPAL, [live])
+        await directory.known_principals(PRINCIPAL, [live])
 
 
 async def test_a_spent_lookup_budget_is_a_429_with_its_retry_after() -> None:
     http = make_client()
     with respx.mock() as router:
         router.post(LOOKUP).respond(429, headers={"Retry-After": "17"})
+        authorizer = _authorizer(http)
         with pytest.raises(ProblemError) as caught:
-            await _authorizer(http).lookup_principals(PRINCIPAL, ["ann"])
+            await authorizer.lookup_principals(PRINCIPAL, ["ann"])
     await http.aclose()
     assert (caught.value.status, caught.value.slug) == (429, "too-many-requests")
     assert caught.value.headers == {"Retry-After": "17"}

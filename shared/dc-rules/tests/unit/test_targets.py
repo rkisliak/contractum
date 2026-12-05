@@ -73,5 +73,7 @@ def test_a_3000_deep_document_is_a_target_error_not_a_crash(targeter: Targeter) 
     for _ in range(3_000):
         node["a"] = {}
         node = node["a"]
+    compiled = targeter.compile("$..*")
+    matches = targeter.select(compiled, document, 10_000)  # a generator: nothing runs yet
     with pytest.raises(TargetError):
-        list(targeter.select(targeter.compile("$..*"), document, 10_000))
+        list(matches)

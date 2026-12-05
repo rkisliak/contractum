@@ -72,7 +72,7 @@ def _effective(group: _Group, options: dict[str, Any]) -> Bound | None:
         name, value = entry
         exclusive = name.startswith("exclusive")
         # tighter sorts last for a lower bound and first for an upper bound
-        return (value, 1 if exclusive else 0) if group.lower else (value, 0 if exclusive else 1)
+        return value, int(exclusive if group.lower else not exclusive)
 
     name, value = max(present, key=rank) if group.lower else min(present, key=rank)
     return Bound(name, value, name.startswith("exclusive"), True, "")

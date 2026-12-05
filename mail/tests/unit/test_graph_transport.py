@@ -170,8 +170,10 @@ async def test_two_401s_are_token_refused_after_one_retry(
     with respx.mock() as router:
         tokens = _token(router, "old", "new")
         send = router.post(SEND_URL).mock(return_value=httpx.Response(401))
+        transport = _transport(http, sleeps)
+        message = _message()
         with pytest.raises(DeliveryFailed) as caught:
-            await _transport(http, sleeps).send(TARGET, SECRET, _message())
+            await transport.send(TARGET, SECRET, message)
     assert caught.value.code == "graph-token-refused"
     assert send.call_count == 2
     assert tokens.call_count == 2
@@ -236,8 +238,10 @@ async def test_a_429_asking_for_more_than_the_bound_is_throttled_without_waiting
         send = router.post(SEND_URL).mock(
             return_value=httpx.Response(429, headers={"Retry-After": "3600"})
         )
+        transport = _transport(http, sleeps)
+        message = _message()
         with pytest.raises(DeliveryFailed) as caught:
-            await _transport(http, sleeps).send(TARGET, SECRET, _message())
+            await transport.send(TARGET, SECRET, message)
     assert caught.value.code == "graph-throttled"
     assert send.call_count == 1
     assert sleeps.calls == []
@@ -251,8 +255,10 @@ async def test_repeated_429s_stop_after_the_attempt_bound(
         send = router.post(SEND_URL).mock(
             return_value=httpx.Response(429, headers={"Retry-After": "1"})
         )
+        transport = _transport(http, sleeps)
+        message = _message()
         with pytest.raises(DeliveryFailed) as caught:
-            await _transport(http, sleeps).send(TARGET, SECRET, _message())
+            await transport.send(TARGET, SECRET, message)
     assert caught.value.code == "graph-throttled"
     assert send.call_count == graph.MAX_THROTTLE_SENDS
     assert len(sleeps.calls) == graph.MAX_THROTTLE_SENDS - 1
@@ -264,8 +270,10 @@ async def test_total_throttle_wait_is_bounded(http: httpx.AsyncClient, sleeps: _
         send = router.post(SEND_URL).mock(
             return_value=httpx.Response(429, headers={"Retry-After": "20"})
         )
+        transport = _transport(http, sleeps)
+        message = _message()
         with pytest.raises(DeliveryFailed) as caught:
-            await _transport(http, sleeps).send(TARGET, SECRET, _message())
+            await transport.send(TARGET, SECRET, message)
     assert caught.value.code == "graph-throttled"
     assert send.call_count == 2
     assert sleeps.calls == [20.0]
@@ -290,8 +298,10 @@ async def test_a_connection_that_never_starts_gives_up_after_two_retries(
     with respx.mock() as router:
         _token(router, "tok-1")
         send = router.post(SEND_URL).mock(side_effect=httpx.ConnectTimeout("slow"))
+        transport = _transport(http, sleeps)
+        message = _message()
         with pytest.raises(DeliveryFailed) as caught:
-            await _transport(http, sleeps).send(TARGET, SECRET, _message())
+            await transport.send(TARGET, SECRET, message)
     assert caught.value.code == "graph-unreachable"
     assert send.call_count == 1 + graph.MAX_CONNECT_RETRIES
 
@@ -305,8 +315,10 @@ async def test_a_failure_after_the_request_went_out_is_never_retried(
     with respx.mock() as router:
         _token(router, "tok-1")
         send = router.post(SEND_URL).mock(side_effect=exc)
+        transport = _transport(http, sleeps)
+        message = _message()
         with pytest.raises(DeliveryFailed) as caught:
-            await _transport(http, sleeps).send(TARGET, SECRET, _message())
+            await transport.send(TARGET, SECRET, message)
     assert caught.value.code == "graph-unreachable"
     assert send.call_count == 1
 
@@ -329,8 +341,10 @@ async def test_other_statuses_are_one_code_and_one_call(
     with respx.mock() as router:
         _token(router, "tok-1")
         send = router.post(SEND_URL).mock(return_value=httpx.Response(status, text="AADSTS999 x"))
+        transport = _transport(http, sleeps)
+        message = _message()
         with pytest.raises(DeliveryFailed) as caught:
-            await _transport(http, sleeps).send(TARGET, SECRET, _message())
+            await transport.send(TARGET, SECRET, message)
     assert caught.value.code == code
     assert send.call_count == 1
     assert sleeps.calls == []
@@ -344,8 +358,10 @@ async def test_nothing_secret_or_from_the_response_is_raised_or_logged(
         router.post(SEND_URL).mock(
             return_value=httpx.Response(500, text="AADSTS70000 a@example.test body-canary")
         )
+        transport = _transport(http, sleeps)
+        message = _message()
         with pytest.raises(DeliveryFailed) as caught:
-            await _transport(http, sleeps).send(TARGET, SECRET, _message())
+            await transport.send(TARGET, SECRET, message)
     shown = repr(caught.value) + str(caught.value) + repr(logs)
     for forbidden in (SECRET, "tok-secret-canary", "AADSTS", "body-canary", "a@example.test"):
         assert forbidden not in shown
@@ -358,8 +374,10 @@ async def test_a_token_failure_leaves_through_the_same_closed_codes(
     with respx.mock(assert_all_called=False) as router:
         router.post(TOKEN_URL).mock(return_value=httpx.Response(401, text="AADSTS7000215"))
         send = router.post(SEND_URL).mock(return_value=httpx.Response(202))
+        transport = _transport(http, sleeps)
+        message = _message()
         with pytest.raises(DeliveryFailed) as caught:
-            await _transport(http, sleeps).send(TARGET, SECRET, _message())
+            await transport.send(TARGET, SECRET, message)
     assert caught.value.code == "graph-token-refused"
     assert send.call_count == 0
 
@@ -375,8 +393,10 @@ async def test_a_failed_refresh_after_a_401_is_that_failure(
             ]
         )
         router.post(SEND_URL).mock(return_value=httpx.Response(401))
+        transport = _transport(http, sleeps)
+        message = _message()
         with pytest.raises(DeliveryFailed) as caught:
-            await _transport(http, sleeps).send(TARGET, SECRET, _message())
+            await transport.send(TARGET, SECRET, message)
     assert caught.value.code == "graph-unreachable"
 
 

@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 
 from dc_auth.principal import principal_to_actor
 from dc_auth.roles import roles_with
-from dc_core.problems import ProblemError
+from dc_core.problems import UNPROCESSABLE_TITLE, ProblemError
 from dc_core.uow import UnitOfWork
 from sqlalchemy import delete, exists, func, select, text
 from sqlalchemy.exc import IntegrityError
@@ -59,6 +59,8 @@ if TYPE_CHECKING:
     from dc_auth.authorizer import FolderFacts
     from dc_auth.principal import Principal
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+_REGISTRATION_CREATED = "entra_registration.created"
 
 _LOCK = text("SELECT pg_advisory_xact_lock(hashtext(:key))")
 _DISPLAY_MAX = 200
@@ -196,7 +198,7 @@ async def ensure_entra_service_principal(
         except IntegrityError:
             return
         uow.audit(
-            "entra_registration.created",
+            _REGISTRATION_CREATED,
             "entra_registration",
             row.id,
             before=None,
@@ -228,13 +230,11 @@ def resolve_tenant(tenant_ids: tuple[str, ...], requested: str | None) -> str:
         raise ProblemError(
             422,
             "validation-error",
-            "Unprocessable Content",
+            UNPROCESSABLE_TITLE,
             "tenant_id is required when several Entra tenants are configured.",
         )
     if requested not in tenant_ids:
-        raise ProblemError(
-            422, "validation-error", "Unprocessable Content", "Unknown Entra tenant."
-        )
+        raise ProblemError(422, "validation-error", UNPROCESSABLE_TITLE, "Unknown Entra tenant.")
     return requested
 
 
@@ -244,7 +244,7 @@ def check_owner_kind(owner: FolderFacts) -> None:
         raise ProblemError(
             422,
             "owner-not-allowed",
-            "Unprocessable Content",
+            UNPROCESSABLE_TITLE,
             "Only ROOT or an Organization can own this.",
         )
 
@@ -352,7 +352,7 @@ async def register_group(
         raise _conflict("This Entra group is already registered.") from exc
     await session.refresh(row)
     uow.audit(
-        "entra_registration.created",
+        _REGISTRATION_CREATED,
         "entra_registration",
         row.id,
         before=None,
@@ -497,7 +497,7 @@ async def register_service_principal(
             raise _conflict("This service principal is already registered.") from exc
         await session.refresh(row)
         uow.audit(
-            "entra_registration.created",
+            _REGISTRATION_CREATED,
             "entra_registration",
             row.id,
             before=None,
@@ -582,7 +582,7 @@ async def register_user(
     await session.refresh(registration)
     await session.refresh(user)
     uow.audit(
-        "entra_registration.created",
+        _REGISTRATION_CREATED,
         "entra_registration",
         registration.id,
         before=None,

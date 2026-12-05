@@ -220,9 +220,9 @@ async def mail_state(
     stored_setup = setup.provider is not None
     # Mailpit wins over everything; Helm management keeps a stored setup out of use.
     stored_in_force = stored_setup and not helm and not mailpit
-    source: Literal["helm", "admin", "default"] = (
-        "helm" if helm else "admin" if stored_setup else "default"
-    )
+    source: Literal["helm", "admin", "default"] = "admin" if stored_setup else "default"
+    if helm:
+        source = "helm"
     method: Literal["smtp", "graph", "mailpit"]
     if mailpit:
         method = "mailpit"

@@ -265,8 +265,9 @@ def test_nul_problem_carries_the_surrogate_detail() -> None:
 def test_no_nul_str_refuses_a_lone_surrogate() -> None:
     with pytest.raises(ValueError, match="surrogate"):
         reject_nul(SURROGATE)
+    adapter = TypeAdapter(NoNulStr)
     with pytest.raises(ValidationError):
-        TypeAdapter(NoNulStr).validate_python(SURROGATE)
+        adapter.validate_python(SURROGATE)
 
 
 def test_find_unstorable_walks_values_under_non_string_keys() -> None:

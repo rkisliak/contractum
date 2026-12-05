@@ -29,7 +29,7 @@ from dc_auth.authorizer import FolderFacts
 from dc_core.actor import Actor
 from dc_core.app import read_session
 from dc_core.conditional import require_if_match
-from dc_core.problems import ProblemError
+from dc_core.problems import UNPROCESSABLE_TITLE, ProblemError
 from dc_core.uow import UnitOfWork
 from dc_odcs.diff import compare
 from dc_rules.checks import (
@@ -631,7 +631,7 @@ def _not_published() -> ProblemError:
     return ProblemError(
         422,
         "rule-set-not-published",
-        "Unprocessable Content",
+        UNPROCESSABLE_TITLE,
         "A rule set must have a published version before it can be made mandatory.",
     )
 
@@ -945,14 +945,14 @@ def _refusal(report: RuleSetCheckReport) -> ProblemError:
         return ProblemError(
             422,
             "ruleset-fixtures-failed",
-            "Unprocessable Content",
+            UNPROCESSABLE_TITLE,
             "A rule's fixtures do not behave as declared; see the check report.",
             check=check,
         )
     return ProblemError(
         422,
         "rule-invalid",
-        "Unprocessable Content",
+        UNPROCESSABLE_TITLE,
         "The rule set did not pass its check; see the check report.",
         check=check,
     )

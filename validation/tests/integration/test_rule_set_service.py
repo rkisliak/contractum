@@ -174,11 +174,14 @@ async def test_a_draft_is_saved_under_if_match_and_its_event_carries_keys_and_ha
 async def test_a_draft_save_needs_a_current_if_match(rule_set_env: RuleSetEnv) -> None:
     env = rule_set_env
     rule_set_id = await new_set(env)
+    rules = [make_rule()]
     with pytest.raises(ProblemError) as missing:
-        await draft(env, rule_set_id, [make_rule()], None)  # type: ignore[arg-type]
+        await draft(env, rule_set_id, rules, None)  # type: ignore[arg-type]
     assert missing.value.status == 428
+    new_rules = [make_rule()]
+    etag = etag_for_rule_set(7)
     with pytest.raises(ProblemError) as stale:
-        await draft(env, rule_set_id, [make_rule()], etag_for_rule_set(7))
+        await draft(env, rule_set_id, new_rules, etag)
     assert stale.value.status == 412
     assert env.events("ruleset.draft_updated") == []
 
@@ -643,8 +646,11 @@ async def test_publishing_or_saving_an_unknown_rule_set_is_the_uniform_404(
     env = rule_set_env
     with pytest.raises(ProblemError) as publish_refused:
         await publish(env, uuid.uuid4(), etag_for_rule_set(0))
+    random_id = uuid.uuid4()
+    rules = [make_rule()]
+    etag = etag_for_rule_set(0)
     with pytest.raises(ProblemError) as save_refused:
-        await draft(env, uuid.uuid4(), [make_rule()], etag_for_rule_set(0))
+        await draft(env, random_id, rules, etag)
     for refused in (publish_refused, save_refused):
         assert refused.value.status == 404
         assert slug(refused.value) == "not-found"

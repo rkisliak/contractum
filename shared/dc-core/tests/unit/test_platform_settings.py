@@ -665,8 +665,9 @@ def test_explicit_nulls_in_the_notifications_model_mean_unset() -> None:
 
 
 def test_import_refuses_a_non_string_export_time() -> None:
+    export = _doc(exported_at=1700000000)
     with pytest.raises(SettingsImportError) as caught:
-        parse_export(_doc(exported_at=1700000000))
+        parse_export(export)
     assert caught.value.pointer == "/exported_at"
 
 

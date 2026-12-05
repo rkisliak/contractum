@@ -573,7 +573,8 @@ async def test_publication_v2_blocks_only_released_versions_without_status_activ
 ) -> None:
     got = await publication_v2_outcomes(document, operation)
 
-    assert (got["published-status-active"], got["released-status-active"]) == expected
+    actual = (got["published-status-active"], got["released-status-active"])
+    assert actual == expected
 
 
 PUBLICATION_V2_ODD_DOCUMENTS: dict[str, Any] = {
@@ -799,12 +800,13 @@ async def test_each_glossary_rule_judges_its_own_fact_states_and_column_keys(
         ]
     got = await glossary_outcomes(doc_with(size_column(**overrides), api_version), size=fact)
 
-    assert (
+    actual = (
         got["term-binding-resolves"],
         got["term-binding-current"],
         got["term-binding-proposed"],
         got["bound-column-conforms"],
-    ) == expected
+    )
+    assert actual == expected
 
 
 async def test_a_binding_without_a_fact_and_a_non_term_url_are_never_judged() -> None:

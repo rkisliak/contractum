@@ -19,7 +19,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from dc_auth.authorizer import FolderFacts
-from dc_core.problems import ProblemError
+from dc_core.problems import UNPROCESSABLE_TITLE, ProblemError
 from dc_core.uow import UnitOfWork
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -53,7 +53,7 @@ def _invalid(pointer: str, detail: str) -> ProblemError:
     return ProblemError(
         422,
         "validation-error",
-        "Unprocessable Content",
+        UNPROCESSABLE_TITLE,
         "The request failed validation.",
         errors=[{"pointer": pointer, "detail": detail}],
     )
@@ -75,7 +75,7 @@ def child_kind(parent_kind: str) -> str:
         raise ProblemError(
             422,
             "validation-error",
-            "Unprocessable Content",
+            UNPROCESSABLE_TITLE,
             "Team folders cannot contain folders",
         ) from None
 
@@ -206,7 +206,7 @@ async def set_archived(
     folder = await _locked(session, folder_id)
     if folder.kind == "root":
         raise ProblemError(
-            422, "validation-error", "Unprocessable Content", "The ROOT folder cannot be archived."
+            422, "validation-error", UNPROCESSABLE_TITLE, "The ROOT folder cannot be archived."
         )
     chain = await _chain(session, folder_id)
     if any(archived_at is not None for fid, archived_at in chain if fid != folder.id):
@@ -255,7 +255,7 @@ async def set_block_inheritance(
         raise ProblemError(
             422,
             "block-inheritance-not-allowed",
-            "Unprocessable Content",
+            UNPROCESSABLE_TITLE,
             "Only Organization and Team folders can block inheritance.",
         )
     chain = await _chain(session, folder_id)
@@ -403,7 +403,7 @@ def archived_ancestor_problem() -> ProblemError:
 
 def root_delete_problem() -> ProblemError:
     return ProblemError(
-        422, "validation-error", "Unprocessable Content", "The ROOT folder cannot be deleted."
+        422, "validation-error", UNPROCESSABLE_TITLE, "The ROOT folder cannot be deleted."
     )
 
 

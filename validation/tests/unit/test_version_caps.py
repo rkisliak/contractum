@@ -40,10 +40,12 @@ def test_a_baseline_without_semver_is_accepted_and_derived_later() -> None:
 def test_the_baseline_cap_is_the_shared_constant() -> None:
     at_cap = "1.0.0+" + "a" * (MAX_VERSION_CHARS - 6)
     assert ValidationBaselineIn.model_validate(baseline(semver=at_cap)).semver == at_cap
+    raw_baseline = baseline(semver=at_cap + "a")
     with pytest.raises(ValidationError):
-        ValidationBaselineIn.model_validate(baseline(semver=at_cap + "a"))
+        ValidationBaselineIn.model_validate(raw_baseline)
+    given_raw_baseline = baseline(semver="1.0.0 <b>")
     with pytest.raises(ValidationError):
-        ValidationBaselineIn.model_validate(baseline(semver="1.0.0 <b>"))
+        ValidationBaselineIn.model_validate(given_raw_baseline)
 
 
 def test_a_link_fact_pinning_a_long_build_version_is_accepted() -> None:

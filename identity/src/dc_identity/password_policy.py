@@ -67,6 +67,18 @@ def _is_symbol(ch: str) -> bool:
     return not (ch.isalpha() or ch.isdigit() or ch.isspace())
 
 
+def _is_upper(char: str) -> bool:
+    return unicodedata.category(char) == "Lu"
+
+
+def _is_lower(char: str) -> bool:
+    return unicodedata.category(char) == "Ll"
+
+
+def _is_digit(char: str) -> bool:
+    return unicodedata.category(char) == "Nd"
+
+
 def check_password(
     candidate: str,
     *,
@@ -80,14 +92,14 @@ def check_password(
         raise _policy_error(
             f"The password must be {rules.min_length} to {MAX_LENGTH} characters long."
         )
-    if rules.require_upper and not any(unicodedata.category(c) == "Lu" for c in normalized):
-        raise _policy_error("The password must contain an upper-case letter.")
-    if rules.require_lower and not any(unicodedata.category(c) == "Ll" for c in normalized):
-        raise _policy_error("The password must contain a lower-case letter.")
-    if rules.require_digit and not any(unicodedata.category(c) == "Nd" for c in normalized):
-        raise _policy_error("The password must contain a digit.")
-    if rules.require_symbol and not any(_is_symbol(c) for c in normalized):
-        raise _policy_error("The password must contain a symbol.")
+    for required, matches, detail in (
+        (rules.require_upper, _is_upper, "an upper-case letter"),
+        (rules.require_lower, _is_lower, "a lower-case letter"),
+        (rules.require_digit, _is_digit, "a digit"),
+        (rules.require_symbol, _is_symbol, "a symbol"),
+    ):
+        if required and not any(matches(c) for c in normalized):
+            raise _policy_error(f"The password must contain {detail}.")
     folded = normalized.casefold()
     if folded == unicodedata.normalize("NFKC", username).casefold():
         raise _policy_error("The password must not be the same as the username.")

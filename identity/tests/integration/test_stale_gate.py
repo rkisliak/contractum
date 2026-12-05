@@ -92,9 +92,11 @@ async def test_set_block_inheritance_rechecks_the_permission_under_the_lock(
         folder_id = uuid.UUID(team)
 
         # No grant (revoked after the gate): refused, flag untouched, nothing audited.
+        revoked = principal("revoked")
+        unit = uow_for(env.app, revoked)
         with pytest.raises(ProblemError) as denied:
-            async with uow_for(env.app, principal("revoked")) as uow:
-                await set_block_inheritance(uow, principal("revoked"), folder_id, enabled=True)
+            async with unit as uow:
+                await set_block_inheritance(uow, revoked, folder_id, enabled=True)
         assert denied.value.status == 403
         assert denied.value.slug == "forbidden"
         assert count(sql, env, "folder.block_set") == 0
@@ -129,9 +131,11 @@ async def test_create_group_rechecks_the_permission_under_the_lock(
             owner = await load_folder_facts(session, uuid.UUID(org))
         assert owner is not None
 
+        revoked = principal("revoked")
+        unit = uow_for(env.app, revoked)
         with pytest.raises(ProblemError) as denied:
-            async with uow_for(env.app, principal("revoked")) as uow:
-                await create_group(uow, principal("revoked"), owner, name="never")
+            async with unit as uow:
+                await create_group(uow, revoked, owner, name="never")
         assert denied.value.status == 403
         assert count(sql, env, "group.created") == 0
         assert sql(env.db_url, "SELECT id FROM local_groups WHERE name = 'never'") == []
@@ -146,8 +150,9 @@ DomainCall = Callable[[UnitOfWork], Awaitable[Any]]
 
 
 async def refusal(app: Any, actor: Principal, call: DomainCall) -> ProblemError:
+    unit = uow_for(app, actor)
     with pytest.raises(ProblemError) as caught:
-        async with uow_for(app, actor) as uow:
+        async with unit as uow:
             await call(uow)
     return caught.value
 

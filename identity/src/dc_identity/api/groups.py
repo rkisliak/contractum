@@ -14,7 +14,6 @@ shapes of grantees in grant bodies), never by directory search. ``member_type`` 
 from __future__ import annotations
 
 import base64
-import binascii
 import uuid
 from datetime import datetime
 from typing import Annotated, Self
@@ -263,7 +262,7 @@ def _decode_member_cursor(cursor: str) -> tuple[str, str]:
         member_type, member_id = (
             base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8").split("\x1f", 1)
         )
-    except ValueError, binascii.Error, UnicodeError:
+    except ValueError:
         raise ProblemError(
             422,
             "validation-error",

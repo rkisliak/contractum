@@ -42,6 +42,35 @@ FolderKind = Literal["root", "organization", "project", "team"]
 ALL_KINDS: frozenset[str] = frozenset({"root", "organization", "project", "team"})
 
 
+PERM_FOLDER_READ = "folder:read"
+PERM_FOLDER_CREATE = "folder:create"
+PERM_FOLDER_UPDATE = "folder:update"
+PERM_FOLDER_SET_BLOCK = "folder:set-block"
+PERM_GRANT_READ = "grant:read"
+PERM_GRANT_MANAGE = "grant:manage"
+PERM_GROUP_READ = "group:read"
+PERM_ENTRA_READ = "entra:read"
+PERM_SERVICE_ACCOUNT_READ = "service-account:read"
+PERM_CARD_CREATE = "card:create"
+PERM_CARD_MANAGE = "card:manage"
+PERM_CONTRACT_READ = "contract:read"
+PERM_CONTRACT_RESTORE = "contract:restore"
+PERM_CONTRACT_READ_METADATA = "contract:read-metadata"
+PERM_CONTRACT_READ_PUBLISHED = "contract:read-published"
+PERM_CONTRACT_VIEW = "contract:view"
+PERM_TEMPLATE_READ = "template:read"
+PERM_TEMPLATE_READ_PUBLISHED = "template:read-published"
+PERM_RULESET_READ = "ruleset:read"
+PERM_RULESET_READ_PUBLISHED = "ruleset:read-published"
+PERM_CONTRACT_VALIDATE = "contract:validate"
+PERM_GOVERNANCE_DRIFT_READ = "governance:drift-read"
+PERM_AUDIT_QUERY = "audit:query"
+PERM_GLOSSARY_READ_APPROVED = "glossary:read-approved"
+PERM_GLOSSARY_READ = "glossary:read"
+PERM_GLOSSARY_PROPOSE = "glossary:propose"
+PERM_GLOSSARY_MANDATE = "glossary:mandate"
+
+
 class Role(StrEnum):
     GLOBAL_ADMIN = "global_admin"
     GLOBAL_READER = "global_reader"
@@ -107,7 +136,7 @@ class PermissionSpec:
     target: PermissionTarget
     access: Literal["read", "write"]
     evaluated_at: Literal["target", "parent"] = "target"
-    visible_via: str | None = "folder:read"
+    visible_via: str | None = PERM_FOLDER_READ
     interactive_only: bool = False
 
 
@@ -117,7 +146,7 @@ def _spec(
     access: Literal["read", "write"],
     *,
     evaluated_at: Literal["target", "parent"] = "target",
-    visible_via: str | None = "folder:read",
+    visible_via: str | None = PERM_FOLDER_READ,
     interactive_only: bool = False,
 ) -> tuple[str, PermissionSpec]:
     return name, PermissionSpec(name, target, access, evaluated_at, visible_via, interactive_only)
@@ -198,35 +227,35 @@ _SPECS: tuple[tuple[str, PermissionSpec], ...] = (
     _spec("settings:read-public", "principal", "read", visible_via=None),
     _spec("settings:read-runtime", "principal", "read", visible_via=None),
     # folder-evaluated.
-    _spec("folder:read", "folder", "read"),
-    _spec("folder:create", "folder", "write"),
-    _spec("folder:update", "folder", "write"),
+    _spec(PERM_FOLDER_READ, "folder", "read"),
+    _spec(PERM_FOLDER_CREATE, "folder", "write"),
+    _spec(PERM_FOLDER_UPDATE, "folder", "write"),
     _spec("folder:archive", "folder", "write"),
     # Quick 261119-0v1: deleting an empty folder; held by exactly the roles that hold archive.
     _spec("folder:delete", "folder", "write"),
     _spec("folder:unarchive", "folder", "write"),
-    _spec("folder:set-block", "folder", "write", evaluated_at="parent"),
-    _spec("grant:read", "folder", "read"),
-    _spec("grant:manage", "folder", "write", interactive_only=True),
+    _spec(PERM_FOLDER_SET_BLOCK, "folder", "write", evaluated_at="parent"),
+    _spec(PERM_GRANT_READ, "folder", "read"),
+    _spec(PERM_GRANT_MANAGE, "folder", "write", interactive_only=True),
     _spec("group:create", "folder", "write"),
-    _spec("group:read", "folder", "read", visible_via="group:read"),
-    _spec("group:manage", "folder", "write", visible_via="group:read", interactive_only=True),
-    _spec("entra:read", "folder", "read", visible_via="entra:read"),
-    _spec("entra:manage", "folder", "write", visible_via="entra:read", interactive_only=True),
+    _spec(PERM_GROUP_READ, "folder", "read", visible_via=PERM_GROUP_READ),
+    _spec("group:manage", "folder", "write", visible_via=PERM_GROUP_READ, interactive_only=True),
+    _spec(PERM_ENTRA_READ, "folder", "read", visible_via=PERM_ENTRA_READ),
+    _spec("entra:manage", "folder", "write", visible_via=PERM_ENTRA_READ, interactive_only=True),
     _spec("service-account:create", "folder", "write", interactive_only=True),
-    _spec("service-account:read", "folder", "read", visible_via="service-account:read"),
+    _spec(PERM_SERVICE_ACCOUNT_READ, "folder", "read", visible_via=PERM_SERVICE_ACCOUNT_READ),
     _spec(
         "service-account:manage",
         "folder",
         "write",
-        visible_via="service-account:read",
+        visible_via=PERM_SERVICE_ACCOUNT_READ,
         interactive_only=True,
     ),
     _spec(
         "service-account:manage-keys",
         "folder",
         "write",
-        visible_via="service-account:read",
+        visible_via=PERM_SERVICE_ACCOUNT_READ,
         interactive_only=True,
     ),
     # D-75, D-76: the owner (Global admin, or the Org admin of an Organization-owned account)
@@ -235,66 +264,66 @@ _SPECS: tuple[tuple[str, PermissionSpec], ...] = (
         "service-account:deactivate",
         "folder",
         "write",
-        visible_via="service-account:read",
+        visible_via=PERM_SERVICE_ACCOUNT_READ,
         interactive_only=True,
     ),
     _spec("contract:create", "folder", "write"),
     # D-82: a Consumer (or an admin above) creates a card in a team or project folder. card:manage
     # marks "is a folder admin" in Decision.permissions; it is deliberately NOT interactive-only
     # (A4), so a folder admin's PAT can still be recognised as a manager and edit a card.
-    _spec("card:create", "folder", "write"),
-    _spec("card:manage", "folder", "write"),
+    _spec(PERM_CARD_CREATE, "folder", "write"),
+    _spec(PERM_CARD_MANAGE, "folder", "write"),
     # A denied write is 404 unless the caller can read the contract content: with the default
     # folder:read visibility a Consumer or Policy Manager would get 403 on a draft-only contract
     # and 404 on an unknown id, an existence oracle (D-08, RBAC-09).
-    _spec("contract:update", "folder", "write", visible_via="contract:read"),
-    _spec("contract:publish", "folder", "write", visible_via="contract:read"),
+    _spec("contract:update", "folder", "write", visible_via=PERM_CONTRACT_READ),
+    _spec("contract:publish", "folder", "write", visible_via=PERM_CONTRACT_READ),
     # Soft delete (CONT-04, D-55): same visibility as the other contract writes, so a Consumer or
     # Policy Manager deleting gets the unknown-contract 404 and a Team reader a 403.
-    _spec("contract:delete", "folder", "write", visible_via="contract:read"),
+    _spec("contract:delete", "folder", "write", visible_via=PERM_CONTRACT_READ),
     # D-56: only Organization and Global admins restore, and the permission is its own visibility,
     # so for every other caller a deleted contract stays unknown (404).
-    _spec("contract:restore", "folder", "write", visible_via="contract:restore"),
+    _spec(PERM_CONTRACT_RESTORE, "folder", "write", visible_via=PERM_CONTRACT_RESTORE),
     # A denied read is always 404 (D-35, D-36): the read permission is its own visibility.
-    _spec("contract:read", "folder", "read", visible_via="contract:read"),
-    _spec("contract:read-metadata", "folder", "read", visible_via="contract:read-metadata"),
-    _spec("contract:read-published", "folder", "read", visible_via="contract:read-published"),
+    _spec(PERM_CONTRACT_READ, "folder", "read", visible_via=PERM_CONTRACT_READ),
+    _spec(PERM_CONTRACT_READ_METADATA, "folder", "read", visible_via=PERM_CONTRACT_READ_METADATA),
+    _spec(PERM_CONTRACT_READ_PUBLISHED, "folder", "read", visible_via=PERM_CONTRACT_READ_PUBLISHED),
     # Metadata of one contract by id for every role that can see contracts at all. A denied view is
     # always 404 (D-08): the handler narrows what each holder gets (Latest only for a published-only
     # caller) and answers the unknown-contract 404 for the rest (RBAC-07, RBAC-09).
-    _spec("contract:view", "folder", "read", visible_via="contract:view"),
-    _spec("template:read", "folder", "read", visible_via="template:read"),
+    _spec(PERM_CONTRACT_VIEW, "folder", "read", visible_via=PERM_CONTRACT_VIEW),
+    _spec(PERM_TEMPLATE_READ, "folder", "read", visible_via=PERM_TEMPLATE_READ),
     # Published template metadata and published version documents only, never drafts (A4).
-    _spec("template:read-published", "folder", "read", visible_via="template:read-published"),
+    _spec(PERM_TEMPLATE_READ_PUBLISHED, "folder", "read", visible_via=PERM_TEMPLATE_READ_PUBLISHED),
     _spec("template:create", "folder", "write"),
-    _spec("template:update", "folder", "write", visible_via="template:read"),
-    _spec("template:publish", "folder", "write", visible_via="template:read"),
-    _spec("template:deprecate", "folder", "write", visible_via="template:read"),
+    _spec("template:update", "folder", "write", visible_via=PERM_TEMPLATE_READ),
+    _spec("template:publish", "folder", "write", visible_via=PERM_TEMPLATE_READ),
+    _spec("template:deprecate", "folder", "write", visible_via=PERM_TEMPLATE_READ),
     # Phase 5 (D-113, D-115, D-127): rule sets. Same shape as templates. Published rules are
     # readable by every role that reads the folder, so an editor can read the rule that blocks
     # them (research Pitfall 4); drafts need ruleset:read. contract:validate is a read-class dry
     # run, so a read-only PAT may validate. ruleset:mandate is deliberately not interactive-only
     # (research A5): a Policy Manager's pipeline may switch enforcement.
-    _spec("ruleset:read", "folder", "read", visible_via="ruleset:read"),
-    _spec("ruleset:read-published", "folder", "read", visible_via="ruleset:read-published"),
+    _spec(PERM_RULESET_READ, "folder", "read", visible_via=PERM_RULESET_READ),
+    _spec(PERM_RULESET_READ_PUBLISHED, "folder", "read", visible_via=PERM_RULESET_READ_PUBLISHED),
     _spec("ruleset:create", "folder", "write"),
-    _spec("ruleset:update", "folder", "write", visible_via="ruleset:read"),
-    _spec("ruleset:publish", "folder", "write", visible_via="ruleset:read"),
-    _spec("ruleset:deprecate", "folder", "write", visible_via="ruleset:read"),
-    _spec("ruleset:mandate", "folder", "write", visible_via="ruleset:read"),
-    _spec("contract:validate", "folder", "read", visible_via="contract:validate"),
+    _spec("ruleset:update", "folder", "write", visible_via=PERM_RULESET_READ),
+    _spec("ruleset:publish", "folder", "write", visible_via=PERM_RULESET_READ),
+    _spec("ruleset:deprecate", "folder", "write", visible_via=PERM_RULESET_READ),
+    _spec("ruleset:mandate", "folder", "write", visible_via=PERM_RULESET_READ),
+    _spec(PERM_CONTRACT_VALIDATE, "folder", "read", visible_via=PERM_CONTRACT_VALIDATE),
     # Phase 6 (D-159, D-160): rule impact. Both are read class (they change nothing and store
     # nothing), evaluated at a folder and never interactive-only, so a pipeline may run them.
     # A dry-run evaluates a rule-set version against contracts under the rule set's folder; it is
     # visible to whoever reads the rule set's drafts. The drift report is visible to folder readers.
     # Neither ever returns contract content (D-36).
-    _spec("ruleset:dry-run", "folder", "read", visible_via="ruleset:read"),
-    _spec("governance:drift-read", "folder", "read"),
+    _spec("ruleset:dry-run", "folder", "read", visible_via=PERM_RULESET_READ),
+    _spec(PERM_GOVERNANCE_DRIFT_READ, "folder", "read"),
     # Phase 7 (D-167): the scope of the public audit query. Never a route gate (a folder-target
     # check without a folder is FORBIDDEN): audit asks accessible_folders for it and an event is
     # visible when its leaf folder is in that scope. Events with an empty or [root] scope_path
     # are visible only to holders at ROOT. Org reader and Policy Manager do not hold it.
-    _spec("audit:query", "folder", "read", visible_via=None),
+    _spec(PERM_AUDIT_QUERY, "folder", "read", visible_via=None),
     # Phase 20: the business glossary. glossary:list is the route gate of every list and term read
     # (the handler trims to the caller's scope and its ancestors). Approved terms are read by every
     # folder reader; proposals and rejected versions need glossary:read. Four-eyes is data, never a
@@ -308,19 +337,19 @@ _SPECS: tuple[tuple[str, PermissionSpec], ...] = (
     # glossary:approve at its folder) and dismissing a decision notice on one's own proposal.
     # Principal-level and a write, like card:write, so a read-only PAT is refused.
     _spec("glossary:write", "principal", "write", visible_via=None),
-    _spec("glossary:read-approved", "folder", "read", visible_via="glossary:read-approved"),
-    _spec("glossary:read", "folder", "read", visible_via="glossary:read"),
-    _spec("glossary:propose", "folder", "write"),
+    _spec(PERM_GLOSSARY_READ_APPROVED, "folder", "read", visible_via=PERM_GLOSSARY_READ_APPROVED),
+    _spec(PERM_GLOSSARY_READ, "folder", "read", visible_via=PERM_GLOSSARY_READ),
+    _spec(PERM_GLOSSARY_PROPOSE, "folder", "write"),
     _spec(
-        "glossary:approve", "folder", "write", visible_via="glossary:read", interactive_only=True
+        "glossary:approve", "folder", "write", visible_via=PERM_GLOSSARY_READ, interactive_only=True
     ),
-    _spec("glossary:approve-own", "folder", "write", visible_via="glossary:read"),
-    _spec("glossary:approve-downgrade", "folder", "write", visible_via="glossary:read"),
-    _spec("glossary:deprecate", "folder", "write", visible_via="glossary:read"),
+    _spec("glossary:approve-own", "folder", "write", visible_via=PERM_GLOSSARY_READ),
+    _spec("glossary:approve-downgrade", "folder", "write", visible_via=PERM_GLOSSARY_READ),
+    _spec("glossary:deprecate", "folder", "write", visible_via=PERM_GLOSSARY_READ),
     # Bulk import of proposals, and the abbreviation list at an Organization folder.
-    _spec("glossary:curate", "folder", "write", visible_via="glossary:read"),
+    _spec("glossary:curate", "folder", "write", visible_via=PERM_GLOSSARY_READ),
     # The glossary rule of a folder (used from Phase 22).
-    _spec("glossary:mandate", "folder", "write", visible_via="glossary:read-approved"),
+    _spec(PERM_GLOSSARY_MANDATE, "folder", "write", visible_via=PERM_GLOSSARY_READ_APPROVED),
 )
 
 PERMISSIONS: Mapping[str, PermissionSpec] = MappingProxyType(dict(_SPECS))
@@ -336,25 +365,27 @@ _CONTRACT_WRITE = frozenset(
 )
 _CONTRACT_READ = frozenset(
     {
-        "contract:read",
-        "contract:read-metadata",
-        "contract:read-published",
-        "contract:view",
-        "contract:validate",
+        PERM_CONTRACT_READ,
+        PERM_CONTRACT_READ_METADATA,
+        PERM_CONTRACT_READ_PUBLISHED,
+        PERM_CONTRACT_VIEW,
+        PERM_CONTRACT_VALIDATE,
     }
 )
 _CONTRACT_ALL = _CONTRACT_WRITE | _CONTRACT_READ
 # D-115: every role that reads a folder also reads the published rules there, and (Phase 20) the
 # approved glossary terms there. One constant, used wherever "folder:read" is listed, so a role
 # cannot get one without the others.
-_FOLDER_READ = frozenset({"folder:read", "ruleset:read-published", "glossary:read-approved"})
+_FOLDER_READ = frozenset(
+    {PERM_FOLDER_READ, PERM_RULESET_READ_PUBLISHED, PERM_GLOSSARY_READ_APPROVED}
+)
 _READER = _FOLDER_READ | _CONTRACT_READ
 # Phase 20: editors and admins read every term, proposals included, and propose terms and changes.
-_GLOSSARY_EDIT = frozenset({"glossary:read", "glossary:propose"})
+_GLOSSARY_EDIT = frozenset({PERM_GLOSSARY_READ, PERM_GLOSSARY_PROPOSE})
 _RULESET_MANAGE = frozenset(
     {
-        "ruleset:read",
-        "ruleset:read-published",
+        PERM_RULESET_READ,
+        PERM_RULESET_READ_PUBLISHED,
         "ruleset:create",
         "ruleset:update",
         "ruleset:publish",
@@ -370,31 +401,31 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
         ),
         # A4: Global reader sees published templates, not drafts.
         # D-167: Global reader also reads the audit trail of every folder it can see.
-        Role.GLOBAL_READER: _READER | {"template:read-published", "audit:query"},
+        Role.GLOBAL_READER: _READER | {PERM_TEMPLATE_READ_PUBLISHED, PERM_AUDIT_QUERY},
         Role.ORG_ADMIN: frozenset(
             {
-                "folder:create",
-                "folder:update",
-                "folder:set-block",
-                "grant:read",
-                "grant:manage",
+                PERM_FOLDER_CREATE,
+                PERM_FOLDER_UPDATE,
+                PERM_FOLDER_SET_BLOCK,
+                PERM_GRANT_READ,
+                PERM_GRANT_MANAGE,
                 "group:create",
-                "group:read",
+                PERM_GROUP_READ,
                 "group:manage",
-                "entra:read",
+                PERM_ENTRA_READ,
                 "entra:manage",
                 "service-account:create",
-                "service-account:read",
+                PERM_SERVICE_ACCOUNT_READ,
                 "service-account:manage",
                 "service-account:manage-keys",
                 "service-account:deactivate",
-                "contract:restore",
-                "card:create",
-                "card:manage",
+                PERM_CONTRACT_RESTORE,
+                PERM_CARD_CREATE,
+                PERM_CARD_MANAGE,
                 # D-160: an Org admin reads the compliance drift of its Organization.
-                "governance:drift-read",
+                PERM_GOVERNANCE_DRIFT_READ,
                 # D-167: admins read the audit trail of their subtree.
-                "audit:query",
+                PERM_AUDIT_QUERY,
             }
         )
         | _FOLDER_READ
@@ -404,14 +435,14 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
         # OQ4: org and project admins may rename inside their subtree; slugs stay immutable.
         Role.PROJECT_ADMIN: frozenset(
             {
-                "folder:create",
-                "folder:update",
-                "folder:set-block",
-                "grant:read",
-                "grant:manage",
-                "card:create",
-                "card:manage",
-                "audit:query",
+                PERM_FOLDER_CREATE,
+                PERM_FOLDER_UPDATE,
+                PERM_FOLDER_SET_BLOCK,
+                PERM_GRANT_READ,
+                PERM_GRANT_MANAGE,
+                PERM_CARD_CREATE,
+                PERM_CARD_MANAGE,
+                PERM_AUDIT_QUERY,
             }
         )
         | _FOLDER_READ
@@ -420,12 +451,12 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
         Role.PROJECT_EDITOR: _FOLDER_READ | _CONTRACT_ALL | _GLOSSARY_EDIT,
         Role.TEAM_ADMIN: frozenset(
             {
-                "folder:update",
-                "grant:read",
-                "grant:manage",
-                "card:create",
-                "card:manage",
-                "audit:query",
+                PERM_FOLDER_UPDATE,
+                PERM_GRANT_READ,
+                PERM_GRANT_MANAGE,
+                PERM_CARD_CREATE,
+                PERM_CARD_MANAGE,
+                PERM_AUDIT_QUERY,
             }
         )
         | _FOLDER_READ
@@ -437,20 +468,20 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
         # content (no contract:read, update or publish).
         Role.POLICY_MANAGER: frozenset(
             {
-                "contract:read-metadata",
-                "contract:view",
-                "contract:validate",
-                "template:read",
-                "template:read-published",
+                PERM_CONTRACT_READ_METADATA,
+                PERM_CONTRACT_VIEW,
+                PERM_CONTRACT_VALIDATE,
+                PERM_TEMPLATE_READ,
+                PERM_TEMPLATE_READ_PUBLISHED,
                 "template:create",
                 "template:update",
                 "template:publish",
                 "template:deprecate",
                 # D-159, D-160: rule impact, before (dry-run) and after (drift) enforcement.
                 "ruleset:dry-run",
-                "governance:drift-read",
+                PERM_GOVERNANCE_DRIFT_READ,
                 # Phase 20: the glossary rule of a folder sits next to the rule-set mandate.
-                "glossary:mandate",
+                PERM_GLOSSARY_MANDATE,
             }
         )
         | _FOLDER_READ
@@ -461,16 +492,17 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[str]] = MappingProxyType(
         Role.DATA_STEWARD: _FOLDER_READ
         | _CONTRACT_READ
         | {
-            "glossary:read",
-            "glossary:propose",
+            PERM_GLOSSARY_READ,
+            PERM_GLOSSARY_PROPOSE,
             "glossary:approve",
             "glossary:deprecate",
             "glossary:curate",
-            "glossary:mandate",
+            PERM_GLOSSARY_MANDATE,
         },
         # RBAC-09: a consumer reads published versions only.
         # D-82: and a Consumer records what it depends on in subscriber cards.
-        Role.CONSUMER: _FOLDER_READ | {"contract:read-published", "contract:view", "card:create"},
+        Role.CONSUMER: _FOLDER_READ
+        | {PERM_CONTRACT_READ_PUBLISHED, PERM_CONTRACT_VIEW, PERM_CARD_CREATE},
         # D-105: exactly mail:send, bound to ROOT, grantable by a Global admin only.
         # Quick 261120-s0p: and the one-time seed of the webhook allow-list.
         # Phase 17: and the write-back of the last send result (mail:report-status).

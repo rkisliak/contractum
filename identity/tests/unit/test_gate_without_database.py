@@ -40,8 +40,10 @@ def _gate() -> PrincipalGate:
 async def test_a_principal_no_identity_path_can_vouch_for_is_401(
     make_principal: Callable[..., Principal], principal_id: str, fields: dict[str, Any]
 ) -> None:
+    gate = _gate()
+    caller = make_principal(principal_id, **fields)
     with pytest.raises(ProblemError) as caught:
-        await _gate().resolve(make_principal(principal_id, **fields))
+        await gate.resolve(caller)
     assert (caught.value.status, caught.value.slug) == (401, "unauthenticated")
 
 

@@ -67,13 +67,15 @@ def test_valid_keys_are_accepted(key: str) -> None:
     ],
 )
 def test_invalid_keys_are_refused(key: str) -> None:
+    raw_rule = rule_body(key=key)
     with pytest.raises(ValidationError):
-        RuleDef.model_validate(rule_body(key=key))
+        RuleDef.model_validate(raw_rule)
 
 
 def test_a_trailing_newline_does_not_sneak_past_the_key_pattern() -> None:
+    raw_rule = rule_body(key="abc\n")
     with pytest.raises(ValidationError):
-        RuleDef.model_validate(rule_body(key="abc\n"))
+        RuleDef.model_validate(raw_rule)
 
 
 # --- message, condition, target sizes -----------------------------------------------------------
@@ -86,18 +88,21 @@ def test_a_500_code_point_message_of_4_byte_characters_is_accepted() -> None:
 
 
 def test_a_501_code_point_message_is_refused() -> None:
+    raw_rule = rule_body(message=FOUR_BYTE * 501)
     with pytest.raises(ValidationError):
-        RuleDef.model_validate(rule_body(message=FOUR_BYTE * 501))
+        RuleDef.model_validate(raw_rule)
 
 
 def test_an_empty_message_is_refused() -> None:
+    raw_rule = rule_body(message="")
     with pytest.raises(ValidationError):
-        RuleDef.model_validate(rule_body(message=""))
+        RuleDef.model_validate(raw_rule)
 
 
 def test_a_condition_of_100001_characters_is_refused_by_the_sanity_cap() -> None:
+    raw_rule = rule_body(condition="a" * 100_001)
     with pytest.raises(ValidationError):
-        RuleDef.model_validate(rule_body(condition="a" * 100_001))
+        RuleDef.model_validate(raw_rule)
 
 
 def test_the_condition_limit_is_counted_in_utf8_bytes_and_the_target_limit_in_code_points() -> None:
@@ -115,8 +120,9 @@ def test_the_condition_limit_is_counted_in_utf8_bytes_and_the_target_limit_in_co
 
 
 def test_unknown_fields_are_refused() -> None:
+    raw_rule = rule_body(on_error="pass")
     with pytest.raises(ValidationError):
-        RuleDef.model_validate(rule_body(on_error="pass"))
+        RuleDef.model_validate(raw_rule)
     with pytest.raises(ValidationError):
         RuleSetContent.model_validate({"rules": [], "extra": 1})
 

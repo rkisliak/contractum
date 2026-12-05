@@ -113,8 +113,9 @@ async def test_a_certificate_for_another_name_is_tls_failed_and_nothing_is_deliv
     mode: str, make_sink: Callable[..., TlsSmtpSink]
 ) -> None:
     sink = make_sink(mode=mode)
+    connection = _connection(sink, mode, host="other.test")
     with pytest.raises(SmtpUnavailable) as caught:
-        await _send(_connection(sink, mode, host="other.test"))
+        await _send(connection)
     assert caught.value.code == "tls-failed"
     assert sink.messages == []
 
@@ -127,8 +128,9 @@ async def test_an_untrusted_certificate_authority_is_tls_failed(
     other.mkdir()
     monkeypatch.setenv("SSL_CERT_FILE", str(make_test_ca(NAME).write_ca(other)))
     sink = make_sink(mode="starttls")
+    connection = _connection(sink, "starttls")
     with pytest.raises(SmtpUnavailable) as caught:
-        await _send(_connection(sink, "starttls"))
+        await _send(connection)
     assert caught.value.code == "tls-failed"
     assert sink.messages == []
 
@@ -138,8 +140,9 @@ async def test_a_server_without_starttls_is_tls_required_and_no_login_is_sent(
     make_sink: Callable[..., TlsSmtpSink],
 ) -> None:
     sink = make_sink(mode="starttls", offer_starttls=False)
+    connection = _connection(sink, "starttls")
     with pytest.raises(SmtpUnavailable) as caught:
-        await _send(_connection(sink, "starttls"))
+        await _send(connection)
     assert caught.value.code == "tls-required"
     assert sink.messages == []
 
@@ -150,8 +153,9 @@ async def test_a_wrong_password_is_credentials_rejected(
     mode: str, make_sink: Callable[..., TlsSmtpSink]
 ) -> None:
     sink = make_sink(mode=mode)
+    connection = _connection(sink, mode, password="not-the-" + secrets.token_urlsafe(6))
     with pytest.raises(SmtpUnavailable) as caught:
-        await _send(_connection(sink, mode, password="not-the-" + secrets.token_urlsafe(6)))
+        await _send(connection)
     assert caught.value.code == "credentials-rejected"
     assert sink.messages == []
 
@@ -161,8 +165,9 @@ async def test_a_server_that_drops_the_connection_is_connection_failed(
     make_sink: Callable[..., TlsSmtpSink],
 ) -> None:
     sink = make_sink(mode="starttls", drop_connections=True)
+    connection = _connection(sink, "starttls")
     with pytest.raises(SmtpUnavailable) as caught:
-        await _send(_connection(sink, "starttls"))
+        await _send(connection)
     assert caught.value.code == "connection-failed"
 
 
@@ -182,8 +187,9 @@ async def test_when_no_pinned_address_connects_the_send_is_connection_failed(
 ) -> None:
     sink = make_sink(mode="starttls")
     for pinned in (["::1"], []):
+        connection = _connection(sink, "starttls")
         with pytest.raises(SmtpUnavailable) as caught:
-            await _send(_connection(sink, "starttls"), pinned=pinned)
+            await _send(connection, pinned=pinned)
         assert caught.value.code == "connection-failed"
     assert sink.peers == []
 
@@ -203,10 +209,9 @@ async def test_a_wrong_name_does_not_move_on_to_the_next_address(
         return real(*args)
 
     monkeypatch.setattr(smtp, "_connect", _counting)
+    connection = _connection(sink, "implicit", host="other.test")
     with pytest.raises(SmtpUnavailable) as caught:
-        await _send(
-            _connection(sink, "implicit", host="other.test"), pinned=["127.0.0.1", "127.0.0.1"]
-        )
+        await _send(connection, pinned=["127.0.0.1", "127.0.0.1"])
     assert caught.value.code == "tls-failed"
     assert attempts == ["127.0.0.1"]
 
@@ -302,8 +307,9 @@ async def test_an_admin_host_whose_answer_turned_denied_is_refused_before_any_co
     connection = SmtpConnection("relay.example.test", 587, "starttls", "u", "p", 5.0)
     effective = EffectiveMailConfig(source="admin", provider="smtp", connection=connection)
     await deliver(effective, MESSAGE, _transports())  # the save-time answer is fine
+    transports = _transports()
     with pytest.raises(DeliveryFailed) as caught:  # the answer changed before the next send
-        await deliver(effective, MESSAGE, _transports())
+        await deliver(effective, MESSAGE, transports)
     assert caught.value.code == "connection-failed"
     assert len(spy.calls) == 1
     assert sink.peers == []
@@ -316,8 +322,9 @@ async def test_an_admin_host_on_a_port_off_the_list_never_reaches_the_sender(
     monkeypatch.setattr("dc_mail.smtp.send", spy)
     connection = SmtpConnection("relay.example.test", 2524, "starttls", "u", "p", 5.0)
     effective = EffectiveMailConfig(source="admin", provider="smtp", connection=connection)
+    transports = _transports()
     with pytest.raises(DeliveryFailed) as caught:
-        await deliver(effective, MESSAGE, _transports())
+        await deliver(effective, MESSAGE, transports)
     assert caught.value.code == "connection-failed"
     assert spy.calls == []
 
@@ -339,7 +346,8 @@ async def test_an_admin_send_end_to_end_checks_the_certificate_against_the_store
     wrong = EffectiveMailConfig(
         source="admin", provider="smtp", connection=_connection(sink, "starttls", host="other.test")
     )
+    transports = _transports()
     with pytest.raises(DeliveryFailed) as caught:
-        await deliver(wrong, MESSAGE, _transports())
+        await deliver(wrong, MESSAGE, transports)
     assert caught.value.code == "tls-failed"
     assert len(sink.messages) == 1

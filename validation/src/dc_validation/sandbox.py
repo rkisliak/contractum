@@ -116,6 +116,64 @@ def _target_of(unit: EvalUnit | CheckUnit) -> str:
     return unit.rule.target
 
 
+def _fill_unanswered(units: list[Any], results: dict[int, UnitResult], code: ErrorCode) -> None:
+    for unit in units:
+        if unit.id not in results:
+            results[unit.id] = error_result(unit.id, code, target=_target_of(unit))
+
+
+def _blame(
+    current: int | None, code: ErrorCode, remaining: list[Any], results: dict[int, UnitResult]
+) -> None:
+    """Charge the failure to the running unit, else to the first one without a result."""
+    culprit = current if current is not None and current not in results else None
+    if culprit is None:
+        culprit = next((u.id for u in remaining if u.id not in results), None)
+    if culprit is not None:
+        unit = next(u for u in remaining if u.id == culprit)
+        results[culprit] = error_result(culprit, code, target=_target_of(unit))
+
+
+class _Markers:
+    """The protocol state of one job: the running unit and whether any marker arrived."""
+
+    def __init__(self, ids: set[int], results: dict[int, UnitResult]) -> None:
+        self._ids = ids
+        self._results = results
+        self.current: int | None = None
+        self.seen = False
+
+    def take(self, raw: bytes) -> bool:
+        """Apply one line; ``True`` at the end of the job. An unreadable line raises."""
+        message = json.loads(raw)
+        if "start" in message:
+            marker = StartMarker.model_validate(message)
+            if marker.start not in self._ids:
+                raise ValueError("unknown unit")
+            self.current = marker.start
+        elif "done" in message:
+            done = DoneMarker.model_validate(message)
+            if done.done not in self._ids or done.result.id != done.done:
+                raise ValueError("unknown unit")
+            self._results.setdefault(done.done, done.result)
+            self.current = None
+        elif message.get("end") is True:
+            return True
+        else:
+            raise ValueError("unknown marker")
+        self.seen = True
+        return False
+
+
+async def _worker_exit(proc: asyncio.subprocess.Process) -> ErrorCode:
+    with suppress(TimeoutError):
+        await asyncio.wait_for(proc.wait(), 0.2)
+    # A negative code is the signal that ended it (-9: killed, -24: CPU limit). Never rule or
+    # document text.
+    _log.warning("rule_worker_exited", returncode=proc.returncode)
+    return "engine_error"
+
+
 class Sandbox:
     def __init__(
         self, settings: ValidationSettings, *, worker_argv: Sequence[str] | None = None
@@ -230,7 +288,7 @@ class Sandbox:
     async def aclose(self) -> None:
         """Kill every worker process."""
         self._closed = True
-        for worker in list(self._all):
+        for worker in self._all.copy():
             await self._discard(worker)
 
     # -- one run -------------------------------------------------------------------------------
@@ -262,10 +320,7 @@ class Sandbox:
             try:
                 while remaining:
                     if loop.time() >= deadline:
-                        for unit in remaining:
-                            results[unit.id] = error_result(
-                                unit.id, "run_budget_exceeded", target=_target_of(unit)
-                            )
+                        _fill_unanswered(remaining, results, "run_budget_exceeded")
                         break
                     if worker is None:
                         worker = await self._spawn()
@@ -289,15 +344,46 @@ class Sandbox:
                         worker = None  # `_run_job` killed and reaped it
                     else:
                         clean = True
-                        for unit in remaining:
-                            if unit.id not in results:  # the worker ended the job early
-                                results[unit.id] = error_result(
-                                    unit.id, "engine_error", target=_target_of(unit)
-                                )
+                        # the worker ended the job early
+                        _fill_unanswered(remaining, results, "engine_error")
                     remaining = [u for u in remaining if u.id not in results]
             finally:
                 await self._release_worker(worker, reusable=clean)
         return results
+
+    async def _next_line(
+        self, proc: asyncio.subprocess.Process, deadline: float, *, started: bool
+    ) -> bytes | ErrorCode:
+        """The worker's next line, or the error code that ends the job.
+
+        The clock of the line being waited for is wall time and the worker's CPU time since the
+        previous line (or the job write): it starts afresh on every call.
+        """
+        assert proc.stdout is not None  # noqa: S101 (PIPE spawn)
+        loop = asyncio.get_running_loop()
+        rule_timeout = self._settings.rule_timeout_ms / 1000
+        allowance = rule_timeout if started else max(rule_timeout, _FIRST_MARKER_ALLOWANCE_S)
+        wall_mark = loop.time()
+        cpu_mark = _cpu_seconds(proc.pid)
+        wait = allowance  # later: the CPU allowance a starved worker still has
+        while True:
+            left = deadline - loop.time()
+            if left <= 0:
+                return "run_budget_exceeded"
+            budget_limited = left <= wait
+            try:
+                raw = await asyncio.wait_for(proc.stdout.readline(), min(wait, left))
+            except TimeoutError:
+                if budget_limited:
+                    return "run_budget_exceeded"
+                extra_wait = self._cpu_allowance_left(proc.pid, cpu_mark, wall_mark, allowance)
+                if extra_wait is None:
+                    return "timeout"
+                wait = max(extra_wait, 0.02)
+                continue  # waiting, not computing: the host is loaded, not the rule runaway
+            except ValueError:  # a line longer than the stream limit
+                return "engine_error"
+            return raw or await _worker_exit(proc)  # EOF: killed, crashed, CPU limit
 
     async def _run_job(
         self,
@@ -314,24 +400,16 @@ class Sandbox:
         ``unstarted``: the worker failed before it printed any marker for this job and
         ``blame_unstarted`` is false, so no unit is charged and the caller may resend the job.
         """
-        loop = asyncio.get_running_loop()
         proc = worker.proc
         assert proc.stdin is not None and proc.stdout is not None  # noqa: S101 (PIPE spawn)
-        rule_timeout = self._settings.rule_timeout_ms / 1000
-        ids = {u.id for u in remaining}
-        current: int | None = None
-        seen_marker = False
+        markers = _Markers({u.id for u in remaining}, results)
 
         async def fail(code: ErrorCode) -> Literal["dead", "unstarted"]:
-            if not seen_marker and not blame_unstarted and code != "run_budget_exceeded":
+            unstarted = not markers.seen and not blame_unstarted
+            if unstarted and code != "run_budget_exceeded":
                 await self._discard(worker)
                 return "unstarted"
-            culprit = current if current is not None and current not in results else None
-            if culprit is None:
-                culprit = next((u.id for u in remaining if u.id not in results), None)
-            if culprit is not None:
-                unit = next(u for u in remaining if u.id == culprit)
-                results[culprit] = error_result(culprit, code, target=_target_of(unit))
+            _blame(markers.current, code, remaining, results)
             await self._discard(worker)
             return "dead"
 
@@ -341,60 +419,13 @@ class Sandbox:
         except BrokenPipeError, ConnectionResetError:
             return await fail("engine_error")
 
-        # The clock of the line being waited for: wall time and the worker's CPU time since the
-        # previous line (or the job write). Reset every time a line arrives.
-        wall_mark = loop.time()
-        cpu_mark = _cpu_seconds(proc.pid)
-        extra_wait: float | None = None  # the CPU allowance a starved worker still has
         while True:
-            left = deadline - loop.time()
-            if left <= 0:
-                return await fail("run_budget_exceeded")
-            allowance = (
-                rule_timeout if seen_marker else max(rule_timeout, _FIRST_MARKER_ALLOWANCE_S)
-            )
-            wait = allowance if extra_wait is None else max(extra_wait, 0.02)
-            budget_limited = left <= wait
+            line = await self._next_line(proc, deadline, started=markers.seen)
+            if not isinstance(line, bytes):
+                return await fail(line)
             try:
-                raw = await asyncio.wait_for(proc.stdout.readline(), min(wait, left))
-            except TimeoutError:
-                if budget_limited:
-                    return await fail("run_budget_exceeded")
-                extra_wait = self._cpu_allowance_left(proc.pid, cpu_mark, wall_mark, allowance)
-                if extra_wait is not None:
-                    continue  # waiting, not computing: the host is loaded, not the rule runaway
-                return await fail("timeout")
-            except ValueError:  # a line longer than the stream limit
-                return await fail("engine_error")
-            if not raw:  # EOF: the worker died (killed, crashed, CPU limit)
-                with suppress(TimeoutError):
-                    await asyncio.wait_for(proc.wait(), 0.2)
-                # A negative code is the signal that ended it (-9: killed, -24: CPU limit). Never
-                # rule or document text.
-                _log.warning("rule_worker_exited", returncode=proc.returncode)
-                return await fail("engine_error")
-            wall_mark = loop.time()
-            cpu_mark = _cpu_seconds(proc.pid)
-            extra_wait = None
-            try:
-                message = json.loads(raw)
-                if "start" in message:
-                    marker = StartMarker.model_validate(message)
-                    if marker.start not in ids:
-                        raise ValueError("unknown unit")
-                    current = marker.start
-                    seen_marker = True
-                elif "done" in message:
-                    done = DoneMarker.model_validate(message)
-                    if done.done not in ids or done.result.id != done.done:
-                        raise ValueError("unknown unit")
-                    results.setdefault(done.done, done.result)
-                    current = None
-                    seen_marker = True
-                elif message.get("end") is True:
+                if markers.take(line):
                     return "ok"
-                else:
-                    raise ValueError("unknown marker")
             except ValueError, TypeError, AttributeError:
                 return await fail("engine_error")
 

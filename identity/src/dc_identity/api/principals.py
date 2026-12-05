@@ -56,6 +56,48 @@ class IdentityPrincipalNamesOut(BaseModel):
     items: list[IdentityPrincipalNameOut]
 
 
+async def _local_user_names(session: AsyncSession, ids: set[uuid.UUID]) -> dict[str, str]:
+    if not ids:
+        return {}
+    rows = await session.execute(select(User.id, User.display_name).where(User.id.in_(ids)))
+    return {local_principal_id(user_id): name for user_id, name in rows}
+
+
+async def _service_account_names(session: AsyncSession, ids: set[uuid.UUID]) -> dict[str, str]:
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(ServiceAccount.id, ServiceAccount.name).where(ServiceAccount.id.in_(ids))
+    )
+    return {service_account_principal_id(account_id): name for account_id, name in rows}
+
+
+async def _entra_account_names(
+    session: AsyncSession, pairs: set[tuple[str, str]]
+) -> dict[str, str]:
+    if not pairs:
+        return {}
+    registered = await session.execute(
+        select(
+            EntraRegistration.tenant_id,
+            EntraRegistration.object_id,
+            EntraRegistration.display_name,
+        ).where(
+            EntraRegistration.kind.in_(("user", "service_principal")),
+            tuple_(EntraRegistration.tenant_id, EntraRegistration.object_id).in_(pairs),
+        )
+    )
+    names = {entra_principal_id(tenant, obj): name for tenant, obj, name in registered}
+    # The just-in-time row carries the name Entra last reported; it wins over a registration.
+    seen = await session.execute(
+        select(EntraUser.tenant_id, EntraUser.object_id, EntraUser.display_name).where(
+            tuple_(EntraUser.tenant_id, EntraUser.object_id).in_(pairs)
+        )
+    )
+    names.update({entra_principal_id(tenant, obj): name for tenant, obj, name in seen})
+    return names
+
+
 @router.post(
     "/names",
     dependencies=[require("principal:read-names")],
@@ -80,40 +122,11 @@ async def principal_names(
         elif ref.tenant_id is not None and ref.object_id is not None:
             entra_pairs.add((ref.tenant_id, ref.object_id))
 
-    names: dict[str, str] = {}
-    if local_ids:
-        rows = await session.execute(
-            select(User.id, User.display_name).where(User.id.in_(local_ids))
-        )
-        for user_id, name in rows:
-            names[local_principal_id(user_id)] = name
-    if account_ids:
-        rows = await session.execute(
-            select(ServiceAccount.id, ServiceAccount.name).where(ServiceAccount.id.in_(account_ids))
-        )
-        for account_id, name in rows:
-            names[service_account_principal_id(account_id)] = name
-    if entra_pairs:
-        registered = await session.execute(
-            select(
-                EntraRegistration.tenant_id,
-                EntraRegistration.object_id,
-                EntraRegistration.display_name,
-            ).where(
-                EntraRegistration.kind.in_(("user", "service_principal")),
-                tuple_(EntraRegistration.tenant_id, EntraRegistration.object_id).in_(entra_pairs),
-            )
-        )
-        for tenant_id, object_id, name in registered:
-            names[entra_principal_id(tenant_id, object_id)] = name
-        # The just-in-time row carries the name Entra last reported; it wins over a registration.
-        seen = await session.execute(
-            select(EntraUser.tenant_id, EntraUser.object_id, EntraUser.display_name).where(
-                tuple_(EntraUser.tenant_id, EntraUser.object_id).in_(entra_pairs)
-            )
-        )
-        for tenant_id, object_id, name in seen:
-            names[entra_principal_id(tenant_id, object_id)] = name
+    names = {
+        **await _local_user_names(session, local_ids),
+        **await _service_account_names(session, account_ids),
+        **await _entra_account_names(session, entra_pairs),
+    }
 
     return IdentityPrincipalNamesOut(
         items=[

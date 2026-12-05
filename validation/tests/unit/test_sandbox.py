@@ -197,8 +197,9 @@ async def test_a_second_failure_before_any_start_marker_is_blamed_on_the_first_u
 async def test_a_saturated_sandbox_refuses_with_busy_and_recovers_when_the_slot_frees() -> None:
     async with sandbox_of(max_concurrent_runs=1, queue_wait_s=0.2) as sandbox:
         async with sandbox.slot():
+            units = [unit(0)]
             with pytest.raises(SandboxBusy):
-                await sandbox.evaluate([unit(0)], {})
+                await sandbox.evaluate(units, {})
         results = await sandbox.evaluate([unit(0)], {})
     assert results[0].outcome == "pass"
 
@@ -239,8 +240,9 @@ async def test_the_wait_for_a_worker_is_bounded_by_queue_wait_wr03() -> None:
         busy = asyncio.create_task(sandbox.evaluate([unit(0, "hang")], {}))
         await asyncio.sleep(0.3)  # the only worker is spinning inside a run
         started = asyncio.get_running_loop().time()
+        units = [unit(0)]
         with pytest.raises(SandboxBusy):
-            await sandbox.evaluate([unit(0)], {})
+            await sandbox.evaluate(units, {})
         assert asyncio.get_running_loop().time() - started < 2  # not "as long as the job takes"
         busy.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -271,8 +273,9 @@ async def test_an_idle_worker_is_reused_until_it_is_recycled() -> None:
 async def test_a_worker_that_never_becomes_ready_is_sandbox_unavailable() -> None:
     sandbox = Sandbox(make_settings(), worker_argv=[sys.executable, "-c", "pass"])
     try:
+        units = [unit(0)]
         with pytest.raises(SandboxUnavailable):
-            await sandbox.evaluate([unit(0)], {})
+            await sandbox.evaluate(units, {})
     finally:
         await sandbox.aclose()
 
@@ -282,8 +285,9 @@ async def test_the_ready_wait_is_a_setting_in04() -> None:
     sandbox = Sandbox(make_settings(worker_ready_timeout_s=0.3), worker_argv=slow)
     try:
         started = asyncio.get_running_loop().time()
+        units = [unit(0)]
         with pytest.raises(SandboxUnavailable):
-            await sandbox.evaluate([unit(0)], {})
+            await sandbox.evaluate(units, {})
         assert asyncio.get_running_loop().time() - started < 3
     finally:
         await sandbox.aclose()
@@ -297,8 +301,9 @@ async def test_an_empty_unit_list_needs_no_worker() -> None:
 
 async def test_duplicate_unit_ids_are_rejected() -> None:
     async with sandbox_of() as sandbox:
+        units = [unit(0), unit(0)]
         with pytest.raises(ValueError, match="unique"):
-            await sandbox.evaluate([unit(0), unit(0)], {})
+            await sandbox.evaluate(units, {})
 
 
 # --- the real worker ------------------------------------------------------------------------
@@ -610,8 +615,9 @@ async def test_with_an_idle_cpu_clock_a_slow_unit_is_waited_for_on_any_platform(
 async def test_a_closed_sandbox_refuses_to_evaluate() -> None:
     async with sandbox_of() as sandbox:
         await sandbox.aclose()
+        units = [unit(0)]
         with pytest.raises(SandboxUnavailable, match="closed"):
-            await sandbox.evaluate([unit(0)], {})
+            await sandbox.evaluate(units, {})
 
 
 async def test_an_idle_worker_that_exited_is_dropped_and_a_new_one_answers() -> None:
@@ -633,8 +639,9 @@ async def test_a_worker_binary_that_cannot_start_is_unavailable_and_frees_its_pe
     sandbox = Sandbox(make_settings(eval_workers=1, queue_wait_s=0.2), worker_argv=missing)
     try:
         for _ in range(2):  # a leaked permit would make the second call SandboxBusy
+            units = [unit(0)]
             with pytest.raises(SandboxUnavailable, match="could not be started"):
-                await sandbox.evaluate([unit(0)], {})
+                await sandbox.evaluate(units, {})
     finally:
         await sandbox.aclose()
 

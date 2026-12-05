@@ -75,6 +75,9 @@ def problem_response(
     )
 
 
+UNPROCESSABLE_TITLE = "Unprocessable Content"
+
+
 class ProblemError(Exception):
     """Raise anywhere in a request to produce a problem+json response."""
 
@@ -142,7 +145,7 @@ async def _validation_handler(request: Request, exc: Exception) -> JSONResponse:
     return problem_response(
         422,
         "validation-error",
-        "Unprocessable Content",
+        UNPROCESSABLE_TITLE,
         "The request failed validation.",
         instance=request.url.path,
         errors=errors,

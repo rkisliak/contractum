@@ -47,6 +47,9 @@ _FILE_REF = re.compile(r"^(?:https?://)?[A-Za-z0-9._:\-/]+\.ya?ml#")
 _FILE_SUFFIX = re.compile(r"\.ya?ml$")
 
 
+_Distinct = Literal["target", "raw"]
+
+
 @dataclass(frozen=True)
 class ContractRef:
     """One link: what it names (``kind``/``value``) and where it sits (``pointer``)."""
@@ -72,22 +75,27 @@ def _classify(value: str) -> tuple[RefKind, str] | None:
     return None
 
 
+def _relationship_targets(relationships: Any) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    if not isinstance(relationships, list):
+        return out
+    for index, entry in enumerate(relationships):
+        if not isinstance(entry, dict):
+            continue
+        target = entry.get("to")
+        base = f"/relationships/{index}/to"
+        if isinstance(target, str):
+            out.append((base, target))
+        elif isinstance(target, list):
+            out.extend(
+                (f"{base}/{i}", item) for i, item in enumerate(target) if isinstance(item, str)
+            )
+    return out
+
+
 def _link_values(node: dict[str, Any]) -> list[tuple[str, str]]:
     """``(pointer relative to this mapping, value)`` for each link-bearing string in the mapping."""
-    out: list[tuple[str, str]] = []
-    relationships = node.get("relationships")
-    if isinstance(relationships, list):
-        for index, entry in enumerate(relationships):
-            if not isinstance(entry, dict):
-                continue
-            target = entry.get("to")
-            base = f"/relationships/{index}/to"
-            if isinstance(target, str):
-                out.append((base, target))
-            elif isinstance(target, list):
-                out.extend(
-                    (f"{base}/{i}", item) for i, item in enumerate(target) if isinstance(item, str)
-                )
+    out = _relationship_targets(node.get("relationships"))
     definitions = node.get("authoritativeDefinitions")
     if isinstance(definitions, list):
         for index, entry in enumerate(definitions):
@@ -96,8 +104,52 @@ def _link_values(node: dict[str, Any]) -> list[tuple[str, str]]:
     return out
 
 
+def _containers(node: Any) -> list[tuple[Any, str]]:
+    """The children of ``node`` that are mappings or lists, with their pointer step."""
+    if isinstance(node, dict):
+        return [
+            (child, _escape(str(key)))
+            for key, child in node.items()
+            if isinstance(child, dict | list)
+        ]
+    if isinstance(node, list):
+        return [
+            (child, str(index))
+            for index, child in enumerate(node)
+            if isinstance(child, dict | list)
+        ]
+    return []
+
+
+class _Refs:
+    """The distinct links found so far, capped at ``max_refs``."""
+
+    def __init__(self, max_refs: int, distinct: _Distinct) -> None:
+        self._max_refs = max_refs
+        self._distinct = distinct
+        self._seen: set[object] = set()
+        self.refs: list[ContractRef] = []
+
+    def take(self, node: dict[str, Any], link: tuple[Any, ...]) -> None:
+        """Add the new contract links of one mapping; ``link`` is its parent chain."""
+        prefix: str | None = None
+        for relative, value in _link_values(node):
+            classified = _classify(value)
+            if classified is None:
+                continue
+            identity: object = value if self._distinct == "raw" else classified
+            if identity in self._seen:
+                continue
+            if prefix is None:
+                prefix = _pointer(link)
+            if len(self.refs) >= self._max_refs:
+                raise TooManyLinks(kind="contract", limit=self._max_refs)
+            self._seen.add(identity)
+            self.refs.append(ContractRef(classified[0], classified[1], prefix + relative))
+
+
 def extract_contract_refs(
-    document: Any, *, max_refs: int = MAX_REFS, distinct: Literal["target", "raw"] = "target"
+    document: Any, *, max_refs: int = MAX_REFS, distinct: _Distinct = "target"
 ) -> list[ContractRef]:
     """The distinct contract links of ``document``, in document order; raises past ``max_refs``.
 
@@ -110,8 +162,7 @@ def extract_contract_refs(
     versions each get a fact (IN-04). Total: any shape of ``document`` is accepted and values that
     match no rule are ignored.
     """
-    refs: list[ContractRef] = []
-    seen: set[object] = set()
+    found = _Refs(max_refs, distinct)
     # Each stack item is (node, parent link, key): the pointer is only built for a match, by
     # following the parent chain, so a very deep document costs no quadratic string building.
     stack: list[tuple[Any, tuple[Any, ...] | None, str]] = [(document, None, "")]
@@ -119,30 +170,10 @@ def extract_contract_refs(
         node, parent, key = stack.pop()
         link = (parent, key)
         if isinstance(node, dict):
-            prefix: str | None = None
-            for relative, value in _link_values(node):
-                classified = _classify(value)
-                if classified is None:
-                    continue
-                identity: object = value if distinct == "raw" else classified
-                if identity in seen:
-                    continue
-                if prefix is None:
-                    prefix = _pointer(link)
-                if len(refs) >= max_refs:
-                    raise TooManyLinks(kind="contract", limit=max_refs)
-                seen.add(identity)
-                refs.append(ContractRef(classified[0], classified[1], prefix + relative))
-            # reversed, so the first child is popped first (document order)
-            for child_key, child in reversed(list(node.items())):
-                if isinstance(child, dict | list):
-                    stack.append((child, link, _escape(str(child_key))))
-        elif isinstance(node, list):
-            for index in range(len(node) - 1, -1, -1):
-                child = node[index]
-                if isinstance(child, dict | list):
-                    stack.append((child, link, str(index)))
-    return refs
+            found.take(node, link)
+        # reversed, so the first child is popped first (document order)
+        stack.extend((child, link, step) for child, step in reversed(_containers(node)))
+    return found.refs
 
 
 def _pointer(link: tuple[Any, ...]) -> str:

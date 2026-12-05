@@ -53,7 +53,8 @@ router = PolicyRouter(prefix="/api/v1/identity/auth")
 # Opt-in browser delivery of the refresh token (Phase 8, D-UI-08-12). A client that sends
 # ``X-Token-Delivery: cookie`` gets the token as an HttpOnly cookie scoped to this router's path and
 # never in the body; every other client keeps the body form unchanged.
-REFRESH_COOKIE = "__Secure-dc_refresh"  # noqa: S105 - cookie name, not a credential
+# Cookie name, not a credential.
+REFRESH_COOKIE = "__Secure-dc_refresh"  # noqa: S105
 REFRESH_COOKIE_PATH = "/api/v1/identity/auth"
 DELIVERY_HEADER = "X-Token-Delivery"
 
@@ -134,7 +135,8 @@ class IdentityLoginIn(BaseModel):
 
 class IdentityTokenOut(BaseModel):
     access_token: str
-    token_type: str = "Bearer"  # noqa: S105 - OAuth token type, not a credential
+    # OAuth token type, not a credential.
+    token_type: str = "Bearer"  # noqa: S105
     expires_in: int
     scope: str
     # Present only for full-scope sessions; restricted bootstrap sessions never get one.
@@ -326,7 +328,7 @@ async def _start_session(
             limit=policy.max_sessions_per_user,
             session_max_s=policy.session_max_s,
         )
-        raw = await issue_refresh_token(
+        raw = issue_refresh_token(
             uow.session,
             user,
             ttl_s=policy.idle_timeout_s,
@@ -545,8 +547,10 @@ async def refresh(
             access_jti=jti,
         )
     except ProblemError as exc:
-        if exc.status in (401, 403) and (cookie_mode or from_cookie):
-            exc.headers = {**(exc.headers or {}), "Set-Cookie": _cleared_cookie_header()}
+        used_cookie = cookie_mode or from_cookie
+        if used_cookie and exc.status in (401, 403):
+            headers = exc.headers or {}
+            exc.headers = {**headers, "Set-Cookie": _cleared_cookie_header()}
         raise
     user, next_token = rotated.user, rotated.token
     issued = issue_access_token(
@@ -628,6 +632,29 @@ async def auth_policy(request: Request, response: Response) -> IdentityAuthPolic
     )
 
 
+async def _check_current_password(
+    request: Request, user: User, current: SecretStr | None, policy: SecurityPolicy
+) -> None:
+    """Refuse a password change by a full-scope session that cannot prove the current password.
+
+    WR-06: a stolen full-scope token must not be able to brute-force the current password.
+    Failed checks count on the same account and IP keys as logins; a locked key answers 429
+    before any hashing.
+    """
+    throttler = LoginThrottler(request.app.state.session_factory, _settings(request), policy)
+    throttle = throttle_keys(user.username, request.client.host if request.client else "unknown")
+    await throttler.ensure_not_locked(throttle)
+    if (
+        current is None
+        or user.password_hash is None
+        or not await _passwords(request).verify(user.password_hash, current.get_secret_value())
+    ):
+        if current is not None:
+            await throttler.record_failure(throttle)
+        raise invalid_credentials()
+    await throttler.reset(throttle[0])
+
+
 @router.post(
     "/password",
     summary="Change your local password",
@@ -679,24 +706,7 @@ async def rotate_password(
                 "The bootstrap secret has already been used.",
             )
     else:
-        current = body.current_password
-        # WR-06: a stolen full-scope token must not be able to brute-force the current password.
-        # Failed checks count on the same account and IP keys as logins; a locked key answers 429
-        # before any hashing.
-        throttler = LoginThrottler(request.app.state.session_factory, settings, policy)
-        throttle = throttle_keys(
-            user.username, request.client.host if request.client else "unknown"
-        )
-        await throttler.ensure_not_locked(throttle)
-        if (
-            current is None
-            or user.password_hash is None
-            or not await passwords.verify(user.password_hash, current.get_secret_value())
-        ):
-            if current is not None:
-                await throttler.record_failure(throttle)
-            raise invalid_credentials()
-        await throttler.reset(throttle[0])
+        await _check_current_password(request, user, body.current_password, policy)
 
     secret, _ = read_bootstrap_secret(settings.bootstrap_secret_file)
     check_password(

@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -102,6 +103,28 @@ def _has_lone_surrogate(text: str) -> bool:
     return False
 
 
+def _check_text(text: str, pointer: str | None) -> None:
+    if "\x00" in text:
+        raise malformed("NUL (U+0000) characters are not allowed", pointer)
+    if _has_lone_surrogate(text):
+        raise malformed(_SURROGATE_MESSAGE, pointer)
+
+
+def _mapping_children(node: dict[Any, Any], pointer: str) -> Iterator[tuple[Any, str]]:
+    """Each value with its pointer, once its key is a string jsonb can store."""
+    for key, value in node.items():
+        if not isinstance(key, str):
+            raise malformed("Mapping keys must be strings", pointer or None)
+        key_pointer = f"{pointer}/{_pointer_escape(key)}"
+        _check_text(key, key_pointer)
+        yield value, key_pointer
+
+
+def _check_number(number: float, pointer: str | None) -> None:
+    if not math.isfinite(number):
+        raise malformed("Non-finite numbers are not allowed", pointer)
+
+
 def _check_json_native(root: Any) -> None:
     """Reject anything jsonb cannot store faithfully. Iterative: no recursion limit to hit."""
     stack: list[tuple[Any, str]] = [(root, "")]
@@ -110,34 +133,19 @@ def _check_json_native(root: Any) -> None:
         if node is None or isinstance(node, bool | int):
             continue
         if isinstance(node, float):
-            if not math.isfinite(node):
-                raise malformed("Non-finite numbers are not allowed", pointer or None)
-            continue
-        if isinstance(node, str):
-            if "\x00" in node:
-                raise malformed("NUL (U+0000) characters are not allowed", pointer or None)
-            if _has_lone_surrogate(node):
-                raise malformed(_SURROGATE_MESSAGE, pointer or None)
-            continue
-        if isinstance(node, list):
+            _check_number(node, pointer or None)
+        elif isinstance(node, str):
+            _check_text(node, pointer or None)
+        elif isinstance(node, list):
             stack.extend((item, f"{pointer}/{index}") for index, item in enumerate(node))
-            continue
-        if isinstance(node, dict):
-            for key, value in node.items():
-                if not isinstance(key, str):
-                    raise malformed("Mapping keys must be strings", pointer or None)
-                key_pointer = f"{pointer}/{_pointer_escape(key)}"
-                if "\x00" in key:
-                    raise malformed("NUL (U+0000) characters are not allowed", key_pointer)
-                if _has_lone_surrogate(key):
-                    raise malformed(_SURROGATE_MESSAGE, key_pointer)
-                stack.append((value, key_pointer))
-            continue
-        raise malformed(
-            f"Unsupported value type {type(node).__name__!r}; only JSON-compatible values "
-            "are allowed",
-            pointer or None,
-        )
+        elif isinstance(node, dict):
+            stack.extend(_mapping_children(node, pointer))
+        else:
+            raise malformed(
+                f"Unsupported value type {type(node).__name__!r}; only JSON-compatible values "
+                "are allowed",
+                pointer or None,
+            )
 
 
 def _gate(document: dict[str, Any], supported: frozenset[str]) -> tuple[str, str, str]:

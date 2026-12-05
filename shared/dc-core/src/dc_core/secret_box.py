@@ -38,7 +38,8 @@ class SecretBoxError(Exception):
     """Base of every SecretBox failure; the message is a fixed text."""
 
 
-class SecretTooLong(SecretBoxError):  # noqa: N818 - a domain term, not an error suffix
+# A domain term, not an error suffix.
+class SecretTooLong(SecretBoxError):  # noqa: N818
     """The secret is longer than ``SECRET_MAX_BYTES`` UTF-8 bytes."""
 
 
@@ -109,7 +110,8 @@ def load_public_key(pem: bytes) -> rsa.RSAPublicKey:
         raise NotAPublicKey(_MSG_NOT_PUBLIC)
     try:
         key = serialization.load_pem_public_key(pem)
-    except Exception:  # noqa: BLE001 - one fixed message, never the parser's text
+    # One fixed message, never the parser's text.
+    except Exception:  # noqa: BLE001
         raise NotAPublicKey(_MSG_NOT_PUBLIC) from None
     if not isinstance(key, rsa.RSAPublicKey) or key.key_size < MIN_KEY_BITS:
         raise NotAPublicKey(_MSG_NOT_PUBLIC)
@@ -122,7 +124,8 @@ def load_private_keys(paths: Iterable[Path]) -> dict[str, rsa.RSAPrivateKey]:
     for path in paths:
         try:
             key = serialization.load_pem_private_key(path.read_bytes(), password=None)
-        except Exception:  # noqa: BLE001 - one fixed message, never the parser's text
+        # One fixed message, never the parser's text.
+        except Exception:  # noqa: BLE001
             raise SecretBoxError(_MSG_PRIVATE_FILE) from None
         if not isinstance(key, rsa.RSAPrivateKey) or key.key_size < MIN_KEY_BITS:
             raise SecretBoxError(_MSG_PRIVATE_FILE)
@@ -168,7 +171,8 @@ def open_secret(
         return data.decode()
     except SecretUnreadable:
         raise
-    except Exception:  # noqa: BLE001 - one fixed message, never the cause
+    # One fixed message, never the cause.
+    except Exception:  # noqa: BLE001
         raise SecretUnreadable(_MSG_UNREADABLE) from None
 
 

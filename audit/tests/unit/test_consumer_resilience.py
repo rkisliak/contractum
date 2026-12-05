@@ -73,8 +73,9 @@ def _consumer(**settings: Any) -> AuditConsumer:
 
 
 async def test_a_consumer_without_a_nats_url_refuses_to_subscribe() -> None:
+    consumer = _consumer(nats_url=None)
     with pytest.raises(RuntimeError, match=r"settings\.nats_url"):
-        await _consumer(nats_url=None).consume_once()
+        await consumer.consume_once()
 
 
 async def test_a_failed_stream_setup_closes_the_new_connection_and_raises(

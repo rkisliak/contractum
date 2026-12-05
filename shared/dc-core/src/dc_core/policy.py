@@ -123,6 +123,39 @@ class PolicyRouter(APIRouter):
         super().add_api_route(path, endpoint, **kwargs)
 
 
+def _route_violations(
+    rc: Any,
+    *,
+    own_prefixes: tuple[str, ...],
+    allowed_non_api: frozenset[str],
+    allowed_public: frozenset[tuple[str, str]],
+    known_permissions: frozenset[str] | None,
+) -> list[str]:
+    """What is wrong with one ``APIRoute``: its policy, its path and its public declaration."""
+    path = rc.path or ""
+    methods = sorted(rc.methods or ())
+    label = f"[{','.join(methods)}] {path}"
+    meta = find_policy(rc.dependant)
+    found: list[str] = []
+    if meta is None:
+        found.append(f"{label} has no policy")
+
+    prefix_ok = path.startswith((*own_prefixes, "/internal/")) or path in allowed_non_api
+    if not prefix_ok:
+        allowed = ", ".join(own_prefixes)
+        found.append(f"{label} is outside {allowed}, /internal/ and the allow-list")
+    if path.startswith("/api/v1/") and "/internal" in path:
+        found.append(f"{label} exposes an /internal path under /api/v1/")
+    if meta is None:
+        return found
+    if meta.public:
+        if any((method, path) not in allowed_public for method in methods):
+            found.append(f"{label} is public but not in allowed_public")
+    elif known_permissions is not None and meta.permission not in known_permissions:
+        found.append(f"{label} declares unknown permission '{meta.permission}'")
+    return found
+
+
 def assert_all_routes_have_policy(
     app: FastAPI,
     *,
@@ -158,33 +191,16 @@ def assert_all_routes_have_policy(
                 violations.append((path, f"unexpected non-API route {path}"))
             continue
         walked += 1
-        methods = sorted(rc.methods or ())
-        label = f"[{','.join(methods)}] {path}"
-
-        meta = find_policy(rc.dependant)
-        if meta is None:
-            violations.append((path, f"{label} has no policy"))
-
-        prefix_ok = path.startswith((*own_prefixes, "/internal/")) or path in allowed_non_api
-        if not prefix_ok:
-            allowed = ", ".join(own_prefixes)
-            violations.append(
-                (path, f"{label} is outside {allowed}, /internal/ and the allow-list")
+        violations.extend(
+            (path, message)
+            for message in _route_violations(
+                rc,
+                own_prefixes=own_prefixes,
+                allowed_non_api=allowed_non_api,
+                allowed_public=allowed_public,
+                known_permissions=known_permissions,
             )
-        if path.startswith("/api/v1/") and "/internal" in path:
-            violations.append((path, f"{label} exposes an /internal path under /api/v1/"))
-        if (
-            meta is not None
-            and not meta.public
-            and known_permissions is not None
-            and meta.permission not in known_permissions
-        ):
-            violations.append((path, f"{label} declares unknown permission '{meta.permission}'"))
-        if meta is not None and meta.public:
-            for method in methods:
-                if (method, path) not in allowed_public:
-                    violations.append((path, f"{label} is public but not in allowed_public"))
-                    break
+        )
 
     if walked < min_routes:
         violations.append(("", f"walked {walked} API routes, expected at least {min_routes}"))

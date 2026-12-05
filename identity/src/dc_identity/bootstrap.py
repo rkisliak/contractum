@@ -18,6 +18,7 @@ import re
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -48,6 +49,7 @@ if TYPE_CHECKING:
 
     from dc_identity.settings import IdentitySettings
 
+_SERVICE_ACCOUNT = "service_account"
 _log = structlog.get_logger("dc_identity.bootstrap")
 
 MIN_SECRET_LENGTH = 32
@@ -198,6 +200,115 @@ def read_notifier_credential(path: Path) -> tuple[tuple[str, str] | None, Notifi
     return (public_id, secret_hash), None
 
 
+@dataclass(frozen=True)
+class _NotifierKey:
+    """The notifier's key after provisioning, and what this start did to it."""
+
+    credential_id: uuid.UUID
+    changed: bool = False
+    revoked_ids: tuple[uuid.UUID, ...] = ()
+    renewal_reason: Literal["expired", "expiring"] | None = None
+
+
+async def _provision_notifier_key(
+    session: AsyncSession,
+    settings: IdentitySettings,
+    account_id: uuid.UUID,
+    public_id: str,
+    secret_hash: str,
+) -> _NotifierKey | None:
+    """Create, rotate or renew the key of the file; ``None`` when it must not be touched."""
+    existing = (
+        await session.execute(select(ApiCredential).where(ApiCredential.public_id == public_id))
+    ).scalar_one_or_none()
+    lifetime = func.make_interval(0, 0, 0, cast(settings.notifier_key_lifetime_days, Integer))
+    if existing is None:
+        credential_row = ApiCredential(
+            id=uuid_compat.uuid7(),
+            public_id=public_id,
+            secret_hash=secret_hash,
+            kind=SERVICE_ACCOUNT_KEY_KIND,
+            service_account_id=account_id,
+            name=_NOTIFIER_KEY_NAME,
+            read_only=False,
+            expires_at=func.now() + lifetime,
+        )
+        # Rotation: the key a previous file provisioned stops working in the same unit.
+        previous = (
+            (
+                await session.execute(
+                    select(ApiCredential).where(
+                        ApiCredential.service_account_id == account_id,
+                        ApiCredential.name == _NOTIFIER_KEY_NAME,
+                        LIVE,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for old in previous:
+            old.revoked_at = func.now()
+        session.add(credential_row)
+        return _NotifierKey(
+            credential_row.id, changed=True, revoked_ids=tuple(old.id for old in previous)
+        )
+    if existing.service_account_id != account_id:
+        # The id belongs to another credential (a PAT or another account's key): never touch it.
+        _log.warning("notifier_credential_conflict")
+        return None
+    if existing.revoked_at is not None:
+        # An operator revoked it: never revived. Recovery takes a new pair in the file.
+        _log.warning("notifier_credential_revoked")
+        return None
+    # Decided on the database clock, so the app host's time does not matter.
+    warning = func.make_interval(0, 0, 0, cast(settings.credential_expiry_warning_days, Integer))
+    expired, expiring = (
+        await session.execute(
+            select(
+                ApiCredential.expires_at <= func.now(),
+                ApiCredential.expires_at <= func.now() + warning,
+            ).where(ApiCredential.id == existing.id)
+        )
+    ).one()
+    if not expiring:
+        return _NotifierKey(existing.id)
+    # Same row, same public id: the key authenticates again with no new file.
+    existing.expires_at = func.now() + lifetime
+    return _NotifierKey(
+        existing.id, changed=True, renewal_reason="expired" if expired else "expiring"
+    )
+
+
+async def _ensure_notifier_grant(
+    session: AsyncSession, root_id: uuid.UUID, account_id: uuid.UUID
+) -> bool:
+    """Grant the notifier role at ROOT; ``True`` when the grant was missing."""
+    principal_id = service_account_principal_id(account_id)
+    grant = (
+        await session.execute(
+            select(RoleAssignment).where(
+                RoleAssignment.folder_id == root_id,
+                RoleAssignment.principal_type == _SERVICE_ACCOUNT,
+                RoleAssignment.principal_id == principal_id,
+                RoleAssignment.role == Role.NOTIFIER.value,
+            )
+        )
+    ).scalar_one_or_none()
+    if grant is not None:
+        return False
+    session.add(
+        RoleAssignment(
+            id=uuid_compat.uuid7(),
+            folder_id=root_id,
+            principal_type=_SERVICE_ACCOUNT,
+            principal_id=principal_id,
+            role=Role.NOTIFIER.value,
+        )
+    )
+    return True
+
+
 async def ensure_notifier(
     session_factory: async_sessionmaker[AsyncSession], settings: IdentitySettings
 ) -> None:
@@ -251,96 +362,11 @@ async def ensure_notifier(
             _log.warning("notifier_account_inactive")
             return
 
-        existing = (
-            await session.execute(select(ApiCredential).where(ApiCredential.public_id == public_id))
-        ).scalar_one_or_none()
-        revoked_ids: list[uuid.UUID] = []
-        renewed_id: uuid.UUID | None = None
-        renewal_reason: Literal["expired", "expiring"] | None = None
-        lifetime = func.make_interval(0, 0, 0, cast(settings.notifier_key_lifetime_days, Integer))
-        if existing is not None and existing.service_account_id != account.id:
-            # The id belongs to another credential (a PAT or another account's key): never touch it.
-            _log.warning("notifier_credential_conflict")
+        key = await _provision_notifier_key(session, settings, account.id, public_id, secret_hash)
+        if key is None:
             return
-        if existing is None:
-            credential_row = ApiCredential(
-                id=uuid_compat.uuid7(),
-                public_id=public_id,
-                secret_hash=secret_hash,
-                kind=SERVICE_ACCOUNT_KEY_KIND,
-                service_account_id=account.id,
-                name=_NOTIFIER_KEY_NAME,
-                read_only=False,
-                expires_at=func.now() + lifetime,
-            )
-            # Rotation: the key a previous file provisioned stops working in the same unit.
-            previous = (
-                (
-                    await session.execute(
-                        select(ApiCredential).where(
-                            ApiCredential.service_account_id == account.id,
-                            ApiCredential.name == _NOTIFIER_KEY_NAME,
-                            LIVE,
-                        )
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            for old in previous:
-                old.revoked_at = func.now()
-                revoked_ids.append(old.id)
-            session.add(credential_row)
-            changed = True
-        else:
-            credential_row = existing
-            if existing.revoked_at is not None:
-                # An operator revoked it: never revived. Recovery takes a new pair in the file.
-                _log.warning("notifier_credential_revoked")
-                return
-            # Decided on the database clock, so the app host's time does not matter.
-            warning = func.make_interval(
-                0, 0, 0, cast(settings.credential_expiry_warning_days, Integer)
-            )
-            expired, expiring = (
-                await session.execute(
-                    select(
-                        ApiCredential.expires_at <= func.now(),
-                        ApiCredential.expires_at <= func.now() + warning,
-                    ).where(ApiCredential.id == existing.id)
-                )
-            ).one()
-            if expiring:
-                # Same row, same public id: the key authenticates again with no new file.
-                existing.expires_at = func.now() + lifetime
-                renewed_id = existing.id
-                renewal_reason = "expired" if expired else "expiring"
-                changed = True
-
-        principal_id = service_account_principal_id(account.id)
-        grant = (
-            await session.execute(
-                select(RoleAssignment).where(
-                    RoleAssignment.folder_id == root.id,
-                    RoleAssignment.principal_type == "service_account",
-                    RoleAssignment.principal_id == principal_id,
-                    RoleAssignment.role == Role.NOTIFIER.value,
-                )
-            )
-        ).scalar_one_or_none()
-        if grant is None:
-            session.add(
-                RoleAssignment(
-                    id=uuid_compat.uuid7(),
-                    folder_id=root.id,
-                    principal_type="service_account",
-                    principal_id=principal_id,
-                    role=Role.NOTIFIER.value,
-                )
-            )
-            changed = True
-
-        if not changed:
+        granted = await _ensure_notifier_grant(session, root.id, account.id)
+        if not (changed or key.changed or granted):
             return
 
         uow.audit(
@@ -350,16 +376,18 @@ async def ensure_notifier(
             before=None,
             after={
                 "service_account_id": str(account.id),
-                "credential_id": str(credential_row.id),
+                "credential_id": str(key.credential_id),
                 "role": Role.NOTIFIER.value,
-                "revoked_credential_ids": [str(i) for i in revoked_ids],
-                "renewed_credential_id": str(renewed_id) if renewed_id is not None else None,
+                "revoked_credential_ids": [str(i) for i in key.revoked_ids],
+                "renewed_credential_id": (
+                    str(key.credential_id) if key.renewal_reason is not None else None
+                ),
             },
             scope_path=[root.id],
         )
         await uow.commit()
-    if renewal_reason is not None:
-        _log.warning("notifier_credential_renewed", reason=renewal_reason)
+    if key.renewal_reason is not None:
+        _log.warning("notifier_credential_renewed", reason=key.renewal_reason)
 
 
 async def _renew_notifier_periodically(

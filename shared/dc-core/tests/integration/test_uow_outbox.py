@@ -165,12 +165,16 @@ async def test_audit_columns_adjacency_readable_after_commit_without_lazy_load(f
 
 async def test_outbox_empty_rolled_back_unit_leaves_no_row(factory) -> None:  # type: ignore[no-untyped-def]
     gid = uuid_compat.uuid7()
-    with pytest.raises(ValueError, match="boom"):
+
+    async def fail_after_flush() -> None:
         async with _uow(factory) as uow:
             uow.session.add(Gadget(id=gid, name="g"))
             uow.audit("gadget.created", "gadget", gid, before=None, after=None)
             await uow.session.flush()
             raise ValueError("boom")
+
+    with pytest.raises(ValueError, match="boom"):
+        await fail_after_flush()
     assert await _rows(factory, Gadget) == []
     assert await _rows(factory, UowOutbox) == []
 
@@ -224,10 +228,13 @@ def test_snapshot_omits_non_allowlisted_columns() -> None:
 
 
 async def test_forgotten_audit_trips_the_tripwire_and_nothing_commits(factory) -> None:  # type: ignore[no-untyped-def]
-    with pytest.raises(AuditTripwireError):
+    async def add_without_an_event() -> None:
         async with _uow(factory) as uow:
             uow.session.add(Gadget(id=uuid_compat.uuid7(), name="g"))
             await uow.commit()
+
+    with pytest.raises(AuditTripwireError):
+        await add_without_an_event()
     assert await _rows(factory, Gadget) == []
     assert await _rows(factory, UowOutbox) == []
 
@@ -395,10 +402,14 @@ async def test_deleting_an_audited_row_needs_an_event(factory) -> None:  # type:
         uow.session.add(Gadget(id=gid, name="g"))
         uow.audit("gadget.created", "gadget", gid, before=None, after=None)
         await uow.commit()
-    with pytest.raises(AuditTripwireError):
+
+    async def delete_without_an_event() -> None:
         async with _uow(factory) as uow:
             await uow.session.delete(await uow.session.get(Gadget, gid))
             await uow.commit()
+
+    with pytest.raises(AuditTripwireError):
+        await delete_without_an_event()
     assert len(await _rows(factory, Gadget)) == 1
     async with _uow(factory) as uow:
         await uow.session.delete(await uow.session.get(Gadget, gid))

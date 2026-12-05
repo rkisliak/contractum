@@ -223,7 +223,7 @@ async def test_a_send_reports_its_outcome_to_identity_with_the_callers_bearer(
     headers = auth(fake_issuer)
     async with asgi_client(app) as client:
         ok = await client.post(SEND, json=BODY, headers=headers)
-        FakeSmtp.refuse_passwords = frozenset({"pw-1"})
+        monkeypatch.setattr(FakeSmtp, "refuse_passwords", frozenset({"pw-1"}))
         failed = await client.post(SEND, json=BODY, headers=headers)
         await app.state.status_reporter.join()
     assert ok.status_code == 200

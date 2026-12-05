@@ -56,11 +56,14 @@ from dc_validation.runs import (
 )
 from dc_validation.settings import ValidationSettings
 
+_NOT_VALID_DETAIL = "The request did not validate."
+_VALIDATION_TITLE = "Validation error"
+
 internal_router = PolicyRouter(prefix="/internal/v1/validation")
 router = PolicyRouter(prefix="/api/v1/validation")
 
 _BINARY = {"schema": {"type": "string", "format": "binary"}}
-_DOCUMENT_MEDIA_TYPES = {media_type: _BINARY for media_type in sorted(ALLOWED_MEDIA_TYPES)}
+_DOCUMENT_MEDIA_TYPES = {media: dict(_BINARY) for media in sorted(ALLOWED_MEDIA_TYPES)}
 
 # Compare an uploaded document with the previous one (D-148, Open Question 8): a JSON envelope with
 # both documents as text, because multipart needs python-multipart, which is not in the lock.
@@ -110,7 +113,7 @@ def _shape_problem(exc: ValidationError) -> ProblemError:
         for err in exc.errors()
     ]
     return ProblemError(
-        422, "validation-error", "Validation error", "The request did not validate.", errors=errors
+        422, "validation-error", _VALIDATION_TITLE, _NOT_VALID_DETAIL, errors=errors
     )
 
 
@@ -140,8 +143,8 @@ async def run_validation(
         raise ProblemError(
             422,
             "validation-error",
-            "Validation error",
-            "The request did not validate.",
+            _VALIDATION_TITLE,
+            _NOT_VALID_DETAIL,
             errors=[{"pointer": "/attachments", "detail": "Too many attachments."}],
         )
     authorizer = request.app.state.authorizer_factory(request)
@@ -172,8 +175,8 @@ def _invalid_rule_set(index: int) -> ProblemError:
     return ProblemError(
         422,
         "validation-error",
-        "Validation error",
-        "The request did not validate.",
+        _VALIDATION_TITLE,
+        _NOT_VALID_DETAIL,
         errors=[
             {
                 "pointer": f"/query/rule_set/{index}",
@@ -236,8 +239,8 @@ def _document_bytes(text: str, max_bytes: int) -> bytes:
         raise ProblemError(
             422,
             "validation-error",
-            "Validation error",
-            "The request did not validate.",
+            _VALIDATION_TITLE,
+            _NOT_VALID_DETAIL,
             errors=[{"pointer": "/document", "detail": "The document is not valid text."}],
         ) from exc
     if len(raw) > max_bytes:
@@ -329,8 +332,8 @@ async def validate_on_demand(
         raise ProblemError(
             422,
             "validation-error",
-            "Validation error",
-            "The request did not validate.",
+            _VALIDATION_TITLE,
+            _NOT_VALID_DETAIL,
             errors=[{"pointer": "/query/rule_set", "detail": "Too many rule sets."}],
         )
     adhoc = parse_adhoc(values)

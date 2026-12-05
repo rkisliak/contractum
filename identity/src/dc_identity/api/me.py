@@ -185,15 +185,45 @@ def _principal_type(
     return "user"
 
 
+async def _entra_names(
+    session: AsyncSession, ref: PrincipalRef, principal: Principal
+) -> tuple[str, str | None, str | None]:
+    """The names of an Entra account: its just-in-time row, else its service-principal
+    registration, else what the token says."""
+    assert ref.tenant_id is not None  # noqa: S101
+    assert ref.object_id is not None  # noqa: S101
+    display = principal.display
+    preferred: str | None = None
+    entra_user = await session.scalar(
+        select(EntraUser).where(
+            EntraUser.tenant_id == ref.tenant_id, EntraUser.object_id == ref.object_id
+        )
+    )
+    if entra_user is not None:
+        display = entra_user.display_name
+        preferred = entra_user.preferred_username
+    else:
+        registration = await session.scalar(
+            select(EntraRegistration).where(
+                EntraRegistration.kind == "service_principal",
+                EntraRegistration.tenant_id == ref.tenant_id,
+                EntraRegistration.object_id == ref.object_id,
+            )
+        )
+        if registration is not None:
+            display = registration.display_name
+    # The token's own hint is display only (D-81) and is newer than the stored copy.
+    if principal.username_hint and principal.type == "user":
+        preferred = principal.username_hint
+    return display, None, preferred
+
+
 async def _identity_names(
     session: AsyncSession, ref: PrincipalRef | None, principal: Principal
 ) -> tuple[str, str | None, str | None]:
     """``(display_name, username, preferred_username)`` of the resolved account's own row."""
-    display = principal.display
-    username: str | None = None
-    preferred: str | None = None
     if ref is None:
-        return display, None, None
+        return principal.display, None, None
     if ref.kind == "local_user":
         user = await session.get(User, ref.local_id)
         if user is not None:
@@ -203,30 +233,8 @@ async def _identity_names(
         if account is not None:
             return account.name, None, None
     else:
-        assert ref.tenant_id is not None  # noqa: S101
-        assert ref.object_id is not None  # noqa: S101
-        entra_user = await session.scalar(
-            select(EntraUser).where(
-                EntraUser.tenant_id == ref.tenant_id, EntraUser.object_id == ref.object_id
-            )
-        )
-        if entra_user is not None:
-            display = entra_user.display_name
-            preferred = entra_user.preferred_username
-        else:
-            registration = await session.scalar(
-                select(EntraRegistration).where(
-                    EntraRegistration.kind == "service_principal",
-                    EntraRegistration.tenant_id == ref.tenant_id,
-                    EntraRegistration.object_id == ref.object_id,
-                )
-            )
-            if registration is not None:
-                display = registration.display_name
-        # The token's own hint is display only (D-81) and is newer than the stored copy.
-        if principal.username_hint and principal.type == "user":
-            preferred = principal.username_hint
-    return display, username, preferred
+        return await _entra_names(session, ref, principal)
+    return principal.display, None, None
 
 
 async def _own_email(session: AsyncSession, ref: PrincipalRef | None) -> str | None:

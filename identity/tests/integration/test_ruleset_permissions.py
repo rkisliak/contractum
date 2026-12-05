@@ -120,7 +120,8 @@ async def test_a_policy_manager_manages_rule_sets_at_their_folder_and_below_only
         mandate_parent = await w.outcome(w.pm_jwt, "ruleset:mandate", w.root)
         mandate_sibling = await w.outcome(w.pm_jwt, "ruleset:mandate", w.org_b)
         validate = await w.outcome(w.pm_jwt, "contract:validate", w.team_a1)
-    assert (below, at, mandate, mandate_at, validate) == ("allow",) * 5
+    outcomes = (below, at, mandate, mandate_at, validate)
+    assert outcomes == ("allow",) * 5
     # Grants inherit downward only: a lower level never edits or mandates a higher level's rules.
     assert parent != "allow"
     assert sibling != "allow"

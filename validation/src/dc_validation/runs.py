@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import binascii
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -293,13 +292,13 @@ def decode_request(body: ValidationRunIn) -> RunRequest:
             raise _invalid("/draft_id", "draft_id is required in publish mode.")
     try:
         raw = base64.b64decode(body.document_b64, validate=True)
-    except (binascii.Error, ValueError) as exc:
+    except ValueError as exc:
         raise _invalid("/document_b64", "document_b64 is not valid base64.") from exc
     baseline: RunBaseline | None = None
     if body.baseline is not None:
         try:
             baseline_raw = base64.b64decode(body.baseline.document_b64, validate=True)
-        except (binascii.Error, ValueError) as exc:
+        except ValueError as exc:
             raise _invalid("/baseline/document_b64", "document_b64 is not valid base64.") from exc
         baseline = RunBaseline(
             version_id=body.baseline.version_id,

@@ -50,13 +50,21 @@ from typing import TYPE_CHECKING, Literal, cast
 from dc_auth.authorizer import Decision, FolderFacts, FolderScope, Outcome
 from dc_auth.authz_wire import CheckContext
 from dc_auth.principal import Principal
-from dc_auth.roles import PERMISSIONS, READ_PERMISSIONS, Role, permissions_of, roles_with
+from dc_auth.roles import (
+    PERMISSIONS,
+    READ_PERMISSIONS,
+    PermissionSpec,
+    Role,
+    permissions_of,
+    roles_with,
+)
 from dc_core.problems import ProblemError
 from sqlalchemy import Text, func, select
 from sqlalchemy import cast as sa_cast
 from sqlalchemy.orm import aliased
 
 from dc_identity.access import (
+    Grantees,
     accessible_scope,
     effective_roles,
     grantees_for,
@@ -217,6 +225,53 @@ async def folder_capabilities(
     return _interactive_filter(listed, principal)
 
 
+async def _decide_at_root(
+    session: AsyncSession,
+    permission: str,
+    grantees: Grantees,
+    resolved: ResolvedPrincipal,
+) -> _Decided:
+    """A root permission has no route target: it is held at ROOT or the answer is FORBIDDEN."""
+    root = await root_id(session)
+    held = narrow_read_only(
+        permissions_of(await effective_roles(session, grantees, root)), resolved
+    )
+    if permission in held:
+        return _Decided(Decision(outcome=Outcome.ALLOW, permissions=held), (root,))
+    return _Decided(Decision(outcome=Outcome.FORBIDDEN), (root,))
+
+
+async def _decide_in_folder(
+    session: AsyncSession,
+    spec: PermissionSpec,
+    permission: str,
+    folder_id: uuid.UUID | None,
+    grantees: Grantees,
+    resolved: ResolvedPrincipal,
+) -> _Decided:
+    """A folder permission: held at the target (or its parent), else 403 or 404 (D-08)."""
+    if folder_id is None:
+        return _Decided(Decision(outcome=Outcome.FORBIDDEN), ())
+    facts = await load_folder_facts(session, folder_id)
+    if facts is None:
+        return _Decided(Decision(outcome=Outcome.NOT_FOUND), ())
+    at_target = narrow_read_only(
+        permissions_of(await effective_roles(session, grantees, folder_id)), resolved
+    )
+    evaluated = at_target
+    if spec.evaluated_at == "parent" and len(facts.ancestor_ids) >= 2:
+        evaluated = narrow_read_only(
+            permissions_of(await effective_roles(session, grantees, facts.ancestor_ids[-2])),
+            resolved,
+        )
+    scope = facts.ancestor_ids
+    if permission in evaluated:
+        return _Decided(Decision(outcome=Outcome.ALLOW, folder=facts, permissions=at_target), scope)
+    if spec.visible_via is not None and spec.visible_via in at_target:
+        return _Decided(Decision(outcome=Outcome.FORBIDDEN), scope)
+    return _Decided(Decision(outcome=Outcome.NOT_FOUND), scope)
+
+
 class LocalAuthorizer:
     """The PDP. ``gate`` runs before every decision; the default builds a fail-closed gate."""
 
@@ -323,38 +378,9 @@ class LocalAuthorizer:
                     return _Decided(Decision(outcome=Outcome.FORBIDDEN))
                 return _Decided(Decision(outcome=Outcome.ALLOW))
             if spec.target == "root":
-                root = await root_id(session)
-                held = narrow_read_only(
-                    permissions_of(await effective_roles(session, grantees, root)), resolved
-                )
-                if permission in held:
-                    return _Decided(Decision(outcome=Outcome.ALLOW, permissions=held), (root,))
-                return _Decided(Decision(outcome=Outcome.FORBIDDEN), (root,))
+                return await _decide_at_root(session, permission, grantees, resolved)
 
-            if folder_id is None:
-                return _Decided(Decision(outcome=Outcome.FORBIDDEN), ())
-            facts = await load_folder_facts(session, folder_id)
-            if facts is None:
-                return _Decided(Decision(outcome=Outcome.NOT_FOUND), ())
-            at_target = narrow_read_only(
-                permissions_of(await effective_roles(session, grantees, folder_id)), resolved
-            )
-            evaluated = at_target
-            if spec.evaluated_at == "parent" and len(facts.ancestor_ids) >= 2:
-                evaluated = narrow_read_only(
-                    permissions_of(
-                        await effective_roles(session, grantees, facts.ancestor_ids[-2])
-                    ),
-                    resolved,
-                )
-        scope = facts.ancestor_ids
-        if permission in evaluated:
-            return _Decided(
-                Decision(outcome=Outcome.ALLOW, folder=facts, permissions=at_target), scope
-            )
-        if spec.visible_via is not None and spec.visible_via in at_target:
-            return _Decided(Decision(outcome=Outcome.FORBIDDEN), scope)
-        return _Decided(Decision(outcome=Outcome.NOT_FOUND), scope)
+            return await _decide_in_folder(session, spec, permission, folder_id, grantees, resolved)
 
     async def accessible_folders(self, principal: Principal, permission: str) -> FolderScope:
         scope, _ = await self._scope(principal, permission, ancestors=False)

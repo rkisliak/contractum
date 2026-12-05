@@ -393,7 +393,7 @@ async def _escaped_refresh_token(w: World, user_id: str) -> str:
         user = (
             await uow.session.execute(select(User).where(User.id == uuid.UUID(user_id)))
         ).scalar_one()
-        raw = await issue_refresh_token(uow.session, user, ttl_s=w.env.settings.refresh_token_ttl_s)
+        raw = issue_refresh_token(uow.session, user, ttl_s=w.env.settings.refresh_token_ttl_s)
         await uow.commit()
     return raw
 

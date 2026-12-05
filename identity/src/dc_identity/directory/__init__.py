@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, Protocol
 
+_NO_DIRECTORY = "no directory is configured"
+
 DirectoryKind = Literal["user", "service_principal"]
 DirectorySearchKind = Literal["user", "group", "service_principal"]
 DirectoryMemberKind = Literal["user", "group", "service_principal", "other"]
@@ -152,20 +154,20 @@ class UnconfiguredDirectory:
     """Placeholder that fails closed: every call raises ``DirectoryUnavailable``."""
 
     async def lookup(self, tenant_id: str, kind: DirectoryKind, object_id: str) -> DirectoryEntry:
-        raise DirectoryUnavailable("no directory is configured")
+        raise DirectoryUnavailable(_NO_DIRECTORY)
 
     async def group(self, tenant_id: str, object_id: str) -> DirectoryGroup | None:
-        raise DirectoryUnavailable("no directory is configured")
+        raise DirectoryUnavailable(_NO_DIRECTORY)
 
     async def search(
         self, tenant_id: str, kind: DirectorySearchKind, query: str
     ) -> DirectorySearchResult:
-        raise DirectoryUnavailable("no directory is configured")
+        raise DirectoryUnavailable(_NO_DIRECTORY)
 
     async def group_members(
         self, tenant_id: str, object_id: str, *, limit: int = MEMBERS_LIMIT
     ) -> DirectoryMembers | None:
-        raise DirectoryUnavailable("no directory is configured")
+        raise DirectoryUnavailable(_NO_DIRECTORY)
 
     async def check_connection(self, tenant_id: str) -> ConnectionResult:
         return "not-configured"

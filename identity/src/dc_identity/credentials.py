@@ -52,6 +52,8 @@ if TYPE_CHECKING:
 
     from dc_identity.settings import IdentitySettings
 
+_REJECTED_MESSAGE = "opaque token rejected"
+
 _log = structlog.get_logger("dc_identity.credentials")
 
 PAT_KIND = "pat"
@@ -246,14 +248,14 @@ class LocalOpaqueResolver:
         stored = found[0].secret_hash if found is not None else _DUMMY_HASH
         matches = hmac.compare_digest(hash_secret(secret), stored)
         if found is None or not matches:
-            raise ValueError("opaque token rejected")
+            raise ValueError(_REJECTED_MESSAGE)
         credential, local_user, entra_user, account, live = found
         if not live:
-            raise ValueError("opaque token rejected")
+            raise ValueError(_REJECTED_MESSAGE)
         if credential.kind == SERVICE_ACCOUNT_KEY_KIND:
             # Whether the account is still active is the gate's per-request check (T-04-30).
             if account is None:
-                raise ValueError("opaque token rejected")
+                raise ValueError(_REJECTED_MESSAGE)
             return Principal(
                 id=service_account_principal_id(account.id),
                 type="service_account",
@@ -265,7 +267,7 @@ class LocalOpaqueResolver:
                 credential_id=public_id,
             )
         if credential.kind != PAT_KIND:
-            raise ValueError("opaque token rejected")
+            raise ValueError(_REJECTED_MESSAGE)
         if local_user is not None:
             owner_id = local_principal_id(local_user.id)
             display = local_user.display_name
@@ -273,7 +275,7 @@ class LocalOpaqueResolver:
             owner_id = entra_principal_id(entra_user.tenant_id, entra_user.object_id)
             display = entra_user.display_name
         else:
-            raise ValueError("opaque token rejected")
+            raise ValueError(_REJECTED_MESSAGE)
         return Principal(
             id=owner_id,
             type="pat",
@@ -446,7 +448,7 @@ async def list_all_pats(
     return page, next_cursor
 
 
-async def revoke_any_pat(uow: UnitOfWork, actor: Principal, credential_id: uuid.UUID) -> None:
+async def revoke_any_pat(uow: UnitOfWork, credential_id: uuid.UUID) -> None:
     """Revoke any user's PAT as a Global admin: one ``credential.revoked`` event (D-68, D-79).
 
     Authorization (``pat:revoke-any``, interactive sign-in only) is the route's job. An unknown id

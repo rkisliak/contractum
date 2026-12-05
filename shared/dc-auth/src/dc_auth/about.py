@@ -57,12 +57,14 @@ async def read_migration_head(
 
     async def _read() -> str | None:
         async with session_factory() as session:
-            row = (await session.execute(text(f"SELECT version_num FROM {version_table}"))).first()  # noqa: S608 - validated identifier
+            # Validated identifier.
+            row = (await session.execute(text(f"SELECT version_num FROM {version_table}"))).first()  # noqa: S608
             return str(row[0]) if row is not None else None
 
     try:
         return "ok", await asyncio.wait_for(_read(), timeout_s)
-    except Exception:  # noqa: BLE001 - any failure is "unavailable", never an error response
+    # Any failure is "unavailable", never an error response.
+    except Exception:  # noqa: BLE001
         return "unavailable", None
 
 

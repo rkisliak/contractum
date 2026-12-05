@@ -12,11 +12,12 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from dc_odcs.diff import table
-from dc_odcs.diff.bounds import BOUND_KEYWORDS, compare_groups
+from dc_odcs.diff.bounds import BOUND_KEYWORDS, GroupResult, compare_groups
 from dc_odcs.diff.model import BINDING_ATTRIBUTE, Change, capped_value, value_allowed
 from dc_odcs.diff.normalise import (
     SCALAR_SETS,
     CollectionSpec,
+    Item,
     canon,
     pair_items,
     same,
@@ -139,6 +140,20 @@ def _items(value: Any) -> list[Any]:
     return value if isinstance(value, list) else []
 
 
+def _direction(key: str, before: Any, after: Any) -> str | None:
+    """How one attribute moved between the two sides; ``None`` when it did not."""
+    if key in table.BOOLEAN_ATTRIBUTES:
+        was, now = before is True, after is True
+        if was == now:
+            return None
+        return "to-true" if now else "to-false"
+    if _absent(before):
+        return None if _absent(after) else "added"
+    if _absent(after):
+        return "removed"
+    return None if same(before, after) else "changed"
+
+
 def _leaf(
     frame: _Frame,
     sink: _Sink,
@@ -148,22 +163,9 @@ def _leaf(
     base_before: str,
     base_after: str,
 ) -> None:
-    if key in table.BOOLEAN_ATTRIBUTES:
-        was, now = before is True, after is True
-        if was == now:
-            return
-        direction = "to-true" if now else "to-false"
-    else:
-        if _absent(before) and _absent(after):
-            return
-        if _absent(before):
-            direction = "added"
-        elif _absent(after):
-            direction = "removed"
-        elif same(before, after):
-            return
-        else:
-            direction = "changed"
+    direction = _direction(key, before, after)
+    if direction is None:
+        return
     sink.attribute(
         frame,
         key,
@@ -192,6 +194,27 @@ def _scalar_set(
         sink.attribute(frame, attribute, "removed", None, None, ptr_before, None)
 
 
+def _bound_change(
+    frame: _Frame, sink: _Sink, result: GroupResult, base_b: str, base_a: str
+) -> None:
+    rule = table.classify_bound(result.verdict)
+    gone, new = result.before, result.after
+    shown = value_allowed(frame.kind, result.attribute)
+    sink.add(
+        Change(
+            rule.code,
+            rule.cls,
+            frame.kind,
+            frame.path,
+            f"{base_b}/{gone.keyword}" if gone is not None else None,
+            f"{base_a}/{new.keyword}" if new is not None else None,
+            result.attribute,
+            capped_value(gone.value) if gone is not None and shown else None,
+            capped_value(new.value) if new is not None and shown else None,
+        )
+    )
+
+
 def _walk_options(frame: _Frame, sink: _Sink, before: Any, after: Any) -> None:
     """``logicalTypeOptions``: bounds as intervals, ``required`` as a set, the rest as leaves."""
     left = before if isinstance(before, dict) else {}
@@ -199,25 +222,7 @@ def _walk_options(frame: _Frame, sink: _Sink, before: Any, after: Any) -> None:
     base_b = f"{frame.before.ptr}/logicalTypeOptions"
     base_a = f"{frame.after.ptr}/logicalTypeOptions"
     for result in compare_groups(left, right):
-        rule = table.classify_bound(result.verdict)
-        gone, new = result.before, result.after
-        sink.add(
-            Change(
-                rule.code,
-                rule.cls,
-                frame.kind,
-                frame.path,
-                f"{base_b}/{gone.keyword}" if gone is not None else None,
-                f"{base_a}/{new.keyword}" if new is not None else None,
-                result.attribute,
-                capped_value(gone.value)
-                if gone is not None and value_allowed(frame.kind, result.attribute)
-                else None,
-                capped_value(new.value)
-                if new is not None and value_allowed(frame.kind, result.attribute)
-                else None,
-            )
-        )
+        _bound_change(frame, sink, result, base_b, base_a)
     for key in sorted(set(left) | set(right), key=str):
         if key in BOUND_KEYWORDS:
             continue
@@ -246,6 +251,41 @@ def _single_value(kind: str, key: str, value: Any) -> tuple[Any, bool]:
     return _MISSING, False
 
 
+def _whole_collection(
+    frame: _Frame, sink: _Sink, key: str, before_items: list[Any], after_items: list[Any]
+) -> None:
+    """A collection compared as a whole appeared or disappeared: one attribute change."""
+    values_before = [i.get("value") if isinstance(i, dict) else i for i in before_items]
+    values_after = [i.get("value") if isinstance(i, dict) else i for i in after_items]
+    sink.attribute(
+        frame,
+        key,
+        "added" if after_items else "removed",
+        values_before or None,
+        values_after or None,
+        frame.before.child(key) if before_items else None,
+        frame.after.child(key) if after_items else None,
+    )
+
+
+def _identity_changes(
+    sink: _Sink, child: _Frame, spec: CollectionSpec, tier: int, old: Item, new: Item
+) -> None:
+    """The renamed or re-identified element of a matched pair."""
+    if tier == 0 and spec.rename and old.natural != new.natural:
+        sink.attribute(child, "name", "renamed", None, None, child.before.ptr, child.after.ptr)
+    if tier >= 1 and old.ident and new.ident and old.ident != new.ident:
+        sink.attribute(
+            child,
+            "id",
+            "changed",
+            None,
+            None,
+            f"{child.before.ptr}/id",
+            f"{child.after.ptr}/id",
+        )
+
+
 def _walk_collection(
     frame: _Frame,
     sink: _Sink,
@@ -260,17 +300,7 @@ def _walk_collection(
     ptr_a = frame.after.child(key)
     before_items, after_items = _items(left), _items(right)
     if spec.whole and bool(before_items) != bool(after_items):
-        values_before = [i.get("value") if isinstance(i, dict) else i for i in before_items]
-        values_after = [i.get("value") if isinstance(i, dict) else i for i in after_items]
-        sink.attribute(
-            frame,
-            key,
-            "added" if after_items else "removed",
-            values_before or None,
-            values_after or None,
-            ptr_b if before_items else None,
-            ptr_a if after_items else None,
-        )
+        _whole_collection(frame, sink, key, before_items, after_items)
         return
     for pair in pair_items(spec, before_items, after_items):
         path = join_path(base, pair.key)
@@ -288,21 +318,62 @@ def _walk_collection(
                 _Side(old.value, f"{ptr_b}/{old.index}"),
                 _Side(new.value, f"{ptr_a}/{new.index}"),
             )
-            if pair.tier == 0 and spec.rename and old.natural != new.natural:
-                sink.attribute(
-                    child, "name", "renamed", None, None, child.before.ptr, child.after.ptr
-                )
-            if pair.tier >= 1 and old.ident and new.ident and old.ident != new.ident:
-                sink.attribute(
-                    child,
-                    "id",
-                    "changed",
-                    None,
-                    None,
-                    f"{child.before.ptr}/id",
-                    f"{child.after.ptr}/id",
-                )
+            _identity_changes(sink, child, spec, pair.tier, old, new)
             children.append(child)
+
+
+def _walk_single_child(
+    frame: _Frame,
+    sink: _Sink,
+    child_kind: str,
+    key: str,
+    left: Any,
+    right: Any,
+    children: list[_Frame],
+) -> bool:
+    """Compare a key holding one element; ``False`` when a side cannot be read as one."""
+    old, flat_b = _single_value(frame.kind, key, left)
+    new, flat_a = _single_value(frame.kind, key, right)
+    if old is _MISSING or new is _MISSING:
+        return False
+    path = join_path(frame.path, key)
+    ptr_b = frame.before.child(key)
+    ptr_a = frame.after.child(key)
+    if old is None and new is not None:
+        sink.element(child_kind, path, "added", new, None, ptr_a)
+    elif new is None and old is not None:
+        sink.element(child_kind, path, "removed", old, ptr_b, None)
+    elif old is not None and new is not None:
+        children.append(
+            _Frame(child_kind, path, _Side(old, ptr_b, flat_b), _Side(new, ptr_a, flat_a))
+        )
+    return True
+
+
+def _walk_key(
+    frame: _Frame, sink: _Sink, key: str, left: Any, right: Any, children: list[_Frame]
+) -> None:
+    """Compare one key of an element by the shape it holds."""
+    if (
+        key == "logicalTypeOptions"
+        and frame.kind in _ENTITIES
+        and all(isinstance(side, dict) or _absent(side) for side in (left, right))
+    ):
+        _walk_options(frame, sink, left, right)
+        return
+    spec = spec_for(frame.kind, key)
+    if spec is not None and _is_list(left) and _is_list(right):
+        _walk_collection(frame, sink, spec, key, left, right, children)
+        return
+    if key in SCALAR_SETS and _is_list(left) and _is_list(right):
+        _scalar_set(frame, sink, key, left, right, frame.before.child(key), frame.after.child(key))
+        return
+    child_kind = single_child_kind(frame.kind, key)
+    if child_kind is not None and _walk_single_child(
+        frame, sink, child_kind, key, left, right, children
+    ):
+        return
+    _leaf(frame, sink, key, left, right, frame.before.ptr, frame.after.ptr)
 
 
 def _walk_element(frame: _Frame, stack: list[_Frame], sink: _Sink) -> None:
@@ -313,42 +384,7 @@ def _walk_element(frame: _Frame, stack: list[_Frame], sink: _Sink) -> None:
             continue
         left = before.get(key, _MISSING)
         right = after.get(key, _MISSING)
-        if (
-            key == "logicalTypeOptions"
-            and frame.kind in _ENTITIES
-            and all(isinstance(side, dict) or _absent(side) for side in (left, right))
-        ):
-            _walk_options(frame, sink, left, right)
-            continue
-        spec = spec_for(frame.kind, key)
-        if spec is not None and _is_list(left) and _is_list(right):
-            _walk_collection(frame, sink, spec, key, left, right, children)
-            continue
-        if key in SCALAR_SETS and _is_list(left) and _is_list(right):
-            _scalar_set(
-                frame, sink, key, left, right, frame.before.child(key), frame.after.child(key)
-            )
-            continue
-        child_kind = single_child_kind(frame.kind, key)
-        if child_kind is not None:
-            old, flat_b = _single_value(frame.kind, key, left)
-            new, flat_a = _single_value(frame.kind, key, right)
-            if old is not _MISSING and new is not _MISSING:
-                path = join_path(frame.path, key)
-                ptr_b = frame.before.child(key)
-                ptr_a = frame.after.child(key)
-                if old is None and new is not None:
-                    sink.element(child_kind, path, "added", new, None, ptr_a)
-                elif new is None and old is not None:
-                    sink.element(child_kind, path, "removed", old, ptr_b, None)
-                elif old is not None and new is not None:
-                    children.append(
-                        _Frame(
-                            child_kind, path, _Side(old, ptr_b, flat_b), _Side(new, ptr_a, flat_a)
-                        )
-                    )
-                continue
-        _leaf(frame, sink, key, left, right, frame.before.ptr, frame.after.ptr)
+        _walk_key(frame, sink, key, left, right, children)
     stack.extend(reversed(children))
 
 

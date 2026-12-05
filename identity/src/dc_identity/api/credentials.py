@@ -256,10 +256,6 @@ async def list_all_pats_route(
         404: {"description": "No such token"},
     },
 )
-async def revoke_any_pat_route(
-    credential_id: uuid.UUID,
-    uow: UnitOfWorkDep,
-    principal: Annotated[Principal, Depends(authenticate)],
-) -> Response:
-    await revoke_any_pat(uow, principal, credential_id)
+async def revoke_any_pat_route(credential_id: uuid.UUID, uow: UnitOfWorkDep) -> Response:
+    await revoke_any_pat(uow, credential_id)
     return Response(status_code=204)

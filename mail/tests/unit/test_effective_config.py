@@ -170,8 +170,11 @@ def test_open_with_a_stored_provider_and_no_envelope_is_incomplete(
     key_dir: Path, mail_key: rsa.RSAPrivateKey
 ) -> None:
     config = {**stored_smtp(mail_key, OLD), "secret": None}
+    settings = _settings()
+    fetched = _fetched(config)
+    ring = PrivateKeyRing(key_dir)
     with pytest.raises(EffectiveConfigError) as caught:
-        resolve_effective(_settings(), _fetched(config), PrivateKeyRing(key_dir))
+        resolve_effective(settings, fetched, ring)
     assert caught.value.code == "incomplete"
 
 
@@ -179,14 +182,19 @@ def test_open_with_an_envelope_for_a_key_the_service_lacks_is_secret_unreadable(
     key_dir: Path,
 ) -> None:
     other = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+    settings = _settings()
+    fetched = _fetched(stored_smtp(other, OLD))
+    ring = PrivateKeyRing(key_dir)
     with pytest.raises(EffectiveConfigError) as caught:
-        resolve_effective(_settings(), _fetched(stored_smtp(other, OLD)), PrivateKeyRing(key_dir))
+        resolve_effective(settings, fetched, ring)
     assert caught.value.code == "secret-unreadable"
 
 
 def test_open_without_an_answer_from_identity_is_config_unavailable(key_dir: Path) -> None:
+    settings = _settings()
+    ring = PrivateKeyRing(key_dir)
     with pytest.raises(EffectiveConfigError) as caught:
-        resolve_effective(_settings(), None, PrivateKeyRing(key_dir))
+        resolve_effective(settings, None, ring)
     assert caught.value.code == "config-unavailable"
 
 
@@ -320,16 +328,19 @@ async def test_a_save_is_effective_for_the_very_next_send(
 
 
 def _rotate_on_old_password(
-    identity: FakeIdentity, key: rsa.RSAPrivateKey, calls: list[tuple[str, ...]]
+    monkeypatch: pytest.MonkeyPatch,
+    identity: FakeIdentity,
+    key: rsa.RSAPrivateKey,
+    calls: list[tuple[str, ...]],
 ) -> None:
     """The old password is rejected; at that moment an admin has just saved the new one."""
-    FakeSmtp.refuse_passwords = frozenset({OLD})
+    monkeypatch.setattr(FakeSmtp, "refuse_passwords", frozenset({OLD}))
 
     def rotate(user: str, password: str) -> None:
         if password == OLD:
             identity.config, identity.etag = stored_smtp(key, NEW), '"r2"'
 
-    FakeSmtp.login_hooks = [rotate]
+    monkeypatch.setattr(FakeSmtp, "login_hooks", [rotate])
 
 
 async def test_a_rejected_password_after_a_rotation_is_retried_once_with_the_new_setup(
@@ -338,9 +349,10 @@ async def test_a_rejected_password_after_a_rotation_is_retried_once_with_the_new
     key_dir: Path,
     mail_key: rsa.RSAPrivateKey,
     smtp_calls: list[tuple[str, ...]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     identity = FakeIdentity(stored_smtp(mail_key, OLD))
-    _rotate_on_old_password(identity, mail_key, smtp_calls)
+    _rotate_on_old_password(monkeypatch, identity, mail_key, smtp_calls)
     async with asgi_client(make_app(fake_issuer, identity.client(), key_dir)) as client:
         response = await client.post(SEND, json=BODY, headers=auth(fake_issuer))
     assert response.status_code == 200
@@ -355,9 +367,10 @@ async def test_a_rejected_password_with_an_unchanged_setup_is_not_retried(
     key_dir: Path,
     mail_key: rsa.RSAPrivateKey,
     smtp_calls: list[tuple[str, ...]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     identity = FakeIdentity(stored_smtp(mail_key, OLD))
-    FakeSmtp.refuse_passwords = frozenset({OLD})
+    monkeypatch.setattr(FakeSmtp, "refuse_passwords", frozenset({OLD}))
     async with asgi_client(make_app(fake_issuer, identity.client(), key_dir)) as client:
         response = await client.post(SEND, json=BODY, headers=auth(fake_issuer))
     assert response.status_code == 503
@@ -372,10 +385,11 @@ async def test_a_second_rejection_after_the_retry_is_the_answer_and_there_is_no_
     key_dir: Path,
     mail_key: rsa.RSAPrivateKey,
     smtp_calls: list[tuple[str, ...]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     identity = FakeIdentity(stored_smtp(mail_key, OLD))
-    _rotate_on_old_password(identity, mail_key, smtp_calls)
-    FakeSmtp.refuse_passwords = frozenset({OLD, NEW})
+    _rotate_on_old_password(monkeypatch, identity, mail_key, smtp_calls)
+    monkeypatch.setattr(FakeSmtp, "refuse_passwords", frozenset({OLD, NEW}))
     async with asgi_client(make_app(fake_issuer, identity.client(), key_dir)) as client:
         response = await client.post(SEND, json=BODY, headers=auth(fake_issuer))
     assert response.status_code == 503
@@ -390,14 +404,15 @@ async def test_when_identity_fails_on_the_refetch_the_original_failure_is_the_an
     key_dir: Path,
     mail_key: rsa.RSAPrivateKey,
     smtp_calls: list[tuple[str, ...]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     identity = FakeIdentity(stored_smtp(mail_key, OLD))
-    FakeSmtp.refuse_passwords = frozenset({OLD})
+    monkeypatch.setattr(FakeSmtp, "refuse_passwords", frozenset({OLD}))
 
     def identity_goes_away(user: str, password: str) -> None:
         identity.config_status = 409  # refused: the refetch cannot use any cached value
 
-    FakeSmtp.login_hooks = [identity_goes_away]
+    monkeypatch.setattr(FakeSmtp, "login_hooks", [identity_goes_away])
     async with asgi_client(make_app(fake_issuer, identity.client(), key_dir)) as client:
         response = await client.post(SEND, json=BODY, headers=auth(fake_issuer))
     assert response.status_code == 503
@@ -412,13 +427,14 @@ async def test_only_a_rejected_credential_triggers_the_refetch(
     key_dir: Path,
     mail_key: rsa.RSAPrivateKey,
     smtp_calls: list[tuple[str, ...]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     identity = FakeIdentity(stored_smtp(mail_key, OLD))
 
     def unreachable(user: str, password: str) -> None:
         raise OSError("connection reset")
 
-    FakeSmtp.login_hooks = [unreachable]
+    monkeypatch.setattr(FakeSmtp, "login_hooks", [unreachable])
     async with asgi_client(make_app(fake_issuer, identity.client(), key_dir)) as client:
         response = await client.post(SEND, json=BODY, headers=auth(fake_issuer))
     assert response.status_code == 503
@@ -432,9 +448,10 @@ async def test_a_rejected_helm_password_never_asks_identity_and_is_not_retried(
     key_dir: Path,
     mail_key: rsa.RSAPrivateKey,
     smtp_calls: list[tuple[str, ...]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     identity = FakeIdentity(stored_smtp(mail_key, OLD))
-    FakeSmtp.refuse_passwords = frozenset({HELM_PASSWORD})
+    monkeypatch.setattr(FakeSmtp, "refuse_passwords", frozenset({HELM_PASSWORD}))
     app = make_app(
         fake_issuer,
         identity.client(),

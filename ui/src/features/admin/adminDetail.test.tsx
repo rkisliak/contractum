@@ -2895,7 +2895,10 @@ describe("the Sessions card on the user detail page", () => {
     expect(await screen.findByText("No active sessions")).toBeVisible();
   });
 
-  it("counts a single ended session in the singular", async () => {
+  it.each([
+    [1, "Signed out 1 session."],
+    [2, "Signed out 2 sessions."],
+  ])("counts %i ended sessions", async (revoked, title) => {
     const actor = userEvent.setup();
     renderApp(`/admin/users/${UUID}`, {
       folders,
@@ -2906,7 +2909,7 @@ describe("the Sessions card on the user detail page", () => {
           sessionList([sessionItem("s-1", "Chrome on macOS")]),
         ),
         http.post(`${SESSIONS_PATH}/revoke-all`, () =>
-          HttpResponse.json({ revoked: 1 }),
+          HttpResponse.json({ revoked }),
         ),
       ],
     });
@@ -2921,7 +2924,7 @@ describe("the Sessions card on the user detail page", () => {
     await actor.click(
       within(all).getByRole("button", { name: "Sign out all sessions" }),
     );
-    expect(await screen.findByText("Signed out 1 session.")).toBeVisible();
+    expect(await screen.findByText(title)).toBeVisible();
   });
 
   it("shows the list but no sign-out control with user:read alone", async () => {

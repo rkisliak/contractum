@@ -494,6 +494,18 @@ describe("the Mail tab for an Entra admin, unlocked", () => {
     expect(screen.getByLabelText("Host")).toBeVisible();
   });
 
+  it("keeps the form unlocked after a failure that is no refusal", async () => {
+    const actor = userEvent.setup();
+    setMailStepUpGrant(GRANT, future());
+    open(SMTP_VALUES, mailState(), [
+      http.put(MAIL_URL, () => problem(500, "internal-error")),
+    ]);
+    await changeHost(actor);
+    expect(await screen.findByText("internal-error")).toBeInTheDocument();
+    expect(screen.queryByText("Sign in again to save.")).toBeNull();
+    expect(screen.getByLabelText("Host")).toBeVisible();
+  });
+
   it("maps step-up-unavailable on a save to the unavailable message", async () => {
     const actor = userEvent.setup();
     setMailStepUpGrant(GRANT, future());

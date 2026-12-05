@@ -2,6 +2,7 @@
 // account summary. The home "Your access" card reuses the plain-language effective access view: a one-line role
 // summary first and, for every caller (partial or full access), the capability table, the "No
 // access" line and the raw ids only behind one collapsed "See details".
+import { delay } from "msw";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { RequestHandler } from "msw";
@@ -740,5 +741,25 @@ describe("home glossary tasks", () => {
     expect(link).toHaveTextContent(
       "Search the agreed meaning of business terms.",
     );
+  });
+});
+
+describe("home access before the folder list answers", () => {
+  it("shows the access card without folder names", async () => {
+    renderApp("/", {
+      handlers: [
+        http.get("*/api/v1/identity/folders", async () => {
+          await delay("infinite");
+          return HttpResponse.json({ items: [], next_cursor: null });
+        }),
+      ],
+    });
+    expect(
+      await screen.findByRole(
+        "heading",
+        { name: "Your access" },
+        { timeout: 10000 },
+      ),
+    ).toBeVisible();
   });
 });

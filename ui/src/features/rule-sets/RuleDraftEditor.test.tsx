@@ -131,3 +131,36 @@ describe("rule draft editor JSON replace", () => {
     });
   });
 });
+
+describe("a server copy that answers after the conflict was left", () => {
+  it.each([
+    ["a draft", () => HttpResponse.json(draft([alpha], 8))],
+    ["a failure", () => refused(500)],
+  ])("ignores %s", async (_name, answer) => {
+    const user = userEvent.setup();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let answered = false;
+    mount([
+      http.put(`${V}/rule-sets/rs-1/draft/rules/alpha-rule`, () =>
+        refused(412),
+      ),
+      http.get(`${V}/rule-sets/rs-1`, async () => {
+        await gate;
+        answered = true;
+        return answer();
+      }),
+    ]);
+    await user.click(await screen.findByRole("button", { name: "Save rule" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Reload draft" }),
+    );
+    release();
+    await waitFor(() => {
+      expect(answered).toBe(true);
+    });
+    expect(screen.queryByText("Someone else changed this draft")).toBeNull();
+  });
+});

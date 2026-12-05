@@ -792,7 +792,10 @@ describe("api.ts body guards", () => {
 });
 
 describe("a card with more subscriptions than the preview", () => {
-  it("says how many more there are", async () => {
+  it.each([
+    [3, "+2 more"],
+    [1, null],
+  ])("says how many more of %i there are", async (count, more) => {
     renderApp("/cards", {
       folders,
       permissions: creator,
@@ -801,7 +804,7 @@ describe("a card with more subscriptions than the preview", () => {
           HttpResponse.json(
             page([
               item({
-                active_subscription_count: 3,
+                active_subscription_count: count,
                 subscriptions: [
                   {
                     contract_id: "c-1",
@@ -816,7 +819,7 @@ describe("a card with more subscriptions than the preview", () => {
         ),
       ],
     });
-    expect(await screen.findByText("+2 more")).toBeVisible();
-    expect(screen.getByText("Orders 1.0.0")).toBeVisible();
+    expect(await screen.findByText("Orders 1.0.0")).toBeVisible();
+    expect(screen.queryByText(/^\+\d+ more$/)?.textContent ?? null).toBe(more);
   });
 });

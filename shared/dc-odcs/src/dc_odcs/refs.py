@@ -47,6 +47,9 @@ _FILE_REF = re.compile(r"^(?:https?://)?[A-Za-z0-9._:\-/]+\.ya?ml#")
 _FILE_SUFFIX = re.compile(r"\.ya?ml$")
 
 
+_Distinct = Literal["target", "raw"]
+
+
 @dataclass(frozen=True)
 class ContractRef:
     """One link: what it names (``kind``/``value``) and where it sits (``pointer``)."""
@@ -121,7 +124,7 @@ def _containers(node: Any) -> list[tuple[Any, str]]:
 class _Refs:
     """The distinct links found so far, capped at ``max_refs``."""
 
-    def __init__(self, max_refs: int, distinct: Literal["target", "raw"]) -> None:
+    def __init__(self, max_refs: int, distinct: _Distinct) -> None:
         self._max_refs = max_refs
         self._distinct = distinct
         self._seen: set[object] = set()
@@ -146,7 +149,7 @@ class _Refs:
 
 
 def extract_contract_refs(
-    document: Any, *, max_refs: int = MAX_REFS, distinct: Literal["target", "raw"] = "target"
+    document: Any, *, max_refs: int = MAX_REFS, distinct: _Distinct = "target"
 ) -> list[ContractRef]:
     """The distinct contract links of ``document``, in document order; raises past ``max_refs``.
 

@@ -144,7 +144,9 @@ class FakeDirectoryClient:
         found = self._groups.get((tenant_id.lower(), object_id.lower()))
         return None if found is None else DirectoryGroup(object_id.lower(), found.display_name)
 
-    def _matching_groups(self, tenant: str, needle: str) -> list[tuple[str, DirectoryMatch]]:
+    def _matching_groups(
+        self, tenant: str, kind: DirectorySearchKind, needle: str
+    ) -> list[tuple[str, DirectoryMatch]]:
         rows: list[tuple[str, DirectoryMatch]] = []
         for (t, oid), group in self._groups.items():
             if t != tenant:
@@ -152,7 +154,7 @@ class FakeDirectoryClient:
             fields = (group.display_name, group.mail)
             if oid == needle or any(f and needle in f.casefold() for f in fields):
                 secondary = group.mail or group.description
-                match = DirectoryMatch(oid, group.display_name, secondary, "group")
+                match = DirectoryMatch(oid, group.display_name, secondary, kind)
                 rows.append((group.display_name, match))
         return rows
 
@@ -188,7 +190,7 @@ class FakeDirectoryClient:
         needle = normalize_search_query(query).casefold()
         tenant = tenant_id.lower()
         if kind == "group":
-            rows = self._matching_groups(tenant, needle)
+            rows = self._matching_groups(tenant, kind, needle)
         else:
             rows = self._matching_principals(tenant, kind, needle)
         rows.sort(key=lambda r: (r[0].casefold(), r[1].object_id))

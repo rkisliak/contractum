@@ -49,6 +49,7 @@ if TYPE_CHECKING:
 
     from dc_identity.settings import IdentitySettings
 
+_SERVICE_ACCOUNT = "service_account"
 _log = structlog.get_logger("dc_identity.bootstrap")
 
 MIN_SECRET_LENGTH = 32
@@ -288,7 +289,7 @@ async def _ensure_notifier_grant(
         await session.execute(
             select(RoleAssignment).where(
                 RoleAssignment.folder_id == root_id,
-                RoleAssignment.principal_type == "service_account",
+                RoleAssignment.principal_type == _SERVICE_ACCOUNT,
                 RoleAssignment.principal_id == principal_id,
                 RoleAssignment.role == Role.NOTIFIER.value,
             )
@@ -300,7 +301,7 @@ async def _ensure_notifier_grant(
         RoleAssignment(
             id=uuid_compat.uuid7(),
             folder_id=root_id,
-            principal_type="service_account",
+            principal_type=_SERVICE_ACCOUNT,
             principal_id=principal_id,
             role=Role.NOTIFIER.value,
         )

@@ -727,3 +727,29 @@ describe("Abbreviations, other paths", () => {
     expect(calls.added).toHaveLength(0);
   });
 });
+
+describe("abbreviations when the caller's access cannot be read", () => {
+  it("shows that failure with a retry", async () => {
+    renderApp("/glossary/abbreviations", {
+      folders: [rootFolder, acme],
+      me: makeMe(),
+      handlers: [
+        http.get("*/api/v1/glossary/abbreviations", () =>
+          HttpResponse.json({ items: [], next_cursor: null }),
+        ),
+        http.get("*/api/v1/identity/me/capabilities", () =>
+          HttpResponse.json(
+            { type: "urn:dc:problem:broken", title: "No access", status: 500 },
+            {
+              status: 500,
+              headers: { "Content-Type": "application/problem+json" },
+            },
+          ),
+        ),
+      ],
+    });
+    expect(
+      await screen.findByText("No access", {}, { timeout: 20000 }),
+    ).toBeVisible();
+  });
+});

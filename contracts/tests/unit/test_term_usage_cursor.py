@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import uuid
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from dc_contracts.glossary import usage
@@ -53,3 +55,17 @@ def test_the_page_limits_are_the_documented_ones() -> None:
     assert usage.MAX_WHERE_USED_PAGE_SIZE == 100
     assert usage.MAX_OLDER_VERSIONS == 20
     assert usage.UPDATES_PAGE_SIZE == 50
+
+
+async def test_a_version_without_term_bindings_has_no_meanings_and_asks_nothing() -> None:
+    async def load_scopes() -> Any:
+        raise AssertionError("no scopes are needed without bindings")
+
+    version = SimpleNamespace(document={"schema": []})
+    meanings = await usage.version_meanings(
+        None,
+        None,
+        version,
+        load_scopes,
+    )
+    assert meanings == []

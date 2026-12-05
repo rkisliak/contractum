@@ -4,15 +4,18 @@
 // Rows with warnings, the footer with and without errors, Choose another file), the import with its
 // toast and My proposals, a file the server cannot read, a file that changed before the import and
 // any other refusal.
+import { ToastProvider } from "@/components/Toast";
+import { delay } from "msw";
+import { renderWithApi } from "@/test/governance-hooks";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GlossaryImport } from "@/api/types";
 import { tokenStore } from "@/auth/tokenStore";
-import { http, HttpResponse } from "@/test/msw";
+import { server, http, HttpResponse } from "@/test/msw";
 import { makeFolder, makeMe, renderApp, rootFolder } from "@/test/renderApp";
 import { glossaryCopy } from "./copy";
-import { rowErrorsOf } from "./ImportDialog";
+import { ImportDialog, rowErrorsOf } from "./ImportDialog";
 
 vi.setConfig({ testTimeout: 60000 });
 
@@ -758,5 +761,26 @@ describe("rowErrorsOf guard", () => {
         extensions: { row_errors: "boom" },
       }),
     ).toBeNull();
+  });
+});
+
+describe("import dialog before the caller is known", () => {
+  it("opens with no folder preselected", async () => {
+    server.use(
+      http.get("*/api/v1/identity/me", async () => {
+        await delay("infinite");
+        return HttpResponse.json(stewardMe);
+      }),
+      http.get("*/api/v1/identity/folders", () =>
+        HttpResponse.json({ items: [acme], next_cursor: null }),
+      ),
+    );
+    renderWithApi(
+      <ToastProvider>
+        <ImportDialog open onOpenChange={() => {}} />
+      </ToastProvider>,
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByText("Acme")).toBeNull();
   });
 });

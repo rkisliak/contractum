@@ -135,11 +135,9 @@ async def _parse(request: Request) -> ContractsTestEmailIn:
         pointer = "/" + "/".join(str(p) for p in first["loc"]) if first["loc"] else ""
         if first["type"] == "extra_forbidden":
             pointer = ""  # the key name is caller input
-        message = (
-            "Enter a plain email address such as name@example.com."
-            if pointer == "/to"
-            else "The request body is not valid."
-        )
+        message = "The request body is not valid."
+        if pointer == "/to":
+            message = "Enter a plain email address such as name@example.com."
         raise _invalid(pointer, message) from None
 
 

@@ -1,11 +1,14 @@
 // Templates through the real router: the list, creating a template (raw YAML body), the
 // template page publishing the draft and deprecating a version, and the folder Templates tab.
+import { FolderTemplates } from "./FolderTemplates";
+import { delay } from "msw";
+import { renderWithApi } from "@/test/governance-hooks";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Template, TemplateVersion } from "@/api/types";
 import { tokenStore } from "@/auth/tokenStore";
-import { http, HttpResponse } from "@/test/msw";
+import { server, http, HttpResponse } from "@/test/msw";
 import { makeFolder, renderApp, rootFolder } from "@/test/renderApp";
 
 vi.setConfig({ testTimeout: 20000 });
@@ -385,5 +388,57 @@ describe("the name rule on the create template dialog", () => {
       within(dialog).getByRole("button", { name: "Create template" }),
     );
     expect(posted).toBe(false);
+  });
+});
+
+describe("available templates before the folder list answers", () => {
+  it("lists the template without linking its folder", async () => {
+    let asked = false;
+    server.use(
+      http.get("*/api/v1/identity/folders", async () => {
+        asked = true;
+        await delay("infinite");
+        return HttpResponse.json({ items: [], next_cursor: null });
+      }),
+      http.get("*/api/v1/identity/me/capabilities", () =>
+        HttpResponse.json({
+          folder_id: "acme-id",
+          roles: [],
+          permissions: ["contract:create"],
+        }),
+      ),
+      http.get("*/api/v1/contracts/folders/:id/available-templates", () =>
+        HttpResponse.json({
+          items: [
+            {
+              template_id: "t-1",
+              folder_id: "acme-id",
+              name: "Batch table",
+              latest_version_no: 1,
+              version_nos: [1],
+            },
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    renderWithApi(
+      <FolderTemplates
+        folder={makeFolder({ id: "acme-id", display_name: "Acme" })}
+      />,
+    );
+    await waitFor(() => {
+      expect(asked).toBe(true);
+    });
+    const table = await screen.findByRole("table", {
+      name: "Templates available in Acme",
+    });
+    expect(within(table).getByText("Batch table")).toBeVisible();
+    // Neither the template nor its owning folder is a link yet.
+    const links = within(table)
+      .queryAllByRole("link")
+      .map((link) => link.textContent);
+    expect(links).not.toContain("Batch table");
+    expect(links).not.toContain("Acme");
   });
 });

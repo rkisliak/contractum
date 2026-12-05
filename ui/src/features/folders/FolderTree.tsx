@@ -797,21 +797,18 @@ export function FolderTree({
       .filter(Boolean)
       .join(" ");
   return (
-    <div
-      role="treegrid"
-      aria-label={label}
-      className={styles.treeTable}
-      data-primary-block=""
-      style={
-        {
-          "--tree-cols": tracks(false),
-          "--tree-cols-narrow": tracks(true),
-        } as CSSProperties
-      }
-    >
-      {/* The treegrid's rows and cells are native table elements carrying their own roles; the
-          table itself and its row groups add no semantics inside the treegrid. */}
-      <table role="presentation" className={styles.table}>
+    <div className={styles.treeTable} data-primary-block="">
+      <table
+        role="treegrid"
+        aria-label={label}
+        className={styles.table}
+        style={
+          {
+            "--tree-cols": tracks(false),
+            "--tree-cols-narrow": tracks(true),
+          } as CSSProperties
+        }
+      >
         <thead>
           <tr role="row" className={cx(styles.gridRow, styles.header)}>
             <th role="columnheader" className={styles.headerName}>

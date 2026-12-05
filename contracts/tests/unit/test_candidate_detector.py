@@ -6,7 +6,12 @@ from typing import Any
 
 import pytest
 from dc_contracts.glossary.candidates import TYPE_FAMILIES, type_family
-from dc_contracts.glossary.detector import _caused_by_document, extract_columns
+from dc_contracts.glossary.detector import (
+    CandidateDetector,
+    _caused_by_document,
+    extract_columns,
+)
+from dc_contracts.settings import ContractsSettings
 from dc_odcs.terms import MAX_MATCH_KEY_CHARS, match_key
 from sqlalchemy.exc import DataError, DBAPIError, IntegrityError, OperationalError
 
@@ -157,3 +162,23 @@ def test_any_shape_is_accepted() -> None:
 def test_type_family(logical: str | None, physical: str | None, family: str) -> None:
     assert type_family(logical, physical) == family
     assert family in TYPE_FAMILIES
+
+
+class _DeadConnection:
+    async def execute(self, _statement: Any) -> Any:
+        raise ConnectionError("server closed the connection")
+
+
+async def test_a_lock_connection_that_no_longer_answers_is_closed_and_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    closed: list[object] = []
+
+    async def close(conn: object) -> None:
+        closed.append(conn)
+
+    detector = CandidateDetector(None, ContractsSettings())
+    monkeypatch.setattr(detector, "_close_lock", close)
+    dead = _DeadConnection()
+    assert await detector._live_lock(dead) is None
+    assert closed == [dead]

@@ -2,7 +2,25 @@
 // go to line), save failures, the conflict dialog's reload, every publish outcome (success,
 // semver refusal, a 412, a plain failure), discard, the unsaved-changes guard and downloads.
 // Also the pure helpers of the contract api, the publish dialog and the findings panel.
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { TooltipProvider } from "@/components/Tooltip";
+import type { ApiClient } from "@/api/client";
+import { ToastProvider } from "@/components/Toast";
+import { delay } from "msw";
+import { renderWithApi } from "@/test/governance-hooks";
+import {
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+  render,
+} from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createBrowserHistory,
+  createRootRouteWithContext,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import userEvent from "@testing-library/user-event";
 import type { RequestHandler } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +29,7 @@ import type { Problem } from "@/api/problem";
 import { tokenStore } from "@/auth/tokenStore";
 import { http, HttpResponse, server } from "@/test/msw";
 import {
+  makeMe,
   makeFolder,
   renderApp,
   rootFolder,
@@ -26,7 +45,12 @@ import {
   mediaTypeOf,
   shortPrincipal,
 } from "./api";
-import { breakingCopy, idMismatchOf, semverConflictCopy } from "./DraftEditor";
+import {
+  DraftEditor,
+  breakingCopy,
+  idMismatchOf,
+  semverConflictCopy,
+} from "./DraftEditor";
 import { markersFor } from "./FindingsPanel";
 import { declaredBump, documentStatus, isPrerelease } from "./PublishDialog";
 import type { UnifiedFinding } from "./report";
@@ -1360,6 +1384,35 @@ describe("draft editor publishing", () => {
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Copy run ID" })).toBeNull();
   });
+
+  it("keeps the editor usable after a gate refusal that carries no report", async () => {
+    const user = userEvent.setup();
+    let refused = false;
+    renderApp("/contracts/c-1/drafts/d-1", {
+      folders,
+      permissions: ALL,
+      handlers: base(
+        [
+          http.post(`${API}/drafts/d-1/publish`, () => {
+            refused = true;
+            return problem(422, "contract-validation-failed");
+          }),
+        ],
+        { contractBody: { ...contract, latest_version: null } },
+      ),
+    });
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Publish 1.1.0",
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(refused).toBe(true);
+    expect(await editorBox()).toHaveValue(DOC);
+  });
 });
 
 describe("draft editor discard, leave guard and download", () => {
@@ -1950,5 +2003,105 @@ describe("draft editor guards and edits from other panels", () => {
     expect(value).toContain("property: glossaryBinding");
     expect(value).toContain("Surrogate key");
     expect(screen.getByText("Unsaved changes")).toBeVisible();
+  });
+});
+
+/** The identity answers the app shell would otherwise provide. */
+function shellHandlers(): RequestHandler[] {
+  return [
+    http.get("*/api/v1/identity/me", () => HttpResponse.json(makeMe())),
+    http.get("*/api/v1/identity/me/capabilities", () =>
+      HttpResponse.json({
+        folder_id: "ledger-id",
+        roles: [],
+        permissions: ALL,
+      }),
+    ),
+    http.get("*/api/v1/identity/folders", () =>
+      HttpResponse.json({ items: folders, next_cursor: null }),
+    ),
+    http.post("*/api/v1/identity/principals/names", () =>
+      HttpResponse.json({ items: [] }),
+    ),
+  ];
+}
+
+describe("draft editor before and beside the contract's facts", () => {
+  it("warns before the page unloads only with unsaved changes", async () => {
+    const user = userEvent.setup();
+    server.use(...shellHandlers(), ...base());
+    // The unload guard belongs to the browser history; the memory history has none.
+    const rootRoute = createRootRouteWithContext<{ api: ApiClient }>()({
+      component: () => (
+        <TooltipProvider>
+          <ToastProvider>
+            <DraftEditor contractId="c-1" draftId="d-1" />
+          </ToastProvider>
+        </TooltipProvider>
+      ),
+    });
+    const history = createBrowserHistory();
+    const router = createRouter({
+      routeTree: rootRoute,
+      context: { api: createApiClient(testConfig) },
+      history,
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const box = await editorBox();
+    const unload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(unload()).toBe(false);
+    await user.type(box, "x");
+    expect(unload()).toBe(true);
+    history.destroy();
+  });
+
+  it("treats a folder the caller cannot see as not archived", async () => {
+    renderApp("/contracts/c-1/drafts/d-1", {
+      folders: [rootFolder],
+      permissions: ALL,
+      handlers: base(),
+    });
+    expect(await editorBox()).not.toHaveAttribute("readonly");
+    expect(screen.getByRole("button", { name: "Discard draft" })).toBeVisible();
+  });
+
+  it("shows a loading state while the contract is unknown", async () => {
+    let asked = false;
+    server.use(
+      http.get(API, async () => {
+        await delay("infinite");
+        return HttpResponse.json(contract);
+      }),
+      http.get("*/api/v1/identity/folders", async () => {
+        asked = true;
+        await delay("infinite");
+        return HttpResponse.json({ items: [], next_cursor: null });
+      }),
+      http.get("*/api/v1/identity/me", () => HttpResponse.json(makeMe())),
+      http.get("*/api/v1/identity/me/capabilities", () =>
+        HttpResponse.json({ folder_id: null, roles: [], permissions: [] }),
+      ),
+      http.post("*/api/v1/identity/principals/names", () =>
+        HttpResponse.json({ items: [] }),
+      ),
+      ...base().slice(1),
+    );
+    renderWithApi(
+      <ToastProvider>
+        <DraftEditor contractId="c-1" draftId="d-1" />
+      </ToastProvider>,
+    );
+    await waitFor(() => {
+      expect(asked).toBe(true);
+    });
+    expect(screen.queryByRole("button", { name: "Discard draft" })).toBeNull();
   });
 });

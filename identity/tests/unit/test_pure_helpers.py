@@ -4,14 +4,18 @@ parser accepts, the ltree path inverse and the empty registered-ids query."""
 from __future__ import annotations
 
 import uuid
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from dc_core.problems import ProblemError
+from dc_identity import mail_settings
 from dc_identity.api import groups as groups_api
+from dc_identity.api import me as me_api
 from dc_identity.entra import registered_object_ids
 from dc_identity.folders import ltree_to_slug_path
 from dc_identity.models import GroupMember
+from dc_identity.principal_ids import PrincipalRef
 
 pytestmark = pytest.mark.unit
 
@@ -53,3 +57,28 @@ def test_ltree_to_slug_path_drops_only_a_leading_root_label(path: str, expected:
 async def test_no_object_ids_means_no_query_and_no_registrations() -> None:
     found = await registered_object_ids(_Untouchable(), "group", "tenant", [], None)  # type: ignore[arg-type]
     assert found == frozenset()
+
+
+class _NoRows:
+    async def get(self, _model: type, _key: object) -> None:
+        return None
+
+
+@pytest.mark.parametrize("kind", ["local_user", "service_account"])
+async def test_an_account_without_its_own_row_keeps_the_token_name(kind: str) -> None:
+    ref = PrincipalRef(kind, "id", local_id=uuid.uuid4(), service_account_id=uuid.uuid4())
+    principal = SimpleNamespace(display="Token Name")
+    names = await me_api._identity_names(_NoRows(), ref, principal)
+    assert names == ("Token Name", None, None)
+
+
+async def test_keeping_a_provider_without_a_stored_or_new_secret_writes_nothing() -> None:
+    async def no_rows(_session: object) -> dict[str, Any]:
+        return {}
+
+    slot = mail_settings.SECRET_SLOTS[0]
+    state = mail_settings.MailState({}, {}, 0, {})
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(mail_settings, "_secret_rows", no_rows)
+        written = await mail_settings._write_secrets(_Untouchable(), state, slot, {})
+    assert written == {}

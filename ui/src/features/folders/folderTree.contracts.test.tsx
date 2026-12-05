@@ -889,4 +889,35 @@ describe("tree keyboard model over every row kind (TREE-03, D-11)", () => {
     expect(rowNamed("Beta")).toHaveFocus();
     expect(tabStops()).toEqual([rowNamed("Beta")]);
   });
+
+  it("leaves a click on a contract row's own link to the link", async () => {
+    const user = userEvent.setup();
+    const tree = scripted(rootAnswer);
+    const { router } = renderApp("/folders?contracts=true", {
+      folders: orgs,
+      handlers: tree.handlers,
+    });
+    await user.click(await screen.findByRole("link", { name: "Orders" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/contracts/c-orders");
+    });
+  });
+
+  it("loads the contracts again on Enter over the error row", async () => {
+    const user = userEvent.setup();
+    const tree = scripted(() => ({ status: 500 }));
+    renderApp("/folders?contracts=true", {
+      folders: orgs,
+      handlers: tree.handlers,
+    });
+    const retry = await screen.findByRole("button", { name: "Retry loading" });
+    const calls = tree.callsFor(ROOT_ID);
+    act(() => {
+      retry.closest<HTMLElement>('[role="row"]')?.focus();
+    });
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(tree.callsFor(ROOT_ID)).toBe(calls + 1);
+    });
+  });
 });

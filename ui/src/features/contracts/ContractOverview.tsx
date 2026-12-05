@@ -271,7 +271,8 @@ function ActionsCard({
               : "Published versions are on the Versions tab."}
           </p>
         ) : null}
-        {canRead || canSeeVersions ? (
+        {/* A caller who may read the contract may also see its versions. */}
+        {canSeeVersions ? (
           <div className={styles.toolbar}>
             {canRead ? (
               <Link
@@ -282,15 +283,13 @@ function ActionsCard({
                 Open drafts
               </Link>
             ) : null}
-            {canSeeVersions ? (
-              <Link
-                to="/contracts/$contractId/versions"
-                params={{ contractId }}
-                className={styles.rowLink}
-              >
-                View versions
-              </Link>
-            ) : null}
+            <Link
+              to="/contracts/$contractId/versions"
+              params={{ contractId }}
+              className={styles.rowLink}
+            >
+              View versions
+            </Link>
           </div>
         ) : null}
         {canDelete ? (

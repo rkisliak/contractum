@@ -47,7 +47,7 @@ export function purgePhrase(purges: FolderPurge[]): string {
     phrase(PURGE_NOUNS[purge.kind], purge.count),
   );
   if (parts.length <= 1) return parts.join("");
-  return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
+  return `${parts.slice(0, -1).join(", ")} and ${String(parts.at(-1))}`;
 }
 
 export const folderCopy = {

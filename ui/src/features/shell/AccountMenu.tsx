@@ -22,7 +22,10 @@ function scopeName(
 ): string {
   if (held.folder_path === "") return "Root";
   const folder = folders.find((candidate) => candidate.id === held.folder_id);
-  return folder?.display_name ?? held.folder_path.split("/").at(-1) ?? "";
+  return (
+    folder?.display_name ??
+    held.folder_path.slice(held.folder_path.lastIndexOf("/") + 1)
+  );
 }
 
 export function AccountMenu({

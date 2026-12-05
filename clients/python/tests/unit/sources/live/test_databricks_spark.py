@@ -386,8 +386,9 @@ def test_a_sample_before_the_session_opens_is_refused() -> None:
     adapter = dbs.SparkAdapter(parse_source(URL))
 
     ref = TableRef(("sales", "orders"), "sales.orders")
+    rows = adapter.sample(ref, [], 1)
     with pytest.raises(UsageError, match="not open"):
-        next(adapter.sample(ref, [], 1))
+        next(rows)
 
 
 # --- the connection check and closing ----------------------------------------------------------

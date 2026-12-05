@@ -1185,7 +1185,7 @@ export function NewTermPage({
       </FormPage>
     );
   const options = proposableFolders(folders.data.folders, held.data);
-  const onlyOption = options.length === 1 ? (options[0]?.id ?? "") : "";
+  const onlyOption = options.length === 1 ? String(options[0]?.id) : "";
   const preselected =
     folder !== undefined && options.some((option) => option.id === folder)
       ? folder

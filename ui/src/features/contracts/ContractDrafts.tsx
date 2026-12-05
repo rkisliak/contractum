@@ -37,9 +37,8 @@ const BUMPS = [
 
 /** The request field naming what a new draft starts from. */
 function draftSource(kind: string, ref: string) {
-  if (kind === "d") return { from_draft_id: ref };
-  if (kind === "v") return { from_version: ref };
-  return {};
+  // Every option value is "d:<draft id>" or "v:<semver>".
+  return kind === "d" ? { from_draft_id: ref } : { from_version: ref };
 }
 
 export function NewDraftDialog({

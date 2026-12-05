@@ -10,6 +10,7 @@ import {
   termUsageItemFixture,
   termVersionListItemFixture,
 } from "@/test/glossary-fixtures";
+import { glossaryCopy } from "./copy";
 import { http, HttpResponse } from "@/test/msw";
 import { makeFolder, renderApp, rootFolder } from "@/test/renderApp";
 
@@ -181,5 +182,34 @@ describe("Where used with older versions only", () => {
       await screen.findByRole("link", { name: "1.1.0" }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("and more versions")).toHaveLength(1);
+  });
+});
+
+describe("comparing a version that is not loaded yet", () => {
+  it("says it is not loaded while more versions remain", async () => {
+    renderApp("/glossary/terms/term-1/versions?from=v-old&to=v-2", {
+      folders: [rootFolder, acme],
+      permissions: ["folder:read", "glossary:read-approved", "glossary:read"],
+      handlers: [
+        http.get("*/api/v1/glossary/terms/:id/versions", () =>
+          HttpResponse.json({
+            items: [3, 2].map((n) =>
+              termVersionListItemFixture({
+                id: `v-${String(n)}`,
+                version: `${String(n)}.0`,
+                major: n,
+              }),
+            ),
+            next_cursor: "older",
+          }),
+        ),
+        http.get("*/api/v1/glossary/terms/:id", () =>
+          HttpResponse.json(termFixture()),
+        ),
+      ],
+    });
+    expect(
+      await screen.findByText(glossaryCopy.versions.notLoaded),
+    ).toBeVisible();
   });
 });

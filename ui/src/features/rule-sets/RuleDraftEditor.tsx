@@ -136,7 +136,9 @@ function serverCopy(conflict: Conflict) {
   const what = key === null ? "draft" : `rule ${key}`;
   return (
     <DiffView
-      original={server.text || `Rule ${key ?? ""} is not in the server draft.`}
+      original={
+        server.text || `Rule ${String(key)} is not in the server draft.`
+      }
       modified={mine}
       language="json"
       height="20rem"

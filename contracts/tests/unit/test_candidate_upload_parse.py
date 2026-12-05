@@ -30,8 +30,11 @@ from dc_contracts.glossary.uploads import (
     TOO_LONG,
     UNKNOWN_FIELD,
     ParsedSource,
+    RowError,
     UploadCaps,
     UploadTooLarge,
+    _extra_errors,
+    _Raw,
     parse_candidate_source,
 )
 from dc_contracts.settings import ContractsSettings
@@ -317,3 +320,15 @@ def test_a_lone_surrogate_is_a_row_error_not_a_failing_upload(field: str) -> Non
     assert [error.problem for error in parsed.errors] == [CONTROL_CHARACTER]
     assert parsed.columns == ()
     assert parsed.content_sha256
+
+
+def test_a_catalog_column_that_is_not_an_object_is_a_row_error() -> None:
+    parsed = parse_json(catalog(["just text"]))
+    assert problems(parsed) == [(1, None, ROW_NOT_OBJECT)]
+    assert parsed.row_count == 1
+
+
+def test_a_comment_that_is_not_text_is_refused_even_past_the_row_models() -> None:
+    # The row models already refuse it, so the cell check is asked directly.
+    raw = _Raw(row=3, table=None, column="a", type="int", nullable=None, comment=7)
+    assert _extra_errors(raw) == [RowError(3, "comment", NOT_TEXT)]

@@ -4,10 +4,13 @@
 // one version's page (document formats, downloads, the stored gate report and metadata).
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { RequestHandler } from "msw";
+import { delay, type RequestHandler } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "@/auth/tokenStore";
-import { http, HttpResponse } from "@/test/msw";
+import { renderWithApi } from "@/test/governance-hooks";
+import { http, HttpResponse, server } from "@/test/msw";
+import { ContractDrafts } from "./ContractDrafts";
+import { ContractVersions } from "./ContractVersions";
 import { makeFolder, renderApp, rootFolder } from "@/test/renderApp";
 
 vi.setConfig({ testTimeout: 30000 });
@@ -2121,5 +2124,66 @@ describe("version page", () => {
       within(dialog).getByRole("button", { name: "Unpublish 1.0.0" }),
     );
     expect(await screen.findByText("1.0.0 is unpublished.")).toBeVisible();
+  });
+});
+
+describe("the publish banner without a status", () => {
+  it("calls it a new version", async () => {
+    renderApp("/contracts/c-1/versions?published=1.2.0", {
+      folders,
+      permissions: ALL,
+      handlers: [
+        contractHandler,
+        ...meaningHandlers,
+        http.get(`${API}/versions`, () => HttpResponse.json({ items: [] })),
+        http.get(`${API}/drafts`, () => HttpResponse.json({ items: [] })),
+      ],
+    });
+    expect(
+      await screen.findByText("Published 1.2.0 as a new version"),
+    ).toBeVisible();
+  });
+});
+
+describe("tabs shown before the contract has loaded", () => {
+  const pending = http.get(API, async () => {
+    await delay("infinite");
+    return HttpResponse.json(contract);
+  });
+
+  const shell = [
+    http.get("*/api/v1/identity/me/capabilities", () =>
+      HttpResponse.json({ folder_id: null, roles: [], permissions: [] }),
+    ),
+    http.post("*/api/v1/identity/principals/names", () =>
+      HttpResponse.json({ items: [] }),
+    ),
+    pending,
+  ];
+
+  it("lists versions without actions", async () => {
+    server.use(
+      ...shell,
+      http.get(`${API}/versions`, () =>
+        HttpResponse.json({ items: [version("1.0.0")] }),
+      ),
+    );
+    renderWithApi(<ContractVersions contractId="c-1" search={{}} />);
+    const table = await screen.findByRole("table");
+    expect(within(table).getByText("1.0.0")).toBeVisible();
+    expect(within(table).queryByRole("button")).toBeNull();
+  });
+
+  it("lists drafts without a New draft button", async () => {
+    server.use(
+      ...shell,
+      http.get(`${API}/versions`, () => HttpResponse.json({ items: [] })),
+      http.get(`${API}/drafts`, () =>
+        HttpResponse.json({ items: [draft("d-1")] }),
+      ),
+    );
+    renderWithApi(<ContractDrafts contractId="c-1" />);
+    expect(await screen.findByRole("table")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /draft/i })).toBeNull();
   });
 });

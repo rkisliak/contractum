@@ -118,9 +118,10 @@ function defaultOrigin(): string {
 function addAllowedValues(
   property: OdcsProperty,
   allowed: string[],
-  v32: boolean,
+  apiVersion: OdcsApiVersion,
 ): void {
-  if (v32) property.enum = allowed.map((value) => ({ value }));
+  if (apiVersion === "v3.2.0")
+    property.enum = allowed.map((value) => ({ value }));
   else
     property.quality = [
       {
@@ -153,7 +154,7 @@ export function termToOdcsProperty(
   if (filled(term.format) && TYPES_WITH_FORMAT.has(term.logical_type))
     property.logicalTypeOptions = { format: term.format };
   if (examples.length > 0) property.examples = examples;
-  if (allowed.length > 0) addAllowedValues(property, allowed, v32);
+  if (allowed.length > 0) addAllowedValues(property, allowed, apiVersion);
   if (v32 && synonyms.length > 0)
     property.synonyms = synonyms.map((synonym) => ({ synonym }));
   if (filled(term.unit))

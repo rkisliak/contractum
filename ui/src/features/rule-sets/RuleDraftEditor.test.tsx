@@ -1,7 +1,7 @@
 // The draft editor on its own, for the refusals the screen journeys do not reach: a conflict whose
 // server copy cannot be loaded or no longer holds the rule, and a JSON replace refused with only a
 // title.
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { RequestHandler } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -129,5 +129,40 @@ describe("rule draft editor JSON replace", () => {
     await waitFor(() => {
       expect(within(dialog).getByText("Draft refused")).toBeVisible();
     });
+  });
+});
+
+describe("a server copy that answers after the conflict was left", () => {
+  it.each([
+    ["a draft", () => HttpResponse.json(draft([alpha], 8))],
+    ["a failure", () => refused(500)],
+  ])("ignores %s", async (_name, answer) => {
+    const user = userEvent.setup();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let answered = false;
+    mount([
+      http.put(`${V}/rule-sets/rs-1/draft/rules/alpha-rule`, () =>
+        refused(412),
+      ),
+      http.get(`${V}/rule-sets/rs-1`, async () => {
+        await gate;
+        answered = true;
+        return answer();
+      }),
+    ]);
+    await user.click(await screen.findByRole("button", { name: "Save rule" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Reload draft" }),
+    );
+    release();
+    await waitFor(() => {
+      expect(answered).toBe(true);
+    });
+    // Let the client read the late response and React apply what it does with it.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+    expect(screen.queryByText("Someone else changed this draft")).toBeNull();
   });
 });

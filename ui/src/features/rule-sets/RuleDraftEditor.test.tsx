@@ -1,7 +1,7 @@
 // The draft editor on its own, for the refusals the screen journeys do not reach: a conflict whose
 // server copy cannot be loaded or no longer holds the rule, and a JSON replace refused with only a
 // title.
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { RequestHandler } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -161,6 +161,8 @@ describe("a server copy that answers after the conflict was left", () => {
     await waitFor(() => {
       expect(answered).toBe(true);
     });
+    // Let the client read the late response and React apply what it does with it.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
     expect(screen.queryByText("Someone else changed this draft")).toBeNull();
   });
 });

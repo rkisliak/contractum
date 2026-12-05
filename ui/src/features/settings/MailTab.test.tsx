@@ -971,8 +971,8 @@ describe("the expiry notice in the Mail tab", () => {
 
 describe("the encryption word of a stored server", () => {
   it.each([
-    ["none", /smtp\.example\.test:25/],
-    [null, /smtp\.example\.test:25/],
+    ["none", "smtp.example.test:25 · none"],
+    [null, "smtp.example.test:25 · "],
   ])("shows a %s encryption as it came", async (tls, server) => {
     const stored = adminSmtp();
     open(SMTP_VALUES, {
@@ -988,7 +988,8 @@ describe("the encryption word of a stored server", () => {
     const card = (
       await screen.findByRole("heading", { name: "Active setup" }, LOAD)
     ).parentElement as HTMLElement;
-    expect(within(card).getByText(server)).toBeVisible();
-    expect(within(card).queryByText(/STARTTLS/)).toBeNull();
+    // The whole Server fact: host and port, then the encryption word exactly.
+    const fact = within(card).getByText("smtp.example.test:25").closest("dd");
+    expect(fact?.textContent).toBe(server);
   });
 });

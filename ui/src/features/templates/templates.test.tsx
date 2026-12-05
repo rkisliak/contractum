@@ -408,7 +408,18 @@ describe("available templates before the folder list answers", () => {
         }),
       ),
       http.get("*/api/v1/contracts/folders/:id/available-templates", () =>
-        HttpResponse.json({ items: [], next_cursor: null }),
+        HttpResponse.json({
+          items: [
+            {
+              template_id: "t-1",
+              folder_id: "acme-id",
+              name: "Batch table",
+              latest_version_no: 1,
+              version_nos: [1],
+            },
+          ],
+          next_cursor: null,
+        }),
       ),
     );
     renderWithApi(
@@ -419,6 +430,15 @@ describe("available templates before the folder list answers", () => {
     await waitFor(() => {
       expect(asked).toBe(true);
     });
-    expect(await screen.findByText(/No templates/)).toBeVisible();
+    const table = await screen.findByRole("table", {
+      name: "Templates available in Acme",
+    });
+    expect(within(table).getByText("Batch table")).toBeVisible();
+    // Neither the template nor its owning folder is a link yet.
+    const links = within(table)
+      .queryAllByRole("link")
+      .map((link) => link.textContent);
+    expect(links).not.toContain("Batch table");
+    expect(links).not.toContain("Acme");
   });
 });

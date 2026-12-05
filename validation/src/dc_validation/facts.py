@@ -193,6 +193,30 @@ def _cache_of(app_state: Any) -> PrincipalCache:
     return cache
 
 
+def _team_state(
+    cache: Any, principal: Principal, facts: FolderFacts, team_name: str
+) -> tuple[RefState, bool]:
+    """The state known without asking identity, and whether identity must be asked."""
+    if facts.kind == "team" and facts.slug.lower() == team_name.lower():
+        return "found", False
+    cached = cache.get((principal.id, "group", team_name))
+    return cached or _UNVERIFIABLE, cached is None
+
+
+def _cached_users(
+    cache: Any, principal: Principal, users: tuple[str, ...], cap: int
+) -> tuple[dict[str, RefState], list[str]]:
+    """The user states known from the cache, and the names under the cap still to be asked."""
+    states: dict[str, RefState] = {}
+    ask: list[str] = []
+    for position, name in enumerate(users):
+        cached = None if position >= cap else cache.get((principal.id, "user", name))
+        states[name] = cached or _UNVERIFIABLE
+        if cached is None and position < cap:
+            ask.append(name)
+    return states, ask
+
+
 async def resolve_people(
     app_state: Any,
     principal: Principal,
@@ -209,23 +233,13 @@ async def resolve_people(
     """
     cap: int = app_state.settings.max_refs_per_kind
     cache = _cache_of(app_state)
-    principals: dict[str, RefState] = {}
+    principals, ask_users = _cached_users(cache, principal, users, cap)
     teams: dict[str, RefState] = {}
-    ask_users: list[str] = []
     ask_groups: list[str] = []
-    for position, name in enumerate(users):
-        cached = None if position >= cap else cache.get((principal.id, "user", name))
-        principals[name] = cached or _UNVERIFIABLE
-        if cached is None and position < cap:
-            ask_users.append(name)
     if team_name is not None:
-        if facts.kind == "team" and facts.slug.lower() == team_name.lower():
-            teams[team_name] = "found"
-        else:
-            cached = cache.get((principal.id, "group", team_name))
-            teams[team_name] = cached or _UNVERIFIABLE
-            if cached is None:
-                ask_groups.append(team_name)
+        teams[team_name], unknown = _team_state(cache, principal, facts, team_name)
+        if unknown:
+            ask_groups.append(team_name)
     if authorizer is None or not (ask_users or ask_groups):
         return principals, teams
     try:

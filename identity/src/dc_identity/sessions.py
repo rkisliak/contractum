@@ -216,6 +216,29 @@ async def _live_family(
     return list((await session.execute(stmt)).scalars())
 
 
+async def _remaining_session_s(session: AsyncSession, token_id: uuid.UUID, cap: int) -> float:
+    """The seconds the token's session has left; an expired token or session is refused."""
+    live = (
+        await session.execute(select(func.count()).where(RefreshToken.id == token_id, _LIVE))
+    ).scalar_one()
+    if not live:  # expired
+        raise _invalid_token()
+    # Absolute session cap (D-39), judged on the database clock like every expiry here.
+    remaining = (
+        await session.execute(
+            select(
+                func.extract(
+                    "epoch",
+                    RefreshToken.session_started_at + timedelta(seconds=cap) - func.now(),
+                )
+            ).where(RefreshToken.id == token_id)
+        )
+    ).scalar_one()
+    if float(remaining) <= 0:
+        raise _invalid_token()
+    return float(remaining)
+
+
 async def rotate_refresh_token(
     session_factory: async_sessionmaker[AsyncSession],
     raw: str,
@@ -269,26 +292,7 @@ async def rotate_refresh_token(
             else:
                 raise _invalid_token()
         else:
-            live = (
-                await uow.session.execute(
-                    select(func.count()).where(RefreshToken.id == token.id, _LIVE)
-                )
-            ).scalar_one()
-            if not live:  # expired
-                raise _invalid_token()
-            # Absolute session cap (D-39), judged on the database clock like every expiry here.
-            remaining = (
-                await uow.session.execute(
-                    select(
-                        func.extract(
-                            "epoch",
-                            RefreshToken.session_started_at + timedelta(seconds=cap) - func.now(),
-                        )
-                    ).where(RefreshToken.id == token.id)
-                )
-            ).scalar_one()
-            if float(remaining) <= 0:
-                raise _invalid_token()
+            remaining = await _remaining_session_s(uow.session, token.id, cap)
             token.rotated_at = func.now()
             new_raw = issue_refresh_token(
                 uow.session,
@@ -300,7 +304,7 @@ async def rotate_refresh_token(
                 access_jti=access_jti,
             )
             await uow.commit()
-            return Rotated(user, new_raw, int(float(remaining)))
+            return Rotated(user, new_raw, int(remaining))
 
     # Reuse: the first unit of work is closed; revoke the family and audit it in a new one that
     # commits before the 401 is raised.

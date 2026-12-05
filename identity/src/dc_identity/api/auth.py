@@ -632,6 +632,29 @@ async def auth_policy(request: Request, response: Response) -> IdentityAuthPolic
     )
 
 
+async def _check_current_password(
+    request: Request, user: User, current: SecretStr | None, policy: SecurityPolicy
+) -> None:
+    """Refuse a password change by a full-scope session that cannot prove the current password.
+
+    WR-06: a stolen full-scope token must not be able to brute-force the current password.
+    Failed checks count on the same account and IP keys as logins; a locked key answers 429
+    before any hashing.
+    """
+    throttler = LoginThrottler(request.app.state.session_factory, _settings(request), policy)
+    throttle = throttle_keys(user.username, request.client.host if request.client else "unknown")
+    await throttler.ensure_not_locked(throttle)
+    if (
+        current is None
+        or user.password_hash is None
+        or not await _passwords(request).verify(user.password_hash, current.get_secret_value())
+    ):
+        if current is not None:
+            await throttler.record_failure(throttle)
+        raise invalid_credentials()
+    await throttler.reset(throttle[0])
+
+
 @router.post(
     "/password",
     summary="Change your local password",
@@ -683,24 +706,7 @@ async def rotate_password(
                 "The bootstrap secret has already been used.",
             )
     else:
-        current = body.current_password
-        # WR-06: a stolen full-scope token must not be able to brute-force the current password.
-        # Failed checks count on the same account and IP keys as logins; a locked key answers 429
-        # before any hashing.
-        throttler = LoginThrottler(request.app.state.session_factory, settings, policy)
-        throttle = throttle_keys(
-            user.username, request.client.host if request.client else "unknown"
-        )
-        await throttler.ensure_not_locked(throttle)
-        if (
-            current is None
-            or user.password_hash is None
-            or not await passwords.verify(user.password_hash, current.get_secret_value())
-        ):
-            if current is not None:
-                await throttler.record_failure(throttle)
-            raise invalid_credentials()
-        await throttler.reset(throttle[0])
+        await _check_current_password(request, user, body.current_password, policy)
 
     secret, _ = read_bootstrap_secret(settings.bootstrap_secret_file)
     check_password(

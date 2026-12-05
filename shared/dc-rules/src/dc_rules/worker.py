@@ -150,6 +150,33 @@ def _evaluate_unit(
     return _unit_result(unit.id, result)
 
 
+def _check_inputs(unit: CheckUnit) -> tuple[Any, dict[str, Any], dict[str, Any] | None]:
+    """``(document, ctx, cel-2 bindings)`` of a fixture unit or of the scale probe."""
+    extra: dict[str, Any] | None = None
+    if unit.kind == "fixture":
+        rule = unit.rule
+        fixtures = rule.fixtures.pass_ if unit.fixture_kind == "pass" else rule.fixtures.fail
+        fixture = fixtures[unit.fixture_index or 0]
+        document = normalize_document(fixture.document)
+        ctx = (fixture.ctx or FixtureCtx()).model_dump(mode="json")
+        if unit.dsl_version == "cel-2":
+            # A fixture binds its own ctx.operation, or "save" when it sets none.
+            ctx = {"operation": "save", **ctx}
+            extra = {
+                "previous": normalize_document(unit.previous),
+                "changes": normalize_document(unit.changes),
+                "refs": normalize_document(unit.refs or EMPTY_REFS),
+            }
+    else:
+        document = normalize_document(scale_probe_document())
+        ctx = default_fixture_ctx()
+        if unit.dsl_version == "cel-2":
+            # The probe binds publish so the branch that does the work is the one probed.
+            ctx = {**ctx, "operation": "publish"}
+            extra = normalize_document(probe_bindings(scale_probe_document()))
+    return document, ctx, extra
+
+
 def _check_unit(
     unit: CheckUnit,
     limits: Limits,
@@ -180,34 +207,14 @@ def _check_unit(
             )
         if unit.kind == "compile":
             return UnitResult(id=unit.id, outcome="pass", compiled_bytes=size)
-        extra: dict[str, Any] | None = None
-        if unit.kind == "fixture":
-            if unit.changes_unavailable:
-                return UnitResult(
-                    id=unit.id,
-                    outcome="invalid",
-                    problem_code="fixture_changes_unavailable",
-                    detail="the fixture has a previous document but no change classifier was given",
-                )
-            fixtures = rule.fixtures.pass_ if unit.fixture_kind == "pass" else rule.fixtures.fail
-            fixture = fixtures[unit.fixture_index or 0]
-            document = normalize_document(fixture.document)
-            ctx = (fixture.ctx or FixtureCtx()).model_dump(mode="json")
-            if unit.dsl_version == "cel-2":
-                # A fixture binds its own ctx.operation, or "save" when it sets none.
-                ctx = {"operation": "save", **ctx}
-                extra = {
-                    "previous": normalize_document(unit.previous),
-                    "changes": normalize_document(unit.changes),
-                    "refs": normalize_document(unit.refs or EMPTY_REFS),
-                }
-        else:
-            document = normalize_document(scale_probe_document())
-            ctx = default_fixture_ctx()
-            if unit.dsl_version == "cel-2":
-                # The probe binds publish so the branch that does the work is the one probed.
-                ctx = {**ctx, "operation": "publish"}
-                extra = normalize_document(probe_bindings(scale_probe_document()))
+        if unit.kind == "fixture" and unit.changes_unavailable:
+            return UnitResult(
+                id=unit.id,
+                outcome="invalid",
+                problem_code="fixture_changes_unavailable",
+                detail="the fixture has a previous document but no change classifier was given",
+            )
+        document, ctx, extra = _check_inputs(unit)
         result = evaluate_rule(
             rule,
             compiled[0],
@@ -233,6 +240,54 @@ def _check_unit(
     return _unit_result(unit.id, result)
 
 
+def _serve_evaluate(
+    job: EvaluateJob,
+    lines_out: _Out,
+    *,
+    engine: ExpressionEngine,
+    targeter: Targeter,
+    cache: CompileCache,
+) -> None:
+    try:
+        document = normalize_document(job.document)
+        cel2_bindings = {
+            "previous": normalize_document(job.previous),
+            "changes": normalize_document(job.changes),
+            "refs": normalize_document(job.refs or EMPTY_REFS),
+        }
+    except Exception:
+        for unit in job.units:
+            _emit(lines_out, StartMarker(start=unit.id))
+            result = error_result(unit.id, "engine_error", target=unit.rule.target)
+            _emit(lines_out, DoneMarker(done=unit.id, result=result))
+        return
+    limits = job.limits.to_limits()
+    # cel-1 never sees the cel-2-only ctx keys, so legacy versions evaluate as before.
+    cel1_ctx = {k: v for k, v in job.ctx.items() if k not in CEL2_CTX_KEYS}
+    for unit in job.units:
+        _emit(lines_out, StartMarker(start=unit.id))
+        result = _evaluate_unit(
+            unit,
+            document,
+            job.ctx if unit.dsl_version == "cel-2" else cel1_ctx,
+            limits,
+            engine=engine,
+            targeter=targeter,
+            cache=cache,
+            cel2_bindings=cel2_bindings,
+        )
+        _emit(lines_out, DoneMarker(done=unit.id, result=result))
+
+
+def _serve_check(
+    job: CheckJob, lines_out: _Out, *, engine: ExpressionEngine, targeter: Targeter
+) -> None:
+    for unit in job.units:
+        _emit(lines_out, StartMarker(start=unit.id))
+        result = _check_unit(unit, job.limits.to_limits(), engine=engine, targeter=targeter)
+        _emit(lines_out, DoneMarker(done=unit.id, result=result))
+
+
 def serve(
     lines_in: Iterable[str],
     lines_out: _Out,
@@ -256,53 +311,9 @@ def serve(
         if before_job is not None:
             before_job()
         if isinstance(job, EvaluateJob):
-            try:
-                document = normalize_document(job.document)
-                cel2_bindings = {
-                    "previous": normalize_document(job.previous),
-                    "changes": normalize_document(job.changes),
-                    "refs": normalize_document(job.refs or EMPTY_REFS),
-                }
-            except Exception:
-                for unit in job.units:
-                    _emit(lines_out, StartMarker(start=unit.id))
-                    _emit(
-                        lines_out,
-                        DoneMarker(
-                            done=unit.id,
-                            result=error_result(unit.id, "engine_error", target=unit.rule.target),
-                        ),
-                    )
-                _emit(lines_out, EndMarker())
-                continue
-            limits = job.limits.to_limits()
-            # cel-1 never sees the cel-2-only ctx keys, so legacy versions evaluate as before.
-            cel1_ctx = {k: v for k, v in job.ctx.items() if k not in CEL2_CTX_KEYS}
-            for unit in job.units:
-                _emit(lines_out, StartMarker(start=unit.id))
-                result = _evaluate_unit(
-                    unit,
-                    document,
-                    job.ctx if unit.dsl_version == "cel-2" else cel1_ctx,
-                    limits,
-                    engine=engine,
-                    targeter=targeter,
-                    cache=cache,
-                    cel2_bindings=cel2_bindings,
-                )
-                _emit(lines_out, DoneMarker(done=unit.id, result=result))
+            _serve_evaluate(job, lines_out, engine=engine, targeter=targeter, cache=cache)
         else:
-            for check_unit in job.units:
-                _emit(lines_out, StartMarker(start=check_unit.id))
-                _emit(
-                    lines_out,
-                    DoneMarker(
-                        done=check_unit.id,
-                        result=_check_unit(
-                            check_unit, job.limits.to_limits(), engine=engine, targeter=targeter
-                        ),
-                    ),
-                )
+            _serve_check(job, lines_out, engine=engine, targeter=targeter)
         _emit(lines_out, EndMarker())
 
 

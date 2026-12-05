@@ -109,43 +109,50 @@ def _require_actor(session: Session) -> Actor:
     return actor
 
 
+def _note_audited_write(session: Session, obj: AuditColumnsMixin) -> None:
+    if _event_required(obj):
+        session.info[_AUDITED_WRITE] = True
+
+
+def _stamp_new(session: Session, obj: object) -> None:
+    if isinstance(obj, OutboxMixin):
+        session.info[_OUTBOX_WRITTEN] = True
+    if isinstance(obj, AuditColumnsMixin):
+        actor = _require_actor(session)
+        # Overwrite whatever client code assigned: actor and clock come from the server.
+        obj.created_by = actor.id
+        obj.updated_by = actor.id
+        obj.created_at = func.now()
+        obj.updated_at = func.now()
+        _note_audited_write(session, obj)
+
+
+def _stamp_dirty(session: Session, obj: AuditColumnsMixin) -> None:
+    actor = _require_actor(session)
+    # created_* are immutable after insert: undo any client change to them.
+    for name in ("created_by", "created_at"):
+        hist = _history_deleted(obj, name)
+        if hist is not _MISSING:
+            setattr(obj, name, hist)
+    obj.updated_by = actor.id
+    obj.updated_at = func.now()
+    _note_audited_write(session, obj)
+
+
 @event.listens_for(AuditedSession, "before_flush")
 def _stamp_audit_columns(session: Session, flush_context: Any, instances: Any) -> None:
     if session.info.get(_READ_ONLY) and (session.new or session.dirty or session.deleted):
         raise RuntimeError("write attempted on a read-only session (no actor)")
 
     for obj in session.new:
-        if isinstance(obj, OutboxMixin):
-            session.info[_OUTBOX_WRITTEN] = True
-        if isinstance(obj, AuditColumnsMixin):
-            actor = _require_actor(session)
-            # Overwrite whatever client code assigned: actor and clock come from the server.
-            obj.created_by = actor.id
-            obj.updated_by = actor.id
-            obj.created_at = func.now()
-            obj.updated_at = func.now()
-            if _event_required(obj):
-                session.info[_AUDITED_WRITE] = True
-
+        _stamp_new(session, obj)
     for obj in session.dirty:
-        if not isinstance(obj, AuditColumnsMixin) or not session.is_modified(obj):
-            continue
-        actor = _require_actor(session)
-        # created_* are immutable after insert: undo any client change to them.
-        for name in ("created_by", "created_at"):
-            hist = _history_deleted(obj, name)
-            if hist is not _MISSING:
-                setattr(obj, name, hist)
-        obj.updated_by = actor.id
-        obj.updated_at = func.now()
-        if _event_required(obj):
-            session.info[_AUDITED_WRITE] = True
-
+        if isinstance(obj, AuditColumnsMixin) and session.is_modified(obj):
+            _stamp_dirty(session, obj)
     for obj in session.deleted:
         if isinstance(obj, AuditColumnsMixin):
             _require_actor(session)
-            if _event_required(obj):
-                session.info[_AUDITED_WRITE] = True
+            _note_audited_write(session, obj)
 
 
 _MISSING = object()

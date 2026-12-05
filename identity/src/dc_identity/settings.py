@@ -112,34 +112,46 @@ class IdentitySettings(CoreSettings):
     mail_test_timeout_s: float = 30.0
     folder_usage_timeout_s: float = 5.0
 
+    def _ranges(self) -> tuple[tuple[bool, str], ...]:
+        """``(holds, message)`` for every numeric and length limit, in the order reported."""
+        name = self.notifier_account_name
+        return (
+            (self.directory_cache_ttl_s >= 0, "directory_cache_ttl_s must be >= 0"),
+            (
+                self.graph_max_pages >= 1 and self.directory_cache_size >= 1,
+                "graph_max_pages and directory_cache_size must be >= 1",
+            ),
+            (self.session_max_s >= 3600, "session_max_s must be >= 3600"),
+            (self.credential_max_ttl_days >= 1, "credential_max_ttl_days must be >= 1"),
+            (1 <= self.max_active_tokens <= 1000, "max_active_tokens must be between 1 and 1000"),
+            (
+                1 <= self.max_sessions_per_user <= 100,
+                "max_sessions_per_user must be between 1 and 100",
+            ),
+            (
+                self.credential_expiry_warning_days >= 0,
+                "credential_expiry_warning_days must be >= 0",
+            ),
+            (self.credential_usage_flush_s > 0, "credential_usage_flush_s must be > 0"),
+            (self.notifier_key_lifetime_days >= 1, "notifier_key_lifetime_days must be >= 1"),
+            (self.notifier_renewal_interval_s > 0, "notifier_renewal_interval_s must be > 0"),
+            (
+                bool(name.strip()) and len(name) <= 100,
+                "notifier_account_name must be 1 to 100 characters",
+            ),
+            (
+                60 <= self.mail_step_up_max_auth_age_s <= 900,
+                "mail_step_up_max_auth_age_s must be between 60 and 900",
+            ),
+        )
+
     @model_validator(mode="after")
     def _check_graph(self) -> Self:
         if "{tenant_id}" not in self.graph_token_url_template:
             raise ValueError("graph_token_url_template must contain {tenant_id}")
-        if self.directory_cache_ttl_s < 0:
-            raise ValueError("directory_cache_ttl_s must be >= 0")
-        if self.graph_max_pages < 1 or self.directory_cache_size < 1:
-            raise ValueError("graph_max_pages and directory_cache_size must be >= 1")
-        if self.session_max_s < 3600:
-            raise ValueError("session_max_s must be >= 3600")
-        if self.credential_max_ttl_days < 1:
-            raise ValueError("credential_max_ttl_days must be >= 1")
-        if not 1 <= self.max_active_tokens <= 1000:
-            raise ValueError("max_active_tokens must be between 1 and 1000")
-        if not 1 <= self.max_sessions_per_user <= 100:
-            raise ValueError("max_sessions_per_user must be between 1 and 100")
-        if self.credential_expiry_warning_days < 0:
-            raise ValueError("credential_expiry_warning_days must be >= 0")
-        if self.credential_usage_flush_s <= 0:
-            raise ValueError("credential_usage_flush_s must be > 0")
-        if self.notifier_key_lifetime_days < 1:
-            raise ValueError("notifier_key_lifetime_days must be >= 1")
-        if self.notifier_renewal_interval_s <= 0:
-            raise ValueError("notifier_renewal_interval_s must be > 0")
-        if not self.notifier_account_name.strip() or len(self.notifier_account_name) > 100:
-            raise ValueError("notifier_account_name must be 1 to 100 characters")
-        if not 60 <= self.mail_step_up_max_auth_age_s <= 900:
-            raise ValueError("mail_step_up_max_auth_age_s must be between 60 and 900")
+        for valid, message in self._ranges():
+            if not valid:
+                raise ValueError(message)
         if self.mail_step_up_audiences is not None and (
             not self.mail_step_up_audiences
             or any(not a.strip() for a in self.mail_step_up_audiences)

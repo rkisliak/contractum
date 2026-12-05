@@ -28,10 +28,12 @@ from __future__ import annotations
 import hashlib
 import secrets
 import time
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any, Final
 
 import jwt
+from dc_auth.issuers import IssuerConfig
 from dc_auth.jwks import JwksUnavailableError, KeyNotFoundError
 from dc_auth.principal import Principal
 from dc_auth.verify import TokenVerifier
@@ -169,24 +171,10 @@ async def consume_grant(session: AsyncSession, principal: Principal, grant: str)
         raise _invalid()
 
 
-async def verify_id_token_step_up(
-    factory: async_sessionmaker[AsyncSession],
-    principal: Principal,
-    id_token: str,
-    verifier: TokenVerifier,
-    settings: IdentitySettings,
-) -> tuple[str, datetime]:
-    """Check the ID token of a fresh Microsoft sign-in and issue a grant (``GRANT_TTL_S``).
-
-    The nonce is spent in its own transaction as soon as a verified token names it, so it stays
-    spent when a later check refuses the token. Every refusal is 403: ``step-up-unavailable``
-    when the ID token carries no ``auth_time`` (the optional claim is not configured in Entra) or
-    the account is not an Entra user, ``step-up-invalid`` for everything else.
-    """
-    tenant_id, object_id = require_entra_user(principal)
-    cfg = verifier.issuer_config(principal.issuer)
-    if cfg is None or cfg.kind != "entra" or not id_token or len(id_token) > _MAX_ID_TOKEN_BYTES:
-        raise _invalid()
+async def _verified_claims(
+    id_token: str, verifier: TokenVerifier, cfg: IssuerConfig, settings: IdentitySettings
+) -> dict[str, Any]:
+    """The claims of an ID token that this Entra issuer signed for an allowed audience."""
     audiences = list(settings.mail_step_up_audiences or cfg.audiences)
     try:
         header = jwt.get_unverified_header(id_token)
@@ -212,16 +200,13 @@ async def verify_id_token_step_up(
         ) from None
     except jwt.PyJWTError, KeyNotFoundError, ValueError, TypeError:
         raise _invalid() from None
+    return claims
 
-    nonce = claims["nonce"]
-    if not isinstance(nonce, str) or not nonce:
-        raise _invalid()
-    async with factory() as session:
-        spent = await _spend(session, principal, "nonce", nonce)
-        await session.commit()  # kept even when a check below refuses the token
-    if not spent:
-        raise _invalid()
 
+def _check_claims(
+    claims: Mapping[str, Any], tenant_id: str, object_id: str, settings: IdentitySettings
+) -> None:
+    """The token must be the caller's own ID token of a recent enough sign-in."""
     if claims.get("tid") != tenant_id or claims.get("oid") != object_id or "scp" in claims:
         raise _invalid()
     auth_time = claims.get("auth_time")
@@ -232,6 +217,38 @@ async def verify_id_token_step_up(
     age = int(time.time()) - int(auth_time)
     if age > settings.mail_step_up_max_auth_age_s or age < -_LEEWAY_S:
         raise _invalid()
+
+
+async def verify_id_token_step_up(
+    factory: async_sessionmaker[AsyncSession],
+    principal: Principal,
+    id_token: str,
+    verifier: TokenVerifier,
+    settings: IdentitySettings,
+) -> tuple[str, datetime]:
+    """Check the ID token of a fresh Microsoft sign-in and issue a grant (``GRANT_TTL_S``).
+
+    The nonce is spent in its own transaction as soon as a verified token names it, so it stays
+    spent when a later check refuses the token. Every refusal is 403: ``step-up-unavailable``
+    when the ID token carries no ``auth_time`` (the optional claim is not configured in Entra) or
+    the account is not an Entra user, ``step-up-invalid`` for everything else.
+    """
+    tenant_id, object_id = require_entra_user(principal)
+    cfg = verifier.issuer_config(principal.issuer)
+    if cfg is None or cfg.kind != "entra" or not id_token or len(id_token) > _MAX_ID_TOKEN_BYTES:
+        raise _invalid()
+    claims = await _verified_claims(id_token, verifier, cfg, settings)
+
+    nonce = claims["nonce"]
+    if not isinstance(nonce, str) or not nonce:
+        raise _invalid()
+    async with factory() as session:
+        spent = await _spend(session, principal, "nonce", nonce)
+        await session.commit()  # kept even when a check below refuses the token
+    if not spent:
+        raise _invalid()
+
+    _check_claims(claims, tenant_id, object_id, settings)
 
     async with factory() as session:
         grant, expires_at = await _issue(session, principal, "grant", GRANT_TTL_S)

@@ -26,6 +26,7 @@ import time
 import uuid
 from collections import defaultdict, deque
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
 from typing import Any
 
 from dc_auth.authz_wire import PrincipalRef, PrincipalResolveOut, RefState
@@ -168,23 +169,40 @@ async def known_principals(session: AsyncSession, refs: list[PrincipalRef]) -> l
     uuid of an existing group, an ``entra_group`` the canonical GUID of an active group
     registration. Any other spelling (upper case, a service account, another namespace) is absent.
     """
-    local_users: set[uuid.UUID] = set()
-    entra_users: set[tuple[str, str]] = set()
-    local_groups: set[uuid.UUID] = set()
-    entra_groups: set[str] = set()
+    wanted = _wanted(refs)
+    live = await _live_users(session, wanted) | await _live_groups(session, wanted)
+    return [ref for ref in dict.fromkeys(refs) if ref in live]
+
+
+@dataclass
+class _Wanted:
+    """The ids of the submitted refs, by the table that can confirm them."""
+
+    local_users: set[uuid.UUID] = field(default_factory=set)
+    entra_users: set[tuple[str, str]] = field(default_factory=set)
+    local_groups: set[uuid.UUID] = field(default_factory=set)
+    entra_groups: set[str] = field(default_factory=set)
+
+
+def _wanted(refs: list[PrincipalRef]) -> _Wanted:
+    wanted = _Wanted()
     for ref in refs:
         if ref.type == "user":
             parsed = parse_principal_id(ref.id)
             if parsed is not None and parsed.local_id is not None:
-                local_users.add(parsed.local_id)
+                wanted.local_users.add(parsed.local_id)
             elif parsed is not None and parsed.kind == "entra":
-                entra_users.add((str(parsed.tenant_id), str(parsed.object_id)))
+                wanted.entra_users.add((str(parsed.tenant_id), str(parsed.object_id)))
         elif GUID_PATTERN.fullmatch(ref.id) is not None:
             if ref.type == "local_group":
-                local_groups.add(uuid.UUID(ref.id))
+                wanted.local_groups.add(uuid.UUID(ref.id))
             else:
-                entra_groups.add(ref.id)
+                wanted.entra_groups.add(ref.id)
+    return wanted
 
+
+async def _live_users(session: AsyncSession, wanted: _Wanted) -> set[PrincipalRef]:
+    local_users, entra_users = wanted.local_users, wanted.entra_users
     live: set[PrincipalRef] = set()
     if local_users:
         user_ids = await session.execute(
@@ -204,6 +222,12 @@ async def known_principals(session: AsyncSession, refs: list[PrincipalRef]) -> l
             PrincipalRef(type="user", id=entra_principal_id(tenant, obj))
             for tenant, obj in entra_rows.tuples()
         )
+    return live
+
+
+async def _live_groups(session: AsyncSession, wanted: _Wanted) -> set[PrincipalRef]:
+    local_groups, entra_groups = wanted.local_groups, wanted.entra_groups
+    live: set[PrincipalRef] = set()
     if local_groups:
         group_ids = await session.execute(
             select(LocalGroup.id).where(LocalGroup.id.in_(local_groups))
@@ -218,7 +242,7 @@ async def known_principals(session: AsyncSession, refs: list[PrincipalRef]) -> l
             )
         )
         live.update(PrincipalRef(type="entra_group", id=str(row)) for row in object_ids.scalars())
-    return [ref for ref in dict.fromkeys(refs) if ref in live]
+    return live
 
 
 class PrincipalResolveThrottle:

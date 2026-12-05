@@ -144,6 +144,41 @@ class FakeDirectoryClient:
         found = self._groups.get((tenant_id.lower(), object_id.lower()))
         return None if found is None else DirectoryGroup(object_id.lower(), found.display_name)
 
+    def _matching_groups(self, tenant: str, needle: str) -> list[tuple[str, DirectoryMatch]]:
+        rows: list[tuple[str, DirectoryMatch]] = []
+        for (t, oid), group in self._groups.items():
+            if t != tenant:
+                continue
+            fields = (group.display_name, group.mail)
+            if oid == needle or any(f and needle in f.casefold() for f in fields):
+                secondary = group.mail or group.description
+                match = DirectoryMatch(oid, group.display_name, secondary, "group")
+                rows.append((group.display_name, match))
+        return rows
+
+    def _matching_principals(
+        self, tenant: str, kind: DirectorySearchKind, needle: str
+    ) -> list[tuple[str, DirectoryMatch]]:
+        rows: list[tuple[str, DirectoryMatch]] = []
+        fields: tuple[str | None, ...]
+        for (t, oid), person in self._principals.items():
+            if t != tenant or person.kind != kind:
+                continue
+            if kind == "user":
+                fields = (person.display_name, person.mail, person.user_principal_name)
+                secondary = person.user_principal_name or person.mail
+            else:
+                fields = (person.display_name,)
+                secondary = person.app_id
+            if (
+                oid == needle
+                or person.app_id == needle
+                or any(f and needle in f.casefold() for f in fields)
+            ):
+                name = person.display_name or oid
+                rows.append((name, DirectoryMatch(oid, name, secondary, kind)))
+        return rows
+
     async def search(
         self, tenant_id: str, kind: DirectorySearchKind, query: str
     ) -> DirectorySearchResult:
@@ -152,38 +187,10 @@ class FakeDirectoryClient:
             raise DirectoryUnavailable(_FAKE_FAILURE)
         needle = normalize_search_query(query).casefold()
         tenant = tenant_id.lower()
-        rows: list[tuple[str, DirectoryMatch]] = []
-        fields: tuple[str | None, ...]
         if kind == "group":
-            for (t, oid), group in self._groups.items():
-                if t != tenant:
-                    continue
-                fields = (group.display_name, group.mail)
-                if oid == needle or any(f and needle in f.casefold() for f in fields):
-                    secondary = group.mail or group.description
-                    rows.append(
-                        (
-                            group.display_name,
-                            DirectoryMatch(oid, group.display_name, secondary, kind),
-                        )
-                    )
+            rows = self._matching_groups(tenant, needle)
         else:
-            for (t, oid), person in self._principals.items():
-                if t != tenant or person.kind != kind:
-                    continue
-                if kind == "user":
-                    fields = (person.display_name, person.mail, person.user_principal_name)
-                    secondary = person.user_principal_name or person.mail
-                else:
-                    fields = (person.display_name,)
-                    secondary = person.app_id
-                if (
-                    oid == needle
-                    or person.app_id == needle
-                    or any(f and needle in f.casefold() for f in fields)
-                ):
-                    name = person.display_name or oid
-                    rows.append((name, DirectoryMatch(oid, name, secondary, kind)))
+            rows = self._matching_principals(tenant, kind, needle)
         rows.sort(key=lambda r: (r[0].casefold(), r[1].object_id))
         items = tuple(m for _, m in rows[:SEARCH_LIMIT])
         return DirectorySearchResult(items=items, truncated=len(rows) > SEARCH_LIMIT)

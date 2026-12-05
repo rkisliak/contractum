@@ -18,6 +18,7 @@ from dc_rules.ports import (
     ExpressionEngine,
     Limits,
     Location,
+    Match,
     RuleFinding,
     RuleResult,
     Targeter,
@@ -68,6 +69,29 @@ def _result(rule: RuleDef, findings: list[RuleFinding], matched: int) -> RuleRes
     return RuleResult(rule.key, outcome, tuple(findings), matched)
 
 
+class _Scan:
+    """What the verdicts of one rule's matches add up to."""
+
+    def __init__(self) -> None:
+        self.matched = 0
+        self.findings: list[RuleFinding] = []
+        self.first_error: ErrorCode | None = None
+
+    def take(self, rule: RuleDef, match: Match, verdict: bool | ErrorCode) -> bool:
+        """Record one verdict; ``True`` when an ``any`` rule is now satisfied."""
+        self.matched += 1
+        if verdict is True:
+            return rule.match == "any"
+        if verdict is False:
+            if rule.match == "each":
+                self.findings.append(_finding("fail", match.pointer, match.path))
+            return False
+        self.first_error = self.first_error or verdict
+        if rule.match == "each":
+            self.findings.append(_finding("error", match.pointer, match.path, verdict))
+        return False
+
+
 def evaluate_rule(
     rule: RuleDef,
     condition: Any,
@@ -90,30 +114,18 @@ def evaluate_rule(
     # Built once per rule: the engine converts the job-wide bindings once, not per matched node.
     bound = engine.bind(condition, shared)
     root_path = rule.target
-    matched = 0
-    findings: list[RuleFinding] = []
-    first_error: ErrorCode | None = None
+    scan = _Scan()
 
     try:
         for match in targeter.select(target, document, cap):
-            matched += 1
-            verdict = bound.evaluate(match.node)
-            if verdict is True:
-                if rule.match == "any":
-                    return _result(rule, [], matched)
-                continue
-            if verdict is False:
-                if rule.match == "each":
-                    findings.append(_finding("fail", match.pointer, match.path))
-                continue
-            first_error = first_error or verdict
-            if rule.match == "each":
-                findings.append(_finding("error", match.pointer, match.path, verdict))
+            if scan.take(rule, match, bound.evaluate(match.node)):
+                return _result(rule, [], scan.matched)
     except TooManyMatches:
-        return _result(rule, [_finding("error", "", root_path, "too_many_matches")], matched)
+        return _result(rule, [_finding("error", "", root_path, "too_many_matches")], scan.matched)
     except TargetError:
-        return _result(rule, [_finding("error", "", root_path, "target_error")], matched)
+        return _result(rule, [_finding("error", "", root_path, "target_error")], scan.matched)
 
+    matched, findings, first_error = scan.matched, scan.findings, scan.first_error
     if matched == 0:
         if rule.on_empty == "fail":
             return _result(rule, [_finding("fail", "", root_path)], 0)

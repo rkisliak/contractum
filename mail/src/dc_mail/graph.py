@@ -195,6 +195,36 @@ class GraphTokenProvider:
         return token, min(max(lifetime, 0.0), _MAX_TOKEN_LIFETIME_S)
 
 
+class _ConnectBudget:
+    """The connection retries of one send."""
+
+    def __init__(self) -> None:
+        self._retries = 0
+
+    def take(self) -> bool:
+        if self._retries >= MAX_CONNECT_RETRIES:
+            return False
+        self._retries += 1
+        return True
+
+
+class _Throttle:
+    """The 429 budget of one send: how often it was throttled and how long it has waited."""
+
+    def __init__(self) -> None:
+        self._sends = 0
+        self._waited_s = 0.0
+
+    def next_wait_s(self, response: httpx.Response) -> float | None:
+        """The wait Graph asks for, or ``None`` when the budget does not cover it."""
+        self._sends += 1
+        wait_s = _retry_after_s(response)
+        if self._sends >= MAX_THROTTLE_SENDS or self._waited_s + wait_s > MAX_THROTTLE_WAIT_S:
+            return None
+        self._waited_s += wait_s
+        return wait_s
+
+
 class GraphTransport:
     """Sends through Microsoft Graph as the stored mailbox, with the stored client secret."""
 
@@ -213,6 +243,27 @@ class GraphTransport:
         # At most four sendMail requests are in flight in one mail process.
         self._slots = asyncio.Semaphore(4)
 
+    async def _post_once(
+        self, url: str, body: dict[str, Any], token: str, connects: _ConnectBudget
+    ) -> httpx.Response | None:
+        """One ``sendMail`` call; ``None`` when no connection was made and a retry is allowed."""
+        try:
+            async with self._slots:
+                return await self._http.post(
+                    url,
+                    json=body,
+                    headers={"Authorization": f"Bearer {token}"},
+                    timeout=self._settings.mail_graph_timeout_s,
+                )
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            # Nothing reached Graph, so a retry cannot duplicate the message.
+            if not connects.take():
+                raise _fail(exc) from None
+            return None
+        except httpx.HTTPError as exc:
+            # The request may have been sent: never retried.
+            raise _fail(exc) from None
+
     async def send(self, target: MailGraphConfig, secret: str, message: MailMessage) -> MailSendOut:
         """Send ``message`` as ``target.mailbox`` (the caller's from address is never used).
 
@@ -224,27 +275,12 @@ class GraphTransport:
         body = _body(target.mailbox, message)
         token = await self._tokens.token(target.tenant_id, target.client_id, secret)
         refreshed = False
-        connect_retries = 0
-        throttled_sends = 0
-        waited_s = 0.0
+        connects = _ConnectBudget()
+        throttle = _Throttle()
         while True:
-            try:
-                async with self._slots:
-                    response = await self._http.post(
-                        url,
-                        json=body,
-                        headers={"Authorization": f"Bearer {token}"},
-                        timeout=self._settings.mail_graph_timeout_s,
-                    )
-            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
-                # Nothing reached Graph, so a retry cannot duplicate the message.
-                if connect_retries >= MAX_CONNECT_RETRIES:
-                    raise _fail(exc) from None
-                connect_retries += 1
+            response = await self._post_once(url, body, token, connects)
+            if response is None:
                 continue
-            except httpx.HTTPError as exc:
-                # The request may have been sent: never retried.
-                raise _fail(exc) from None
             status = response.status_code
             if status == 202:
                 return MailSendOut(accepted=len(message.to), refused=0, deferred=0)
@@ -255,15 +291,10 @@ class GraphTransport:
                     target.tenant_id, target.client_id, secret, force=True
                 )
                 continue
-            if status == 429:
-                throttled_sends += 1
-                wait_s = _retry_after_s(response)
-                if throttled_sends >= MAX_THROTTLE_SENDS or waited_s + wait_s > MAX_THROTTLE_WAIT_S:
-                    raise _fail(status)
-                waited_s += wait_s
-                await self._sleep(wait_s)
-                continue
-            raise _fail(status)
+            wait_s = throttle.next_wait_s(response) if status == 429 else None
+            if wait_s is None:
+                raise _fail(status)
+            await self._sleep(wait_s)
 
 
 def _body(mailbox: str, message: MailMessage) -> dict[str, Any]:

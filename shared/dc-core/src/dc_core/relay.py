@@ -148,6 +148,17 @@ class OutboxRelay:
         except Exception as exc:
             _log.warning("outbox_relay_unlock_failed", error=type(exc).__name__)
 
+    async def _live_lock(self, lock_conn: AsyncConnection | None) -> AsyncConnection | None:
+        """The lock connection if it still answers; a dead one means the lock is gone."""
+        if lock_conn is None:
+            return None
+        try:
+            await lock_conn.execute(text("SELECT 1"))
+        except Exception:
+            await self._close_lock(lock_conn)
+            return None
+        return lock_conn
+
     async def run(self) -> None:
         """Relay loop (cancellable). Only the replica holding the advisory lock relays."""
         lock_conn: AsyncConnection | None = None
@@ -155,13 +166,7 @@ class OutboxRelay:
         try:
             while True:
                 try:
-                    if lock_conn is not None:
-                        # A dead lock connection means the lock is gone: reacquire.
-                        try:
-                            await lock_conn.execute(text("SELECT 1"))
-                        except Exception:
-                            await self._close_lock(lock_conn)
-                            lock_conn = None
+                    lock_conn = await self._live_lock(lock_conn)
                     if lock_conn is None:
                         lock_conn = await self._try_lock()
                         if lock_conn is None:

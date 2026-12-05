@@ -19,6 +19,7 @@ whether it is set and its generation.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
 
@@ -230,6 +231,97 @@ async def _current(session: AsyncSession) -> StoredSection:
     return (await load_all(session))[SECTION]
 
 
+def _supplied_secrets(secrets: dict[str, SecretStr | None], active: str | None) -> dict[str, str]:
+    """The secrets of the request; one for another provider than the chosen one is refused."""
+    supplied = {slot: item.get_secret_value() for slot, item in secrets.items() if item is not None}
+    stray = sorted(set(supplied) - ({active} if active else set()))
+    if stray:
+        raise _invalid(f"/secrets/{stray[0]}", "A secret can only be set for the chosen provider.")
+    return supplied
+
+
+def _require_secret(active: str | None, supplied: dict[str, str]) -> None:
+    if active is not None and active not in supplied:
+        raise _invalid(
+            f"/secrets/{active}",
+            "Enter the secret again: it is needed for this server or account.",
+            slug="mail-secret-required",
+        )
+
+
+async def _check_smtp(state: MailState, target: dict[str, Any], known: MailServiceFacts) -> None:
+    """Check a new SMTP host or port with mail's own rules."""
+    before = state.value["smtp"] if state.value["provider"] == "smtp" else None
+    await mail_destination.check_smtp_destination(
+        host=target["host"],
+        port=target["port"],
+        check_host=before is None or before["host"] != target["host"],
+        check_port=before is None or before["port"] != target["port"],
+        allowed_hosts=known.allowed_hosts,
+        allowed_ports=known.allowed_ports,
+    )
+
+
+async def _seal_secret(
+    sealer: SecretSealer,
+    slot: str,
+    secret: str,
+    destination: Any,
+    readable: Collection[str],
+) -> dict[str, Any]:
+    """Seal ``secret`` for its destination with a key the mail service can open."""
+    key = await sealer.public_key()  # 503 before the password is checked or counted
+    if kid_of(key) not in readable:
+        raise secret_unreadable_by_mail()
+    try:
+        return seal(key, slot, secret, destination)
+    except SecretBoxError as exc:
+        raise _invalid(
+            f"/secrets/{slot}",
+            str(exc),
+            slug="mail-secret-required" if not secret else "validation-error",
+        ) from None
+
+
+async def _write_secrets(
+    session: AsyncSession,
+    state: MailState,
+    active: str | None,
+    sealed: dict[str, dict[str, Any]],
+) -> dict[str, tuple[dict[str, Any], int]]:
+    """Drop the other provider's secret and store a new one; returns the rows after the save."""
+    rows = await _secret_rows(session)
+    after_secrets: dict[str, tuple[dict[str, Any], int]] = {}
+    for slot in SECRET_SLOTS:
+        row = rows.get(slot)
+        if slot != active:
+            if row is not None:
+                await session.delete(row)
+        elif slot in sealed:
+            generation = state.secrets[slot][1] + 1 if slot in state.secrets else 1
+            _put_secret(session, row, slot, sealed[slot], generation)
+            after_secrets[slot] = (sealed[slot], generation)
+        elif row is not None:
+            after_secrets[slot] = (dict(row.envelope), row.generation)
+    return after_secrets
+
+
+def _put_secret(
+    session: AsyncSession,
+    row: PlatformSecret | None,
+    slot: str,
+    envelope: dict[str, Any],
+    generation: int,
+) -> None:
+    if row is None:
+        session.add(
+            PlatformSecret(section=SECTION, name=slot, envelope=envelope, generation=generation)
+        )
+    else:
+        row.envelope = envelope
+        row.generation = generation
+
+
 async def save_mail(
     uow: UnitOfWork,
     store: SettingsStore,
@@ -266,76 +358,29 @@ async def save_mail(
     new_value = values.model_dump(mode="json")
     provider = new_value["provider"]
     active = SLOT_OF.get(provider) if provider else None
-    supplied = {slot: item.get_secret_value() for slot, item in secrets.items() if item is not None}
-    stray = sorted(set(supplied) - ({active} if active else set()))
-    if stray:
-        raise _invalid(f"/secrets/{stray[0]}", "A secret can only be set for the chosen provider.")
-
+    supplied = _supplied_secrets(secrets, active)
     destination_changed = _destination(new_value) != _destination(state.value)
-    if (
-        active is not None
-        and active not in supplied
-        and (destination_changed or active not in state.secrets)
-    ):
-        raise _invalid(
-            f"/secrets/{active}",
-            "Enter the secret again: it is needed for this server or account.",
-            slug="mail-secret-required",
-        )
+    if destination_changed or active not in state.secrets:
+        _require_secret(active, supplied)
     if new_value == state.value and not supplied:
         return await _current(session)
 
     if provider == "smtp":
-        before = state.value["smtp"] if state.value["provider"] == "smtp" else None
-        target = new_value["smtp"]
-        await mail_destination.check_smtp_destination(
-            host=target["host"],
-            port=target["port"],
-            check_host=before is None or before["host"] != target["host"],
-            check_port=before is None or before["port"] != target["port"],
-            allowed_hosts=known.allowed_hosts,
-            allowed_ports=known.allowed_ports,
-        )
+        await _check_smtp(state, new_value["smtp"], known)
 
     sealed: dict[str, dict[str, Any]] = {}
     if active is not None and active in supplied:  # stray secrets were refused above
-        key = await sealer.public_key()  # 503 before the password is checked or counted
-        if kid_of(key) not in readable:
-            raise secret_unreadable_by_mail()
-        try:
-            sealed[active] = seal(
-                key, active, supplied[active], destination_of(provider, new_value[provider])
-            )
-        except SecretBoxError as exc:
-            raise _invalid(
-                f"/secrets/{active}",
-                str(exc),
-                slug="mail-secret-required" if not supplied[active] else "validation-error",
-            ) from None
+        sealed[active] = await _seal_secret(
+            sealer,
+            active,
+            supplied[active],
+            destination_of(provider, new_value[provider]),
+            readable,
+        )
     if destination_changed or supplied:
         await _confirm_change(request, session, principal, current_password, step_up_grant)
 
-    rows = await _secret_rows(session)
-    after_secrets: dict[str, tuple[dict[str, Any], int]] = {}
-    for slot in SECRET_SLOTS:
-        row = rows.get(slot)
-        if slot != active:
-            if row is not None:
-                await session.delete(row)
-        elif slot in sealed:
-            generation = state.secrets[slot][1] + 1 if slot in state.secrets else 1
-            if row is None:
-                session.add(
-                    PlatformSecret(
-                        section=SECTION, name=slot, envelope=sealed[slot], generation=generation
-                    )
-                )
-            else:
-                row.envelope = sealed[slot]
-                row.generation = generation
-            after_secrets[slot] = (sealed[slot], generation)
-        elif row is not None:
-            after_secrets[slot] = (dict(row.envelope), row.generation)
+    after_secrets = await _write_secrets(session, state, active, sealed)
 
     stored = StoredSection(SECTION, state.raw, state.revision, None, None)
     await write_section(session, stored, new_value)

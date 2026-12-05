@@ -191,6 +191,33 @@ class GraphTokenProvider:
         return access, expires_in
 
 
+def _group_id(item: Any) -> str | None:
+    """The lower-case id of a ``memberOf`` item that is a group; ``None`` for anything else."""
+    if not isinstance(item, dict) or item.get("@odata.type") != _GROUP_TYPE:
+        return None
+    gid = item.get("id")
+    if isinstance(gid, str) and GUID_PATTERN.fullmatch(gid.lower()):
+        return gid.lower()
+    return None
+
+
+def _first_text(item: Mapping[str, Any], properties: tuple[str, ...]) -> str | None:
+    """The first non-blank string among ``properties``, cut to the text cap."""
+    for prop in properties:
+        value = item.get(prop)
+        if isinstance(value, str) and value.strip():
+            return value[:_TEXT_MAX]
+    return None
+
+
+def _first_count(total: int | None, body: Mapping[str, Any]) -> int | None:
+    """The ``@odata.count`` of the first page that carries one."""
+    count = body.get("@odata.count")
+    if total is None and isinstance(count, int) and not isinstance(count, bool):
+        return count
+    return total
+
+
 class GraphDirectoryClient:
     """``DirectoryClient`` over Microsoft Graph for the configured Entra tenants only."""
 
@@ -283,6 +310,16 @@ class GraphDirectoryClient:
             group_ids=groups,
         )
 
+    def _next_link(self, body: Mapping[str, Any], tenant_id: str, kind: str) -> str | None:
+        """The next page of a listing, followed only on the Graph host."""
+        link = body.get(_NEXT_LINK)
+        if link is None:
+            return None
+        if not isinstance(link, str) or not self._on_graph_host(link):
+            _log.warning("graph_foreign_next_link", tenant=tenant_id, kind=kind)
+            raise DirectoryUnavailable("Microsoft Graph sent a next link off the Graph host")
+        return link
+
     async def _member_groups(self, tenant_id: str, kind: str, first_url: str) -> frozenset[str]:
         groups: set[str] = set()
         url: str | None = first_url
@@ -300,20 +337,8 @@ class GraphDirectoryClient:
             items = body.get("value")
             if not isinstance(items, list):
                 raise DirectoryUnavailable(_NO_VALUE_ARRAY)
-            for item in items:
-                if not isinstance(item, dict) or item.get("@odata.type") != _GROUP_TYPE:
-                    continue
-                gid = item.get("id")
-                if isinstance(gid, str) and GUID_PATTERN.fullmatch(gid.lower()):
-                    groups.add(gid.lower())
-            link = body.get(_NEXT_LINK)
-            if link is None:
-                url = None
-                continue
-            if not isinstance(link, str) or not self._on_graph_host(link):
-                _log.warning("graph_foreign_next_link", tenant=tenant_id, kind=kind)
-                raise DirectoryUnavailable("Microsoft Graph sent a next link off the Graph host")
-            url, params = link, None
+            groups.update(filter(None, map(_group_id, items)))
+            url, params = self._next_link(body, tenant_id, kind), None
         return frozenset(groups)
 
     async def group(self, tenant_id: str, object_id: str) -> DirectoryGroup | None:
@@ -412,12 +437,7 @@ class GraphDirectoryClient:
                 continue
             name = item.get("displayName")
             display = name[:_TEXT_MAX] if isinstance(name, str) and name.strip() else object_id
-            secondary: str | None = None
-            for prop in _SECONDARY[kind]:
-                value = item.get(prop)
-                if isinstance(value, str) and value.strip():
-                    secondary = value[:_TEXT_MAX]
-                    break
+            secondary = _first_text(item, _SECONDARY[kind])
             matches[object_id] = DirectoryMatch(
                 object_id=object_id,
                 display_name=display,
@@ -426,6 +446,34 @@ class GraphDirectoryClient:
             )
 
     # --- Group members (quick 261119-wp6) -------------------------------------------------------
+
+    def _add_members(
+        self, members: dict[str, DirectoryMember], values: list[Any], limit: int
+    ) -> bool:
+        """Add the new members of one page; ``True`` when one more did not fit under ``limit``."""
+        for item in values:
+            member = self._member(item)
+            if member is None or member.object_id in members:
+                continue
+            if len(members) >= limit:
+                return True
+            members[member.object_id] = member
+        return False
+
+    async def _member_page(
+        self, tenant_id: str, url: str, params: dict[str, str] | None, *, first: bool
+    ) -> tuple[Mapping[str, Any], list[Any]] | None:
+        """One page of a member listing; ``None`` when Graph does not know the group at all."""
+        response = await self._get(tenant_id, "group_members", url, params, _EVENTUAL)
+        if response.status_code == 404:
+            if first:
+                return None
+            raise DirectoryUnavailable("Microsoft Graph lost the group mid-listing")
+        body = self._json(response)
+        values = body.get("value")
+        if not isinstance(values, list):
+            raise DirectoryUnavailable(_NO_VALUE_ARRAY)
+        return body, values
 
     async def group_members(
         self, tenant_id: str, object_id: str, *, limit: int = MEMBERS_LIMIT
@@ -455,39 +503,19 @@ class GraphDirectoryClient:
             if pages >= self._max_pages:
                 _log.warning("graph_page_cap", tenant=tenant_id, kind="group_members", pages=pages)
                 raise DirectoryUnavailable("Microsoft Graph returned too many pages")
-            response = await self._get(tenant_id, "group_members", url, params, _EVENTUAL)
-            if response.status_code == 404:
-                if pages == 0:
-                    return None
-                raise DirectoryUnavailable("Microsoft Graph lost the group mid-listing")
+            page = await self._member_page(tenant_id, url, params, first=pages == 0)
+            if page is None:
+                return None
+            body, values = page
             pages += 1
-            body = self._json(response)
-            values = body.get("value")
-            if not isinstance(values, list):
-                raise DirectoryUnavailable(_NO_VALUE_ARRAY)
-            count = body.get("@odata.count")
-            if total is None and isinstance(count, int) and not isinstance(count, bool):
-                total = count
-            for item in values:
-                member = self._member(item)
-                if member is None or member.object_id in members:
-                    continue
-                if len(members) >= limit:
-                    truncated = True
-                    break
-                members[member.object_id] = member
-            link = body.get(_NEXT_LINK)
-            if truncated or link is None:
-                url = None
-                continue
-            if not isinstance(link, str) or not self._on_graph_host(link):
-                _log.warning("graph_foreign_next_link", tenant=tenant_id, kind="group_members")
-                raise DirectoryUnavailable("Microsoft Graph sent a next link off the Graph host")
-            if len(members) >= limit:
+            total = _first_count(total, body)
+            truncated = self._add_members(members, values, limit)
+            if truncated:
+                break
+            url, params = self._next_link(body, tenant_id, "group_members"), None
+            if url is not None and len(members) >= limit:
                 truncated = True  # the cap is reached and Graph has more
-                url = None
-                continue
-            url, params = link, None
+                break
         items = tuple(members.values())
         _log.info(
             "graph_group_members",

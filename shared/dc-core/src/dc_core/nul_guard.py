@@ -59,6 +59,11 @@ def unstorable_detail(text: str) -> str | None:
     return None
 
 
+def _unstorable_key_detail(node: dict[Any, Any]) -> str | None:
+    details = (unstorable_detail(key) for key in node if isinstance(key, str))
+    return next((detail for detail in details if detail is not None), None)
+
+
 def find_unstorable(value: Any) -> tuple[str, str] | None:
     """``(pointer, detail)`` of the first string or mapping key holding a NUL or lone surrogate.
 
@@ -73,12 +78,10 @@ def find_unstorable(value: Any) -> tuple[str, str] | None:
             if detail is not None:
                 return pointer, detail
         elif isinstance(node, dict):
-            for key, item in node.items():
-                if isinstance(key, str):
-                    detail = unstorable_detail(key)
-                    if detail is not None:
-                        return pointer, detail
-                stack.append((item, f"{pointer}/{_escape(str(key))}"))
+            detail = _unstorable_key_detail(node)
+            if detail is not None:
+                return pointer, detail
+            stack.extend((item, f"{pointer}/{_escape(str(key))}") for key, item in node.items())
         elif isinstance(node, list | tuple):
             stack.extend((item, f"{pointer}/{index}") for index, item in enumerate(node))
     return None
@@ -142,6 +145,19 @@ def _is_json(content_type: str | None) -> bool:
     )
 
 
+async def _check_json_body(request: Request) -> None:
+    raw = await request.body()
+    if not _needs_walk(raw):
+        return
+    try:
+        data = await request.json()  # cached: FastAPI's own read reuses it
+    except JSONDecodeError, UnicodeDecodeError:
+        data = None  # FastAPI renders its own 422 for undecodable JSON
+    found = find_unstorable(data)
+    if found is not None:
+        raise nul_problem(f"/body{found[0]}", detail=found[1])
+
+
 class NulGuardRoute(APIRoute):
     """APIRoute refusing NUL and lone surrogates in query parameters and a parsed JSON body."""
 
@@ -160,15 +176,7 @@ class NulGuardRoute(APIRoute):
             # raw-body route reads its own capped body after authentication and is not touched.
             content_type = request.headers.get("content-type")
             if parses_json and (_is_json(content_type) or (lenient and not content_type)):
-                raw = await request.body()
-                if _needs_walk(raw):
-                    try:
-                        data = await request.json()  # cached: FastAPI's own read reuses it
-                    except JSONDecodeError, UnicodeDecodeError:
-                        data = None  # FastAPI renders its own 422 for undecodable JSON
-                    found = find_unstorable(data)
-                    if found is not None:
-                        raise nul_problem(f"/body{found[0]}", detail=found[1])
+                await _check_json_body(request)
             return await handler(request)
 
         return guarded

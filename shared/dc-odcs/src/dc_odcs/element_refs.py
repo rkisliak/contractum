@@ -118,28 +118,21 @@ def _node_references(node: dict[str, Any], scope: int | None, out: _Collector) -
         out.server_property(quality.get("customProperties"))
 
 
-def reference_inputs(document: Any) -> ReferenceInputs:
-    """Collect the references of ``document``. Total: any shape is accepted, junk is ignored."""
-    out = _Collector()
-    team_name: str | None = None
-    if not isinstance(document, dict):
-        return ReferenceInputs((), (), (), None)
-
-    for sla in _mappings(document.get("slaProperties")):
-        element = sla.get("element")
-        if isinstance(element, str):
-            for part in element.split(","):
-                out.element(part)
-        out.server_property(sla.get("customProperties"))
-    default_element = document.get("slaDefaultElement")
-    if isinstance(default_element, str):
-        for part in default_element.split(","):
+def _element_list(value: Any, out: _Collector) -> None:
+    """The comma-separated element references of one string."""
+    if isinstance(value, str):
+        for part in value.split(","):
             out.element(part)
-    for relationship in _mappings(document.get("relationships")):
-        out.elements(relationship.get("from"))
-        out.elements(relationship.get("to"))
 
-    schema = document.get("schema")
+
+def _service_level_references(document: dict[Any, Any], out: _Collector) -> None:
+    for sla in _mappings(document.get("slaProperties")):
+        _element_list(sla.get("element"), out)
+        out.server_property(sla.get("customProperties"))
+    _element_list(document.get("slaDefaultElement"), out)
+
+
+def _schema_references(schema: Any, out: _Collector) -> None:
     objects = schema if isinstance(schema, list) else []
     for index, obj in enumerate(objects[:MAX_INPUT_REFS]):
         if not isinstance(obj, dict):
@@ -155,7 +148,10 @@ def reference_inputs(document: Any) -> ReferenceInputs:
                     _node_references(items, index, out)
                     stack.append(items.get("properties"))
 
-    team = document.get("team")
+
+def _team_references(team: Any, out: _Collector) -> str | None:
+    """Collect the member usernames; returns the team's name, when it has one."""
+    team_name: str | None = None
     members: Any = None
     if isinstance(team, dict):
         name = team.get("name")
@@ -168,7 +164,20 @@ def reference_inputs(document: Any) -> ReferenceInputs:
         username = member.get("username")
         if isinstance(username, str) and username.strip() and not out.full():
             out.users[username.strip()] = None
+    return team_name
 
+
+def reference_inputs(document: Any) -> ReferenceInputs:
+    """Collect the references of ``document``. Total: any shape is accepted, junk is ignored."""
+    out = _Collector()
+    if not isinstance(document, dict):
+        return ReferenceInputs((), (), (), None)
+    _service_level_references(document, out)
+    for relationship in _mappings(document.get("relationships")):
+        out.elements(relationship.get("from"))
+        out.elements(relationship.get("to"))
+    _schema_references(document.get("schema"), out)
+    team_name = _team_references(document.get("team"), out)
     return ReferenceInputs(
         element_uses=tuple(out.uses),
         server_refs=tuple(out.servers),
@@ -217,6 +226,15 @@ class _Index:
     def properties(self, obj: dict[str, Any]) -> list[dict[str, Any]]:
         return list(_mappings(obj.get("properties")))
 
+    def _under(self, owner: Any, steps: list[str], by: str) -> RefState:
+        """The state of the property path ``steps`` under the schema object ``owner``."""
+        if owner is None:
+            return "not_found"
+        if not steps:
+            return "found"
+        found = _find_property(self.properties(owner), steps, by)
+        return "found" if found is not None else "not_found"
+
     def resolve(self, text: str, scope: int | None) -> RefState:
         value = text.strip()
         if _EXTERNAL.match(value) and not value.startswith("#"):
@@ -224,28 +242,16 @@ class _Index:
         value = value.removeprefix("#")
         qualified = _QUALIFIED.match(value)
         if qualified is not None:
-            obj = self.by_id.get(qualified.group(1))
-            if obj is None:
-                return "not_found"
             steps = _PROPERTY_STEP.findall(qualified.group(2))
-            if not steps:
-                return "found"
-            found = _find_property(self.properties(obj), steps, "id")
-            return "found" if found is not None else "not_found"
+            return self._under(self.by_id.get(qualified.group(1)), steps, "id")
         if _SHORTHAND.match(value) is not None:
             table, *steps = value.split(".")
-            obj = self.by_name.get(table)
-            if obj is None:
-                return "not_found"
-            found = _find_property(self.properties(obj), steps, "name")
-            return "found" if found is not None else "not_found"
-        if _BARE.match(value) is not None:
-            if scope is not None and scope < len(self.objects):
-                owner = self.objects[scope]
-                known = _find_property(self.properties(owner), [value], "name")
-                return "found" if known is not None else "not_found"
-            return "found" if value in self.by_name else "not_found"
-        return "unverifiable"
+            return self._under(self.by_name.get(table), steps, "name")
+        if _BARE.match(value) is None:
+            return "unverifiable"
+        if scope is not None and scope < len(self.objects):
+            return self._under(self.objects[scope], [value], "name")
+        return "found" if value in self.by_name else "not_found"
 
 
 def _worst(left: RefState | None, right: RefState) -> RefState:

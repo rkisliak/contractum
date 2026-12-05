@@ -69,7 +69,8 @@ async def _sessions(gateway: httpx.AsyncClient, path: str, token: str) -> list[d
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["total"] == len(body["items"])
-    assert body["max_sessions"] >= 1 and body["access_token_lifetime_s"] > 0
+    assert body["max_sessions"] >= 1
+    assert body["access_token_lifetime_s"] > 0
     items: list[dict[str, Any]] = body["items"]
     return items
 

@@ -114,7 +114,8 @@ async def test_the_absolute_session_cap_refuses_a_rotation_without_an_event(worl
         assert len(w.sql(w.env.db_url, "SELECT id FROM outbox")) == events
         # the token was not consumed or revoked by the refusal
         (row,) = w.tokens()
-        assert row["rotated_at"] is None and row["revoked_at"] is None
+        assert row["rotated_at"] is None
+        assert row["revoked_at"] is None
 
 
 async def test_a_session_inside_the_cap_rotates(world: Any) -> None:

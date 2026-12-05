@@ -247,7 +247,8 @@ async def test_the_etag_is_stable_and_revalidates_only_after_authorisation(
         second = await get_diff(stack, contract, consumer, "1.0.0", "2.0.0")
         other_pair = await get_diff(stack, contract, consumer, "1.0.0", "3.0.0")
         etag = first.headers["etag"]
-        assert etag.startswith('"') and not etag.startswith("W/")
+        assert etag.startswith('"')
+        assert not etag.startswith("W/")
         assert second.headers["etag"] == etag
         assert other_pair.headers["etag"] != etag
 

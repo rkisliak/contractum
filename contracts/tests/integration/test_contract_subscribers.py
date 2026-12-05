@@ -215,7 +215,8 @@ async def test_paging_with_limit_one_visits_every_active_pin_exactly_once(
             cursor = page["next_cursor"]
             if cursor is None:
                 break
-        assert cursors[:-1] and all(c for c in cursors[:-1])
+        assert cursors[:-1]
+        assert all(c for c in cursors[:-1])
         assert cursors[-1] is None
         assert len(cursors) == 3
         assert seen == [

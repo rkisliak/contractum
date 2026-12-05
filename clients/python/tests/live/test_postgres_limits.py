@@ -152,7 +152,8 @@ def test_the_connection_is_usable_after_a_deadline(
         cut = live.read(live.resolve(["public.slow"]), ["id"], SampleLimits(10_000, 2))
         whole = live.read(live.resolve(["public.t25"]), ["id"], SampleLimits(100, 60))
 
-    assert cut.stop_reason == "timeout" and cut.rows_read > 0
+    assert cut.stop_reason == "timeout"
+    assert cut.rows_read > 0
     assert (whole.rows_read, whole.partial) == (25, False)
 
 

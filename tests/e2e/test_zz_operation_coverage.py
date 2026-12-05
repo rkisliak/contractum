@@ -182,10 +182,13 @@ async def test_the_registry_holds_only_method_and_path_of_answered_requests(
     assert answered.status_code == 200, answered.text
     assert ("GET", "/api/v1/audit/events") in operation_registry
     for entry in operation_registry | operation_refusals:
-        assert isinstance(entry, tuple) and len(entry) == 2, entry
+        assert isinstance(entry, tuple), entry
+        assert len(entry) == 2, entry
         method, path = entry
-        assert method.isupper() and path.startswith("/"), entry
-        assert "?" not in path and secret not in path, entry
+        assert method.isupper(), entry
+        assert path.startswith("/"), entry
+        assert "?" not in path, entry
+        assert secret not in path, entry
 
 
 # --- report and gate --------------------------------------------------------------------------

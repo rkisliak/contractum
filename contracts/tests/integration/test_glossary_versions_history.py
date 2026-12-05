@@ -357,16 +357,22 @@ async def test_history_shows_allow_listed_events_to_holders_of_glossary_read_onl
         deprecated, rejected, proposed_change, approved, proposed = items
         assert deprecated["term_state"] == "deprecated"
         assert deprecated["replaced_by_term_id"] == successor["id"]
-        assert deprecated["version"] is None and deprecated["version_state"] is None
-        assert rejected["version_state"] == "rejected" and rejected["term_state"] == "approved"
+        assert deprecated["version"] is None
+        assert deprecated["version_state"] is None
+        assert rejected["version_state"] == "rejected"
+        assert rejected["term_state"] == "approved"
         assert proposed_change["version"] == "1.1"
         assert proposed_change["change_type"] == "minor"
         assert proposed_change["changed_fields"] == ["meaning"]
-        assert approved["version"] == "1.0" and approved["version_state"] == "approved"
-        assert approved["self_approved"] is False and approved["classification_lowered"] is False
-        assert approved["classification"] == "internal" and approved["pii"] is False
+        assert approved["version"] == "1.0"
+        assert approved["version_state"] == "approved"
+        assert approved["self_approved"] is False
+        assert approved["classification_lowered"] is False
+        assert approved["classification"] == "internal"
+        assert approved["pii"] is False
         assert approved["review_by"] is not None
-        assert proposed["term_state"] == "proposed" and proposed["change_type"] == "new"
+        assert proposed["term_state"] == "proposed"
+        assert proposed["change_type"] == "new"
         assert proposed["changed_fields"] == []
 
         # An event carrying keys outside the allow-list (or values of the wrong type) shows only
@@ -440,7 +446,8 @@ async def test_history_shows_allow_listed_events_to_holders_of_glossary_read_onl
         assert planted["review_by"] == "2030-01-31"
         assert planted["changed_fields"] == ["unit"]
         assert planted["version"] is None  # minor was not a number
-        assert planted["pii"] is None and planted["classification"] is None
+        assert planted["pii"] is None
+        assert planted["classification"] is None
 
         # Keyset pages, newest first, strict cursors and limits.
         assert [i["id"] for i in await walk(stack, path, steward, 2)] == [i["id"] for i in items]

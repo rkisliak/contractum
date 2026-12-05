@@ -204,7 +204,8 @@ async def test_a_policy_manager_sees_rule_impact_before_and_after_enforcement(
         )
         assert dry.status_code == 200, dry.text
         dry_body = dry.json()
-        assert dry_body["rule_set_id"] == rule_set_id and dry_body["version"] == "draft"
+        assert dry_body["rule_set_id"] == rule_set_id
+        assert dry_body["version"] == "draft"
         assert dry_body["scope_folder_id"] == org, dry_body
         assert dry_body["next_cursor"] is None, dry_body
         assert dry_body["total_in_scope"] == 2, dry_body
@@ -212,14 +213,19 @@ async def test_a_policy_manager_sees_rule_impact_before_and_after_enforcement(
         by_id = {item["contract_id"]: item for item in dry_body["items"]}
         assert set(by_id) == {contract_a, contract_b}, dry_body
         a_dry, b_dry = by_id[contract_a], by_id[contract_b]
-        assert a_dry["would_block"] is True and a_dry["status"] == "evaluated", a_dry
-        assert a_dry["latest_semver"] == "1.0.0" and a_dry["name"] == f"Impact A {run}", a_dry
+        assert a_dry["would_block"] is True, a_dry
+        assert a_dry["status"] == "evaluated", a_dry
+        assert a_dry["latest_semver"] == "1.0.0", a_dry
+        assert a_dry["name"] == f"Impact A {run}", a_dry
         assert a_dry["counts"]["fail"] == 1, a_dry
         (failing,) = a_dry["failing_rules"]
-        assert failing["rule_key"] == rule_key and failing["blocking"] is True, failing
+        assert failing["rule_key"] == rule_key, failing
+        assert failing["blocking"] is True, failing
         # CR-01: the Policy Manager holds no contract:read, so where the rule matched is withheld.
-        assert failing["pointers"] == [] and failing["pointers_withheld"] is True, failing
-        assert b_dry["would_block"] is False and b_dry["failing_rules"] == [], b_dry
+        assert failing["pointers"] == [], failing
+        assert failing["pointers_withheld"] is True, failing
+        assert b_dry["would_block"] is False, b_dry
+        assert b_dry["failing_rules"] == [], b_dry
 
         # --- the Policy Manager publishes v1, makes it mandatory and enforces it early --------
         published = seen(
@@ -250,12 +256,14 @@ async def test_a_policy_manager_sees_rule_impact_before_and_after_enforcement(
         drift = seen(await gateway.get(DRIFT, params={"folder_id": org}, headers=pm))
         assert drift.status_code == 200, drift.text
         drift_body = drift.json()
-        assert drift_body["folder_id"] == org and drift_body["total_in_scope"] == 2, drift_body
+        assert drift_body["folder_id"] == org, drift_body
+        assert drift_body["total_in_scope"] == 2, drift_body
         assert drift_body["summary"]["drifted"] == 1, drift_body
         assert drift_body["summary"]["compliant"] == 1, drift_body
         assert drift_body["summary"]["hidden"] == 0, drift_body
         (a_drift,) = drift_body["items"]
-        assert a_drift["contract_id"] == contract_a and a_drift["status"] == "drifted", a_drift
+        assert a_drift["contract_id"] == contract_a, a_drift
+        assert a_drift["status"] == "drifted", a_drift
         assert rule_key in {r["rule_key"] for r in a_drift["failing_rules"]}, a_drift
         pinned_ids = {p["rule_set_id"] for p in a_drift["pinned_rule_sets"]}
         assert "odcs-structural" in {p["name"] for p in a_drift["pinned_rule_sets"]}, a_drift

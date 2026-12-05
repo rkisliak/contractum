@@ -131,7 +131,8 @@ async def test_non_admin_gets_not_found_on_a_target_and_forbidden_without_one(
             on_unknown = await authz.check(_ANYONE, "folder:read", uuid.uuid4())
             audit = await authz.check(_ANYONE, "audit:read", None)
             scope = await authz.accessible_folders(_ANYONE, "folder:read")
-    assert on_root.outcome is Outcome.NOT_FOUND and on_root.folder is None
+    assert on_root.outcome is Outcome.NOT_FOUND
+    assert on_root.folder is None
     assert on_unknown.outcome is Outcome.NOT_FOUND
     assert audit.outcome is Outcome.FORBIDDEN
     assert scope.all is False
@@ -163,7 +164,8 @@ async def test_list_permissions_are_allowed_for_everyone_and_trimmed_to_an_empty
                 for perm in ("contract:list", "folder:list", "template:list", "group:list")
             ]
     assert stranger == [Outcome.ALLOW] * 4
-    assert no_access.is_empty and no_contracts.is_empty
+    assert no_access.is_empty
+    assert no_contracts.is_empty
     assert audit is Outcome.FORBIDDEN  # the audit read is not a list: it stays admin-only
     assert allowed == [Outcome.ALLOW] * 4
     # "contract:search" is not a registered permission: fail closed, even for the global admin.
@@ -305,7 +307,8 @@ async def test_folder_facts_walk_the_ancestors_and_inherit_archival(
         async with _remote(env.app, token) as authz:
             team = (await authz.check(_ANYONE, "folder:read", ids["team"])).folder
             project = (await authz.check(_ANYONE, "folder:read", ids["project"])).folder
-            assert team is not None and project is not None
+            assert team is not None
+            assert project is not None
             assert team.archived is False
             sql(
                 env.db_url,
@@ -320,7 +323,8 @@ async def test_folder_facts_walk_the_ancestors_and_inherit_archival(
     assert team.organization_id == ids["organization"]
     assert project.ancestor_ids == (root, ids["organization"], ids["project"])
     assert project.organization_id == ids["organization"]
-    assert archived_team is not None and archived_team.archived is True
+    assert archived_team is not None
+    assert archived_team.archived is True
 
 
 async def test_an_unknown_folder_is_not_found_even_for_the_admin(
@@ -429,7 +433,8 @@ async def test_principal_route_answers_the_owner_of_a_live_pat_and_401_for_a_rev
         owner = sql(env.db_url, "SELECT id FROM users")[0]["id"]
     assert live.status_code == 200, live.text
     out = live.json()
-    assert out["type"] == "pat" and out["via"] == "pat"
+    assert out["type"] == "pat"
+    assert out["via"] == "pat"
     assert out["credential_id"] == pat.split("_")[1]
     assert out["id"] == f"local:{owner}"
     assert pat not in live.text  # the token is never echoed
@@ -458,7 +463,8 @@ async def test_a_pat_verifies_and_authorizes_through_the_remote_resolver(
             principal = await verifier.verify(pat)
         async with _remote(env.app, pat) as authz:
             decision = await authz.check(_ANYONE, "folder:read", uuid.UUID(team))
-    assert principal.via == "pat" and principal.type == "pat"
+    assert principal.via == "pat"
+    assert principal.type == "pat"
     assert principal.id.startswith("local:")
     assert decision.outcome is Outcome.ALLOW
 

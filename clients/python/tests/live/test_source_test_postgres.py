@@ -66,7 +66,8 @@ def test_the_right_password_passes_every_step_and_lists_the_tables(
     lines = outcome.stdout.splitlines()
     assert lines[0].startswith("connect: ok (")
     assert lines[1] == "sign-in: ok (postgres)"
-    assert lines[2].startswith("structure: ok (") and "tables or views in schema public" in lines[2]
+    assert lines[2].startswith("structure: ok (")
+    assert "tables or views in schema public" in lines[2]
     assert {"  orders", "  orders_bad"} <= set(lines[3:])
     assert "checking postgres: host" in outcome.stderr
     assert len(spies) == 1

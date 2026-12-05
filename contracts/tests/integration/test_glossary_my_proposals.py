@@ -254,17 +254,22 @@ async def test_my_proposals_lists_every_proposal_of_the_caller_newest_first(
             "withdrawn",
             False,
         )
-        assert cart["decided_by"] is None and cart["rejection_reason"] is None
-        assert change["state"] == "proposed" and change["withdrawable"] is True
+        assert cart["decided_by"] is None
+        assert cart["rejection_reason"] is None
+        assert change["state"] == "proposed"
+        assert change["withdrawable"] is True
         assert change["term_state"] == "approved"
         assert (change["base_version"], change["version"]) == ("1.0", "2.0")
         assert change["computed_change"] == "breaking"
         assert change["term_id"] == world.terms["Account"]
-        assert basket["state"] == "rejected" and basket["withdrawable"] is False
+        assert basket["state"] == "rejected"
+        assert basket["withdrawable"] is False
         assert basket["rejection_reason"] == REASON
         assert basket["decided_by"] == people["steward"].principal_id
-        assert basket["base_version"] is None and basket["computed_change"] == "new"
-        assert account["state"] == "approved" and account["rejection_reason"] is None
+        assert basket["base_version"] is None
+        assert basket["computed_change"] == "new"
+        assert account["state"] == "approved"
+        assert account["rejection_reason"] is None
         assert account["decided_by"] == people["admin"].principal_id
         assert account["decided_at"] is not None
         assert (account["name"], account["version"]) == ("Account", "1.0")
@@ -306,10 +311,13 @@ async def test_notices_show_recent_decisions_by_others_until_dismissed(
             assert set(item) == NOTICE_KEYS
             assert item["folder_id"] == world.folder
         basket, account = notices
-        assert basket["outcome"] == "rejected" and basket["reason"] == REASON
+        assert basket["outcome"] == "rejected"
+        assert basket["reason"] == REASON
         assert basket["decided_by"] == people["steward"].principal_id
-        assert basket["version"] == "1.0" and basket["name"] == "Basket"
-        assert account["outcome"] == "approved" and account["reason"] is None
+        assert basket["version"] == "1.0"
+        assert basket["name"] == "Basket"
+        assert account["outcome"] == "approved"
+        assert account["reason"] is None
         assert account["decided_by"] == people["admin"].principal_id
         assert account["term_id"] == world.terms["Account"]
         assert basket["decided_at"] >= account["decided_at"]

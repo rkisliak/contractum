@@ -243,7 +243,8 @@ async def test_an_unreadable_term_is_not_available_and_names_nothing(
         assert binding["version"] == "1.0"
         for key in ("name", "meaning", "logical_type", "classification"):
             assert binding[key] is None
-        assert "Secret" not in answer.text and "Hidden" not in answer.text
+        assert "Secret" not in answer.text
+        assert "Hidden" not in answer.text
 
 
 async def test_a_binding_outside_the_chain_or_to_an_unknown_term_is_not_found(

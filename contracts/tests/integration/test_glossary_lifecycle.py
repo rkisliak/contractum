@@ -188,10 +188,12 @@ async def test_a_rejection_needs_a_reason_and_the_term_can_be_proposed_again(
         assert rejected.status_code == 200, rejected.text
         answer = rejected.json()
         assert answer["state"] == "rejected"
-        assert answer["current_version"] is None and answer["proposal"] is None
+        assert answer["current_version"] is None
+        assert answer["proposal"] is None
         row = version_row(stack, sql, version_id)
         assert row["state"] == "rejected"
-        assert row["decided_by"] == steward_id and row["decided_at"] is not None
+        assert row["decided_by"] == steward_id
+        assert row["decided_at"] is not None
         assert row["decision_reason"] == f"{REASON}\nSee the CRM."
         assert term_row(stack, sql, term_id)["state"] == "rejected"
         events = new_events(stack, sql, events_before)
@@ -232,8 +234,10 @@ async def test_a_rejection_needs_a_reason_and_the_term_can_be_proposed_again(
         assert again.status_code == 201, again.text
         assert again.headers["location"] == f"{GLOSSARY}/terms/{term_id}"
         body = again.json()
-        assert body["id"] == term_id and body["state"] == "proposed"
-        assert body["name"] == "Client ID" and body["current_version"] is None
+        assert body["id"] == term_id
+        assert body["state"] == "proposed"
+        assert body["name"] == "Client ID"
+        assert body["current_version"] is None
         proposal = body["proposal"]
         assert proposal["id"] != version_id
         assert (proposal["version"], proposal["change_type"], proposal["state"]) == (
@@ -331,7 +335,8 @@ async def test_only_the_proposer_withdraws_a_pending_proposal(
         assert withdrawn.json()["state"] == "withdrawn"
         row = version_row(stack, sql, version_id)
         assert row["state"] == "withdrawn"
-        assert row["decided_by"] is None and row["decision_reason"] is None
+        assert row["decided_by"] is None
+        assert row["decision_reason"] is None
         assert term_row(stack, sql, term_id)["state"] == "withdrawn"
         events = new_events(stack, sql, events_before)
         assert [e["action"] for e in events] == [PROPOSAL_WITHDRAWN]
@@ -472,7 +477,8 @@ async def test_an_approved_term_is_only_deprecated_and_keeps_its_address(
         assert done.json()["current_version"]["version"] == "1.0"
         row = term_row(stack, sql, old_id)
         assert row["state"] == "deprecated"
-        assert row["deprecated_at"] is not None and row["deprecated_by"] == steward_id
+        assert row["deprecated_at"] is not None
+        assert row["deprecated_by"] == steward_id
         assert str(row["replaced_by_term_id"]) == new["id"]
         events = new_events(stack, sql, events_before)
         assert [e["action"] for e in events] == [TERM_DEPRECATED]

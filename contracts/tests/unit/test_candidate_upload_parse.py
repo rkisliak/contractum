@@ -270,8 +270,10 @@ def test_csv_header_problems_never_echo_the_header() -> None:
 
 def test_extra_csv_cells_are_a_row_error() -> None:
     parsed = parse_csv("column,type\nid,int,surplus\n")
-    assert parsed.row_count == 1 and parsed.ready == 0
-    assert parsed.errors[0].row == 1 and parsed.errors[0].field is None
+    assert parsed.row_count == 1
+    assert parsed.ready == 0
+    assert parsed.errors[0].row == 1
+    assert parsed.errors[0].field is None
 
 
 @pytest.mark.parametrize("body", [b"42", b'"text"', b"[1,", b'{"a": 1, "a": 2}'])

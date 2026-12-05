@@ -196,7 +196,8 @@ async def test_an_authorized_caller_posts_a_message_and_it_reaches_smtp_from_the
     assert msg["From"] == "dc@example.test"
     assert msg["To"] == "a@example.test, b@example.test"
     assert msg["Subject"] == "orders 2.3.0 deprecated"
-    assert msg["Date"] and msg["Message-ID"].endswith("@example.test>")
+    assert msg["Date"]
+    assert msg["Message-ID"].endswith("@example.test>")
     assert msg.get_content_type() == "text/plain"
     assert msg.get_content().splitlines() == ["Line 1", "Line 2"]
 
@@ -596,7 +597,8 @@ def test_the_smtp_password_is_read_from_the_secret_file_never_the_environment(
     monkeypatch.setattr(MailSettings, "secrets_dir", str(tmp_path))
     monkeypatch.setenv("DC_SMTP_PASSWORD", "from-env")
     password = MailSettings(smtp_username="u").smtp_password
-    assert password is not None and password.get_secret_value() == "from-file"
+    assert password is not None
+    assert password.get_secret_value() == "from-file"
     (tmp_path / "smtp_password").unlink()
     assert MailSettings().smtp_password is None
 
@@ -626,11 +628,14 @@ async def test_logs_carry_counts_and_an_outcome_and_never_content_or_secrets(
             await client.post(SEND, json=BODY, headers=headers)
     sent = [e for e in ok_logs if e["event"] == "mail_sent"]
     failed = [e for e in failed_logs if e["event"] == "mail_send_failed"]
-    assert len(sent) == 1 and len(failed) == 1
+    assert len(sent) == 1
+    assert len(failed) == 1
     assert sent[0]["recipient_count"] == 2
     assert (sent[0]["accepted"], sent[0]["refused"], sent[0]["outcome"]) == (1, 1, "partial")
-    assert sent[0]["principal_id"] == NOTIFIER and sent[0]["request_id"]
-    assert failed[0]["outcome"] == "server-busy" and failed[0]["recipient_count"] == 2
+    assert sent[0]["principal_id"] == NOTIFIER
+    assert sent[0]["request_id"]
+    assert failed[0]["outcome"] == "server-busy"
+    assert failed[0]["recipient_count"] == 2
     everything = repr(ok_logs) + repr(failed_logs)
     for secret in ("a@example.test", "b@example.test", "orders 2.3.0", "Line 1", "s3cret-pw"):
         assert secret not in everything
@@ -699,7 +704,8 @@ async def test_a_rejected_login_is_503_and_nothing_is_sent(
     async with asgi_client(app) as client:
         response = await client.post(SEND, json=BODY, headers=_auth(fake_issuer))
     _assert_failed(response, "credentials-rejected")
-    assert "s3cret-pw" not in response.text and "bad credentials" not in response.text
+    assert "s3cret-pw" not in response.text
+    assert "bad credentials" not in response.text
     assert sink.messages == []
 
 

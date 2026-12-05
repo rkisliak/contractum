@@ -211,7 +211,8 @@ async def test_editor_foreign_manager_and_archived_folder_cannot_change_a_rule(
         await stack.archive(team)
         put = await stack.put_rule(rule_set_id, "pk-valid", pk_body(), '"r1"', token=pam)
         gone = await stack.delete_rule(rule_set_id, "names-unique", '"r1"', token=pam)
-        assert put.status_code == 409 and put.json()["type"] == "urn:dc:problem:folder-archived"
+        assert put.status_code == 409
+        assert put.json()["type"] == "urn:dc:problem:folder-archived"
         assert gone.status_code == 409
         read = await stack.get(f"{BASE}/rule-sets/{rule_set_id}", token=pam)
         assert read.status_code == 200

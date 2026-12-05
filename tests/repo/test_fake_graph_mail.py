@@ -53,7 +53,8 @@ def fake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[ModuleType
     monkeypatch.setenv("FAKE_GRAPH_MAIL_CLIENT_ID", MAIL_CLIENT)
     monkeypatch.setenv("FAKE_GRAPH_MAIL_SECRET_FILE", str(tmp_path / "mail_graph_client_secret"))
     spec = importlib.util.spec_from_file_location("fake_graph_mail_app", APP)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules["fake_graph_mail_app"] = module
     spec.loader.exec_module(module)

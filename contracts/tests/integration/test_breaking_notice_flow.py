@@ -278,7 +278,8 @@ async def test_a_card_pinned_to_two_breaking_versions_gets_one_notice_with_a_sec
         breaking_both = [
             n for n in notices_of(sql, stack, both["id"]) if n["event_type"] == BREAKING
         ]
-        assert len(breaking_old) == 1 and len(breaking_both) == 1
+        assert len(breaking_old) == 1
+        assert len(breaking_both) == 1
         old_sections = breaking_old[0]["payload"]["pinned_versions"]
         sections = breaking_both[0]["payload"]["pinned_versions"]
         assert [s["semver"] for s in old_sections] == ["1.0.0"]

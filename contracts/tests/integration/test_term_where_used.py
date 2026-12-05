@@ -448,7 +448,8 @@ def test_a_root_term_shows_only_the_usage_inside_the_callers_organization(
     asyncio.run(check(dbs, fake_issuer, scenario))
     loaded = load(dbs, scenario)
     sees, listed, _ = oracle(loaded, "u1")
-    assert sees and len(listed) == 1  # Organization B's contract never shows
+    assert sees
+    assert len(listed) == 1
     assert len(oracle(loaded, "u2")[1]) == 2
 
 
@@ -475,7 +476,8 @@ def test_the_newest_version_comes_first_and_older_versions_are_capped(
                 )
         finally:
             await engine.dispose()
-        assert empty.items == [] and empty.next_cursor is None
+        assert empty.items == []
+        assert empty.next_cursor is None
         by_id = {item.contract_id: item for item in page.items}
         assert by_id[many].newest.semver == f"1.{total - 1}.0"
         assert len(by_id[many].older) == MAX_OLDER_VERSIONS

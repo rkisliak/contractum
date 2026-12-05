@@ -75,7 +75,8 @@ async def test_authors_list_a_folders_rule_sets_by_lower_name_then_id(make_stack
         again = await stack.get(f"{BASE}/folders/{chain.team}/rule-sets", token=pam)
         assert again.json() == first
         item = first["items"][0]
-        assert item["draft_revision"] == 0 and item["publish_counter"] == 0
+        assert item["draft_revision"] == 0
+        assert item["publish_counter"] == 0
         # Only the sets held at that folder, not those of its ancestors.
         parent = await stack.get(f"{BASE}/folders/{chain.project}/rule-sets", token=pam)
         assert parent.json() == {"items": []}
@@ -159,7 +160,8 @@ async def test_a_version_is_deprecated_once_and_stays_readable(make_stack: Any) 
         )[0]
         assert event["before"]["deprecated_at"] is None
         assert event["after"]["deprecated_by"] == "fake:pam"
-        assert "condition" not in json.dumps(event) and "Message" not in json.dumps(event)
+        assert "condition" not in json.dumps(event)
+        assert "Message" not in json.dumps(event)
 
 
 async def test_an_unpublished_set_is_deleted_and_a_published_one_is_not(make_stack: Any) -> None:

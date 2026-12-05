@@ -120,7 +120,8 @@ async def test_the_global_admin_creates_a_read_only_pat_and_it_shows_in_the_body
         body = await _mint(w.client, w.admin, read_only=True)
         full = await _mint(w.client, w.admin, read_only=False, name="full")
         listing = await w.client.get(PATS, headers=_bearer(w.admin))
-    assert body["read_only"] is True and full["read_only"] is False
+    assert body["read_only"] is True
+    assert full["read_only"] is False
     flags = {item["name"]: item["read_only"] for item in listing.json()["items"]}
     assert flags == {"ro": True, "full": False}
 
@@ -168,7 +169,8 @@ async def test_a_read_only_pat_has_no_writable_folders_and_all_readable_ones(
         token = (await _mint(w.client, w.admin, read_only=True))["token"]
         written = await w.folders(token, "contract:create")
         read = await w.folders(token, "folder:read")
-    assert written["all"] is False and written["folder_ids"] == []
+    assert written["all"] is False
+    assert written["folder_ids"] == []
     assert read["all"] is True
 
 

@@ -128,7 +128,8 @@ def test_a_removed_or_added_property_gets_no_binding_row() -> None:
     assert binding_changes(bound, unbound) == []
     assert binding_changes(unbound, bound) == []
     codes = {c.code for c in compare(bound, unbound).changes}
-    assert "property-removed" in codes and not codes & BINDING_ROWS
+    assert "property-removed" in codes
+    assert not codes & BINDING_ROWS
 
 
 def test_a_nested_items_property_is_paired_by_its_name_keyed_path() -> None:
@@ -198,7 +199,8 @@ def test_binding_values_are_identifiers_that_reports_may_carry() -> None:
     # the walk never records a value for the definitions themselves (they hold author URLs)
     raw = contract(prop("amount", authoritativeDefinitions="https://secret.example/text"))
     for walked in compare(contract(prop("amount")), raw).changes:
-        assert walked.before is None and walked.after is None
+        assert walked.before is None
+        assert walked.after is None
 
 
 def test_a_rebinding_requires_a_major_and_a_removal_only_a_minor() -> None:

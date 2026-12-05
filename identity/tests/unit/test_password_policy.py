@@ -129,7 +129,8 @@ def test_each_character_class_rule(
     rules: PasswordRules, bad: str, good: str, fragment: str
 ) -> None:
     err = _under(rules, bad)
-    assert err.status == 422 and err.slug == "password-policy"
+    assert err.status == 422
+    assert err.slug == "password-policy"
     assert fragment in err.detail
     assert bad not in err.detail
     check_password(good, username="admin", rules=rules)

@@ -19,7 +19,8 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "zap_gate.py"
 
 def _load() -> ModuleType:
     spec = importlib.util.spec_from_file_location("zap_gate", SCRIPT)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules["zap_gate"] = module  # dataclasses resolve their module through sys.modules
     spec.loader.exec_module(module)

@@ -778,7 +778,8 @@ async def test_registering_a_just_in_time_service_principal_of_the_same_owner_up
         sp = await jit_service_principal(w, w.org_a, "Etl")
         [jit] = w.rows("service_principal")
         assert jit["directly_registered"] is False
-        assert jit["owner_folder_id"] is not None and str(jit["owner_folder_id"]) == w.org_a
+        assert jit["owner_folder_id"] is not None
+        assert str(jit["owner_folder_id"]) == w.org_a
         before = len(w.events())
         resp = await register_sp(w, w.oa, w.org_a, sp)
         assert resp.status_code == 201, resp.text

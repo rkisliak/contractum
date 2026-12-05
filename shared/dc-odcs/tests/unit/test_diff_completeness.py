@@ -147,7 +147,8 @@ def test_the_walk_sees_the_expected_breadth(version: str) -> None:
     assert {("property", "maxLength"), ("property", "multipleOf"), ("property", "pattern")} <= (
         attributes
     )
-    assert ("server", "host") in attributes and ("server", "catalog") in attributes
+    assert ("server", "host") in attributes
+    assert ("server", "catalog") in attributes
     assert ("quality", "mustBeBetween") in attributes
     assert len(attributes) > 150
     if version == "3.2.0":

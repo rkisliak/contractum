@@ -63,7 +63,8 @@ def test_only_allow_listed_keys_survive_at_both_levels() -> None:
         },
     }
     assert set(allowed(after)) <= set(HISTORY_FIELDS)
-    assert "meaning" not in allowed(after) and "version" not in allowed(after)
+    assert "meaning" not in allowed(after)
+    assert "version" not in allowed(after)
     assert "examples" not in allowed(after["version"])
     got = entry(after)
     assert (got.actor_type, got.actor_id) == ("user", "fake:steward")
@@ -77,7 +78,8 @@ def test_only_allow_listed_keys_survive_at_both_levels() -> None:
     assert got.changed_fields == ("meaning", "unit")
     assert got.replaced_by_term_id == EVENT
     assert got.review_by == date(2027, 12, 1)
-    assert "secret" not in repr(got) and "Steward Name" not in repr(got)
+    assert "secret" not in repr(got)
+    assert "Steward Name" not in repr(got)
 
 
 @pytest.mark.parametrize(

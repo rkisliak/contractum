@@ -109,7 +109,8 @@ def test_a_newly_approved_key_warns_until_its_own_grace_ends() -> None:
     [finding] = glossary_findings(
         document({"name": "customer_code"}), {}, {"customer code": since}, enforced, NOW
     )
-    assert finding.blocking is False and finding.mode == "warn"
+    assert finding.blocking is False
+    assert finding.mode == "warn"
     assert finding.enforce_at == since + timedelta(days=14)
     [later] = glossary_findings(
         document({"name": "customer_code"}),
@@ -177,7 +178,8 @@ def test_a_proposed_binding_blocks_under_an_enforced_switch(state: str) -> None:
         True,
     )
     [warned] = glossary_findings(doc, facts, {}, policy("matching", NOW + timedelta(days=1)), NOW)
-    assert warned.blocking is False and warned.mode == "warn"
+    assert warned.blocking is False
+    assert warned.mode == "warn"
     assert glossary_findings(doc, facts, {}, NO_POLICY, NOW) == []
 
 

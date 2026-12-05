@@ -272,7 +272,8 @@ async def test_the_phase_goal_breaking_changes_and_semantic_checks_gate_publishi
         compatibility["changes"]
     ), compatibility
     advisory = _findings(saved["validation"], "semver-breaking-change")
-    assert len(advisory) == 1 and advisory[0]["blocking"] is True, saved["validation"]
+    assert len(advisory) == 1, saved["validation"]
+    assert advisory[0]["blocking"] is True, saved["validation"]
     assert saved["validation"]["summary"]["publishable"] is False, saved["validation"]
 
     refused = await _publish(gateway, ed, contract_id, draft)
@@ -283,8 +284,10 @@ async def test_the_phase_goal_breaking_changes_and_semantic_checks_gate_publishi
     report = problem["report"]
     native = _findings(report, "semver-breaking-change")
     assert len(native) == 1, report
-    assert native[0]["source"] == "native" and native[0]["blocking"] is True, native
-    assert native[0]["mode"] == "enforce" and native[0]["severity"] == "error", native
+    assert native[0]["source"] == "native", native
+    assert native[0]["blocking"] is True, native
+    assert native[0]["mode"] == "enforce", native
+    assert native[0]["severity"] == "error", native
     assert native[0]["location"]["pointer"] == "/version", native
     assert "2.0.0" in native[0]["message"], native  # names the smallest passing version
     assert set(native[0]["rule_set"].values()) == {None}, native
@@ -339,17 +342,20 @@ async def test_the_phase_goal_breaking_changes_and_semantic_checks_gate_publishi
     assert ("property-removed", "breaking", REMOVED_PATH) in _change_codes(changelog["changes"]), (
         changelog
     )
-    assert changelog["from"]["semver"] == "1.0.0" and changelog["to"]["semver"] == "2.0.0"
+    assert changelog["from"]["semver"] == "1.0.0"
+    assert changelog["to"]["semver"] == "2.0.0"
 
     stored = await gateway.get(
         f"{CONTRACTS}/{contract_id}/versions/2.0.0/validation-report", headers=co
     )
     assert stored.status_code == 200, stored.text
     stored_body = stored.json()
-    assert stored_body["semver"] == "2.0.0" and stored_body["run_id"], stored_body
+    assert stored_body["semver"] == "2.0.0", stored_body
+    assert stored_body["run_id"], stored_body
     stored_compat = stored_body["report"]["compatibility"]
     assert stored_compat["baseline"]["semver"] == "1.0.0", stored_compat
-    assert stored_compat["required_bump"] == "major" and stored_compat["bump_ok"] is True
+    assert stored_compat["required_bump"] == "major"
+    assert stored_compat["bump_ok"] is True
     assert stored.headers["etag"] == f'"run-{stored_body["run_id"]}"', stored.headers
 
     # --- a pure reorder (2.0.1) is no change at all ------------------------------------------
@@ -395,11 +401,13 @@ team:
     assert len(pk) == 1, semantic
     assert pk[0]["rule_set"]["name"] == "odcs-consistency", pk
     assert pk[0]["rule_set"]["scope"] == "platform", pk
-    assert pk[0]["mode"] == "warn" and pk[0]["blocking"] is False, pk
+    assert pk[0]["mode"] == "warn", pk
+    assert pk[0]["blocking"] is False, pk
     assert pk[0]["location"]["pointer"] == "/schema/1", pk
     member = _findings(semantic, "team-member-exists")
     assert len(member) == 1, semantic
     assert member[0]["rule_set"]["name"] == "odcs-references", member
-    assert member[0]["mode"] == "warn" and member[0]["blocking"] is False, member
+    assert member[0]["mode"] == "warn", member
+    assert member[0]["blocking"] is False, member
     assert ghost not in json.dumps(semantic)  # the report names locations, never the value
     assert semantic["summary"]["publishable"] is True, semantic  # warn grace never blocks

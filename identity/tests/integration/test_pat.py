@@ -190,18 +190,23 @@ async def test_create_returns_the_token_once_and_stores_only_its_hash(
             "SELECT action, actor::text AS actor, before::text AS before, after::text AS after "
             "FROM outbox WHERE starts_with(action, 'credential.') ORDER BY id",
         )
-    assert body["name"] == "ci" and body["read_only"] is False
+    assert body["name"] == "ci"
+    assert body["read_only"] is False
     assert len(rows) == 1
     row = rows[0]
     assert row["public_id"] == public_id
     assert row["secret_hash"] == hashlib.sha256(secret.encode()).hexdigest()
-    assert row["kind"] == "pat" and row["revoked_at"] is None
+    assert row["kind"] == "pat"
+    assert row["revoked_at"] is None
     assert secret not in json.dumps({k: str(v) for k, v in row.items() if k != "secret_hash"})
     assert [e["action"] for e in events] == ["credential.created"]
     wire = json.dumps(events)
-    assert token not in wire and secret not in wire
-    assert public_id not in wire and row["secret_hash"] not in wire
-    assert token not in listing.text and secret not in listing.text
+    assert token not in wire
+    assert secret not in wire
+    assert public_id not in wire
+    assert row["secret_hash"] not in wire
+    assert token not in listing.text
+    assert secret not in listing.text
     assert "public_id" not in ApiCredential.__audit_fields__
     assert "secret_hash" not in ApiCredential.__audit_fields__
 
@@ -273,12 +278,16 @@ async def test_expiry_is_mandatory_and_capped(open_world: Callable[..., Any]) ->
             json={"name": "p", "expires_at": _expiry(), "revoked_at": _expiry()},
             headers=_bearer(w.alice_jwt),
         )
-    assert missing.status_code == 422 and _slug(missing) == "validation-error"
-    assert yesterday.status_code == 422 and _slug(yesterday) == "expiry-out-of-range"
-    assert too_far.status_code == 422 and _slug(too_far) == "expiry-out-of-range"
+    assert missing.status_code == 422
+    assert _slug(missing) == "validation-error"
+    assert yesterday.status_code == 422
+    assert _slug(yesterday) == "expiry-out-of-range"
+    assert too_far.status_code == 422
+    assert _slug(too_far) == "expiry-out-of-range"
     assert naive.status_code == 422, naive.text
     assert inside.status_code == 201, inside.text
-    assert extra.status_code == 422 and _slug(extra) == "validation-error"
+    assert extra.status_code == 422
+    assert _slug(extra) == "validation-error"
 
 
 async def test_two_creations_with_the_same_name_are_two_distinct_credentials(
@@ -392,7 +401,8 @@ async def test_the_list_is_in_creation_order_walks_by_cursor_and_never_shows_a_s
     assert [i["id"] for i in walked] == [m["id"] for m in made]
     for item in full.json()["items"]:
         assert item["status"] == "active"
-        assert item["last_used_at"] is None and item["revoked_at"] is None
+        assert item["last_used_at"] is None
+        assert item["revoked_at"] is None
         assert not {"token", "public_id", "secret_hash", "secret"} & item.keys()
     for m in made:
         assert m["token"] not in full.text
@@ -426,8 +436,10 @@ async def test_revoking_ends_the_pat_on_the_next_request_and_is_audited_once(
     assert len(events) == 1
     assert events[0]["before"]["revoked_at"] is None
     assert events[0]["after"]["revoked_at"] is not None
-    assert token not in json.dumps(events) and token.split("_", 2)[2] not in json.dumps(events)
-    assert listed[0]["status"] == "revoked" and listed[0]["revoked_at"] is not None
+    assert token not in json.dumps(events)
+    assert token.split("_", 2)[2] not in json.dumps(events)
+    assert listed[0]["status"] == "revoked"
+    assert listed[0]["revoked_at"] is not None
 
 
 async def test_another_users_pat_and_an_unknown_id_are_404(open_world: Callable[..., Any]) -> None:
@@ -439,7 +451,8 @@ async def test_another_users_pat_and_an_unknown_id_are_404(open_world: Callable[
         unknown = await w.revoke(bob_jwt, str(uuid.uuid4()))
         still = await w.folder(body["token"], w.team)
         events = w.outbox("credential.revoked")
-    assert other.status_code == 404 and _slug(other) == "not-found"
+    assert other.status_code == 404
+    assert _slug(other) == "not-found"
     assert unknown.status_code == 404
     assert still.status_code == 200
     assert events == []
@@ -481,8 +494,10 @@ async def test_last_used_at_is_written_only_by_the_batched_flush(
         await recorder.flush()
         monotonic = w.credential_row()
     assert fresh["last_used_at"] is None
-    assert before["last_used_at"] is None and unflushed["last_used_at"] is None
-    assert flushed == 1 and nothing == 0
+    assert before["last_used_at"] is None
+    assert unflushed["last_used_at"] is None
+    assert flushed == 1
+    assert nothing == 0
     assert abs((datetime.now(UTC) - after["last_used_at"]).total_seconds()) < 30
     assert after["updated_at"] == before["updated_at"]
     assert after["updated_by"] == before["updated_by"]
@@ -689,7 +704,8 @@ async def test_a_team_readers_pat_gets_the_status_its_jwt_gets_on_a_grant(
         url = f"{FOLDERS}/{w.team}/grants"
         by_pat = await w.client.post(url, json=body, headers=_bearer(pat["token"]))
         by_jwt = await w.client.post(url, json=body, headers=_bearer(w.alice_jwt))
-    assert by_jwt.status_code == 403 and _slug(by_jwt) == "forbidden"
+    assert by_jwt.status_code == 403
+    assert _slug(by_jwt) == "forbidden"
     assert (by_pat.status_code, _slug(by_pat)) == (by_jwt.status_code, _slug(by_jwt))
     assert _slug(by_pat) != REFUSED
 
@@ -711,7 +727,8 @@ async def test_the_internal_check_refuses_only_a_decision_that_would_have_been_a
             headers=_bearer(w.admin),
         )
     assert allowed_read.json()["outcome"] == "allow"
-    assert manage.status_code == 403 and _slug(manage) == REFUSED
+    assert manage.status_code == 403
+    assert _slug(manage) == REFUSED
     assert by_jwt.json()["outcome"] == "allow"
 
 
@@ -877,11 +894,13 @@ async def test_the_default_limit_is_ten_and_the_list_reports_the_count_and_the_l
 ) -> None:
     async with open_world() as w:
         empty = await w.pats(w.alice_jwt)
-        assert empty.json()["active_count"] == 0 and empty.json()["max_active"] == 10
+        assert empty.json()["active_count"] == 0
+        assert empty.json()["max_active"] == 10
         for i in range(10):
             assert (await _post_pat(w.client, w.alice_jwt, name=f"p{i}")).status_code == 201
         listing = await w.pats(w.alice_jwt, "?limit=2")
-        assert listing.json()["active_count"] == 10 and listing.json()["max_active"] == 10
+        assert listing.json()["active_count"] == 10
+        assert listing.json()["max_active"] == 10
         assert len(listing.json()["items"]) == 2
         refused = await _post_pat(w.client, w.alice_jwt, name="eleven")
     assert _limit(refused) == (409, "token-limit-reached", 10, 10)
@@ -969,5 +988,6 @@ async def test_a_stored_limit_below_the_count_keeps_existing_tokens_and_refuses_
         listing = await w.pats(w.alice_jwt)
         kept = await w.folder(created[0]["token"], w.team)
     assert _limit(refused) == (409, "token-limit-reached", 2, 4)
-    assert listing.json()["active_count"] == 4 and listing.json()["max_active"] == 2
+    assert listing.json()["active_count"] == 4
+    assert listing.json()["max_active"] == 2
     assert kept.status_code == 200

@@ -87,7 +87,8 @@ async def test_admin_stores_a_yaml_contract_and_fetches_the_identical_bytes(
         assert meta["size_bytes"] == len(raw)
         assert meta["created_by"].startswith("local:")
         assert meta == contract  # the create response embeds the same metadata
-        assert "kind" not in meta and "schema" not in meta  # metadata never injected/duplicated
+        assert "kind" not in meta
+        assert "schema" not in meta
 
         events = sql(
             stack.contracts_db_url,

@@ -421,7 +421,8 @@ async def test_a_folder_only_grant_lists_its_team_while_the_parents_stay_unseen_
         # "the parent is also visible").
         listed = await folder_ids(stack, token)
         assert world.ta2 in listed
-        assert world.org_a not in listed and world.project_2 not in listed
+        assert world.org_a not in listed
+        assert world.project_2 not in listed
         for parent in (world.org_a, world.project_2):
             assert await tree_query(stack, token, parent) == []
         team_rows = await tree_query(stack, token, world.ta2)

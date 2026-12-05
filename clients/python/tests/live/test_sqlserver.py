@@ -316,7 +316,8 @@ def test_the_connection_is_usable_after_a_deadline(source: Any) -> None:
     cut = source.read(source.resolve(["dbo.slow"]), ["id"], SampleLimits(100_000, 1))
     whole = source.read(source.resolve(["dbo.t25"]), ["id"], SampleLimits(100, 60))
 
-    assert cut.stop_reason == "timeout" and cut.rows_read > 0
+    assert cut.stop_reason == "timeout"
+    assert cut.rows_read > 0
     assert (whole.rows_read, whole.partial) == (25, False)
 
 
@@ -345,7 +346,8 @@ def test_the_read_only_login_with_an_awkward_password_passes_every_step(
     assert lines[1] == "sign-in: ok (reader)"
     assert lines[2] == "structure: ok (table dbo.orders, 3 columns)"
     texts = [text for spy in spies for text in statements_of(spy)]
-    assert texts and all(" TOP " not in text for text in texts)
+    assert texts
+    assert all(" TOP " not in text for text in texts)
 
 
 def test_a_login_without_permission_fails_the_structure_step_as_read_access(

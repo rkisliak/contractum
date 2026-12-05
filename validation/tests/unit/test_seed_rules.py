@@ -420,7 +420,8 @@ def test_the_publication_set_is_one_cel2_warning_with_a_pinned_hash() -> None:
         ("published-status-active", "warning")
     ]
     message = ODCS_PUBLICATION_V1.rules[0].message
-    assert "{" not in message and "$" not in message  # static text, never templated (T-rpi-01)
+    assert "{" not in message
+    assert "$" not in message
 
 
 PUBLICATION_ODD_DOCUMENTS: dict[str, Any] = {
@@ -476,7 +477,8 @@ def test_publication_v2_adds_the_released_error_and_keeps_the_preview_warning() 
         ("released-status-active", "error"),
     ]
     for rule in ODCS_PUBLICATION_V2.rules:
-        assert "{" not in rule.message and "$" not in rule.message  # static text, never templated
+        assert "{" not in rule.message
+        assert "$" not in rule.message
         assert rule.fixtures.pass_, rule.key
         assert rule.fixtures.fail, rule.key
 
@@ -663,7 +665,8 @@ def test_glossary_rules_call_only_existing_dc_functions_and_read_only_this_refs_
         # contract, previous and changes are document-sized or change-sized bindings: the rules
         # judge the matched property against its own facts only.
         assert re.search(r"\b(contract|previous|changes)\b", rule.condition) is None, rule.key
-        assert "{{" not in rule.message and "$" not in rule.message, rule.key
+        assert "{{" not in rule.message, rule.key
+        assert "$" not in rule.message, rule.key
 
 
 async def glossary_outcomes(document: Any, **facts: Any) -> dict[str, str]:

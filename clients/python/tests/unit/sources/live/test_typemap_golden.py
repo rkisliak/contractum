@@ -377,8 +377,10 @@ def test_scale_zero_decimals_inside_nested_types_keep_the_integer_note() -> None
     mapped = typemap.mapping("databricks", "map<string,decimal(30,0)>")
     nested = typemap.mapping("databricks", "struct<a:decimal(30,0)>")
 
-    assert listed.integer_compatible and listed.note == "integer accepted as numeric(30,0)[]"
-    assert mapped.integer_compatible and "scale-0 decimal" in (mapped.note or "")
+    assert listed.integer_compatible
+    assert listed.note == "integer accepted as numeric(30,0)[]"
+    assert mapped.integer_compatible
+    assert "scale-0 decimal" in (mapped.note or "")
     assert nested.integer_compatible
 
 

@@ -295,7 +295,8 @@ async def test_local_off_refuses_login_before_the_password_and_counts_no_failure
             assert problem_type(resp) == DISABLED
         # an unknown user gets the same answer: no enumeration through the method check
         ghost = await w.client.post(LOGIN, json={"username": "nobody", "password": "x"})
-        assert ghost.status_code == 403 and problem_type(ghost) == DISABLED
+        assert ghost.status_code == 403
+        assert problem_type(ghost) == DISABLED
         assert w.sql(w.env.db_url, "SELECT * FROM login_throttle") == []
 
 

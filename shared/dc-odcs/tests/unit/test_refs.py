@@ -157,7 +157,8 @@ def test_exactly_max_refs_links_return(distinct: Literal["target", "raw"]) -> No
     document = {"relationships": [{"to": f"c{i}.yaml#/x"} for i in range(MAX_REFS)]}
     refs = extract_contract_refs(document, distinct=distinct)
     assert len(refs) == MAX_REFS == 1000
-    assert refs[0].value == "c0" and refs[-1].value == "c999"
+    assert refs[0].value == "c0"
+    assert refs[-1].value == "c999"
     small = {"relationships": [{"to": f"c{i}.yaml#/x"} for i in range(3)]}
     assert len(extract_contract_refs(small, max_refs=3, distinct=distinct)) == 3
 

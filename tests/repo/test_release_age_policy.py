@@ -21,7 +21,8 @@ def current_wait_minutes() -> tuple[int, int]:
     script = (UI / "scripts" / "check-pin-age.mjs").read_text(encoding="utf-8")
     minutes = re.search(r"^minimumReleaseAge:\s*(\d+)", yaml, re.MULTILINE)
     hours = re.search(r"^const MIN_AGE_HOURS = (\d+);", script, re.MULTILINE)
-    assert minutes is not None and hours is not None
+    assert minutes is not None
+    assert hours is not None
     return int(minutes.group(1)), int(hours.group(1)) * 60
 
 

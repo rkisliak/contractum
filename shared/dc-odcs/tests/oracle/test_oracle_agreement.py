@@ -87,7 +87,8 @@ def allowlist() -> list[dict[str, str]]:
     rows = load_yaml((HERE / "allowlist.yaml").read_text(encoding="utf-8"))
     assert isinstance(rows, list)
     for row in rows:
-        assert set(row) == {"path", "code", "reason"} and row["reason"].strip(), row
+        assert set(row) == {"path", "code", "reason"}, row
+        assert row["reason"].strip(), row
     return rows
 
 

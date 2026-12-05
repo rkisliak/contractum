@@ -137,7 +137,8 @@ def run_rule(rule: RuleDef, document: Any) -> WorkerRun:
 def test_a_catastrophic_regex_returns_within_budget_because_cel_uses_re2() -> None:
     run = run_rule(make_rule('this.s.matches("(x+x+)+y")'), {"s": "x" * 1000})
     assert not run.timed_out
-    assert run.result is not None and run.result["outcome"] == "fail"
+    assert run.result is not None
+    assert run.result["outcome"] == "fail"
     assert run.elapsed_s < RULE_TIMEOUT_S + 1
 
 
@@ -167,7 +168,8 @@ def test_a_quadratic_comprehension_is_budget_exceeded() -> None:
 def test_a_target_matching_100000_nodes_is_too_many_matches() -> None:
     run = run_rule(make_rule("true", target="$.items[*]"), {"items": list(range(100_000))})
     assert run.error_codes == {"too_many_matches"}
-    assert run.result is not None and run.result["matched"] <= 10_000
+    assert run.result is not None
+    assert run.result["matched"] <= 10_000
     assert run.elapsed_s < RULE_TIMEOUT_S + 1
 
 
@@ -181,7 +183,8 @@ def test_the_worker_survives_a_hostile_unit_and_answers_the_next_job() -> None:
         text=True,
     )
     try:
-        assert proc.stdin is not None and proc.stdout is not None
+        assert proc.stdin is not None
+        assert proc.stdout is not None
         proc.stdout.readline()
         for rule, document in (
             (make_rule("this.l.map(x, x).size() > 0"), {"l": list(range(10_000))}),
@@ -258,4 +261,5 @@ def test_an_always_true_rule_cannot_pass_the_check_with_or_without_a_fail_fixtur
     assert kit.codes(with_fail) == ["fixture_misbehaved"]
     without = kit.check(kit.content(kit.rule("true", failing=[])))
     assert kit.codes(without) == ["missing_fail_fixture"]
-    assert not with_fail.ok and not without.ok
+    assert not with_fail.ok
+    assert not without.ok

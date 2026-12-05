@@ -393,7 +393,8 @@ async def test_the_engineer_journey_with_its_audit_trail(
         assert _problem_type(refused) == "urn:dc:problem:contract-validation-failed"
         report = refused.json()["report"]
         blocking = [f for f in report["findings"] if f["rule_key"] == rule_key]
-        assert blocking and blocking[0]["blocking"] is True, report
+        assert blocking, report
+        assert blocking[0]["blocking"] is True, report
 
         fixed = await _save(
             gateway,
@@ -506,8 +507,10 @@ async def test_the_engineer_journey_with_its_audit_trail(
         assert len(reads) == 2, (actor, reads)
         assert sorted(e["detail"]["ref"] for e in reads) == ["1.0.0", "latest"], reads
         for read in reads:
-            assert read["action"] == "read" and read["service"] == "contracts", read
-            assert read["before"] is None and read["after"] is None, read
+            assert read["action"] == "read", read
+            assert read["service"] == "contracts", read
+            assert read["before"] is None, read
+            assert read["after"] is None, read
             assert read["detail"]["contract_id"] == contract_id, read
             assert read["occurred_at"] >= last_publish, read
     assert {e["actor"]["id"] for e in access} == {team_b_actor, sa_actor}, access
@@ -524,7 +527,8 @@ async def test_the_engineer_journey_with_its_audit_trail(
     refused_write = [e for e in denials if e["request_id"] == request_id]
     assert len(refused_write) == 1, refused_write
     row = refused_write[0]
-    assert row["aggregate_type"] == "authz" and row["action"] == "check.denied", row
+    assert row["aggregate_type"] == "authz", row
+    assert row["action"] == "check.denied", row
     assert row["actor"]["id"] == team_b_actor, row
     assert row["detail"]["outcome"] == "not_found", row
     assert row["detail"]["route"] == DRAFTS_ROUTE, row

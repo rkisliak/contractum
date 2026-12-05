@@ -366,7 +366,8 @@ async def test_an_unusable_baseline_fails_a_publish_run_closed_and_only_advises_
         assert save.json()["report"]["compatibility"]["status"] == "unavailable"
         assert native(save.json()) == []
         assert save.json()["report"]["summary"]["publishable"] is True
-        assert "unclosed" not in publish.text and "x" * 50 not in publish.text
+        assert "unclosed" not in publish.text
+        assert "x" * 50 not in publish.text
 
 
 async def test_a_malformed_baseline_envelope_is_a_422_without_echo(make_stack: Any) -> None:

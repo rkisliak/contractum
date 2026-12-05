@@ -89,9 +89,12 @@ def test_mailpit_evaluation_beats_a_stored_graph_setup_and_uses_the_env_server(
         _fetched(stored_graph(mail_key, "graph-secret")),
         PrivateKeyRing(key_dir),
     )
-    assert effective.source == "mailpit" and effective.provider == "smtp"
-    assert effective.connection is not None and effective.connection.host == "mailpit"
-    assert effective.graph_target is None and effective.secret is None
+    assert effective.source == "mailpit"
+    assert effective.provider == "smtp"
+    assert effective.connection is not None
+    assert effective.connection.host == "mailpit"
+    assert effective.graph_target is None
+    assert effective.secret is None
 
 
 def test_helm_management_beats_a_stored_smtp_setup_and_keeps_host_and_password_together(
@@ -103,7 +106,8 @@ def test_helm_management_beats_a_stored_smtp_setup_and_keeps_host_and_password_t
         PrivateKeyRing(key_dir),
     )
     connection = effective.connection
-    assert effective.source == "helm" and connection is not None
+    assert effective.source == "helm"
+    assert connection is not None
     assert (connection.host, connection.username, connection.password) == (
         "relay.helm.example.test",
         "helm-user",
@@ -126,8 +130,10 @@ def test_open_with_nothing_stored_is_the_default_and_carries_the_etag(key_dir: P
     effective = resolve_effective(
         _settings(), _fetched(NOTHING), PrivateKeyRing(key_dir), etag='"r9"'
     )
-    assert effective.source == "default" and effective.etag == '"r9"'
-    assert effective.connection is not None and effective.connection.host == "mailpit"
+    assert effective.source == "default"
+    assert effective.etag == '"r9"'
+    assert effective.connection is not None
+    assert effective.connection.host == "mailpit"
 
 
 def test_open_with_a_stored_smtp_setup_is_admin_with_the_opened_password(
@@ -140,7 +146,8 @@ def test_open_with_a_stored_smtp_setup_is_admin_with_the_opened_password(
         etag='"r1"',
     )
     connection = effective.connection
-    assert effective.source == "admin" and connection is not None
+    assert effective.source == "admin"
+    assert connection is not None
     assert (connection.host, connection.password) == (STORED_SMTP["host"], OLD)
     assert effective.etag == '"r1"'
     assert OLD not in repr(effective)
@@ -152,7 +159,8 @@ def test_open_with_a_stored_graph_setup_is_admin_graph_with_the_opened_secret(
     effective = resolve_effective(
         _settings(), _fetched(stored_graph(mail_key, "graph-secret")), PrivateKeyRing(key_dir)
     )
-    assert effective.source == "admin" and effective.provider == "graph"
+    assert effective.source == "admin"
+    assert effective.provider == "graph"
     assert effective.secret == "graph-secret"  # noqa: S105 - a test value
     assert effective.connection is None
     assert "graph-secret" not in repr(effective)
@@ -191,7 +199,8 @@ def test_an_envelope_naming_an_unknown_key_makes_the_ring_look_again_at_once(
     (tmp_path / "mail_secret_private.pem").write_bytes(pem(mail_key))
     now[0] = 1.0  # well inside the 30 s recheck window
     effective = resolve_effective(_settings(), _fetched(stored_smtp(mail_key, OLD)), ring)
-    assert effective.connection is not None and effective.connection.password == OLD
+    assert effective.connection is not None
+    assert effective.connection.password == OLD
 
 
 # --- the matrix through the route --------------------------------------------------------------
@@ -351,7 +360,8 @@ async def test_a_rejected_password_with_an_unchanged_setup_is_not_retried(
     FakeSmtp.refuse_passwords = frozenset({OLD})
     async with asgi_client(make_app(fake_issuer, identity.client(), key_dir)) as client:
         response = await client.post(SEND, json=BODY, headers=auth(fake_issuer))
-    assert response.status_code == 503 and response.json()["code"] == "credentials-rejected"
+    assert response.status_code == 503
+    assert response.json()["code"] == "credentials-rejected"
     assert [c[2] for c in smtp_calls if c[0] == "login"] == [OLD]
     assert len(identity.config_requests) == 2  # the one unconditional refetch, no retry
 
@@ -368,7 +378,8 @@ async def test_a_second_rejection_after_the_retry_is_the_answer_and_there_is_no_
     FakeSmtp.refuse_passwords = frozenset({OLD, NEW})
     async with asgi_client(make_app(fake_issuer, identity.client(), key_dir)) as client:
         response = await client.post(SEND, json=BODY, headers=auth(fake_issuer))
-    assert response.status_code == 503 and response.json()["code"] == "credentials-rejected"
+    assert response.status_code == 503
+    assert response.json()["code"] == "credentials-rejected"
     assert [c[2] for c in smtp_calls if c[0] == "login"] == [OLD, NEW]
     assert len(identity.config_requests) == 2
 
@@ -410,7 +421,8 @@ async def test_only_a_rejected_credential_triggers_the_refetch(
     FakeSmtp.login_hooks = [unreachable]
     async with asgi_client(make_app(fake_issuer, identity.client(), key_dir)) as client:
         response = await client.post(SEND, json=BODY, headers=auth(fake_issuer))
-    assert response.status_code == 503 and response.json()["code"] == "connection-failed"
+    assert response.status_code == 503
+    assert response.json()["code"] == "connection-failed"
     assert len(identity.config_requests) == 1
 
 
@@ -435,7 +447,8 @@ async def test_a_rejected_helm_password_never_asks_identity_and_is_not_retried(
     )
     async with asgi_client(app) as client:
         response = await client.post(SEND, json=BODY, headers=auth(fake_issuer))
-    assert response.status_code == 503 and response.json()["code"] == "credentials-rejected"
+    assert response.status_code == 503
+    assert response.json()["code"] == "credentials-rejected"
     assert identity.config_requests == []
     assert [c[2] for c in smtp_calls if c[0] == "login"] == [HELM_PASSWORD]
 

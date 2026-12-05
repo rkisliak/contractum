@@ -245,7 +245,8 @@ def test_a_password_with_a_closing_brace_is_masked_as_the_connection_string_hold
     cleaned = adapter.redactor.clean(f"login failed near {held.split('PWD=')[1]}")
 
     assert "}}tail" in held
-    assert CANARY not in cleaned and "tail" not in cleaned
+    assert CANARY not in cleaned
+    assert "tail" not in cleaned
 
 
 def test_entra_default_uses_the_default_credential_and_masks_its_variables(
@@ -338,7 +339,8 @@ def test_missing_driver_libraries_stop_with_the_install_hint(
 
     assert error.code == "driver-libraries"
     assert error.hint == ms.PREFLIGHT_HINT
-    assert error.__cause__ is None and error.__context__ is None
+    assert error.__cause__ is None
+    assert error.__context__ is None
     for command in (
         "apt-get install libltdl7 libkrb5-3 libgssapi-krb5-2",
         "dnf install libtool-ltdl krb5-libs",
@@ -647,7 +649,8 @@ def test_every_statement_uses_a_fresh_cursor_and_is_rolled_back(
     assert statements_of(spy)[-1] == "SELECT TOP 10001 [amount], [id] FROM [dbo].[orders]"
     assert loaded.table.column_names == ["amount", "id"]
     conn = spy.wrapped
-    assert len(conn.cursors) == 4 and all(cursor.closed for cursor in conn.cursors)
+    assert len(conn.cursors) == 4
+    assert all(cursor.closed for cursor in conn.cursors)
     assert conn.rollbacks == 4
     # Every statement, catalog lookups included, has the --timeout plus the grace as its query
     # timeout (the default 60 s here), not only the 600 s backstop.
@@ -875,7 +878,8 @@ def test_a_sample_that_ends_before_its_reader_opens_closes_the_cursor() -> None:
 
     adapter._end_sample(cursor)
 
-    assert cursor.closed and conn.rollbacks == 1
+    assert cursor.closed
+    assert conn.rollbacks == 1
 
 
 def test_the_real_azure_identity_module_loads() -> None:

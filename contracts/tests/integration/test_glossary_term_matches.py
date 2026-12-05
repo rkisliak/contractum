@@ -386,7 +386,8 @@ async def test_bindings_resolve_the_pinned_spec_without_an_existence_oracle(
         old = spec_of(body, deprecated, 1)
         assert (old["status"], old["state"], old["version"]) == ("resolved", "deprecated", "1.0")
         outside = spec_of(body, sibling, 1)
-        assert outside["status"] == "outside_chain" and outside["name"] == "Sibling Code"
+        assert outside["status"] == "outside_chain"
+        assert outside["name"] == "Sibling Code"
         assert all(outside[field] is None for field in NOT_AVAILABLE_FIELDS if field != "name")
         # A never-approved major, a proposal the reader may not read, a hidden term and an unknown
         # id answer exactly alike.

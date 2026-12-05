@@ -197,7 +197,8 @@ async def test_a_link_to_a_long_build_metadata_version_keeps_the_draft_publishab
 
         contract, draft, etag = await stack.create_contract(chain.team, doc(new_id(), urls=(url,)))
         fact = runs(stack, "save")[-1]["ref_facts"]["contracts"][url]
-        assert fact["state"] == "published" and fact["pinned_published"] is True
+        assert fact["state"] == "published"
+        assert fact["pinned_published"] is True
         assert fact["pinned_version"] == long_build
 
         response = await stack.publish(contract, draft, etag)

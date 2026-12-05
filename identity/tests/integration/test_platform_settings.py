@@ -35,7 +35,8 @@ def _load_registration_helpers() -> Any:
         return sys.modules[name]
     path = Path(__file__).with_name("test_entra_registrations.py")
     spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
@@ -312,7 +313,8 @@ async def test_the_public_view_shows_only_an_active_banner(open_world: OpenWorld
         active = await banner_after(
             now - timedelta(hours=1), now + timedelta(hours=1), '"platform-r0"'
         )
-        assert active is not None and active["text"] == "Heads up"
+        assert active is not None
+        assert active["text"] == "Heads up"
         assert active["severity"] == "info"
         expired = await banner_after(
             now - timedelta(hours=2), now - timedelta(hours=1), '"platform-r1"'
@@ -405,7 +407,8 @@ async def test_import_dry_run_diffs_and_apply_is_one_audited_event(open_world: O
         assert (await post_import(w, w.admin, file, dry_run=False, etag=etag)).status_code == 412
         fresh = await combined_etag(w)
         noop = await post_import(w, w.admin, file, dry_run=False, etag=fresh)
-        assert noop.status_code == 200 and noop.json()["changes"] == []
+        assert noop.status_code == 200
+        assert noop.json()["changes"] == []
         assert len(events(w)) == 1
 
 
@@ -614,7 +617,8 @@ async def test_about_lists_five_services_and_marks_an_unreachable_one(
         assert services["identity"]["version"] == "dev"  # no DC_VERSION outside an image
         assert services["mail"]["status"] == "unreachable"
         assert services["mail"]["version"] is None
-        assert seen and all(h == f"Bearer {w.admin}" for h in seen)  # the caller's own bearer
+        assert seen
+        assert all(h == f"Bearer {w.admin}" for h in seen)
 
 
 # --- notifications (quick 261120-0yd) ------------------------------------------------------------
@@ -871,7 +875,8 @@ async def test_notification_defaults_come_from_contracts_and_mail_about(
         assert section["defaults"]["sunset_lead_days"] == [5]
         assert section["defaults"]["sender"] == {"name": None, "address": "dc@corp.example.test"}
         assert section["defaults"]["email_templates"][SUBJECT_KEY] == {"subject": "S", "body": "B"}
-        assert seen and all(h == f"Bearer {w.admin}" for h in seen)
+        assert seen
+        assert all(h == f"Bearer {w.admin}" for h in seen)
 
 
 @respx.mock

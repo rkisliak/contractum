@@ -65,13 +65,15 @@ def test_a_rejected_login_is_distinct_from_the_transient_failures() -> None:
         classify(smtplib.SMTPResponseException(421, b"")),
     }
     assert rejected == "credentials-rejected"
-    assert rejected not in transient and transient == {"connection-failed", "server-busy"}
+    assert rejected not in transient
+    assert transient == {"connection-failed", "server-busy"}
 
 
 def test_a_delivery_failure_carries_only_a_closed_code() -> None:
     exc = SmtpUnavailable("tls-failed")
     assert isinstance(exc, DeliveryFailed)
-    assert exc.code == "tls-failed" and str(exc) == "tls-failed"
+    assert exc.code == "tls-failed"
+    assert str(exc) == "tls-failed"
     with pytest.raises(ValueError, match="not a mail failure code"):
         DeliveryFailed("accepted")
     with pytest.raises(ValueError, match="not a mail failure code"):
@@ -144,9 +146,11 @@ async def test_deliver_with_smtp_sends_from_the_resolved_sender(
     named = MailMessage(["a@example.test"], "s", "t", "Contractum", "dc@example.test")
     await deliver(effective, named, _transports(_SpyGraph()))
     ((used, wire, recipients),) = sent
-    assert used is connection and recipients == ["a@example.test"]
+    assert used is connection
+    assert recipients == ["a@example.test"]
     assert wire["From"] == "Contractum <dc@example.test>"
-    assert wire["To"] == "a@example.test" and wire["Subject"] == "s"
+    assert wire["To"] == "a@example.test"
+    assert wire["Subject"] == "s"
 
 
 def test_login_not_offered_is_a_refusal_not_a_missing_tls_upgrade(

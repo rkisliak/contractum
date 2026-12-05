@@ -52,7 +52,9 @@ def test_the_export_writes_the_catalog_and_prints_counts_and_the_path(
     assert [t["name"] for t in document["tables"]] == ["orders", "customers"]
     assert adapter.calls == ["connect", "limit 30", "catalog sales", "close"]
     text = path.read_text(encoding="utf-8")
-    assert "db.example" not in text and "shop" not in text and "reader" not in text
+    assert "db.example" not in text
+    assert "shop" not in text
+    assert "reader" not in text
 
 
 def test_an_existing_file_is_kept_without_force_and_nothing_is_read(
@@ -63,7 +65,8 @@ def test_an_existing_file_is_kept_without_force_and_nothing_is_read(
     outcome, adapter = export("-o", str(path))
 
     assert outcome.code == 2
-    assert "already exists" in outcome.stderr and "--force" in outcome.stderr
+    assert "already exists" in outcome.stderr
+    assert "--force" in outcome.stderr
     assert path.read_text(encoding="utf-8") == "keep me"
     assert adapter.calls == []
 

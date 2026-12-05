@@ -122,8 +122,10 @@ async def test_a_policy_manager_manages_rule_sets_at_their_folder_and_below_only
         validate = await w.outcome(w.pm_jwt, "contract:validate", w.team_a1)
     assert (below, at, mandate, mandate_at, validate) == ("allow",) * 5
     # Grants inherit downward only: a lower level never edits or mandates a higher level's rules.
-    assert parent != "allow" and sibling != "allow"
-    assert mandate_parent != "allow" and mandate_sibling != "allow"
+    assert parent != "allow"
+    assert sibling != "allow"
+    assert mandate_parent != "allow"
+    assert mandate_sibling != "allow"
 
 
 async def test_a_policy_manager_still_reads_no_contract_content(
@@ -146,7 +148,9 @@ async def test_a_team_editor_reads_published_rules_and_validates_but_cannot_auth
         validate = await w.outcome(w.editor_jwt, "contract:validate", w.team_a1)
         published = await w.outcome(w.editor_jwt, "ruleset:read-published", w.team_a1)
         drafts = await w.outcome(w.editor_jwt, "ruleset:read", w.team_a1)
-    assert create != "allow" and mandate != "allow" and drafts != "allow"
+    assert create != "allow"
+    assert mandate != "allow"
+    assert drafts != "allow"
     assert validate == "allow"
     assert published == "allow"
 

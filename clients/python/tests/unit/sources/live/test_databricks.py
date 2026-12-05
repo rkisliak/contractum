@@ -132,7 +132,8 @@ def test_a_client_id_alone_means_a_service_principal(monkeypatch: pytest.MonkeyP
     source.open()
 
     assert source.descriptor.auth == "m2m"
-    assert "credentials_provider" in seen[0] and "access_token" not in seen[0]
+    assert "credentials_provider" in seen[0]
+    assert "access_token" not in seen[0]
 
 
 @pytest.mark.parametrize(
@@ -268,7 +269,8 @@ def test_schema_only_sends_the_table_list_and_describe_as_json(
     assert _sent(conn) == [_TABLES_IN_SCHEMA, _DESCRIBE]
     assert loaded.table.num_rows == 0
     schema = loaded.schema
-    assert schema.field("id").type == pa.int64() and not schema.field("id").nullable
+    assert schema.field("id").type == pa.int64()
+    assert not schema.field("id").nullable
     assert schema.field("amount").type == pa.decimal128(12, 2)
     assert schema.field("created").type == pa.timestamp("us", tz="UTC")
     city = schema.field("address").type.field("city")
@@ -290,7 +292,8 @@ def test_a_failing_describe_falls_back_to_the_information_schema(
         (dbx.columns_text("main"), {"schema": "sales", "table": "orders"}),
     ]
     assert schema.names == ["id", "amount", "created", "tags", "address"]
-    assert not schema.field("id").nullable and schema.field("amount").nullable
+    assert not schema.field("id").nullable
+    assert schema.field("amount").nullable
     assert source.descriptor.columns_from == dbx.COLUMNS_FROM_INFORMATION_SCHEMA
 
 
@@ -461,7 +464,9 @@ def test_a_sample_is_one_statement_of_limit_plus_one(open_source: Callable[..., 
     assert (
         _sent(conn)[-1] == "SELECT `id`, `amount`, `created` FROM `main`.`sales`.`orders` LIMIT 3"
     )
-    assert result.rows_read == 2 and result.partial and result.stop_reason == "rows"
+    assert result.rows_read == 2
+    assert result.partial
+    assert result.stop_reason == "rows"
     assert result.table.column("amount").type == pa.decimal128(12, 2)
     assert result.table.column("created").type == pa.timestamp("us", tz="UTC")
 
@@ -491,7 +496,8 @@ def test_the_byte_cap_cuts_the_sample(
 
     result = source.read(ref, ["id", "amount"], SampleLimits(10, 10))
 
-    assert result.stop_reason == "bytes" and result.partial
+    assert result.stop_reason == "bytes"
+    assert result.partial
     assert 1 <= result.rows_read < 3
 
 
@@ -513,7 +519,8 @@ def test_a_slow_download_keeps_the_rows_read(open_source: Callable[..., Opened])
 
     result = source.read(ref, ["id"], SampleLimits(10, 1))
 
-    assert result.stop_reason == "timeout" and result.partial
+    assert result.stop_reason == "timeout"
+    assert result.partial
     assert 1 <= result.rows_read < 3
     assert conn.cursors[-1].cancelled.is_set()
 
@@ -596,7 +603,8 @@ def test_a_raw_urllib3_error_holding_the_token_leaks_nothing(
 
     assert raised.value.code == "connect"
     assert "MaxRetryError" in str(raised.value)
-    assert raised.value.__cause__ is None and raised.value.__context__ is None
+    assert raised.value.__cause__ is None
+    assert raised.value.__context__ is None
     assert_no_secret(_chain_text(raised.value), PAT_CANARY)
     assert_no_secret(caplog.text, PAT_CANARY)
 

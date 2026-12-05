@@ -363,7 +363,8 @@ def _group_by_version(rows: list[SubscriberRow]) -> list[ContractSubscriberVersi
 
     def by_precedence_descending(a: list[SubscriberRow], b: list[SubscriberRow]) -> int:
         parts_a, parts_b = parse_semver(a[0].semver), parse_semver(b[0].semver)
-        assert parts_a is not None and parts_b is not None  # noqa: S101 - stored rows are strict
+        assert parts_a is not None  # noqa: S101 - stored rows are strict
+        assert parts_b is not None  # noqa: S101 - stored rows are strict
         return compare_semver(parts_b, parts_a)
 
     ordered = sorted(grouped.values(), key=cmp_to_key(by_precedence_descending))

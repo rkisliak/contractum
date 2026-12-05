@@ -458,7 +458,8 @@ async def test_a_login_refresh_token_is_rotated_through_the_gateway(
     assert refreshed.status_code == 200, refreshed.text
     body = refreshed.json()
     assert body["access_token"]
-    assert body["refresh_token"] and body["refresh_token"] != first
+    assert body["refresh_token"]
+    assert body["refresh_token"] != first
 
 
 async def test_concurrency_thirty_parallel_auth_requests_are_limited_in_aggregate(
@@ -647,7 +648,8 @@ async def _assert_stable_address(
     """``/versions/1`` and ``/versions/1.0`` answer the approved version at its stable URL."""
     version = await gateway.get(f"/api/v1/glossary/terms/{term_id}/versions/1", headers=headers)
     assert version.status_code == 200, version.text
-    assert version.json()["major"] == 1 and version.json()["version"] == "1.0"
+    assert version.json()["major"] == 1
+    assert version.json()["version"] == "1.0"
     assert version.json()["stable_url"] == f"/api/v1/glossary/terms/{term_id}/versions/1"
     exact = await gateway.get(f"/api/v1/glossary/terms/{term_id}/versions/1.0", headers=headers)
     assert exact.json() == version.json()

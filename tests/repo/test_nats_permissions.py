@@ -51,7 +51,9 @@ def _users() -> dict[str, tuple[set[str], set[str]]]:
         name = re.match(r'\s*"([^"]+)"', block)
         publish = re.search(r"publish:\s*\{\s*allow:\s*\[([^\]]*)\]", block)
         subscribe = re.search(r"subscribe:\s*\{\s*allow:\s*\[([^\]]*)\]", block)
-        assert name and publish and subscribe, block
+        assert name, block
+        assert publish, block
+        assert subscribe, block
         users[name.group(1)] = (
             set(re.findall(r'"([^"]+)"', publish.group(1))),
             set(re.findall(r'"([^"]+)"', subscribe.group(1))),

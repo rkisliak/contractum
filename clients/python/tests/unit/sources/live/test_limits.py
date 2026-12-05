@@ -93,7 +93,8 @@ def test_the_watchdog_cancels_once_when_the_time_is_up() -> None:
 
     assert len(calls) == 1
     assert calls[0] != threading.current_thread().name
-    assert deadline.fired and deadline.expired
+    assert deadline.fired
+    assert deadline.expired
 
 
 def test_the_watchdog_never_cancels_after_the_block_ended() -> None:
@@ -120,7 +121,8 @@ def test_a_cancel_that_fails_is_recorded_not_raised_in_the_timer() -> None:
         assert fired.wait(2)
         time.sleep(0.02)
 
-    assert deadline.fired and deadline.cancel_failed
+    assert deadline.fired
+    assert deadline.cancel_failed
 
 
 def test_the_watchdog_stops_its_timer_when_the_block_raises() -> None:
@@ -166,8 +168,10 @@ def test_a_hung_cancel_lets_the_block_end_after_the_grace(monkeypatch: pytest.Mo
         ended = time.monotonic() - began
 
         assert ended < 0.2 + 1.0
-        assert deadline.fired and deadline.expired
-        assert deadline.cancel_stalled and not deadline.cancel_failed
+        assert deadline.fired
+        assert deadline.expired
+        assert deadline.cancel_stalled
+        assert not deadline.cancel_failed
         assert not deadline.wait_for_cancel(0)
     finally:
         release.set()
@@ -187,7 +191,8 @@ def test_the_block_end_waits_for_a_running_cancel_within_the_grace() -> None:
     with deadline.watchdog(cancel):
         assert started.wait(2)
 
-    assert deadline.cancel_failed and not deadline.cancel_stalled
+    assert deadline.cancel_failed
+    assert not deadline.cancel_stalled
     assert deadline.wait_for_cancel(0)
 
 
@@ -208,7 +213,8 @@ def test_a_timer_racing_the_block_end_never_starts_a_cancel_after_it() -> None:
         time.sleep(0.002)
 
         assert calls == ([False] if fired else [])
-        assert deadline.fired == fired and not deadline.cancel_stalled
+        assert deadline.fired == fired
+        assert not deadline.cancel_stalled
         late.extend(1 for called_after in calls if called_after)
     assert late == []
 
@@ -239,11 +245,14 @@ def test_a_block_that_ends_after_the_time_is_up_cancels_once_itself(
 
     with deadline.watchdog(lambda: calls.append(threading.current_thread().name)):
         time.sleep(0.02)
-        assert deadline.expired and not deadline.fired
+        assert deadline.expired
+        assert not deadline.fired
 
     assert len(calls) == 1
     assert calls[0] != threading.current_thread().name
-    assert deadline.fired and not deadline.cancel_stalled and not deadline.cancel_failed
+    assert deadline.fired
+    assert not deadline.cancel_stalled
+    assert not deadline.cancel_failed
     deadline._fire(lambda: calls.append("late timer"))
     assert len(calls) == 1
 
@@ -305,7 +314,8 @@ def test_a_hung_cancel_at_the_block_end_is_bounded_by_the_grace(
             began = time.monotonic()
 
         assert time.monotonic() - began < 0.2 + 1.0
-        assert deadline.fired and deadline.cancel_stalled
+        assert deadline.fired
+        assert deadline.cancel_stalled
     finally:
         release.set()
     assert deadline.wait_for_cancel(2)
@@ -321,4 +331,6 @@ def test_a_failing_cancel_at_the_block_end_is_recorded(monkeypatch: pytest.Monke
     with deadline.watchdog(cancel):
         time.sleep(0.02)
 
-    assert deadline.fired and deadline.cancel_failed and not deadline.cancel_stalled
+    assert deadline.fired
+    assert deadline.cancel_failed
+    assert not deadline.cancel_stalled

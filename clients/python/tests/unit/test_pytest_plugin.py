@@ -490,7 +490,8 @@ def test_a_source_that_closed_itself_is_replaced_by_a_new_connection(
 
     second = connections.get("postgresql://u@db.example/shop")
 
-    assert second is not first and not second.closed
+    assert second is not first
+    assert not second.closed
     assert connections.get("postgresql://u@db.example/shop") is second
     assert connections.close() == []
     assert second.closed

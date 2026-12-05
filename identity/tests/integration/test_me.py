@@ -231,7 +231,8 @@ async def test_a_full_pat_and_a_key_never_list_an_interactive_only_permission(
         pat = await w.capabilities(w.tokens["admin_pat"], w.team)
         key = await w.capabilities(w.tokens["sa_key"], w.project)
         jwt = await w.capabilities(w.admin, w.project)
-    assert pat.status_code == 200 and key.status_code == 200, (pat.text, key.text)
+    assert pat.status_code == 200, (pat.text, key.text)
+    assert key.status_code == 200, (pat.text, key.text)
     for body in (pat.json(), key.json()):
         assert not interactive & set(body["permissions"])
         assert "grant:manage" not in body["permissions"]
@@ -282,7 +283,8 @@ async def test_without_a_folder_the_capabilities_equal_the_global_permissions_of
         for name, token in w.tokens.items():
             me = await w.client.get(ME, headers=_bearer(token))
             caps = await w.capabilities(token)
-            assert me.status_code == 200 and caps.status_code == 200, (name, me.text, caps.text)
+            assert me.status_code == 200, (name, me.text, caps.text)
+            assert caps.status_code == 200, (name, me.text, caps.text)
             body = caps.json()
             assert body["folder_id"] is None, name
             assert body["permissions"] == me.json()["global_permissions"], name
@@ -330,9 +332,11 @@ async def test_me_trims_assignments_and_names_the_group_a_grant_came_through(
     assert nobody.json()["assignments"] == []
     assert key.json()["principal_type"] == "service_account"
     assert key.json()["principal_id"].startswith("sa:")
-    assert key.json()["via"] == "key" and key.json()["interactive"] is False
+    assert key.json()["via"] == "key"
+    assert key.json()["interactive"] is False
     assert key.json()["display_name"] == "me-bot"
-    assert ro.json()["via"] == "pat" and ro.json()["read_only"] is True
+    assert ro.json()["via"] == "pat"
+    assert ro.json()["read_only"] is True
     assert ro.json()["principal_id"].startswith("local:")
     assert ro.json()["principal_type"] == "user"
     assert ro.json()["interactive"] is False

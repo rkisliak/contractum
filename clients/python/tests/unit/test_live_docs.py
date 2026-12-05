@@ -170,7 +170,8 @@ def test_the_missing_extra_message_is_quoted_as_the_cli_prints_it(
     assert error in docs, error
     # Contractum is not on PyPI: the hint installs from the release wheel, never by bare name.
     assert f'uv tool install "contractum[{extra}] @ $WHEEL"' in hint, hint
-    assert "pip install 'contractum" not in hint and "not on PyPI" in hint, hint
+    assert "pip install 'contractum" not in hint, hint
+    assert "not on PyPI" in hint, hint
     # The hint differs only in the extra's name, so the page quotes the PostgreSQL one.
     assert hint.replace(f"[{extra}]", "[postgres]") in docs, hint
 
@@ -241,7 +242,8 @@ def test_the_sources_are_listed_in_the_same_order() -> None:
     assert headings == ["SQL Server, Azure SQL and Fabric", "Snowflake", "Databricks"]
     intro = text.split("\n## ", 1)[0]
     positions = [intro.find(name) for name in DATABASE_ORDER]
-    assert -1 not in positions and positions == sorted(positions), positions
+    assert -1 not in positions, positions
+    assert positions == sorted(positions), positions
 
 
 def test_the_page_claims_no_more_than_was_verified() -> None:

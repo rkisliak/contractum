@@ -28,7 +28,8 @@ SHA_PINNED = re.compile(r"^[\w.-]+/[\w.-]+(/[\w./-]+)?@[0-9a-f]{40}$")
 
 def _load() -> ModuleType:
     spec = importlib.util.spec_from_file_location("ci_changes", SCRIPT)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules["ci_changes"] = module
     spec.loader.exec_module(module)
@@ -258,7 +259,8 @@ def test_the_changes_job_diffs_the_full_history_without_a_third_party_action() -
     assert "needs" not in job
     assert job["outputs"] == {"docs_only": "${{ steps.classify.outputs.docs_only }}"}
     uses = [step["uses"] for step in job["steps"] if "uses" in step]
-    assert len(uses) == 1 and uses[0].startswith("actions/checkout@")
+    assert len(uses) == 1
+    assert uses[0].startswith("actions/checkout@")
     checkout = job["steps"][0]
     assert checkout["with"] == {"persist-credentials": False, "fetch-depth": 0}
     classify = next(step for step in job["steps"] if step.get("id") == "classify")

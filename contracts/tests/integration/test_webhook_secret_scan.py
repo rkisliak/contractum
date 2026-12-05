@@ -261,7 +261,8 @@ async def test_the_webhook_secret_never_leaks_after_it_was_shown_once(
         assert any("card_notice_delivery" in line for line in captured_logs.lines), (
             "no delivery log line was captured: the log scan would prove nothing"
         )
-        assert len(secret_rows) == 1 and secret_rows[0]["previous_enc"]
+        assert len(secret_rows) == 1
+        assert secret_rows[0]["previous_enc"]
         box = webhooks.SecretBox(SecretStr(KEY))
         assert box.open(secret_rows[0]["secret_enc"]) == flow.s2
         assert box.open(secret_rows[0]["previous_enc"]) == flow.s1

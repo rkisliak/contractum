@@ -72,9 +72,11 @@ def test_a_term_notice_lists_at_most_twenty_contracts_and_links_only_a_valid_ter
     extra = {"term_id": "../../admin", "old_major": 1, "new_major": 2, "contracts": contracts}
     notice = FakeNotice("glossary.term.breaking_approved", payload(**extra))
     _, text = render_email(notice, "orders consumers")
-    assert "urn:c19 Bcc: x: 1.0.0" in text and "urn:c20" not in text
+    assert "urn:c19 Bcc: x: 1.0.0" in text
+    assert "urn:c20" not in text
     assert "and more pinned contracts that bind this term" in text
-    assert "Term page" not in text and "../../admin" not in text
+    assert "Term page" not in text
+    assert "../../admin" not in text
     assert "\r" not in text
 
 

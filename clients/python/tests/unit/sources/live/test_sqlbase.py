@@ -373,7 +373,8 @@ def test_a_connect_failure_is_classified_by_the_adapter(
         source.resolve(["orders"])
 
     assert raised.value.code == code
-    assert raised.value.__cause__ is None and raised.value.__context__ is None
+    assert raised.value.__cause__ is None
+    assert raised.value.__context__ is None
 
 
 def test_a_server_side_cancel_names_the_statement_timeout(monkeypatch: pytest.MonkeyPatch) -> None:

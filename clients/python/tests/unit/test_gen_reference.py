@@ -25,7 +25,8 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "gen_reference.py"
 @pytest.fixture(scope="module")
 def gen() -> ModuleType:
     spec = importlib.util.spec_from_file_location("gen_reference_under_test", SCRIPT)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -125,7 +126,8 @@ def test_classes_list_their_methods_properties_and_fields(sdk_page: str) -> None
 
 def test_signatures_are_stable_text(sdk_page: str) -> None:
     # Defaults never show an object address, and long signatures wrap one parameter per line.
-    assert " at 0x" not in sdk_page and "<built-in" not in sdk_page
+    assert " at 0x" not in sdk_page
+    assert "<built-in" not in sdk_page
     assert "sleep: Callable[[float], None] = time.sleep," in sdk_page
     for line in sdk_page.splitlines():
         if line.lstrip().startswith("def "):
@@ -205,8 +207,10 @@ def test_sdk_page_header(gen: ModuleType) -> None:
     page = gen.render_sdk_api(["Client"])
     assert page.startswith("# SDK API reference\n")
     assert gen.GENERATED_NOTE in page
-    assert page.endswith("\n") and not page.endswith("\n\n")
-    assert "## Errors" not in page and "## Functions" not in page
+    assert page.endswith("\n")
+    assert not page.endswith("\n\n")
+    assert "## Errors" not in page
+    assert "## Functions" not in page
 
 
 def test_every_command_is_a_heading(gen: ModuleType) -> None:
@@ -232,7 +236,8 @@ def test_cli_page_tables_escape_pipes_once(gen: ModuleType) -> None:
     assert page.startswith("# CLI reference\n")
     assert gen.GENERATED_NOTE in page
     assert "\\\\|" not in page
-    assert page.endswith("\n") and not page.endswith("\n\n")
+    assert page.endswith("\n")
+    assert not page.endswith("\n\n")
 
 
 def test_render_pages_targets_both_reference_pages(gen: ModuleType) -> None:

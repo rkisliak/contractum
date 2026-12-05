@@ -786,8 +786,11 @@ async def test_lookup_sends_only_sendable_names_in_chunks_and_keeps_found_ones()
         out = await _authorizer(http).lookup_principals(PRINCIPAL, [*names, "", "z" * 255, "n0"])
     await http.aclose()
     assert route.call_count == 2
-    assert len(out) == 150 and "not-asked" not in out and "" not in out
-    assert out["n7"].type == "user" and out["n7"].id == f"local:{UUID(int=7)}"
+    assert len(out) == 150
+    assert "not-asked" not in out
+    assert "" not in out
+    assert out["n7"].type == "user"
+    assert out["n7"].id == f"local:{UUID(int=7)}"
     body = json.loads(route.calls[0].request.content)
     assert set(body) == {"names"}  # the principal never travels in the body
 
@@ -798,7 +801,8 @@ async def test_lookup_with_nothing_sendable_asks_nothing() -> None:
         route = router.post(LOOKUP).respond(json={"found": {}})
         out = await _authorizer(http).lookup_principals(PRINCIPAL, ["", "z" * 255])
     await http.aclose()
-    assert out == {} and route.call_count == 0
+    assert out == {}
+    assert route.call_count == 0
 
 
 @pytest.mark.parametrize(
@@ -880,7 +884,8 @@ async def test_known_with_no_refs_asks_nothing() -> None:
         route = router.post(KNOWN).respond(json={"known": []})
         out = await _authorizer(http).known_principals(PRINCIPAL, [])
     await http.aclose()
-    assert out == frozenset() and route.call_count == 0
+    assert out == frozenset()
+    assert route.call_count == 0
 
 
 @pytest.mark.parametrize(

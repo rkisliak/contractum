@@ -114,7 +114,8 @@ async def test_fix_merge_and_dismiss_are_audited_and_dismissal_persists(
         email, total = ids["customer email"], ids["order total"]
 
         detail = await stack.client.get(f"{CANDIDATES}/{email}", headers=bearer(steward))
-        assert detail.json()["can_act"] is True and detail.json()["meaning"] is None
+        assert detail.json()["can_act"] is True
+        assert detail.json()["meaning"] is None
 
         fixed = await stack.client.patch(
             f"{CANDIDATES}/{email}",
@@ -130,9 +131,8 @@ async def test_fix_merge_and_dismiss_are_audited_and_dismissal_persists(
         [updated] = events(stack, sql, email)
         assert updated["action"] == "glossary_candidate.updated"
         assert updated["after"]["fields"] == ["name", "definition", "logical_type"]
-        assert SECRET_TEXT not in json.dumps(updated) and "Customer Email" not in json.dumps(
-            updated
-        )
+        assert SECRET_TEXT not in json.dumps(updated)
+        assert "Customer Email" not in json.dumps(updated)
         too_long = await stack.client.patch(
             f"{CANDIDATES}/{email}", json={"definition": "x" * 2001}, headers=bearer(steward)
         )
@@ -192,7 +192,8 @@ async def test_fix_merge_and_dismiss_are_audited_and_dismissal_persists(
             "SELECT dismiss_reason, decided_at FROM glossary_candidate WHERE id = %s",
             email,
         )
-        assert row["dismiss_reason"].endswith(SECRET_TEXT) and row["decided_at"] is not None
+        assert row["dismiss_reason"].endswith(SECRET_TEXT)
+        assert row["decided_at"] is not None
 
         third = await stack.team_in_org(chain.org, "third")
         await published(stack, third, document("urn:c:c", "leads", [("customer_email", "string")]))

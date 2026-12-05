@@ -160,7 +160,8 @@ async def test_a_published_version_is_dry_run_and_a_passing_document_passes(
         assert body["version"] == 1
         assert body["totals"] == {"would_fail": 1, "would_error": 0, "pass": 1}
         passing, failing = body["items"]
-        assert passing["would_block"] is False and passing["failing_rules"] == []
+        assert passing["would_block"] is False
+        assert passing["failing_rules"] == []
         assert failing["failing_rules"][0]["version_no"] == 1
 
         missing = await stack.client.post(

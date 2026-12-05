@@ -25,7 +25,7 @@ import {
   UserCheck,
   Zap,
 } from "lucide-react";
-import { createElement, type ReactElement } from "react";
+import { createElement, type ComponentProps, type ReactElement } from "react";
 import { Badge, type BadgeIntent } from "./index";
 
 export type StatusBadgeSpec = {
@@ -104,9 +104,10 @@ export function StatusBadge({
   status: StatusBadgeKey;
 }): ReactElement {
   const spec: StatusBadgeSpec = statusBadges[status];
-  return createElement(Badge, {
-    intent: spec.intent,
-    icon: spec.icon,
-    children: spec.label,
-  });
+  return createElement(
+    Badge,
+    // The label is the children argument below, which the props type cannot see.
+    { intent: spec.intent, icon: spec.icon } as ComponentProps<typeof Badge>,
+    spec.label,
+  );
 }

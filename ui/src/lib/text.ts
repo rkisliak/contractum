@@ -39,7 +39,8 @@ function isAsciiDigit(code: number): boolean {
 /** The index after the ASCII digit run that starts at `from` (`from` when there is none). */
 function digitRunEnd(text: string, from: number): number {
   let end = from;
-  while (end < text.length && isAsciiDigit(text.charCodeAt(end))) end += 1;
+  while (end < text.length && isAsciiDigit(Number(text.codePointAt(end))))
+    end += 1;
   return end;
 }
 

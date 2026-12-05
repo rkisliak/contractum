@@ -16,7 +16,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import type { Problem } from "@/api/problem";
 import type { ContractCreated, Folder } from "@/api/types";
 import { Alert } from "@/components/Alert";
@@ -227,7 +227,7 @@ function TemplateFields({
   });
   if (templates.error)
     return <ProblemAlert problem={problemOf(templates.error)} />;
-  if (templates.data && templates.data.length === 0)
+  if (templates.data?.length === 0)
     return (
       <Alert intent="info">
         No published templates are available at this folder.
@@ -357,6 +357,380 @@ function Section({ children }: Readonly<{ children: ReactNode }>) {
   return <div className={styles.stackTight}>{children}</div>;
 }
 
+type Api = ReturnType<typeof useApi>;
+
+type FolderPath = { folder_id: string };
+
+function created(data: ContractCreated | undefined): ContractCreated {
+  if (!data) throw new Error("no body");
+  return data;
+}
+
+async function createFromStarter(
+  api: Api,
+  path: FolderPath,
+  odcsId: string,
+  name: string,
+): Promise<ContractCreated> {
+  const { data } = await api.POST(
+    "/api/v1/contracts/folders/{folder_id}/contracts/starter",
+    { params: { path }, body: { odcs_id: odcsId, name, notation: "odcs" } },
+  );
+  return created(data);
+}
+
+async function createFromTemplate(
+  api: Api,
+  path: FolderPath,
+  {
+    templateId,
+    templateVersion,
+    odcsId,
+    name,
+  }: {
+    templateId: string;
+    templateVersion: string;
+    odcsId: string;
+    name: string;
+  },
+): Promise<ContractCreated> {
+  const { data } = await api.POST(
+    "/api/v1/contracts/folders/{folder_id}/contracts/from-template",
+    {
+      params: { path },
+      body: {
+        template_id: templateId,
+        odcs_id: odcsId,
+        // The template's own name stays unless the author typed one.
+        ...(name ? { overrides: { name } } : {}),
+        ...(templateVersion
+          ? { template_version: Number(templateVersion) }
+          : {}),
+      },
+    },
+  );
+  return created(data);
+}
+
+async function createFromVersion(
+  api: Api,
+  path: FolderPath,
+  {
+    sourceId,
+    sourceRef,
+    odcsId,
+  }: { sourceId: string; sourceRef: string; odcsId: string },
+): Promise<ContractCreated> {
+  const [kind, ref] = [sourceRef.slice(0, 1), sourceRef.slice(2)];
+  const { data } = await api.POST(
+    "/api/v1/contracts/folders/{folder_id}/contracts/from-version",
+    {
+      params: { path },
+      body: {
+        source_contract_id: sourceId,
+        odcs_id: odcsId,
+        ...(kind === "d" ? { source_draft_id: ref } : { source_version: ref }),
+      },
+    },
+  );
+  return created(data);
+}
+
+/** The blank and uploaded sources: the document is posted raw. */
+async function createFromText(
+  api: Api,
+  path: FolderPath,
+  text: string,
+  mediaType: string,
+): Promise<ContractCreated> {
+  const { data } = await api.POST(
+    "/api/v1/contracts/folders/{folder_id}/contracts",
+    {
+      params: { path },
+      body: text,
+      bodySerializer: (body: string) => body,
+      headers: { "Content-Type": mediaType },
+    },
+  );
+  return created(data);
+}
+
+/** Sources that name the new contract in the form (the others carry it in their document). */
+function hasIdentityFields(source: Source): boolean {
+  return source === "starter" || source === "template" || source === "version";
+}
+
+function identityError(
+  source: Source,
+  name: string,
+  nameError: string | undefined,
+  odcsId: string,
+): string | null {
+  if (source === "starter" && name.trim() === "") return "Enter a name.";
+  // The rule's message is already under the field; the form-level line only points at it.
+  if (nameError !== undefined)
+    return "Fix the name before creating the contract.";
+  if (hasIdentityFields(source) && odcsId.trim() === "")
+    return "Enter an ODCS id.";
+  return null;
+}
+
+function sourceError(
+  source: Source,
+  {
+    templateId,
+    sourceId,
+    sourceRef,
+    uploaded,
+  }: {
+    templateId: string;
+    sourceId: string;
+    sourceRef: string;
+    uploaded: boolean;
+  },
+): string | null {
+  if (source === "template" && templateId === "") return "Choose a template.";
+  if (source === "version" && (sourceId === "" || sourceRef === ""))
+    return "Choose a source contract and a version or draft.";
+  if (source === "upload" && !uploaded) return "Choose a file to upload.";
+  return null;
+}
+
+type Upload = { name: string; text: string; mediaType: string };
+
+function IdentityFields({
+  source,
+  name,
+  nameError,
+  onNameChange,
+  odcsId,
+  onOdcsIdChange,
+}: Readonly<{
+  source: Source;
+  name: string;
+  nameError: string | undefined;
+  onNameChange: (value: string) => void;
+  odcsId: string;
+  onOdcsIdChange: (value: string) => void;
+}>) {
+  return (
+    <div className={styles.formRow}>
+      {source === "starter" || source === "template" ? (
+        <TextField
+          id="new-name"
+          autoComplete="off"
+          label="Name"
+          helper={
+            source === "template"
+              ? "Optional: replaces the template's name."
+              : undefined
+          }
+          maxLength={200}
+          value={name}
+          error={nameError}
+          onChange={(event) => {
+            onNameChange(event.target.value);
+          }}
+        />
+      ) : null}
+      <TextField
+        id="new-odcs-id"
+        autoComplete="off"
+        label="ODCS id"
+        helper="Unique within the organization (or among the contracts at Root), for example urn:acme:payments:orders."
+        maxLength={ODCS_ID_MAX_LENGTH}
+        value={odcsId}
+        onChange={(event) => {
+          onOdcsIdChange(event.target.value);
+        }}
+      />
+    </div>
+  );
+}
+
+function BlankFields({
+  format,
+  onFormatChange,
+  text,
+  onTextChange,
+}: Readonly<{
+  format: DocFormat;
+  onFormatChange: (next: DocFormat) => void;
+  text: string;
+  onTextChange: (next: string) => void;
+}>) {
+  return (
+    <Section>
+      <SelectField
+        id="new-format"
+        label="Format"
+        options={[
+          { value: "yaml", label: "YAML" },
+          { value: "json", label: "JSON" },
+        ]}
+        value={format}
+        onChange={(event) => {
+          onFormatChange(event.target.value === "json" ? "json" : "yaml");
+        }}
+      />
+      <CodeEditor
+        value={text}
+        onChange={onTextChange}
+        language={format}
+        label="Contract document"
+        fit="tall"
+      />
+    </Section>
+  );
+}
+
+/** The template pickers, which need the folder first. */
+function TemplateSource(
+  props: Readonly<ComponentProps<typeof TemplateFields>>,
+) {
+  if (!props.folderId)
+    return (
+      <p className={styles.muted}>Choose a folder to see its templates.</p>
+    );
+  return <TemplateFields {...props} />;
+}
+
+function UploadFields({
+  upload,
+  error,
+  onUpload,
+  onError,
+}: Readonly<{
+  upload: Upload | null;
+  error: string | null;
+  onUpload: (upload: Upload | null) => void;
+  onError: (error: string | null) => void;
+}>) {
+  return (
+    <Section>
+      <label htmlFor="new-upload" className={styles.sourceTitle}>
+        Contract file
+      </label>
+      <input
+        id="new-upload"
+        type="file"
+        accept=".yaml,.yml,.json,application/json,application/yaml"
+        className={styles.fileInput}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          onUpload(null);
+          onError(null);
+          if (!file) return;
+          if (file.size > MAX_UPLOAD_BYTES) {
+            onError(
+              "The file is larger than 2 MiB. Upload a smaller document.",
+            );
+            return;
+          }
+          const json = file.name.toLowerCase().endsWith(".json");
+          void file.text().then((text) => {
+            onUpload({
+              name: file.name,
+              text,
+              mediaType: json ? "application/json" : "application/yaml",
+            });
+          });
+        }}
+      />
+      {error ? <Alert intent="danger">{error}</Alert> : null}
+      {upload ? (
+        <CodeEditor
+          value={upload.text}
+          language={upload.mediaType.includes("json") ? "json" : "yaml"}
+          readOnly
+          label={`Preview of ${upload.name}`}
+          fit="tall"
+        />
+      ) : null}
+    </Section>
+  );
+}
+
+/** Sends the create request of the chosen source. */
+function createContract(
+  api: Api,
+  path: FolderPath,
+  form: {
+    source: Source;
+    name: string;
+    odcsId: string;
+    templateId: string;
+    templateVersion: string;
+    sourceId: string;
+    sourceRef: string;
+    upload: Upload | null;
+    blank: string;
+    format: DocFormat;
+  },
+): Promise<ContractCreated> {
+  const { source, upload } = form;
+  if (source === "starter")
+    return createFromStarter(api, path, form.odcsId, form.name);
+  if (source === "template") return createFromTemplate(api, path, form);
+  if (source === "version") return createFromVersion(api, path, form);
+  if (source === "upload")
+    return createFromText(
+      api,
+      path,
+      upload?.text ?? "",
+      upload?.mediaType ?? "application/yaml",
+    );
+  return createFromText(
+    api,
+    path,
+    form.blank,
+    form.format === "json" ? "application/json" : "application/yaml",
+  );
+}
+
+/** The folders a contract can go in: Root first, then by path. */
+function folderChoices(folders: Folder[]): Folder[] {
+  return folders
+    .filter((candidate) => !candidate.archived)
+    .sort(
+      (a, b) =>
+        Number(b.kind === "root") - Number(a.kind === "root") ||
+        a.path.localeCompare(b.path),
+    );
+}
+
+function cannotCreateReason(
+  folder: Folder | undefined,
+  capabilities: ReturnType<typeof useCapabilities>,
+): string | undefined {
+  if (folder === undefined || capabilities.data === undefined) return undefined;
+  return capabilities.can("contract:create") ? undefined : CANNOT_CREATE;
+}
+
+function sourceNameError(source: Source, name: string): string | undefined {
+  return source === "starter" || source === "template"
+    ? nameRuleError(name)
+    : undefined;
+}
+
+function defaultApiVersion(
+  settings: ReturnType<typeof usePublicSettings>["data"],
+): string {
+  return settings?.default_odcs_api_version ?? FALLBACK_API_VERSION;
+}
+
+function FormFeedback({
+  invalid,
+  problem,
+}: Readonly<{ invalid: string | null; problem: Problem | null }>) {
+  return (
+    <>
+      {invalid ? <Alert intent="danger">{invalid}</Alert> : null}
+      {problem ? <ProblemAlert problem={problem} context="action" /> : null}
+    </>
+  );
+}
+
 export function NewContractPage({
   search,
 }: Readonly<{ search: NewContractSearch }>) {
@@ -367,25 +741,14 @@ export function NewContractPage({
   const folders = useFolderList(false).data?.folders ?? [];
   // The platform's default ODCS version for a blank document (falls back to v3.2.0 on a failure).
   const publicSettings = usePublicSettings();
-  const candidates = folders
-    .filter((candidate) => !candidate.archived)
-    .sort(
-      (a, b) =>
-        Number(b.kind === "root") - Number(a.kind === "root") ||
-        a.path.localeCompare(b.path),
-    );
+  const candidates = folderChoices(folders);
   const [folderId, setFolderId] = useState(search.folder ?? "");
   const folder = candidates.find((candidate) => candidate.id === folderId);
   // Only a hint (D-UI-08-21): the API still decides, this avoids a pointless 403.
   const capabilities = useCapabilities(folder?.id, {
     enabled: folder !== undefined,
   });
-  const cannotCreate =
-    folder !== undefined &&
-    capabilities.data !== undefined &&
-    !capabilities.can("contract:create")
-      ? CANNOT_CREATE
-      : undefined;
+  const cannotCreate = cannotCreateReason(folder, capabilities);
   const [source, setSource] = useState<Source>(
     search.template ? "template" : "starter",
   );
@@ -398,117 +761,35 @@ export function NewContractPage({
   const [templateVersion, setTemplateVersion] = useState("");
   const [sourceId, setSourceId] = useState("");
   const [sourceRef, setSourceRef] = useState("");
-  const [upload, setUpload] = useState<{
-    name: string;
-    text: string;
-    mediaType: string;
-  } | null>(null);
+  const [upload, setUpload] = useState<Upload | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   const [invalid, setInvalid] = useState<string | null>(null);
 
   const effectiveOdcs = odcsTouched ? odcsId : suggestOdcsId(folder, name);
-  const nameError =
-    source === "starter" || source === "template"
-      ? nameRuleError(name)
-      : undefined;
+  const nameError = sourceNameError(source, name);
   const blank =
     blankText ??
     blankSkeleton(
       format,
       effectiveOdcs,
       name || "New contract",
-      publicSettings.data?.default_odcs_api_version ?? FALLBACK_API_VERSION,
+      defaultApiVersion(publicSettings.data),
     );
-
-  async function create(): Promise<ContractCreated> {
-    const path = { folder_id: folderId };
-    if (source === "starter") {
-      const { data } = await api.POST(
-        "/api/v1/contracts/folders/{folder_id}/contracts/starter",
-        {
-          params: { path },
-          body: { odcs_id: effectiveOdcs, name: name.trim(), notation: "odcs" },
-        },
-      );
-      if (!data) throw new Error("no body");
-      return data;
-    }
-    if (source === "template") {
-      const { data } = await api.POST(
-        "/api/v1/contracts/folders/{folder_id}/contracts/from-template",
-        {
-          params: { path },
-          body: {
-            template_id: templateId,
-            odcs_id: effectiveOdcs,
-            // The template's own name stays unless the author typed one.
-            ...(name.trim() ? { overrides: { name: name.trim() } } : {}),
-            ...(templateVersion
-              ? { template_version: Number(templateVersion) }
-              : {}),
-          },
-        },
-      );
-      if (!data) throw new Error("no body");
-      return data;
-    }
-    if (source === "version") {
-      const [kind, ref] = [sourceRef.slice(0, 1), sourceRef.slice(2)];
-      const { data } = await api.POST(
-        "/api/v1/contracts/folders/{folder_id}/contracts/from-version",
-        {
-          params: { path },
-          body: {
-            source_contract_id: sourceId,
-            odcs_id: effectiveOdcs,
-            ...(kind === "d"
-              ? { source_draft_id: ref }
-              : { source_version: ref }),
-          },
-        },
-      );
-      if (!data) throw new Error("no body");
-      return data;
-    }
-    const text = source === "upload" ? (upload?.text ?? "") : blank;
-    const mediaType =
-      source === "upload"
-        ? (upload?.mediaType ?? "application/yaml")
-        : format === "json"
-          ? "application/json"
-          : "application/yaml";
-    const { data } = await api.POST(
-      "/api/v1/contracts/folders/{folder_id}/contracts",
-      {
-        params: { path },
-        body: text,
-        bodySerializer: (body: string) => body,
-        headers: { "Content-Type": mediaType },
-      },
-    );
-    if (!data) throw new Error("no body");
-    return data;
-  }
 
   function validateForm(): string | null {
     if (!folder) return "Choose a folder.";
-    if (cannotCreate) return cannotCreate;
-    if (source === "starter" && name.trim() === "") return "Enter a name.";
-    // The rule's message is already under the field; the form-level line only points at it.
-    if (nameError !== undefined)
-      return "Fix the name before creating the contract.";
-    if (
-      (source === "starter" || source === "template" || source === "version") &&
-      effectiveOdcs.trim() === ""
-    )
-      return "Enter an ODCS id.";
-    if (source === "template" && templateId === "") return "Choose a template.";
-    if (source === "version" && (sourceId === "" || sourceRef === ""))
-      return "Choose a source contract and a version or draft.";
-    if (source === "upload" && !upload) return "Choose a file to upload.";
-    return null;
+    return (
+      cannotCreate ??
+      identityError(source, name, nameError, effectiveOdcs) ??
+      sourceError(source, {
+        templateId,
+        sourceId,
+        sourceRef,
+        uploaded: upload !== null,
+      })
+    );
   }
 
   async function submit() {
@@ -518,7 +799,22 @@ export function NewContractPage({
     setBusy(true);
     setProblem(null);
     try {
-      const created = await create();
+      const created = await createContract(
+        api,
+        { folder_id: folderId },
+        {
+          source,
+          name: name.trim(),
+          odcsId: effectiveOdcs,
+          templateId,
+          templateVersion,
+          sourceId,
+          sourceRef,
+          upload,
+          blank,
+          format,
+        },
+      );
       await queryClient.invalidateQueries({ queryKey: contractKeys.lists });
       await navigate({
         to: "/contracts/$contractId/drafts/$draftId",
@@ -530,9 +826,6 @@ export function NewContractPage({
       setBusy(false);
     }
   }
-
-  const needsIdentity =
-    source === "starter" || source === "template" || source === "version";
 
   return (
     <>
@@ -570,77 +863,38 @@ export function NewContractPage({
             }}
           />
           <SourcePicker value={source} onChange={setSource} />
-          {needsIdentity ? (
-            <div className={styles.formRow}>
-              {source === "starter" || source === "template" ? (
-                <TextField
-                  id="new-name"
-                  autoComplete="off"
-                  label="Name"
-                  helper={
-                    source === "template"
-                      ? "Optional: replaces the template's name."
-                      : undefined
-                  }
-                  maxLength={200}
-                  value={name}
-                  error={nameError}
-                  onChange={(event) => {
-                    setName(event.target.value);
-                  }}
-                />
-              ) : null}
-              <TextField
-                id="new-odcs-id"
-                autoComplete="off"
-                label="ODCS id"
-                helper="Unique within the organization (or among the contracts at Root), for example urn:acme:payments:orders."
-                maxLength={ODCS_ID_MAX_LENGTH}
-                value={effectiveOdcs}
-                onChange={(event) => {
-                  setOdcsTouched(true);
-                  setOdcsId(event.target.value);
-                }}
-              />
-            </div>
+          {hasIdentityFields(source) ? (
+            <IdentityFields
+              source={source}
+              name={name}
+              nameError={nameError}
+              onNameChange={setName}
+              odcsId={effectiveOdcs}
+              onOdcsIdChange={(value) => {
+                setOdcsTouched(true);
+                setOdcsId(value);
+              }}
+            />
           ) : null}
           {source === "blank" ? (
-            <Section>
-              <SelectField
-                id="new-format"
-                label="Format"
-                options={[
-                  { value: "yaml", label: "YAML" },
-                  { value: "json", label: "JSON" },
-                ]}
-                value={format}
-                onChange={(event) => {
-                  setFormat(event.target.value === "json" ? "json" : "yaml");
-                  setBlankText(null);
-                }}
-              />
-              <CodeEditor
-                value={blank}
-                onChange={setBlankText}
-                language={format}
-                label="Contract document"
-                fit="tall"
-              />
-            </Section>
+            <BlankFields
+              format={format}
+              onFormatChange={(next) => {
+                setFormat(next);
+                setBlankText(null);
+              }}
+              text={blank}
+              onTextChange={setBlankText}
+            />
           ) : null}
-          {source === "template" && folderId ? (
-            <TemplateFields
+          {source === "template" ? (
+            <TemplateSource
               folderId={folderId}
               templateId={templateId}
               setTemplateId={setTemplateId}
               templateVersion={templateVersion}
               setTemplateVersion={setTemplateVersion}
             />
-          ) : null}
-          {source === "template" && !folderId ? (
-            <p className={styles.muted}>
-              Choose a folder to see its templates.
-            </p>
           ) : null}
           {source === "version" ? (
             <VersionFields
@@ -651,52 +905,14 @@ export function NewContractPage({
             />
           ) : null}
           {source === "upload" ? (
-            <Section>
-              <label htmlFor="new-upload" className={styles.sourceTitle}>
-                Contract file
-              </label>
-              <input
-                id="new-upload"
-                type="file"
-                accept=".yaml,.yml,.json,application/json,application/yaml"
-                className={styles.fileInput}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  setUpload(null);
-                  setUploadError(null);
-                  if (!file) return;
-                  if (file.size > MAX_UPLOAD_BYTES) {
-                    setUploadError(
-                      "The file is larger than 2 MiB. Upload a smaller document.",
-                    );
-                    return;
-                  }
-                  const json = file.name.toLowerCase().endsWith(".json");
-                  void file.text().then((text) => {
-                    setUpload({
-                      name: file.name,
-                      text,
-                      mediaType: json ? "application/json" : "application/yaml",
-                    });
-                  });
-                }}
-              />
-              {uploadError ? (
-                <Alert intent="danger">{uploadError}</Alert>
-              ) : null}
-              {upload ? (
-                <CodeEditor
-                  value={upload.text}
-                  language={upload.mediaType.includes("json") ? "json" : "yaml"}
-                  readOnly
-                  label={`Preview of ${upload.name}`}
-                  fit="tall"
-                />
-              ) : null}
-            </Section>
+            <UploadFields
+              upload={upload}
+              error={uploadError}
+              onUpload={setUpload}
+              onError={setUploadError}
+            />
           ) : null}
-          {invalid ? <Alert intent="danger">{invalid}</Alert> : null}
-          {problem ? <ProblemAlert problem={problem} context="action" /> : null}
+          <FormFeedback invalid={invalid} problem={problem} />
           <div className={styles.toolbar}>
             <Button
               type="submit"

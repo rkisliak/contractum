@@ -22,7 +22,7 @@ export function parsePointer(pointer: string): string[] | null {
   return pointer
     .slice(1)
     .split("/")
-    .map((segment) => segment.replace(/~1/g, "/").replace(/~0/g, "~"));
+    .map((segment) => segment.replaceAll("~1", "/").replaceAll("~0", "~"));
 }
 
 export function languageOf(
@@ -75,6 +75,36 @@ function toRange(
   };
 }
 
+type YamlStep = { node: unknown; range: [number, number] };
+
+/** The child `segment` names under `node` with its source range, or null when there is none. */
+function yamlStep(node: unknown, segment: string): YamlStep | null {
+  if (isMap(node)) {
+    const pair = node.items.find(
+      (item) =>
+        (isScalar(item.key) ? String(item.key.value) : String(item.key)) ===
+        segment,
+    );
+    if (!pair) return null;
+    const keyRange = isScalar(pair.key) ? pair.key.range : undefined;
+    // An explicit key with no value (`? key`) has a null value: fall back to the key's range.
+    const valueRange = (
+      pair.value as { range?: [number, number, number] } | null
+    )?.range;
+    const start = keyRange?.[0] ?? valueRange?.[0];
+    const end = valueRange?.[1] ?? keyRange?.[1];
+    if (start === undefined || end === undefined) return null;
+    return { node: pair.value, range: [start, end] };
+  }
+  if (!isSeq(node)) return null;
+  const index = Number(segment);
+  const item: unknown = Number.isInteger(index) ? node.items[index] : undefined;
+  const itemRange = (item as { range?: [number, number, number] } | null)
+    ?.range;
+  if (!itemRange) return null;
+  return { node: item, range: [itemRange[0], itemRange[1]] };
+}
+
 function locateYaml(text: string, segments: string[]): TextRange | null {
   const doc = parseDocument(text, { uniqueKeys: false });
   if (doc.errors.length > 0) return null;
@@ -85,46 +115,13 @@ function locateYaml(text: string, segments: string[]): TextRange | null {
   if (rootRange) range = [rootRange[0], rootRange[1]];
   let atParent = false;
   for (const segment of segments) {
-    if (isMap(node)) {
-      const pair = node.items.find(
-        (item) =>
-          (isScalar(item.key) ? String(item.key.value) : String(item.key)) ===
-          segment,
-      );
-      if (!pair) {
-        atParent = true;
-        break;
-      }
-      const keyRange = isScalar(pair.key) ? pair.key.range : undefined;
-      // An explicit key with no value (`? key`) has a null value: fall back to the key's range.
-      const valueRange = (
-        pair.value as { range?: [number, number, number] } | null
-      )?.range;
-      const start = keyRange?.[0] ?? valueRange?.[0];
-      const end = valueRange?.[1] ?? keyRange?.[1];
-      if (start === undefined || end === undefined) {
-        atParent = true;
-        break;
-      }
-      range = [start, end];
-      node = pair.value;
-    } else if (isSeq(node)) {
-      const index = Number(segment);
-      const item: unknown = Number.isInteger(index)
-        ? node.items[index]
-        : undefined;
-      const itemRange = (item as { range?: [number, number, number] } | null)
-        ?.range;
-      if (!itemRange) {
-        atParent = true;
-        break;
-      }
-      range = [itemRange[0], itemRange[1]];
-      node = item;
-    } else {
+    const step = yamlStep(node, segment);
+    if (step === null) {
       atParent = true;
       break;
     }
+    range = step.range;
+    node = step.node;
   }
   if (range === null) return toRange(text, 0, 0, atParent);
   return toRange(text, range[0], range[1], atParent);

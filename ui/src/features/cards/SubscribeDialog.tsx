@@ -15,6 +15,15 @@ import { problemOf } from "@/lib/unexpected";
 import { useApi, useCardWrites, usePublishedVersions } from "./api";
 import styles from "./Cards.module.css";
 
+const STATUS_SUFFIXES: Partial<Record<string, string>> = {
+  latest: " (latest)",
+  preview: " (preview)",
+};
+
+function statusSuffix(status: string): string {
+  return STATUS_SUFFIXES[status] ?? "";
+}
+
 function useContractSearch(q: string) {
   const api = useApi();
   return useQuery({
@@ -53,7 +62,7 @@ export function VersionSelect({
     .filter((version) => version.semver !== exclude)
     .map((version) => ({
       value: version.semver,
-      label: `${version.semver}${version.status === "latest" ? " (latest)" : version.status === "preview" ? " (preview)" : ""}${version.deprecated ? " · deprecated" : ""}`,
+      label: `${version.semver}${statusSuffix(version.status)}${version.deprecated ? " · deprecated" : ""}`,
     }));
   return (
     <SelectField
@@ -129,6 +138,45 @@ export function SubscribeDialog({
     );
   }
 
+  function matches() {
+    if (results.error) {
+      return <ProblemAlert problem={problemOf(results.error)} />;
+    }
+    if (results.isPending) return <Spinner label="Searching contracts" />;
+    if (results.data.length === 0) {
+      return <p className={styles.muted}>No contracts match.</p>;
+    }
+    return (
+      <ul className={styles.results} aria-label="Matching contracts">
+        {results.data.map((item) => {
+          const selected = contract?.id === item.id;
+          return (
+            <li key={item.id}>
+              <button
+                type="button"
+                className={cx(styles.result, selected && styles.resultSelected)}
+                aria-pressed={selected}
+                onClick={() => {
+                  setContract(item);
+                  setVersion(item.latest_version?.semver ?? "");
+                  setError(undefined);
+                }}
+              >
+                {item.name ?? item.odcs_id}
+                <span className={styles.secondary}>
+                  {item.odcs_id}
+                  {item.latest_version
+                    ? ` · latest ${item.latest_version.semver}`
+                    : " · not published"}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
   return (
     <Dialog
       open={open}
@@ -183,44 +231,7 @@ export function SubscribeDialog({
             setQuery(event.target.value);
           }}
         />
-        {results.error ? (
-          <ProblemAlert problem={problemOf(results.error)} />
-        ) : results.isPending ? (
-          <Spinner label="Searching contracts" />
-        ) : results.data.length === 0 ? (
-          <p className={styles.muted}>No contracts match.</p>
-        ) : (
-          <ul className={styles.results} aria-label="Matching contracts">
-            {results.data.map((item) => {
-              const selected = contract?.id === item.id;
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    className={cx(
-                      styles.result,
-                      selected && styles.resultSelected,
-                    )}
-                    aria-pressed={selected}
-                    onClick={() => {
-                      setContract(item);
-                      setVersion(item.latest_version?.semver ?? "");
-                      setError(undefined);
-                    }}
-                  >
-                    {item.name ?? item.odcs_id}
-                    <span className={styles.secondary}>
-                      {item.odcs_id}
-                      {item.latest_version
-                        ? ` · latest ${item.latest_version.semver}`
-                        : " · not published"}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        {matches()}
         <VersionSelect
           id="subscribe-version"
           contractId={contract?.id ?? null}

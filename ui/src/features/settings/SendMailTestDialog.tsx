@@ -20,6 +20,14 @@ import { waitText } from "./waitText";
 
 const PROFILE_EMAIL = "/account/profile#profile-email";
 
+/** The refusals a local admin can fix on their own profile page. */
+const LOCAL_REFUSALS: Partial<
+  Record<string, { title: string; text: string; link: string }>
+> = {
+  "mail-test-no-address": mailCopy.testDialog.noAddressLocal,
+  "mail-test-address-unusable": mailCopy.testDialog.addressUnusableLocal,
+};
+
 type SendMailTestDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -28,6 +36,67 @@ type SendMailTestDialogProps = {
   /** Mailpit evaluation is on: the message goes to the built-in test inbox. */
   mailpit: boolean;
 };
+
+/** What the mail server answered, drawn from the fixed copy of its outcome code. */
+function TestOutcome({ result }: Readonly<{ result: MailTestOut | null }>) {
+  if (result === null) return null;
+  const outcome = outcomeCopy(result.outcome);
+  return (
+    <Alert intent={outcome.intent} title={outcome.label}>
+      <div>{outcome.text}</div>
+      {outcome.intent === "success" && result.sent_to ? (
+        <div>{mailCopy.testDialog.sentTo(result.sent_to)}</div>
+      ) : null}
+    </Alert>
+  );
+}
+
+/** A test that was not sent: no usable address, too many tests, or a general problem. */
+function TestFailure({
+  problem,
+  entra,
+  onLeave,
+}: Readonly<{
+  problem: Problem | null;
+  entra: boolean;
+  /** Closes the dialog before the profile page opens. */
+  onLeave: () => void;
+}>) {
+  const copy = mailCopy.testDialog;
+  if (problem === null) return null;
+  if (problem.kind === "problem" && problem.status === 429) {
+    return (
+      <Alert intent="warning" title={copy.rateLimited.title}>
+        {copy.rateLimited.text(waitText(problem))}
+      </Alert>
+    );
+  }
+  const refused =
+    problem.kind === "problem" && problem.status === 409 ? problem.slug : null;
+  if (refused === null)
+    return <ProblemAlert problem={problem} context="action" />;
+  const local = entra ? undefined : LOCAL_REFUSALS[refused];
+  if (local === undefined) {
+    return (
+      <Alert intent="warning" title={copy.noAddressEntra.title}>
+        {copy.noAddressEntra.text}
+      </Alert>
+    );
+  }
+  return (
+    <Alert
+      intent="warning"
+      title={local.title}
+      action={
+        <TextLink to={PROFILE_EMAIL} onClick={onLeave}>
+          {local.link}
+        </TextLink>
+      }
+    >
+      {local.text}
+    </Alert>
+  );
+}
 
 export function SendMailTestDialog({
   open,
@@ -58,55 +127,6 @@ export function SendMailTestDialog({
         setProblem(problemOf(error));
       },
     });
-  }
-
-  const outcome = result === null ? null : outcomeCopy(result.outcome);
-  const refused =
-    problem?.kind === "problem" && problem.status === 409 ? problem.slug : null;
-  const limited =
-    problem?.kind === "problem" && problem.status === 429 ? problem : null;
-
-  const profileLink = (label: string) => (
-    <TextLink to={PROFILE_EMAIL} onClick={close}>
-      {label}
-    </TextLink>
-  );
-
-  let failure = null;
-  if (refused === "mail-test-no-address" && !entra) {
-    failure = (
-      <Alert
-        intent="warning"
-        title={copy.noAddressLocal.title}
-        action={profileLink(copy.noAddressLocal.link)}
-      >
-        {copy.noAddressLocal.text}
-      </Alert>
-    );
-  } else if (refused === "mail-test-address-unusable" && !entra) {
-    failure = (
-      <Alert
-        intent="warning"
-        title={copy.addressUnusableLocal.title}
-        action={profileLink(copy.addressUnusableLocal.link)}
-      >
-        {copy.addressUnusableLocal.text}
-      </Alert>
-    );
-  } else if (refused !== null) {
-    failure = (
-      <Alert intent="warning" title={copy.noAddressEntra.title}>
-        {copy.noAddressEntra.text}
-      </Alert>
-    );
-  } else if (limited !== null) {
-    failure = (
-      <Alert intent="warning" title={copy.rateLimited.title}>
-        {copy.rateLimited.text(waitText(limited))}
-      </Alert>
-    );
-  } else if (problem !== null) {
-    failure = <ProblemAlert problem={problem} context="action" />;
   }
 
   return (
@@ -142,15 +162,8 @@ export function SendMailTestDialog({
             {copy.unsaved.text}
           </Alert>
         ) : null}
-        {outcome === null ? null : (
-          <Alert intent={outcome.intent} title={outcome.label}>
-            <div>{outcome.text}</div>
-            {outcome.intent === "success" && result?.sent_to ? (
-              <div>{copy.sentTo(result.sent_to)}</div>
-            ) : null}
-          </Alert>
-        )}
-        {failure}
+        <TestOutcome result={result} />
+        <TestFailure problem={problem} entra={entra} onLeave={close} />
       </div>
     </Dialog>
   );

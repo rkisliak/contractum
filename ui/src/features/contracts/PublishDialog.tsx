@@ -8,7 +8,7 @@
 // offer "Change status to active", which rewrites only the status value in the editor buffer and
 // leaves saving to the user. The server's publish gate still decides.
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { parse } from "yaml";
 import { Alert } from "@/components/Alert";
 import { Badge } from "@/components/Badge";
@@ -17,6 +17,7 @@ import { Dialog } from "@/components/Dialog";
 import { Checkbox } from "@/components/form";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import type { Problem } from "@/api/problem";
+import type { paths } from "@/api/schema.gen";
 import { useApi } from "./api";
 import { publishStatusCopy } from "./copy";
 import styles from "./Contracts.module.css";
@@ -73,6 +74,110 @@ export function documentStatus(
     : JSON.stringify(value);
 }
 
+function StatusWarning({
+  status,
+  released,
+  canChange,
+  acknowledged,
+  onAcknowledge,
+}: Readonly<{
+  status: string | null;
+  released: boolean;
+  canChange: boolean;
+  acknowledged: boolean;
+  onAcknowledge: (acknowledged: boolean) => void;
+}>) {
+  if (released)
+    return (
+      <Alert intent="warning" title={publishStatusCopy.releasedTitle}>
+        {publishStatusCopy.says(status)}{" "}
+        {publishStatusCopy.releasedFix(canChange)}
+      </Alert>
+    );
+  return (
+    <Alert
+      intent="warning"
+      title={publishStatusCopy.previewTitle(status)}
+      action={
+        <Checkbox
+          id="publish-status-acknowledged"
+          label={publishStatusCopy.acknowledge(status)}
+          checked={acknowledged}
+          onChange={(event) => {
+            onAcknowledge(event.target.checked);
+          }}
+        />
+      }
+    >
+      {publishStatusCopy.previewRisk(status)}
+    </Alert>
+  );
+}
+
+function VersionFacts({
+  declared,
+  latest,
+  children,
+}: Readonly<{
+  declared: string | null;
+  latest: string | null;
+  children: ReactNode;
+}>) {
+  return (
+    <dl className={styles.facts}>
+      <dt>Declared version</dt>
+      <dd>
+        <span className={styles.ident}>{declared ?? "Not set"}</span>
+      </dd>
+      <dt>Current Latest</dt>
+      <dd>
+        {latest ? (
+          <span className={styles.ident}>{latest}</span>
+        ) : (
+          "None: this becomes the Latest"
+        )}
+      </dd>
+      {children}
+    </dl>
+  );
+}
+
+type DiffSummary =
+  paths["/api/v1/contracts/contracts/{contract_id}/diff"]["get"]["responses"][200]["content"]["application/json"];
+
+/** The one-line diff against the Latest. */
+function ChangesSummary({
+  pending,
+  summary,
+  required,
+}: Readonly<{
+  pending: boolean;
+  summary: DiffSummary | null | undefined;
+  required: string | null;
+}>) {
+  if (pending) return "Comparing…";
+  if (!summary) return "Comparison unavailable";
+  const needed = required === "none" ? "no" : `a ${required ?? ""}`;
+  return (
+    <span className={styles.badges}>
+      <Badge intent={required === "major" ? "danger" : "neutral"}>
+        Needs {needed} bump
+      </Badge>
+      <span>
+        {String(summary.counts.breaking ?? 0)} breaking,{" "}
+        {String(summary.counts.warning ?? 0)} warning,{" "}
+        {String(summary.counts.info ?? 0)} info
+      </span>
+    </span>
+  );
+}
+
+/** Whether the declared bump is below the one the changes need (flagged, never blocking). */
+function isBumpTooSmall(required: string | null, bump: string | null) {
+  if (required === null || bump === null) return false;
+  return (RANK[bump] ?? 0) < (RANK[required] ?? 0);
+}
+
 export function PublishDialog({
   open,
   onOpenChange,
@@ -127,10 +232,7 @@ export function PublishDialog({
   });
   const required = diff.data?.required_bump ?? null;
   const bump = declaredBump(latest, declared);
-  const tooSmall =
-    required !== null &&
-    bump !== null &&
-    (RANK[bump] ?? 0) < (RANK[required] ?? 0);
+  const tooSmall = isBumpTooSmall(required, bump);
   const label = declared ? `Publish ${declared}` : "Publish draft";
   // The status to warn about: undefined when there is nothing to judge or it is `active`.
   const risk = status === "active" ? undefined : status;
@@ -140,28 +242,14 @@ export function PublishDialog({
   const intro =
     "The publish gate validates the saved draft against every mandatory and attached rule set. Nothing is published if it fails.";
   const statusWarning =
-    risk === undefined ? null : released ? (
-      <Alert intent="warning" title={publishStatusCopy.releasedTitle}>
-        {publishStatusCopy.says(risk)}{" "}
-        {publishStatusCopy.releasedFix(onChangeStatus !== undefined)}
-      </Alert>
-    ) : (
-      <Alert
-        intent="warning"
-        title={publishStatusCopy.previewTitle(risk)}
-        action={
-          <Checkbox
-            id="publish-status-acknowledged"
-            label={publishStatusCopy.acknowledge(risk)}
-            checked={acknowledged}
-            onChange={(event) => {
-              setAcknowledged(event.target.checked);
-            }}
-          />
-        }
-      >
-        {publishStatusCopy.previewRisk(risk)}
-      </Alert>
+    risk === undefined ? null : (
+      <StatusWarning
+        status={risk}
+        released={released}
+        canChange={onChangeStatus !== undefined}
+        acknowledged={acknowledged}
+        onAcknowledge={setAcknowledged}
+      />
     );
   return (
     <Dialog
@@ -214,44 +302,20 @@ export function PublishDialog({
       }
     >
       <div className={styles.stackTight}>
-        <dl className={styles.facts}>
-          <dt>Declared version</dt>
-          <dd>
-            <span className={styles.ident}>{declared ?? "Not set"}</span>
-          </dd>
-          <dt>Current Latest</dt>
-          <dd>
-            {latest ? (
-              <span className={styles.ident}>{latest}</span>
-            ) : (
-              "None: this becomes the Latest"
-            )}
-          </dd>
+        <VersionFacts declared={declared} latest={latest}>
           {latest ? (
             <>
               <dt>Changes</dt>
               <dd>
-                {diff.isPending ? (
-                  "Comparing…"
-                ) : diff.data ? (
-                  <span className={styles.badges}>
-                    <Badge intent={required === "major" ? "danger" : "neutral"}>
-                      Needs {required === "none" ? "no" : `a ${required ?? ""}`}{" "}
-                      bump
-                    </Badge>
-                    <span>
-                      {String(diff.data.counts.breaking ?? 0)} breaking,{" "}
-                      {String(diff.data.counts.warning ?? 0)} warning,{" "}
-                      {String(diff.data.counts.info ?? 0)} info
-                    </span>
-                  </span>
-                ) : (
-                  "Comparison unavailable"
-                )}
+                <ChangesSummary
+                  pending={diff.isPending}
+                  summary={diff.data}
+                  required={required}
+                />
               </dd>
             </>
           ) : null}
-        </dl>
+        </VersionFacts>
         {tooSmall ? (
           <Alert intent="warning">
             This change needs a {required} bump; you declared {bump}. The gate

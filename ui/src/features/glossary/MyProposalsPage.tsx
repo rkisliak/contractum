@@ -104,59 +104,11 @@ function StateCell({ row }: Readonly<{ row: GlossaryMyProposalItem }>) {
   );
 }
 
-export function MyProposalsPage() {
-  const list = useMyProposals();
-  const scopeOf = useScopeLabel();
-  const navigate = useNavigate();
-  const held = useHeldAccess();
-  const canPropose =
-    held.data !== undefined && holdsAny(held.data, "glossary:propose");
-  const [withdrawing, setWithdrawing] = useState<{
-    versionId: string;
-    name: string;
-  } | null>(null);
-
-  function rowActions(row: GlossaryMyProposalItem): MenuItem[] {
-    return [
-      ...(row.state === "rejected"
-        ? [
-            {
-              label: copy.proposeAgain,
-              icon: row.base_version === null ? FilePlus2 : Pencil,
-              onSelect: () => {
-                // A rejected change is proposed again against the approved term; a rejected new
-                // term is proposed again as a new term in the same folder.
-                if (row.base_version !== null && row.term_state === "approved")
-                  void navigate({
-                    to: "/glossary/terms/$termId/edit",
-                    params: { termId: row.term_id },
-                    search: { again: row.version_id },
-                  });
-                else
-                  void navigate({
-                    to: "/glossary/terms/new",
-                    search: { folder: row.folder_id, again: row.version_id },
-                  });
-              },
-            },
-          ]
-        : []),
-      ...(row.withdrawable
-        ? [
-            {
-              label: copy.withdraw,
-              icon: Undo2,
-              danger: true,
-              onSelect: () => {
-                setWithdrawing({ versionId: row.version_id, name: row.name });
-              },
-            },
-          ]
-        : []),
-    ];
-  }
-
-  const columns: Column<GlossaryMyProposalItem>[] = [
+function proposalColumns(
+  scopeOf: ReturnType<typeof useScopeLabel>,
+  rowActions: (row: GlossaryMyProposalItem) => MenuItem[],
+): Column<GlossaryMyProposalItem>[] {
+  return [
     {
       id: "term",
       header: copy.term,
@@ -224,6 +176,61 @@ export function MyProposalsPage() {
       },
     },
   ];
+}
+
+export function MyProposalsPage() {
+  const list = useMyProposals();
+  const scopeOf = useScopeLabel();
+  const navigate = useNavigate();
+  const held = useHeldAccess();
+  const canPropose =
+    held.data !== undefined && holdsAny(held.data, "glossary:propose");
+  const [withdrawing, setWithdrawing] = useState<{
+    versionId: string;
+    name: string;
+  } | null>(null);
+
+  function rowActions(row: GlossaryMyProposalItem): MenuItem[] {
+    return [
+      ...(row.state === "rejected"
+        ? [
+            {
+              label: copy.proposeAgain,
+              icon: row.base_version === null ? FilePlus2 : Pencil,
+              onSelect: () => {
+                // A rejected change is proposed again against the approved term; a rejected new
+                // term is proposed again as a new term in the same folder.
+                if (row.base_version !== null && row.term_state === "approved")
+                  void navigate({
+                    to: "/glossary/terms/$termId/edit",
+                    params: { termId: row.term_id },
+                    search: { again: row.version_id },
+                  });
+                else
+                  void navigate({
+                    to: "/glossary/terms/new",
+                    search: { folder: row.folder_id, again: row.version_id },
+                  });
+              },
+            },
+          ]
+        : []),
+      ...(row.withdrawable
+        ? [
+            {
+              label: copy.withdraw,
+              icon: Undo2,
+              danger: true,
+              onSelect: () => {
+                setWithdrawing({ versionId: row.version_id, name: row.name });
+              },
+            },
+          ]
+        : []),
+    ];
+  }
+
+  const columns = proposalColumns(scopeOf, rowActions);
 
   let body;
   if (list.error)

@@ -53,6 +53,187 @@ function plural(count: number, one: string, many: string): string {
   return `${String(count)} ${count === 1 ? one : many}`;
 }
 
+function folderCell(row: SubscriberCardIndexItem, byId: Map<string, Folder>) {
+  const folder = byId.get(row.folder_id);
+  if (!folder)
+    return <span className={styles.muted}>Folder not visible to you</span>;
+  return (
+    <Link
+      to="/folders/$folderId"
+      params={{ folderId: row.folder_id }}
+      className={styles.rowLink}
+    >
+      {folderLabel(folder, byId)}
+    </Link>
+  );
+}
+
+function indexColumns(
+  byId: Map<string, Folder>,
+): Column<SubscriberCardIndexItem>[] {
+  return [
+    {
+      id: "name",
+      header: "Card",
+      rowHeader: true,
+      sortValue: (row) => row.name.toLowerCase(),
+      cell: (row) => (
+        <span className={styles.inline}>
+          <Link
+            to="/cards/$cardId"
+            params={{ cardId: row.id }}
+            className={styles.rowLink}
+          >
+            {row.name}
+          </Link>
+          {row.archived_at ? <Badge intent="neutral">Archived</Badge> : null}
+        </span>
+      ),
+    },
+    {
+      id: "folder",
+      header: "Folder",
+      sortValue: (row) => {
+        const folder = byId.get(row.folder_id);
+        return folder ? folderLabel(folder, byId) : "";
+      },
+      cell: (row) => folderCell(row, byId),
+    },
+    {
+      id: "active",
+      header: "Active subscriptions",
+      align: "end",
+      sortValue: (row) => row.active_subscription_count,
+      cell: (row) => String(row.active_subscription_count),
+    },
+    {
+      id: "contracts",
+      header: "Subscribed contracts",
+      cell: (row) => {
+        if (row.subscriptions.length === 0)
+          return <span className={styles.muted}>None</span>;
+        const more = row.active_subscription_count - row.subscriptions.length;
+        return (
+          <span className={styles.inline}>
+            {row.subscriptions.map((pin) => (
+              <Badge key={pin.version_id} intent="neutral">
+                {`${pin.contract_name ?? "Restricted contract"} ${pin.semver}`}
+              </Badge>
+            ))}
+            {more > 0 ? (
+              <span className={styles.muted}>{`+${String(more)} more`}</span>
+            ) : null}
+          </span>
+        );
+      },
+    },
+    {
+      id: "updated",
+      header: "Updated",
+      sortValue: (row) => row.updated_at,
+      cell: (row) => formatDateTime(row.updated_at),
+    },
+  ];
+}
+
+/** The folder choices of a new card, and the fixed folder when there is nothing to choose. */
+function createTarget(
+  all: Folder[],
+  byId: Map<string, Folder>,
+  filters: CardIndexFilters,
+  scope: Folder | undefined,
+): { choices: SelectOption[]; fixedFolder: Folder | undefined } {
+  // Where a new card can go: the scope itself when it is a Team (or a folder listed without its
+  // subfolders), else a folder chosen in the dialog among every non-archived folder in scope, Root
+  // first. The API re-checks card:create.
+  const inScope = (folder: Folder) =>
+    !filters.folderId ||
+    folder.id === filters.folderId ||
+    (filters.subtree &&
+      scope !== undefined &&
+      folder.path.startsWith(`${scope.path}/`));
+  const choices: SelectOption[] = all
+    .filter((folder) => !folder.archived && inScope(folder))
+    .sort(
+      (a, b) =>
+        Number(b.kind === "root") - Number(a.kind === "root") ||
+        folderLabel(a, byId).localeCompare(folderLabel(b, byId)),
+    )
+    .map((folder) => ({ value: folder.id, label: folderLabel(folder, byId) }));
+  // A Team has no subfolders, so its scope is always the card's folder.
+  const fixedFolder =
+    scope && (scope.kind === "team" || !filters.subtree) ? scope : undefined;
+  return { choices, fixedFolder };
+}
+
+function CardResults({
+  list,
+  filtered,
+  columns,
+  scopeLabel,
+  createButton,
+  onClearFilters,
+}: Readonly<{
+  list: ReturnType<
+    typeof useCursorList<SubscriberCardIndexItem, SubscriberCardIndex>
+  >;
+  filtered: boolean;
+  columns: Column<SubscriberCardIndexItem>[];
+  scopeLabel: string;
+  createButton: ReactNode;
+  onClearFilters: () => void;
+}>) {
+  if (list.error)
+    return (
+      <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
+    );
+  if (list.isPending) return <Skeleton label="subscriber cards" rows={3} />;
+  if (list.rows.length === 0) {
+    return filtered ? (
+      <EmptyState
+        level={2}
+        heading="No cards match these filters"
+        body="Try another search, or clear the filters to see every card in scope."
+        action={
+          <Button variant="secondary" size="small" onClick={onClearFilters}>
+            Clear filters
+          </Button>
+        }
+      />
+    ) : (
+      <EmptyState
+        level={2}
+        icon={Bell}
+        heading="No subscriber cards yet"
+        body={`There are no cards you can see in ${scopeLabel}. A card represents a consuming team: create one in any folder and subscribe it to contract versions to get notices when they change.`}
+        action={createButton}
+      />
+    );
+  }
+  const total = list.firstPage?.total_cards ?? 0;
+  const folderCount = list.firstPage?.total_folders ?? 0;
+  return (
+    <>
+      <p className={styles.muted} aria-live="polite">
+        {`${plural(total, "card", "cards")} in ${plural(folderCount, "folder", "folders")}`}
+      </p>
+      <DataTable
+        caption={`Subscriber cards in ${scopeLabel}`}
+        captionHidden
+        columns={columns}
+        rows={list.rows}
+        getRowId={(row) => row.id}
+        loadMore={{
+          hasMore: list.hasMore,
+          isLoadingMore: list.isLoadingMore,
+          onLoadMore: list.loadMore,
+          error: list.pageError,
+        }}
+      />
+    </>
+  );
+}
+
 export function CardIndex({
   filters,
   onFiltersChange,
@@ -101,26 +282,7 @@ export function CardIndex({
     },
   });
 
-  // Where a new card can go: the scope itself when it is a Team (or a folder listed without its
-  // subfolders), else a folder chosen in the dialog among every non-archived folder in scope, Root
-  // first. The API re-checks card:create.
-  const inScope = (folder: Folder) =>
-    !filters.folderId ||
-    folder.id === filters.folderId ||
-    (filters.subtree &&
-      scope !== undefined &&
-      folder.path.startsWith(`${scope.path}/`));
-  const choices: SelectOption[] = all
-    .filter((folder) => !folder.archived && inScope(folder))
-    .sort(
-      (a, b) =>
-        Number(b.kind === "root") - Number(a.kind === "root") ||
-        folderLabel(a, byId).localeCompare(folderLabel(b, byId)),
-    )
-    .map((folder) => ({ value: folder.id, label: folderLabel(folder, byId) }));
-  // A Team has no subfolders, so its scope is always the card's folder.
-  const fixedFolder =
-    scope && (scope.kind === "team" || !filters.subtree) ? scope : undefined;
+  const { choices, fixedFolder } = createTarget(all, byId, filters, scope);
   // Without a fixed folder, offer it when card:create is held somewhere (the dialog's folder
   // choice and the API decide where).
   const canCreate = fixedFolder
@@ -142,91 +304,11 @@ export function CardIndex({
     </Button>
   ) : null;
 
-  function folderCell(row: SubscriberCardIndexItem) {
-    const folder = byId.get(row.folder_id);
-    if (!folder)
-      return <span className={styles.muted}>Folder not visible to you</span>;
-    return (
-      <Link
-        to="/folders/$folderId"
-        params={{ folderId: row.folder_id }}
-        className={styles.rowLink}
-      >
-        {folderLabel(folder, byId)}
-      </Link>
-    );
-  }
-
-  const columns: Column<SubscriberCardIndexItem>[] = [
-    {
-      id: "name",
-      header: "Card",
-      rowHeader: true,
-      sortValue: (row) => row.name.toLowerCase(),
-      cell: (row) => (
-        <span className={styles.inline}>
-          <Link
-            to="/cards/$cardId"
-            params={{ cardId: row.id }}
-            className={styles.rowLink}
-          >
-            {row.name}
-          </Link>
-          {row.archived_at ? <Badge intent="neutral">Archived</Badge> : null}
-        </span>
-      ),
-    },
-    {
-      id: "folder",
-      header: "Folder",
-      sortValue: (row) => {
-        const folder = byId.get(row.folder_id);
-        return folder ? folderLabel(folder, byId) : "";
-      },
-      cell: folderCell,
-    },
-    {
-      id: "active",
-      header: "Active subscriptions",
-      align: "end",
-      sortValue: (row) => row.active_subscription_count,
-      cell: (row) => String(row.active_subscription_count),
-    },
-    {
-      id: "contracts",
-      header: "Subscribed contracts",
-      cell: (row) => {
-        if (row.subscriptions.length === 0)
-          return <span className={styles.muted}>None</span>;
-        const more = row.active_subscription_count - row.subscriptions.length;
-        return (
-          <span className={styles.inline}>
-            {row.subscriptions.map((pin) => (
-              <Badge key={pin.version_id} intent="neutral">
-                {`${pin.contract_name ?? "Restricted contract"} ${pin.semver}`}
-              </Badge>
-            ))}
-            {more > 0 ? (
-              <span className={styles.muted}>{`+${String(more)} more`}</span>
-            ) : null}
-          </span>
-        );
-      },
-    },
-    {
-      id: "updated",
-      header: "Updated",
-      sortValue: (row) => row.updated_at,
-      cell: (row) => formatDateTime(row.updated_at),
-    },
-  ];
+  const columns = indexColumns(byId);
 
   const filtered = Boolean(filters.q || filters.active);
   const emptyScope =
     !list.error && !list.isPending && list.rows.length === 0 && !filtered;
-  const total = list.firstPage?.total_cards ?? 0;
-  const folderCount = list.firstPage?.total_folders ?? 0;
-
   function applyQuery(value: string) {
     window.clearTimeout(timer.current);
     onFiltersChange({ q: value.trim() });
@@ -285,58 +367,17 @@ export function CardIndex({
         {/* The empty state carries the only "Create card" when nothing is in scope. */}
         {emptyScope ? null : createButton}
       </div>
-      {list.error ? (
-        <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
-      ) : list.isPending ? (
-        <Skeleton label="subscriber cards" rows={3} />
-      ) : list.rows.length === 0 ? (
-        filtered ? (
-          <EmptyState
-            level={2}
-            heading="No cards match these filters"
-            body="Try another search, or clear the filters to see every card in scope."
-            action={
-              <Button
-                variant="secondary"
-                size="small"
-                onClick={() => {
-                  setDraft("");
-                  onFiltersChange({ q: "", active: false });
-                }}
-              >
-                Clear filters
-              </Button>
-            }
-          />
-        ) : (
-          <EmptyState
-            level={2}
-            icon={Bell}
-            heading="No subscriber cards yet"
-            body={`There are no cards you can see in ${scopeLabel}. A card represents a consuming team: create one in any folder and subscribe it to contract versions to get notices when they change.`}
-            action={createButton}
-          />
-        )
-      ) : (
-        <>
-          <p className={styles.muted} aria-live="polite">
-            {`${plural(total, "card", "cards")} in ${plural(folderCount, "folder", "folders")}`}
-          </p>
-          <DataTable
-            caption={`Subscriber cards in ${scopeLabel}`}
-            captionHidden
-            columns={columns}
-            rows={list.rows}
-            getRowId={(row) => row.id}
-            loadMore={{
-              hasMore: list.hasMore,
-              isLoadingMore: list.isLoadingMore,
-              onLoadMore: list.loadMore,
-              error: list.pageError,
-            }}
-          />
-        </>
-      )}
+      <CardResults
+        list={list}
+        filtered={filtered}
+        columns={columns}
+        scopeLabel={scopeLabel}
+        createButton={createButton}
+        onClearFilters={() => {
+          setDraft("");
+          onFiltersChange({ q: "", active: false });
+        }}
+      />
       <CardFormDialog
         // Remount on open so the preselected folder reflects the folders loaded by then.
         key={creating ? "open" : "closed"}

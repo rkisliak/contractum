@@ -46,9 +46,7 @@ export function BootScreen({
         <LogoMark size={32} />
         <Wordmark />
       </h1>
-      <p className={styles.status} role="status">
-        Loading
-      </p>
+      <output className={styles.status}>Loading</output>
     </main>
   );
 }

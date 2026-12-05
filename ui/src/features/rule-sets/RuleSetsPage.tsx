@@ -28,6 +28,19 @@ export function RuleSetsPage({
   const folders = list.data?.folders ?? [];
   const selected =
     folders.find((folder) => folder.id === folderId) ?? defaultFolder(folders);
+  function lists() {
+    if (list.isError)
+      return (
+        <ProblemAlert
+          problem={problemOf(list.error)}
+          onRetry={() => void list.refetch()}
+        />
+      );
+    if (selected !== undefined)
+      return <RuleSetLists key={selected.id} folder={selected} />;
+    if (list.isPending) return <Skeleton label="folders" rows={2} />;
+    return <p className={styles.muted}>You cannot see any folder yet.</p>;
+  }
   return (
     <>
       <PageHeader
@@ -46,20 +59,7 @@ export function RuleSetsPage({
             />
           </div>
         </div>
-        {list.isError ? (
-          <ProblemAlert
-            problem={problemOf(list.error)}
-            onRetry={() => void list.refetch()}
-          />
-        ) : selected === undefined ? (
-          list.isPending ? (
-            <Skeleton label="folders" rows={2} />
-          ) : (
-            <p className={styles.muted}>You cannot see any folder yet.</p>
-          )
-        ) : (
-          <RuleSetLists key={selected.id} folder={selected} />
-        )}
+        {lists()}
       </div>
     </>
   );

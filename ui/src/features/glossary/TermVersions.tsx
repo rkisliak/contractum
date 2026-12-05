@@ -3,7 +3,7 @@
 // or withdrawn proposal reads "Based on x.y" because it never became that number. With two or
 // more versions a compare bar (From, To, Compare versions) writes `?from=&to=` (version ids), and
 // TermDiff shows what changed, so a shared link restores the comparison.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { GlossaryTermVersionListItem } from "@/api/types";
 import { Alert } from "@/components/Alert";
 import { StatusBadge } from "@/components/Badge/status";
@@ -81,30 +81,8 @@ export function DecisionFlags({
   );
 }
 
-export function TermVersions({
-  termId,
-  search,
-  onSearchChange,
-}: Readonly<{
-  termId: string;
-  search: VersionsSearch;
-  onSearchChange: (next: VersionsSearch) => void;
-}>) {
-  const term = useTerm(termId);
-  const versions = useTermVersions(termId);
-  const rows = versions.rows;
-
-  if (versions.error)
-    return (
-      <ProblemAlert
-        problem={problemOf(versions.error)}
-        onRetry={versions.refetch}
-      />
-    );
-  if (versions.isPending) return <Skeleton label={copy.loading} rows={4} />;
-
-  const nameOf = (row: Row) => versionName(row, rows, versions.hasMore);
-  const columns: Column<Row>[] = [
+function versionColumns(nameOf: (row: Row) => string): Column<Row>[] {
+  return [
     {
       id: "version",
       header: copy.version,
@@ -167,6 +145,32 @@ export function TermVersions({
       cell: (row) => formatDateTime(row.decided_at ?? row.proposed_at),
     },
   ];
+}
+
+export function TermVersions({
+  termId,
+  search,
+  onSearchChange,
+}: Readonly<{
+  termId: string;
+  search: VersionsSearch;
+  onSearchChange: (next: VersionsSearch) => void;
+}>) {
+  const term = useTerm(termId);
+  const versions = useTermVersions(termId);
+  const rows = versions.rows;
+
+  if (versions.error)
+    return (
+      <ProblemAlert
+        problem={problemOf(versions.error)}
+        onRetry={versions.refetch}
+      />
+    );
+  if (versions.isPending) return <Skeleton label={copy.loading} rows={4} />;
+
+  const nameOf = (row: Row) => versionName(row, rows, versions.hasMore);
+  const columns = versionColumns(nameOf);
 
   const relatedNames = new Map(
     (term.data?.related ?? []).map((item) => [item.id, item.name]),
@@ -174,6 +178,22 @@ export function TermVersions({
   const from = rows.find((row) => row.id === search.from);
   const to = rows.find((row) => row.id === search.to);
   const asked = search.from !== undefined && search.to !== undefined;
+  let comparison: ReactNode = null;
+  if (asked && from && to)
+    comparison =
+      from.id === to.id ? (
+        <p className={styles.muted}>{copy.sameVersion}</p>
+      ) : (
+        <TermDiff
+          from={from}
+          to={to}
+          fromLabel={nameOf(from)}
+          toLabel={nameOf(to)}
+          relatedNames={relatedNames}
+        />
+      );
+  else if (asked && rows.length >= 2 && versions.hasMore)
+    comparison = <Alert intent="info">{copy.notLoaded}</Alert>;
 
   return (
     <div className={styles.tab}>
@@ -187,21 +207,7 @@ export function TermVersions({
           onCompare={onSearchChange}
         />
       ) : null}
-      {asked && from && to ? (
-        from.id === to.id ? (
-          <p className={styles.muted}>{copy.sameVersion}</p>
-        ) : (
-          <TermDiff
-            from={from}
-            to={to}
-            fromLabel={nameOf(from)}
-            toLabel={nameOf(to)}
-            relatedNames={relatedNames}
-          />
-        )
-      ) : asked && rows.length >= 2 && versions.hasMore ? (
-        <Alert intent="info">{copy.notLoaded}</Alert>
-      ) : null}
+      {comparison}
       <DataTable
         caption={copy.caption}
         captionHidden

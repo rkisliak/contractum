@@ -81,8 +81,177 @@ type CandidateList = {
 
 // The list endpoints have no server search, so each list is read to its end (fetchAllPages) and
 // filtered here; a record past the first page is found like any other.
+type Api = ReturnType<typeof useApi>;
+
+async function userCandidates(api: Api): Promise<CandidateList> {
+  const [local, entra] = await Promise.allSettled([
+    fetchAllPages(async (query) => {
+      const { data } = await api.GET("/api/v1/identity/users", {
+        params: { query },
+      });
+      return data;
+    }),
+    fetchAllPages(async (query) => {
+      const { data } = await api.GET("/api/v1/identity/entra/users", {
+        params: { query },
+      });
+      return data;
+    }),
+  ]);
+  const items: Candidate[] = [];
+  let truncated = false;
+  if (local.status === "fulfilled") {
+    truncated ||= local.value.truncated;
+    for (const u of local.value.items)
+      items.push({
+        type: "user",
+        id: principalIdOf.localUser(u.id),
+        label: u.display_name,
+        hint: `${u.username} · Local`,
+        disabled: !u.is_active,
+        terms: terms(u.display_name, u.username, u.email, u.id),
+      });
+  }
+  if (entra.status === "fulfilled") {
+    truncated ||= entra.value.truncated;
+    for (const u of entra.value.items)
+      items.push({
+        type: "user",
+        id: u.principal_id,
+        label: u.display_name,
+        hint: `${u.preferred_username ?? u.object_id} · Entra`,
+        disabled: !u.is_active,
+        terms: terms(u.display_name, u.preferred_username, u.object_id, u.id),
+      });
+  }
+  if (local.status === "rejected" && entra.status === "rejected")
+    throw local.reason;
+  return {
+    items,
+    partial: local.status === "rejected" || entra.status === "rejected",
+    truncated,
+  };
+}
+
+async function localGroupCandidates(
+  api: Api,
+  folderId: string | undefined,
+): Promise<CandidateList> {
+  if (folderId) {
+    const { data } = await api.GET(
+      "/api/v1/identity/folders/{folder_id}/grantable-groups",
+      { params: { path: { folder_id: folderId } } },
+    );
+    return {
+      items: (data?.items ?? []).map((g) => ({
+        type: "local_group",
+        id: principalIdOf.localGroup(g.id),
+        label: g.name,
+        hint: "Local group",
+        disabled: false,
+        terms: terms(g.name, g.id),
+      })),
+      partial: false,
+      truncated: false,
+    };
+  }
+  const all = await fetchAllPages(async (query) => {
+    const { data } = await api.GET("/api/v1/identity/groups", {
+      params: { query },
+    });
+    return data;
+  });
+  return {
+    items: all.items.map((g) => ({
+      type: "local_group",
+      id: principalIdOf.localGroup(g.id),
+      label: g.name,
+      hint: "Local group",
+      disabled: false,
+      terms: terms(g.name, g.id),
+    })),
+    partial: false,
+    truncated: all.truncated,
+  };
+}
+
+async function entraGroupCandidates(api: Api): Promise<CandidateList> {
+  const all = await fetchAllPages(async (query) => {
+    const { data } = await api.GET("/api/v1/identity/entra/groups", {
+      params: { query },
+    });
+    return data;
+  });
+  return {
+    items: all.items.map((g) => ({
+      type: "entra_group",
+      id: principalIdOf.entraGroup(g.object_id),
+      label: g.display_name,
+      hint: g.object_id,
+      disabled: false,
+      terms: terms(g.display_name, g.object_id, g.id),
+    })),
+    partial: false,
+    truncated: all.truncated,
+  };
+}
+
+async function serviceAccountCandidates(api: Api): Promise<CandidateList> {
+  const all = await fetchAllPages(async (query) => {
+    const { data } = await api.GET("/api/v1/identity/service-accounts", {
+      params: { query },
+    });
+    return data;
+  });
+  return {
+    items: all.items.map((a) => ({
+      type: "service_account",
+      id: a.principal_id,
+      label: a.name,
+      hint: "Service account",
+      disabled: !a.is_active,
+      terms: terms(a.name, a.id),
+    })),
+    partial: false,
+    truncated: all.truncated,
+  };
+}
+
+async function servicePrincipalCandidates(api: Api): Promise<CandidateList> {
+  const all = await fetchAllPages(async (query) => {
+    const { data } = await api.GET(
+      "/api/v1/identity/entra/service-principals",
+      { params: { query } },
+    );
+    return data;
+  });
+  return {
+    items: all.items.map((sp) => ({
+      type: "service_principal",
+      id: sp.principal_id,
+      label: sp.display_name,
+      hint: sp.object_id,
+      disabled: !sp.is_active,
+      terms: terms(sp.display_name, sp.object_id, sp.id),
+    })),
+    partial: false,
+    truncated: all.truncated,
+  };
+}
+
+const CANDIDATE_LOADERS: Record<
+  PrincipalType,
+  (api: Api, folderId: string | undefined) => Promise<CandidateList>
+> = {
+  user: userCandidates,
+  local_group: localGroupCandidates,
+  entra_group: entraGroupCandidates,
+  service_account: serviceAccountCandidates,
+  service_principal: servicePrincipalCandidates,
+};
+
 function candidatesQuery(
-  api: ReturnType<typeof useApi>,
+  api: Api,
   type: PrincipalType,
   folderId: string | undefined,
   enabled: boolean,
@@ -90,164 +259,7 @@ function candidatesQuery(
   return {
     queryKey: ["identity", "picker", type, folderId ?? null],
     enabled,
-    queryFn: async (): Promise<CandidateList> => {
-      switch (type) {
-        case "user": {
-          const [local, entra] = await Promise.allSettled([
-            fetchAllPages(async (query) => {
-              const { data } = await api.GET("/api/v1/identity/users", {
-                params: { query },
-              });
-              return data;
-            }),
-            fetchAllPages(async (query) => {
-              const { data } = await api.GET("/api/v1/identity/entra/users", {
-                params: { query },
-              });
-              return data;
-            }),
-          ]);
-          const items: Candidate[] = [];
-          let truncated = false;
-          if (local.status === "fulfilled") {
-            truncated ||= local.value.truncated;
-            for (const u of local.value.items)
-              items.push({
-                type,
-                id: principalIdOf.localUser(u.id),
-                label: u.display_name,
-                hint: `${u.username} · Local`,
-                disabled: !u.is_active,
-                terms: terms(u.display_name, u.username, u.email, u.id),
-              });
-          }
-          if (entra.status === "fulfilled") {
-            truncated ||= entra.value.truncated;
-            for (const u of entra.value.items)
-              items.push({
-                type,
-                id: u.principal_id,
-                label: u.display_name,
-                hint: `${u.preferred_username ?? u.object_id} · Entra`,
-                disabled: !u.is_active,
-                terms: terms(
-                  u.display_name,
-                  u.preferred_username,
-                  u.object_id,
-                  u.id,
-                ),
-              });
-          }
-          if (local.status === "rejected" && entra.status === "rejected")
-            throw local.reason;
-          return {
-            items,
-            partial: local.status === "rejected" || entra.status === "rejected",
-            truncated,
-          };
-        }
-        case "local_group": {
-          if (folderId) {
-            const { data } = await api.GET(
-              "/api/v1/identity/folders/{folder_id}/grantable-groups",
-              { params: { path: { folder_id: folderId } } },
-            );
-            return {
-              items: (data?.items ?? []).map((g) => ({
-                type,
-                id: principalIdOf.localGroup(g.id),
-                label: g.name,
-                hint: "Local group",
-                disabled: false,
-                terms: terms(g.name, g.id),
-              })),
-              partial: false,
-              truncated: false,
-            };
-          }
-          const all = await fetchAllPages(async (query) => {
-            const { data } = await api.GET("/api/v1/identity/groups", {
-              params: { query },
-            });
-            return data;
-          });
-          return {
-            items: all.items.map((g) => ({
-              type,
-              id: principalIdOf.localGroup(g.id),
-              label: g.name,
-              hint: "Local group",
-              disabled: false,
-              terms: terms(g.name, g.id),
-            })),
-            partial: false,
-            truncated: all.truncated,
-          };
-        }
-        case "entra_group": {
-          const all = await fetchAllPages(async (query) => {
-            const { data } = await api.GET("/api/v1/identity/entra/groups", {
-              params: { query },
-            });
-            return data;
-          });
-          return {
-            items: all.items.map((g) => ({
-              type,
-              id: principalIdOf.entraGroup(g.object_id),
-              label: g.display_name,
-              hint: g.object_id,
-              disabled: false,
-              terms: terms(g.display_name, g.object_id, g.id),
-            })),
-            partial: false,
-            truncated: all.truncated,
-          };
-        }
-        case "service_account": {
-          const all = await fetchAllPages(async (query) => {
-            const { data } = await api.GET(
-              "/api/v1/identity/service-accounts",
-              { params: { query } },
-            );
-            return data;
-          });
-          return {
-            items: all.items.map((a) => ({
-              type,
-              id: a.principal_id,
-              label: a.name,
-              hint: "Service account",
-              disabled: !a.is_active,
-              terms: terms(a.name, a.id),
-            })),
-            partial: false,
-            truncated: all.truncated,
-          };
-        }
-        case "service_principal": {
-          const all = await fetchAllPages(async (query) => {
-            const { data } = await api.GET(
-              "/api/v1/identity/entra/service-principals",
-              { params: { query } },
-            );
-            return data;
-          });
-          return {
-            items: all.items.map((sp) => ({
-              type,
-              id: sp.principal_id,
-              label: sp.display_name,
-              hint: sp.object_id,
-              disabled: !sp.is_active,
-              terms: terms(sp.display_name, sp.object_id, sp.id),
-            })),
-            partial: false,
-            truncated: all.truncated,
-          };
-        }
-      }
-    },
+    queryFn: () => CANDIDATE_LOADERS[type](api, folderId),
   };
 }
 
@@ -300,6 +312,141 @@ export type CompactPicker = {
   helper?: string;
 };
 
+/** "users", "local groups", "Entra groups": Entra stays a proper noun. */
+function typeLabelOf(name: string): string {
+  return name.startsWith("Entra")
+    ? name.charAt(0) + name.slice(1).toLowerCase()
+    : name.toLowerCase();
+}
+
+// The compact picker's text follows a value set from outside (a URL, Clear filters); typing
+// changes the text first, so a value cleared by typing keeps what was typed.
+function useSearchText(
+  compact: boolean,
+  value: PickedPrincipal | null,
+): [string, (next: string) => void] {
+  const [search, setSearch] = useState(compact ? (value?.label ?? "") : "");
+  const [syncedLabel, setSyncedLabel] = useState(value?.label ?? null);
+  const valueLabel = value?.label ?? null;
+  if (compact && valueLabel !== syncedLabel) {
+    setSyncedLabel(valueLabel);
+    if (valueLabel !== null) setSearch(valueLabel);
+    else if (search === syncedLabel) setSearch("");
+  }
+  return [search, setSearch];
+}
+
+// A pasted full object ID finds exactly that item; anything else matches as a substring.
+function matching(items: Candidate[], needle: string): Candidate[] {
+  if (GUID.test(needle)) return items.filter((c) => c.terms.includes(needle));
+  return items.filter((c) => c.terms.some((term) => term.includes(needle)));
+}
+
+function hintOf(
+  value: PickedPrincipal | null,
+  items: Candidate[],
+): string | undefined {
+  if (value === null) return undefined;
+  if (value.username !== undefined) return USERNAME_NOTE;
+  return items.find((c) => c.id === value.id && c.type === value.type)?.hint;
+}
+
+const keyOf = (c: Candidate, compact: boolean) =>
+  compact ? `${c.type}|${c.id}` : c.id;
+
+function selectedKeyOf(value: PickedPrincipal | null): string | null {
+  if (value === null) return null;
+  return value.username === undefined ? value.id : USERNAME_KEY;
+}
+
+function optionOf(c: Candidate, compact: boolean): ComboboxOption {
+  return {
+    key: keyOf(c, compact),
+    label: c.disabled ? `${c.label} (deactivated)` : c.label,
+    // Several types share the compact list: an Entra group's hint is its object ID alone.
+    detail:
+      compact && c.type === "entra_group"
+        ? `${PRINCIPAL_TYPE_LABELS.entra_group} · ${c.hint}`
+        : c.hint,
+    disabled: c.disabled,
+  };
+}
+
+type SearchState = {
+  searching: boolean;
+  canList: boolean;
+  offerUsername: boolean;
+  candidates: MergedCandidates;
+  typeLabel: string;
+};
+
+/** The popup's status line while a search runs: loading, nothing found or too many. */
+function resultStatus(
+  { searching, canList, offerUsername, candidates, typeLabel }: SearchState,
+  options: number,
+  shown: number,
+  matches: number,
+): ComboboxStatus | null {
+  if (!searching) return null;
+  if (canList && candidates.isPending)
+    return { text: `Loading ${typeLabel}s…`, busy: true };
+  const loaded = canList && candidates.isSuccess;
+  if (!loaded && !offerUsername) return null;
+  if (options === 0) return { text: `No ${typeLabel}s match.` };
+  if (matches <= shown) return null;
+  return {
+    text: `Showing ${String(shown)} of ${String(matches)} matches. ${NARROW}.`,
+  };
+}
+
+// The compact picker has no lines under the field: its hint and notices are the status line.
+function compactStatus({
+  searching,
+  canList,
+  candidates,
+  typeLabel,
+}: SearchState): ComboboxStatus | null {
+  if (!searching) return { text: HINT };
+  if (!canList) return { text: unavailable(typeLabel) };
+  if (candidates.isError)
+    return { text: `The ${typeLabel} list could not be loaded.` };
+  if (candidates.data?.partial)
+    return { text: "Some directories could not be listed." };
+  if (candidates.data?.truncated) return { text: truncatedNote(typeLabel) };
+  return null;
+}
+
+/** The lines under the full picker's search box. */
+function SearchNotices({
+  searching,
+  canList,
+  offerUsername,
+  candidates,
+  typeLabel,
+}: Readonly<SearchState>) {
+  if (!searching) return null;
+  if (!canList) {
+    return offerUsername ? null : (
+      <p className={styles.muted}>{unavailable(typeLabel)}</p>
+    );
+  }
+  return (
+    <>
+      {candidates.isError ? (
+        <Alert intent="warning">
+          The {typeLabel} list could not be loaded.
+        </Alert>
+      ) : null}
+      {candidates.data?.partial ? (
+        <p className={styles.muted}>Some directories could not be listed.</p>
+      ) : null}
+      {candidates.data?.truncated ? (
+        <p className={styles.muted}>{truncatedNote(typeLabel)}</p>
+      ) : null}
+    </>
+  );
+}
+
 export function PrincipalPicker({
   types,
   folderId,
@@ -323,16 +470,7 @@ export function PrincipalPicker({
   const me = useMe();
   const api = useApi();
   const [type, setType] = useState<PrincipalType>(types[0] ?? "user");
-  const [search, setSearch] = useState(compact ? (value?.label ?? "") : "");
-  // The compact picker's text follows a value set from outside (a URL, Clear filters); typing
-  // changes the text first, so a value cleared by typing keeps what was typed.
-  const [syncedLabel, setSyncedLabel] = useState(value?.label ?? null);
-  const valueLabel = value?.label ?? null;
-  if (compact && valueLabel !== syncedLabel) {
-    setSyncedLabel(valueLabel);
-    if (valueLabel !== null) setSearch(valueLabel);
-    else if (search === syncedLabel) setSearch("");
-  }
+  const [search, setSearch] = useSearchText(compact !== undefined, value);
   const typed = search.trim();
   const needle = typed.toLowerCase();
   // Both user lists need the root-level user:read: without it they are never requested.
@@ -348,12 +486,9 @@ export function PrincipalPicker({
       ),
     }),
   );
-  // "users", "local groups", "Entra groups": Entra stays a proper noun.
   const typeName = compact ? compact.label : PRINCIPAL_TYPE_LABELS[type];
-  const typeLabel = typeName.startsWith("Entra")
-    ? typeName.charAt(0) + typeName.slice(1).toLowerCase()
-    : typeName.toLowerCase();
-  const keyOf = (c: Candidate) => (compact ? `${c.type}|${c.id}` : c.id);
+  const typeLabel = typeLabelOf(typeName);
+  const isCompact = compact !== undefined;
   const offerUsername =
     !compact &&
     allowUsername &&
@@ -362,70 +497,30 @@ export function PrincipalPicker({
     !canList &&
     searching &&
     USERNAME_LIKE.test(typed);
-  // A pasted full object ID finds exactly that item; anything else matches as a substring.
-  const matches = !searching
-    ? []
-    : (candidates.data?.items ?? []).filter((c) =>
-        GUID.test(needle)
-          ? c.terms.includes(needle)
-          : c.terms.some((term) => term.includes(needle)),
-      );
+  const items = candidates.data?.items ?? [];
+  const matches = searching ? matching(items, needle) : [];
   const shown = matches.slice(0, SHOWN_MAX);
-
-  const pickedCandidate = value
-    ? (candidates.data?.items ?? []).find(
-        (c) => c.id === value.id && c.type === value.type,
-      )
-    : undefined;
-  const pickedHint =
-    value === null
-      ? undefined
-      : value.username !== undefined
-        ? USERNAME_NOTE
-        : pickedCandidate?.hint;
-  const options: ComboboxOption[] = [
-    ...(offerUsername
-      ? [
-          {
-            key: USERNAME_KEY,
-            label: `Use local username “${typed}”`,
-            detail: USERNAME_NOTE,
-          },
-        ]
-      : []),
-    ...shown.map((c) => ({
-      key: keyOf(c),
-      label: c.disabled ? `${c.label} (deactivated)` : c.label,
-      // Several types share the compact list: an Entra group's hint is its object ID alone.
-      detail:
-        compact && c.type === "entra_group"
-          ? `${PRINCIPAL_TYPE_LABELS.entra_group} · ${c.hint}`
-          : c.hint,
-      disabled: c.disabled,
-    })),
-  ];
-  const loaded = canList && candidates.isSuccess;
-  let status: ComboboxStatus | null = null;
-  if (searching && canList && candidates.isPending)
-    status = { text: `Loading ${typeLabel}s…`, busy: true };
-  else if (searching && (loaded || offerUsername)) {
-    if (options.length === 0) status = { text: `No ${typeLabel}s match.` };
-    else if (matches.length > shown.length)
-      status = {
-        text: `Showing ${String(shown.length)} of ${String(matches.length)} matches. ${NARROW}.`,
-      };
+  const options: ComboboxOption[] = shown.map((c) => optionOf(c, isCompact));
+  if (offerUsername) {
+    options.unshift({
+      key: USERNAME_KEY,
+      label: `Use local username “${typed}”`,
+      detail: USERNAME_NOTE,
+    });
   }
-  // The compact picker has no lines under the field: its hint and notices are the status line.
-  if (compact && status === null) {
-    if (!searching) status = { text: HINT };
-    else if (!canList) status = { text: unavailable(typeLabel) };
-    else if (candidates.isError)
-      status = { text: `The ${typeLabel} list could not be loaded.` };
-    else if (candidates.data?.partial)
-      status = { text: "Some directories could not be listed." };
-    else if (candidates.data?.truncated)
-      status = { text: truncatedNote(typeLabel) };
-  }
+  const state: SearchState = {
+    searching,
+    canList,
+    offerUsername,
+    candidates,
+    typeLabel,
+  };
+  const status = resultStatus(
+    state,
+    options.length,
+    shown.length,
+    matches.length,
+  );
 
   if (compact)
     return (
@@ -439,14 +534,14 @@ export function PrincipalPicker({
         helper={compact.helper}
         options={options}
         selectedKey={value === null ? null : `${value.type}|${value.id}`}
-        status={status}
+        status={status ?? compactStatus(state)}
         error={error}
         onValueChange={(next) => {
           setSearch(next);
           if (value) onChange(null);
         }}
         onSelect={(option) => {
-          const c = shown.find((item) => keyOf(item) === option.key);
+          const c = shown.find((item) => keyOf(item, true) === option.key);
           if (!c) return;
           setSearch(c.label);
           onChange({ type: c.type, id: c.id, label: c.label });
@@ -479,15 +574,9 @@ export function PrincipalPicker({
         listLabel={`${PRINCIPAL_TYPE_LABELS[type]} results`}
         controlSize="small"
         value={search}
-        helper={value ? pickedHint : HINT}
+        helper={value ? hintOf(value, items) : HINT}
         options={options}
-        selectedKey={
-          value === null
-            ? null
-            : value.username !== undefined
-              ? USERNAME_KEY
-              : value.id
-        }
+        selectedKey={selectedKeyOf(value)}
         status={status}
         onValueChange={(next) => {
           setSearch(next);
@@ -505,20 +594,7 @@ export function PrincipalPicker({
           onChange({ type: c.type, id: c.id, label: c.label });
         }}
       />
-      {searching && !canList && !offerUsername ? (
-        <p className={styles.muted}>{unavailable(typeLabel)}</p>
-      ) : null}
-      {searching && canList && candidates.isError ? (
-        <Alert intent="warning">
-          The {typeLabel} list could not be loaded.
-        </Alert>
-      ) : null}
-      {searching && canList && candidates.data?.partial ? (
-        <p className={styles.muted}>Some directories could not be listed.</p>
-      ) : null}
-      {searching && canList && candidates.data?.truncated ? (
-        <p className={styles.muted}>{truncatedNote(typeLabel)}</p>
-      ) : null}
+      <SearchNotices {...state} />
       {error ? (
         <p role="alert" className={styles.error}>
           {error}

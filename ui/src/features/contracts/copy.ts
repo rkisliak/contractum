@@ -43,12 +43,11 @@ export const publishStatusCopy = {
 
 /** The Versions notice after a publish whose document's ODCS `status` was not `active`. */
 export const publishedStatusCopy = {
-  says: (status: string): string =>
-    status === "none"
-      ? "Its document sets no status."
-      : status === "other"
-        ? "Its document does not say status: active."
-        : `Its document says status: ${status}.`,
+  says: (status: string): string => {
+    if (status === "none") return "Its document sets no status.";
+    if (status === "other") return "Its document does not say status: active.";
+    return `Its document says status: ${status}.`;
+  },
   fix: "To correct it, publish a new version that says status: active.",
 };
 

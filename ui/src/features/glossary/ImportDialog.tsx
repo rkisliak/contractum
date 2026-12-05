@@ -109,15 +109,10 @@ function distinctRows(items: readonly { row: number }[]): number {
   return new Set(items.map((item) => item.row)).size;
 }
 
-/** Rows with errors: Row | Term name | Field | Problem. */
-function ErrorsTable({
-  errors,
-  names,
-}: Readonly<{
-  errors: readonly GlossaryImportRowError[];
-  names: ReadonlyMap<number, string>;
-}>) {
-  const columns: Column<GlossaryImportRowError>[] = [
+function errorColumns(
+  names: ReadonlyMap<number, string>,
+): Column<GlossaryImportRowError>[] {
+  return [
     {
       id: "row",
       header: copy.row,
@@ -151,6 +146,17 @@ function ErrorsTable({
       ),
     },
   ];
+}
+
+/** Rows with errors: Row | Term name | Field | Problem. */
+function ErrorsTable({
+  errors,
+  names,
+}: Readonly<{
+  errors: readonly GlossaryImportRowError[];
+  names: ReadonlyMap<number, string>;
+}>) {
+  const columns = errorColumns(names);
   return (
     <DataTable
       caption={copy.errorsCaption}
@@ -228,6 +234,137 @@ function FileControl({
   );
 }
 
+/** The CSV and JSON templates, generated in the browser. */
+function TemplateLinks({
+  owner,
+}: Readonly<{ owner: Parameters<typeof csvTemplate>[0] }>) {
+  return (
+    <ul className={styles.templates} aria-label={copy.templates}>
+      <li>
+        <TextLink
+          href={templateHref(csvTemplate(owner), "text/csv")}
+          download="glossary-terms-template.csv"
+          className={styles.templateLink}
+        >
+          <Download size={16} strokeWidth={2} aria-hidden="true" />
+          {copy.csvTemplate}
+        </TextLink>
+      </li>
+      <li>
+        <TextLink
+          href={templateHref(jsonTemplate(owner), "application/json")}
+          download="glossary-terms-template.json"
+          className={styles.templateLink}
+        >
+          <Download size={16} strokeWidth={2} aria-hidden="true" />
+          {copy.jsonTemplate}
+        </TextLink>
+      </li>
+    </ul>
+  );
+}
+
+/** The rows with errors and the rows with warnings of a check. */
+function CheckTables({
+  result,
+  names,
+}: Readonly<{
+  result: Checked["result"];
+  names: ReadonlyMap<number, string>;
+}>) {
+  return (
+    <div className={styles.results}>
+      {result.errors.length > 0 ? (
+        <ErrorsTable errors={result.errors} names={names} />
+      ) : null}
+      {result.warnings.length > 0 ? (
+        <WarningsTable warnings={result.warnings} names={names} />
+      ) : null}
+    </div>
+  );
+}
+
+/** The server could not read the file; `detail` says why when it knows. */
+function unreadableAlert(detail: string | null | undefined) {
+  if (detail === undefined) return null;
+  return (
+    <Alert intent="danger" title={copy.unreadable}>
+      {detail ? <p>{detail}</p> : null}
+    </Alert>
+  );
+}
+
+function importFooter({
+  formId,
+  result,
+  errorRows,
+  busy,
+  onClose,
+  onChooseAnother,
+  onImport,
+}: {
+  formId: string;
+  result: Checked["result"] | undefined;
+  errorRows: number;
+  busy: boolean;
+  onClose: () => void;
+  onChooseAnother: () => void;
+  onImport: () => void;
+}) {
+  if (result === undefined)
+    return (
+      <>
+        <Button variant="ghost" size="small" disabled={busy} onClick={onClose}>
+          {copy.close}
+        </Button>
+        <Button
+          type="submit"
+          form={formId}
+          variant="primary"
+          size="small"
+          busy={busy}
+          busyLabel={copy.checking}
+        >
+          {copy.check}
+        </Button>
+      </>
+    );
+  if (result.errors.length > 0)
+    return (
+      <>
+        <p className={styles.footerNote}>{copy.fixRows(errorRows)}</p>
+        <Button variant="ghost" size="small" onClick={onClose}>
+          {copy.close}
+        </Button>
+        <Button variant="secondary" size="small" onClick={onChooseAnother}>
+          {copy.chooseAnother}
+        </Button>
+      </>
+    );
+  return (
+    <>
+      <Button variant="ghost" size="small" disabled={busy} onClick={onClose}>
+        {copy.close}
+      </Button>
+      <Button
+        variant="primary"
+        size="small"
+        busy={busy}
+        busyLabel={copy.importing}
+        onClick={onImport}
+      >
+        {copy.importAction(result.ready)}
+      </Button>
+    </>
+  );
+}
+
+/** The folder when the caller may import into exactly one, else "". */
+function onlyFolder(curatable: ReadonlySet<string> | undefined): string {
+  const options = curatable === undefined ? [] : [...curatable];
+  return options.length === 1 ? (options[0] ?? "") : "";
+}
+
 export function ImportDialog({
   open,
   onOpenChange,
@@ -258,13 +395,10 @@ export function ImportDialog({
 
   // Opening starts fresh, with the folder preselected when there is one obvious choice.
   const [wasOpen, setWasOpen] = useState(open);
-  const options = curatable === undefined ? [] : [...curatable];
   const preselect =
     defaultFolder !== undefined && curatable?.has(defaultFolder)
       ? defaultFolder
-      : options.length === 1
-        ? (options[0] ?? "")
-        : "";
+      : onlyFolder(curatable);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
@@ -386,74 +520,17 @@ export function ImportDialog({
   const errorRows = result ? distinctRows(result.errors) : 0;
   const warningRows = result ? distinctRows(result.warnings) : 0;
 
-  let footer;
-  if (result === undefined)
-    footer = (
-      <>
-        <Button
-          variant="ghost"
-          size="small"
-          disabled={busy}
-          onClick={() => {
-            onOpenChange(false);
-          }}
-        >
-          {copy.close}
-        </Button>
-        <Button
-          type="submit"
-          form={`${id}-form`}
-          variant="primary"
-          size="small"
-          busy={busy}
-          busyLabel={copy.checking}
-        >
-          {copy.check}
-        </Button>
-      </>
-    );
-  else if (result.errors.length > 0)
-    footer = (
-      <>
-        <p className={styles.footerNote}>{copy.fixRows(errorRows)}</p>
-        <Button
-          variant="ghost"
-          size="small"
-          onClick={() => {
-            onOpenChange(false);
-          }}
-        >
-          {copy.close}
-        </Button>
-        <Button variant="secondary" size="small" onClick={chooseAnother}>
-          {copy.chooseAnother}
-        </Button>
-      </>
-    );
-  else
-    footer = (
-      <>
-        <Button
-          variant="ghost"
-          size="small"
-          disabled={busy}
-          onClick={() => {
-            onOpenChange(false);
-          }}
-        >
-          {copy.close}
-        </Button>
-        <Button
-          variant="primary"
-          size="small"
-          busy={busy}
-          busyLabel={copy.importing}
-          onClick={importAll}
-        >
-          {copy.importAction(result.ready)}
-        </Button>
-      </>
-    );
+  const footer = importFooter({
+    formId: `${id}-form`,
+    result,
+    errorRows,
+    busy,
+    onClose: () => {
+      onOpenChange(false);
+    },
+    onChooseAnother: chooseAnother,
+    onImport: importAll,
+  });
 
   return (
     <Dialog
@@ -477,11 +554,7 @@ export function ImportDialog({
         ) : null}
       </div>
       {problem ? <ProblemAlert problem={problem} context="action" /> : null}
-      {unreadable !== undefined ? (
-        <Alert intent="danger" title={copy.unreadable}>
-          {unreadable ? <p>{unreadable}</p> : null}
-        </Alert>
-      ) : null}
+      {unreadableAlert(unreadable)}
       {result === undefined ? (
         <form
           id={`${id}-form`}
@@ -518,44 +591,10 @@ export function ImportDialog({
               }}
             />
           </FormField>
-          <ul className={styles.templates} aria-label={copy.templates}>
-            <li>
-              <TextLink
-                href={templateHref(csvTemplate(owner), "text/csv")}
-                download="glossary-terms-template.csv"
-                className={styles.templateLink}
-              >
-                <Download size={16} strokeWidth={2} aria-hidden="true" />
-                {copy.csvTemplate}
-              </TextLink>
-            </li>
-            <li>
-              <TextLink
-                href={templateHref(jsonTemplate(owner), "application/json")}
-                download="glossary-terms-template.json"
-                className={styles.templateLink}
-              >
-                <Download size={16} strokeWidth={2} aria-hidden="true" />
-                {copy.jsonTemplate}
-              </TextLink>
-            </li>
-          </ul>
+          <TemplateLinks owner={owner} />
         </form>
       ) : (
-        <div className={styles.results}>
-          {result.errors.length > 0 ? (
-            <ErrorsTable
-              errors={result.errors}
-              names={checked?.names ?? new Map()}
-            />
-          ) : null}
-          {result.warnings.length > 0 ? (
-            <WarningsTable
-              warnings={result.warnings}
-              names={checked?.names ?? new Map()}
-            />
-          ) : null}
-        </div>
+        <CheckTables result={result} names={checked?.names ?? new Map()} />
       )}
     </Dialog>
   );

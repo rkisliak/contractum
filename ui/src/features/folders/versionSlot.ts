@@ -42,6 +42,20 @@ function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
+/** The version part of a contract row's accessible name. */
+function rowVersionText(contract: ContractSummary): string {
+  const latest = contract.latest_version;
+  if (latest)
+    return headIsLatest(contract)
+      ? `version ${latest.semver}`
+      : `Latest version ${latest.semver}`;
+  return lowerFirst(
+    contract.version.state === "published"
+      ? treeCopy.noLatest
+      : treeCopy.notPublished,
+  );
+}
+
 /**
  * "{name}, {badge labels}, version {semver}", "..., Latest version {semver}" when the head is not
  * the Latest, "..., no Latest version" for a published head that has no Latest (a Preview), or
@@ -52,15 +66,6 @@ export function contractRowLabel(contract: ContractSummary): string {
   const badges = headBadges(contract)
     .map((badge) => badge.label)
     .join(", ");
-  const latest = contract.latest_version;
-  const versionText = latest
-    ? headIsLatest(contract)
-      ? `version ${latest.semver}`
-      : `Latest version ${latest.semver}`
-    : lowerFirst(
-        contract.version.state === "published"
-          ? treeCopy.noLatest
-          : treeCopy.notPublished,
-      );
+  const versionText = rowVersionText(contract);
   return treeCopy.rowName(contractDisplayName(contract), badges, versionText);
 }

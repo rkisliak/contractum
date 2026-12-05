@@ -719,7 +719,7 @@ describe("the Sign-in & security tab", () => {
       },
     );
     expect(screen.getByLabelText("Minimum length")).toHaveValue("");
-    expect(screen.getAllByText(/^Default: set by the service/).length).toBe(9);
+    expect(screen.getAllByText(/^Default: set by the service/)).toHaveLength(9);
     // Without reported defaults a sign-in method is on and a password rule is off.
     expect(screen.getByLabelText("Local sign-in")).toBeChecked();
     await actor.click(save());

@@ -93,13 +93,13 @@ export function snakeCaseColumnName(name: string): string {
     .replace(/\p{M}/gu, "")
     // Split camelCase and acronym runs: "customerId" -> "customer Id", "HTTPServer" -> "HTTP Server".
     .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((word) => word !== "");
   if (words.length === 0) return "column";
   const column = words.join("_");
-  return /^[0-9]/.test(column) ? `_${column}` : column;
+  return /^\d/.test(column) ? `_${column}` : column;
 }
 
 function present(values: readonly string[] | undefined): string[] {
@@ -112,6 +112,23 @@ function filled(value: string | null | undefined): value is string {
 
 function defaultOrigin(): string {
   return typeof window === "undefined" ? "" : window.location.origin;
+}
+
+/** v3.2.0 lists the allowed values as `enum`; v3.1.0 checks them with a quality rule. */
+function addAllowedValues(
+  property: OdcsProperty,
+  allowed: string[],
+  v32: boolean,
+): void {
+  if (v32) property.enum = allowed.map((value) => ({ value }));
+  else
+    property.quality = [
+      {
+        metric: "invalidValues",
+        arguments: { validValues: allowed },
+        mustBe: 0,
+      },
+    ];
 }
 
 /**
@@ -136,17 +153,7 @@ export function termToOdcsProperty(
   if (filled(term.format) && TYPES_WITH_FORMAT.has(term.logical_type))
     property.logicalTypeOptions = { format: term.format };
   if (examples.length > 0) property.examples = examples;
-  if (allowed.length > 0) {
-    if (v32) property.enum = allowed.map((value) => ({ value }));
-    else
-      property.quality = [
-        {
-          metric: "invalidValues",
-          arguments: { validValues: allowed },
-          mustBe: 0,
-        },
-      ];
-  }
+  if (allowed.length > 0) addAllowedValues(property, allowed, v32);
   if (v32 && synonyms.length > 0)
     property.synonyms = synonyms.map((synonym) => ({ synonym }));
   if (filled(term.unit))

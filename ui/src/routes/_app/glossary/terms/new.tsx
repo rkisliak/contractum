@@ -5,7 +5,7 @@ import { NewTermPage } from "@/features/glossary/TermForm";
 export type NewTermSearch = {
   folder: string | undefined;
   /** Optional, so a link that pre-fills nothing need not name it. */
-  again?: string | undefined;
+  again?: string;
 };
 
 export const Route = createFileRoute("/_app/glossary/terms/new")({

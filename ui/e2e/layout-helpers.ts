@@ -479,6 +479,7 @@ export async function measureLayout(
         "code",
         "pre",
         "[role=status]",
+        "output",
         "[role=alert]",
         "img",
       ].join(",");
@@ -672,7 +673,7 @@ export async function measureLayout(
       // ---------- R9 centre ----------
       if (!skipped.has("R9")) {
         const hosts = all(
-          "button, a, [role=tab], [role=menuitem], [role=treeitem] > *, [role=row][aria-level] > [role=gridcell], [class*=badge i], [class*=Badge], [role=status], [role=alert] > *",
+          "button, a, [role=tab], [role=menuitem], [role=treeitem] > *, [role=row][aria-level] > [role=gridcell], [class*=badge i], [class*=Badge], [role=status], output, [role=alert] > *",
         ).filter(inScope);
         for (const host of hosts) {
           const svgs = [...host.querySelectorAll(":scope svg")].filter(visible);
@@ -772,7 +773,10 @@ export async function measureLayout(
 
       // ---------- R11 cells ----------
       if (!skipped.has("R11")) {
-        for (const row of all("tbody tr").filter(inScope)) {
+        // Data tables only: a treegrid row may wrap its name cell onto a second line.
+        for (const row of all("tbody tr")
+          .filter(inScope)
+          .filter((tr) => !tr.closest("[role=treegrid]"))) {
           const centres: { name: string; c: number }[] = [];
           for (const cell of row.children) {
             if (!visible(cell)) continue;

@@ -114,6 +114,16 @@ export function folderContractsOptions(api: ApiClient, folderId: string) {
   });
 }
 
+function folderContractsState(result: {
+  data:
+    | Omit<Extract<FolderContractsState, { status: "ready" }>, "status">
+    | undefined;
+  isError: boolean;
+}): FolderContractsState {
+  if (result.data !== undefined) return { status: "ready", ...result.data };
+  return result.isError ? { status: "error" } : { status: "loading" };
+}
+
 /**
  * One list call per folder id, keyed by folder id. The caller passes only the expanded, visible
  * folders while "Show contracts in tree" is on; an empty array makes no request at all.
@@ -129,12 +139,7 @@ export function useFolderContractQueries(
       results.forEach((result, index) => {
         const folderId = folderIds[index];
         if (folderId === undefined) return;
-        states[folderId] =
-          result.data !== undefined
-            ? { status: "ready", ...result.data }
-            : result.isError
-              ? { status: "error" }
-              : { status: "loading" };
+        states[folderId] = folderContractsState(result);
       });
       return states;
     },
@@ -160,14 +165,18 @@ export function useFolderList(includeArchived = false) {
         if (data === undefined) throw new Error("GET /folders had no body");
         return data;
       };
-      const folders: Folder[] = [];
-      let cursor: string | null = null;
-      do {
+      // Keyset pages are sequential: each request needs the cursor of the one before.
+      const collect = async (
+        cursor: string | null,
+        found: Folder[],
+      ): Promise<FolderList> => {
         const next = await page(cursor);
-        folders.push(...next.items);
-        cursor = next.next_cursor;
-      } while (cursor !== null && folders.length < FOLDER_CAP);
-      return { folders, truncated: cursor !== null };
+        const folders = [...found, ...next.items];
+        if (next.next_cursor !== null && folders.length < FOLDER_CAP)
+          return collect(next.next_cursor, folders);
+        return { folders, truncated: next.next_cursor !== null };
+      };
+      return collect(null, []);
     },
     staleTime: 30_000,
   });

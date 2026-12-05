@@ -80,6 +80,45 @@ const columns: Column<EntraGroupMember>[] = [
   },
 ];
 
+function MembersError({
+  error,
+  onRetry,
+}: Readonly<{ error: Error; onRetry: () => void }>) {
+  const problem = problemOf(error);
+  const status = problem.kind === "problem" ? problem.status : undefined;
+  if (status === 503) {
+    return (
+      <Alert
+        intent="warning"
+        action={
+          <Button variant="secondary" size="small" onClick={onRetry}>
+            Retry loading
+          </Button>
+        }
+      >
+        Microsoft Entra ID could not be reached, or Entra is not configured, so
+        the members cannot be shown right now. The registration itself is
+        unaffected.
+      </Alert>
+    );
+  }
+  if (status === 404) {
+    return (
+      <Alert intent="warning">
+        Microsoft Entra ID no longer has this group, so it has no members to
+        show. You can delete the registration.
+      </Alert>
+    );
+  }
+  return <ProblemAlert problem={problem} onRetry={onRetry} />;
+}
+
+function shownNote(shown: number, total: number | null): string {
+  return total === null
+    ? `Showing the first ${String(shown)} members.`
+    : `Showing the first ${String(shown)} of ${String(total)} members.`;
+}
+
 export function EntraGroupMembers({
   registrationId,
 }: Readonly<{
@@ -100,36 +139,9 @@ export function EntraGroupMembers({
 
   let body;
   if (query.isError) {
-    const problem = problemOf(query.error);
-    const status = problem.kind === "problem" ? problem.status : undefined;
-    body =
-      status === 503 ? (
-        <Alert
-          intent="warning"
-          action={
-            <Button
-              variant="secondary"
-              size="small"
-              onClick={() => {
-                void query.refetch();
-              }}
-            >
-              Retry loading
-            </Button>
-          }
-        >
-          Microsoft Entra ID could not be reached, or Entra is not configured,
-          so the members cannot be shown right now. The registration itself is
-          unaffected.
-        </Alert>
-      ) : status === 404 ? (
-        <Alert intent="warning">
-          Microsoft Entra ID no longer has this group, so it has no members to
-          show. You can delete the registration.
-        </Alert>
-      ) : (
-        <ProblemAlert problem={problem} onRetry={() => void query.refetch()} />
-      );
+    body = (
+      <MembersError error={query.error} onRetry={() => void query.refetch()} />
+    );
   } else if (query.data === undefined) {
     body = <Skeleton label="members" rows={3} />;
   } else if (query.data.items.length === 0) {
@@ -145,11 +157,7 @@ export function EntraGroupMembers({
     body = (
       <>
         {truncated ? (
-          <p className={styles.muted}>
-            {total !== null
-              ? `Showing the first ${String(items.length)} of ${String(total)} members.`
-              : `Showing the first ${String(items.length)} members.`}
-          </p>
+          <p className={styles.muted}>{shownNote(items.length, total)}</p>
         ) : null}
         <DataTable
           caption="Members of this Entra group"

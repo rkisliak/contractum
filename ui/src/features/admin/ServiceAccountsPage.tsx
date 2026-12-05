@@ -47,6 +47,44 @@ type AccountRow = {
   text: string;
 };
 
+function accountColumns(
+  lookup: ReturnType<typeof useFolderLookup>,
+): Column<AccountRow>[] {
+  return [
+    {
+      id: "name",
+      header: "Name",
+      rowHeader: true,
+      sortValue: (row) => row.name,
+      cell: (row) =>
+        row.source === "local" ? (
+          <Link
+            to="/admin/service-accounts/$serviceAccountId"
+            params={{ serviceAccountId: row.id }}
+            className={styles.rowLink}
+          >
+            {row.name}
+          </Link>
+        ) : (
+          <Link
+            to="/admin/entra/service-principals/$registrationId"
+            params={{ registrationId: row.id }}
+            className={styles.rowLink}
+          >
+            {row.name}
+          </Link>
+        ),
+    },
+    sourceColumn<AccountRow>(),
+    ownerColumn<AccountRow>(lookup),
+    {
+      id: "status",
+      header: "Status",
+      cell: (row) => <ActiveBadge active={row.active} />,
+    },
+  ];
+}
+
 export function ServiceAccountsPage({
   search,
   onSearchChange,
@@ -142,39 +180,7 @@ export function ServiceAccountsPage({
       (!hideInactive || row.active),
   );
 
-  const columns: Column<AccountRow>[] = [
-    {
-      id: "name",
-      header: "Name",
-      rowHeader: true,
-      sortValue: (row) => row.name,
-      cell: (row) =>
-        row.source === "local" ? (
-          <Link
-            to="/admin/service-accounts/$serviceAccountId"
-            params={{ serviceAccountId: row.id }}
-            className={styles.rowLink}
-          >
-            {row.name}
-          </Link>
-        ) : (
-          <Link
-            to="/admin/entra/service-principals/$registrationId"
-            params={{ registrationId: row.id }}
-            className={styles.rowLink}
-          >
-            {row.name}
-          </Link>
-        ),
-    },
-    sourceColumn<AccountRow>(),
-    ownerColumn<AccountRow>(lookup),
-    {
-      id: "status",
-      header: "Status",
-      cell: (row) => <ActiveBadge active={row.active} />,
-    },
-  ];
+  const columns = accountColumns(lookup);
 
   const menu = (
     <NewMenu

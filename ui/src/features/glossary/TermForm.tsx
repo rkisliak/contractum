@@ -446,6 +446,23 @@ type FormMode =
   /** A new term promoted from a glossary candidate (the candidate page's Promote dialog). */
   | { kind: "promote"; candidateId: string };
 
+function submitLabel(kind: FormMode["kind"]): string {
+  if (kind === "change") return copy.submitChange;
+  return kind === "promote" ? copy.submitPromote : copy.submitNew;
+}
+
+/** The major the preview links: a change's expected one, none for a new term. */
+function previewMajor(
+  mode: FormMode,
+  provisional: number | undefined,
+): number | null {
+  return mode.kind === "change" ? (provisional ?? mode.version.major) : null;
+}
+
+function leaveLabel(kind: FormMode["kind"]): string {
+  return kind === "change" ? copy.backToTerm : copy.discard;
+}
+
 export function TermForm({
   mode,
   initial,
@@ -643,10 +660,7 @@ export function TermForm({
         helper={copy.previewHelper}
         term={{
           term_id: termId,
-          major:
-            mode.kind === "change"
-              ? (provisionalMajor ?? mode.version.major)
-              : null,
+          major: previewMajor(mode, provisionalMajor),
           name: values.name,
           meaning: values.meaning,
           logical_type: values.logicalType,
@@ -917,14 +931,10 @@ export function TermForm({
               busy={pending}
               busyLabel={copy.submitting}
             >
-              {mode.kind === "change"
-                ? copy.submitChange
-                : mode.kind === "promote"
-                  ? copy.submitPromote
-                  : copy.submitNew}
+              {submitLabel(mode.kind)}
             </Button>
             <Button variant="ghost" size="small" onClick={leave}>
-              {mode.kind === "change" ? copy.backToTerm : copy.discard}
+              {leaveLabel(mode.kind)}
             </Button>
           </div>
         </div>
@@ -1040,13 +1050,14 @@ function RelatedTermsField({
   );
   const searching = text.trim().length >= RELATED_MIN_CHARS;
   let status: ComboboxStatus | null = null;
-  if (!searching) status = null;
-  else if (options.isFetching || debounced !== text)
-    status = { text: copy.relatedSearching, busy: true };
-  else if (options.isError) status = { text: copy.relatedNoMatch };
-  else if (offered.length === 0) status = { text: copy.relatedNoMatch };
-  else if (options.data?.more)
-    status = { text: copy.relatedNarrow(offered.length) };
+  if (searching) {
+    if (options.isFetching || debounced !== text)
+      status = { text: copy.relatedSearching, busy: true };
+    else if (options.isError) status = { text: copy.relatedNoMatch };
+    else if (offered.length === 0) status = { text: copy.relatedNoMatch };
+    else if (options.data?.more)
+      status = { text: copy.relatedNarrow(offered.length) };
+  }
   const comboOptions: ComboboxOption[] = searching
     ? offered.map((term) => ({ key: term.id, label: term.name }))
     : [];
@@ -1174,12 +1185,11 @@ export function NewTermPage({
       </FormPage>
     );
   const options = proposableFolders(folders.data.folders, held.data);
+  const onlyOption = options.length === 1 ? (options[0]?.id ?? "") : "";
   const preselected =
     folder !== undefined && options.some((option) => option.id === folder)
       ? folder
-      : options.length === 1
-        ? (options[0]?.id ?? "")
-        : "";
+      : onlyOption;
   const owner: PickedPrincipal = {
     type: "user",
     id: me.data.principal_id,

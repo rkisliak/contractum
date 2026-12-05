@@ -4,7 +4,7 @@
 // instead (`GET .../versions/latest`), so nothing it may not read is requested. The editor fills
 // the window (it is the last element of the page) and "Expand editor" opens it full screen.
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Skeleton } from "@/components/states";
 import { useCapabilities } from "@/features/access/useCapabilities";
@@ -26,6 +26,19 @@ import {
 import { contractName } from "./ContractLayout";
 import { DocumentDownloads, FormatToggle } from "./DocumentDownloads";
 import styles from "./Contracts.module.css";
+
+/** The page's editor: a skeleton while loading, nothing while it is open full screen. */
+function DocumentView({
+  editor,
+  expanded,
+}: Readonly<{
+  editor: Omit<ComponentProps<typeof CodeEditor>, "fit" | "ref"> | null;
+  expanded: boolean;
+}>) {
+  if (editor === null) return <Skeleton label="document" rows={8} />;
+  if (expanded) return null;
+  return <CodeEditor {...editor} fit="fill" />;
+}
 
 export function ContractDocument({
   contractId,
@@ -97,12 +110,7 @@ export function ContractDocument({
           />
         ) : null}
       </div>
-      {problem ??
-        (editor === null ? (
-          <Skeleton label="document" rows={8} />
-        ) : expanded ? null : (
-          <CodeEditor {...editor} fit="fill" />
-        ))}
+      {problem ?? <DocumentView editor={editor} expanded={expanded} />}
       <EditorDialog
         open={expanded}
         onOpenChange={setExpanded}

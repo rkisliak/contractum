@@ -8,7 +8,7 @@
 // here decides access.
 import { Link } from "@tanstack/react-router";
 import { Check, ChevronDown } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
 import { SelectField } from "@/components/form";
 import { VisuallyHidden } from "@/components/VisuallyHidden";
@@ -404,36 +404,43 @@ function RoleSources({ sources }: Readonly<{ sources: RoleSource[] }>) {
   );
 }
 
+function separatorBefore(index: number, count: number): string {
+  if (index === 0) return "";
+  return index === count - 1 ? " and " : ", ";
+}
+
 function joinRefs(refs: FolderRef[]) {
   return refs.map((ref, index) => (
     <span key={ref.id}>
-      {index === 0 ? "" : index === refs.length - 1 ? " and " : ", "}
+      {separatorBefore(index, refs.length)}
       <FolderLink folder={ref} />
     </span>
   ));
 }
 
+function inheritanceText(state: InheritanceState): ReactNode {
+  if (state.kind === "top")
+    return "This is the top of the hierarchy, so nothing is inherited here.";
+  if (state.kind === "open") {
+    return state.ancestors.length === 0 ? (
+      "Roles granted on the folders above also apply here."
+    ) : (
+      <>Roles granted on {joinRefs(state.ancestors)} also apply here.</>
+    );
+  }
+  if (state.here)
+    return "Inheritance is blocked here: roles granted above this folder do not apply here or below (Global admins are exempt).";
+  if (state.at) {
+    return (
+      <>
+        Inheritance is blocked at <FolderLink folder={state.at} />: roles
+        granted above it do not apply here (Global admins are exempt).
+      </>
+    );
+  }
+  return "Inheritance is blocked above this folder: roles granted higher up do not apply here (Global admins are exempt).";
+}
+
 function InheritanceLine({ state }: Readonly<{ state: InheritanceState }>) {
-  return (
-    <p className={styles.muted}>
-      {state.kind === "top" ? (
-        "This is the top of the hierarchy, so nothing is inherited here."
-      ) : state.kind === "open" ? (
-        state.ancestors.length === 0 ? (
-          "Roles granted on the folders above also apply here."
-        ) : (
-          <>Roles granted on {joinRefs(state.ancestors)} also apply here.</>
-        )
-      ) : state.here ? (
-        "Inheritance is blocked here: roles granted above this folder do not apply here or below (Global admins are exempt)."
-      ) : state.at ? (
-        <>
-          Inheritance is blocked at <FolderLink folder={state.at} />: roles
-          granted above it do not apply here (Global admins are exempt).
-        </>
-      ) : (
-        "Inheritance is blocked above this folder: roles granted higher up do not apply here (Global admins are exempt)."
-      )}
-    </p>
-  );
+  return <p className={styles.muted}>{inheritanceText(state)}</p>;
 }

@@ -289,7 +289,8 @@ export function countedName(
   entry: Pick<NavEntry, "label" | "countUnit">,
   count: string,
 ): string {
-  return `${entry.label}, ${count}${entry.countUnit ? ` ${entry.countUnit}` : ""}`;
+  const unit = entry.countUnit ? ` ${entry.countUnit}` : "";
+  return `${entry.label}, ${count}${unit}`;
 }
 
 /** The count as the pill shows it: nothing at 0 or while unknown, "99+" above 99. */

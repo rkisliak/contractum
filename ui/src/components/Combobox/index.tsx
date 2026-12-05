@@ -111,6 +111,86 @@ function place(anchor: HTMLElement): Placement {
   };
 }
 
+/** The index the arrow keys move to; from no active option, Down starts first and Up last. */
+function nextIndex(at: number, delta: 1 | -1, count: number): number {
+  if (at !== -1) return (at + delta + count) % count;
+  return delta > 0 ? 0 : count - 1;
+}
+
+function resultsText(count: number): string {
+  const plural = count === 1 ? "" : "s";
+  return `${String(count)} result${plural} available`;
+}
+
+function statusLine(status: ComboboxStatus | null | undefined) {
+  if (!status) return null;
+  if (status.busy) {
+    return (
+      <div className={styles.status}>
+        <Spinner label={status.text} />
+      </div>
+    );
+  }
+  return <output className={styles.status}>{status.text}</output>;
+}
+
+function OptionRow({
+  id,
+  option,
+  chosen,
+  active,
+  onPick,
+}: Readonly<{
+  id: string;
+  option: ComboboxOption;
+  chosen: boolean;
+  active: boolean;
+  onPick: (option: ComboboxOption) => void;
+}>) {
+  return (
+    // Keyboard operation lives on the combobox input (aria-activedescendant); the options are
+    // never focused, so the click handler needs no key handler of its own.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events
+    <div
+      id={id}
+      role="option"
+      tabIndex={-1}
+      aria-selected={chosen}
+      aria-disabled={option.disabled ? true : undefined}
+      data-active={active ? "" : undefined}
+      className={cx(styles.option, option.disabled && styles.disabled)}
+      onClick={() => {
+        onPick(option);
+      }}
+    >
+      <span className={styles.first}>
+        <span className={styles.name}>{option.label}</span>
+        {chosen ? (
+          <Check
+            className={styles.check}
+            size={16}
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+        ) : null}
+      </span>
+      {option.detail || option.meta ? (
+        <span className={styles.second}>
+          {option.detail ? (
+            <span className={styles.detail}>{option.detail}</span>
+          ) : null}
+          {/* A space between the parts: the accessible name reads "email id", not "emailid". */}
+          {option.detail && option.meta ? " " : null}
+          {option.meta ? (
+            <span className={styles.meta}>{option.meta}</span>
+          ) : null}
+        </span>
+      ) : null}
+      {option.note ? <span className={styles.note}>{option.note}</span> : null}
+    </div>
+  );
+}
+
 function ComboboxControl({
   value,
   onValueChange,
@@ -219,13 +299,7 @@ function ComboboxControl({
     const enabled = options.filter((option) => !option.disabled);
     if (enabled.length === 0) return;
     const at = enabled.findIndex((option) => option.key === activeKey);
-    const next =
-      at === -1
-        ? delta > 0
-          ? 0
-          : enabled.length - 1
-        : (at + delta + enabled.length) % enabled.length;
-    setActiveKey(enabled[next]?.key ?? null);
+    setActiveKey(enabled[nextIndex(at, delta, enabled.length)]?.key ?? null);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -271,71 +345,19 @@ function ComboboxControl({
           aria-label={listLabel ?? `${label} results`}
           className={styles.list}
         >
-          {options.map((option, index) => {
-            const base = `${optionPrefix}-${String(index)}`;
-            const chosen = option.key === selectedKey;
-            return (
-              // Keyboard operation lives on the combobox input (aria-activedescendant); the
-              // options are never focused, so the click handler needs no key handler of its own.
-              // eslint-disable-next-line jsx-a11y/click-events-have-key-events
-              <div
-                key={option.key}
-                id={base}
-                role="option"
-                tabIndex={-1}
-                aria-selected={chosen}
-                aria-disabled={option.disabled ? true : undefined}
-                data-active={index === activeIndex ? "" : undefined}
-                className={cx(
-                  styles.option,
-                  option.disabled && styles.disabled,
-                )}
-                onClick={() => {
-                  pick(option);
-                }}
-              >
-                <span className={styles.first}>
-                  <span className={styles.name}>{option.label}</span>
-                  {chosen ? (
-                    <Check
-                      className={styles.check}
-                      size={16}
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                </span>
-                {option.detail || option.meta ? (
-                  <span className={styles.second}>
-                    {option.detail ? (
-                      <span className={styles.detail}>{option.detail}</span>
-                    ) : null}
-                    {/* A space between the parts: the accessible name reads "email id", not "emailid". */}
-                    {option.detail && option.meta ? " " : null}
-                    {option.meta ? (
-                      <span className={styles.meta}>{option.meta}</span>
-                    ) : null}
-                  </span>
-                ) : null}
-                {option.note ? (
-                  <span className={styles.note}>{option.note}</span>
-                ) : null}
-              </div>
-            );
-          })}
+          {options.map((option, index) => (
+            <OptionRow
+              key={option.key}
+              id={`${optionPrefix}-${String(index)}`}
+              option={option}
+              chosen={option.key === selectedKey}
+              active={index === activeIndex}
+              onPick={pick}
+            />
+          ))}
         </div>
       ) : null}
-      {status ? (
-        status.busy ? (
-          <div className={styles.status}>
-            <Spinner label={status.text} />
-          </div>
-        ) : (
-          <div role="status" className={styles.status}>
-            {status.text}
-          </div>
-        )
-      ) : null}
+      {statusLine(status)}
     </div>
   ) : null;
 
@@ -392,9 +414,7 @@ function ComboboxControl({
         ) : null}
       </FieldShell>
       <VisuallyHidden role="status" aria-live="polite">
-        {listOpen
-          ? `${String(options.length)} result${options.length === 1 ? "" : "s"} available`
-          : ""}
+        {listOpen ? resultsText(options.length) : ""}
       </VisuallyHidden>
       {popup ? createPortal(popup, container ?? document.body) : null}
     </div>

@@ -210,7 +210,7 @@ export function AuditFilters({
         />
       </div>
       <div className={styles.filterActions}>
-        <div className={styles.presets} role="group" aria-label="Time presets">
+        <fieldset className={styles.presets} aria-label="Time presets">
           {PRESETS.map((preset) => (
             <Button
               key={preset.id}
@@ -226,7 +226,7 @@ export function AuditFilters({
               {preset.label}
             </Button>
           ))}
-        </div>
+        </fieldset>
         <div className={styles.presets}>
           {hasFilters(filters) ? (
             <Button

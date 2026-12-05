@@ -1,6 +1,6 @@
 // SegmentedControl (button-group.md): a group of Buttons where exactly one option is pressed, for
-// a filter that stays on the page (All | Local | Entra). The wrapper is a role=group with the
-// label, each option a toggle Button (`aria-pressed`), so keyboard and screen-reader use is the
+// a filter that stays on the page (All | Local | Entra). The wrapper is a fieldset (role group)
+// with the label, each option a toggle Button (`aria-pressed`), so keyboard and screen-reader use is the
 // same as any button row. Only the wrapper carries the shadow; the buttons overlap by 1px.
 import { Button } from "@/components/Button";
 import styles from "./SegmentedControl.module.css";
@@ -20,7 +20,7 @@ export function SegmentedControl<T extends string>({
   onChange: (value: T) => void;
 }>) {
   return (
-    <div role="group" aria-label={label} className={styles.group}>
+    <fieldset aria-label={label} className={styles.group}>
       {options.map((option) => (
         <Button
           key={option.value}
@@ -34,6 +34,6 @@ export function SegmentedControl<T extends string>({
           {option.label}
         </Button>
       ))}
-    </div>
+    </fieldset>
   );
 }

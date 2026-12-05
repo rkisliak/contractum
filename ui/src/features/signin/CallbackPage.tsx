@@ -86,7 +86,7 @@ export function CallbackPage({ search }: Readonly<{ search: CallbackSearch }>) {
   const { config, session, api } = useRouteContext({ from: "__root__" });
   const router = useRouter();
   const queryClient = useQueryClient();
-  const statusRef = useRef<HTMLParagraphElement>(null);
+  const statusRef = useRef<HTMLOutputElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   const [problem, setProblem] = useState<Problem | null>(() =>
     config.entraEnabled ? null : fallbackProblem(),
@@ -215,15 +215,14 @@ export function CallbackPage({ search }: Readonly<{ search: CallbackSearch }>) {
           </div>
         ) : (
           <div className={styles.form}>
-            <p
+            <output
               ref={statusRef}
               tabIndex={-1}
-              role="status"
               className={styles.callbackStatus}
             >
               <LoaderCircle size={16} aria-hidden="true" />
               {callbackCopy.progress}
-            </p>
+            </output>
             {slow ? (
               <>
                 <p className={styles.callbackStatus}>{callbackCopy.slow}</p>

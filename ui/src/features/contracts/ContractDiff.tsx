@@ -3,9 +3,17 @@
 // Breaking, Warning, Info with counts and the required bump; "Load more" follows next_cursor. A
 // side-by-side view compares both documents fetched as JSON. The server classifies; the UI never
 // does.
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useQuery,
+  type InfiniteData,
+  type UseInfiniteQueryResult,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 import { ArrowLeftRight } from "lucide-react";
 import type { ApiClient } from "@/api/client";
+import type { paths } from "@/api/schema.gen";
+import type { ContractVersion } from "@/api/types";
 import { Alert } from "@/components/Alert";
 import { Badge, type BadgeIntent } from "@/components/Badge";
 import { Button } from "@/components/Button";
@@ -47,7 +55,7 @@ export function groupChanges(changes: CompatibilityChange[]) {
 }
 
 export function changeTitle(change: CompatibilityChange): string {
-  const words = change.code.replace(/-/g, " ");
+  const words = change.code.replaceAll("-", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
@@ -67,6 +75,140 @@ async function fetchSide(api: ApiClient, contractId: string, ref: string) {
   } catch {
     return doc.text;
   }
+}
+
+const STATUS_SUFFIX: Record<string, string> = {
+  latest: " (Latest)",
+  preview: " (Preview)",
+};
+
+function versionOptionLabel(version: ContractVersion): string {
+  const status = STATUS_SUFFIX[version.status] ?? "";
+  const unpublished =
+    version.lifecycle === "unpublished" ? " (Unpublished)" : "";
+  return `${version.semver}${status}${unpublished}`;
+}
+
+const BUMP_INTENT: Record<string, BadgeIntent> = {
+  major: "danger",
+  minor: "warning",
+};
+
+type DiffPage =
+  paths["/api/v1/contracts/contracts/{contract_id}/diff"]["get"]["responses"][200]["content"]["application/json"];
+
+/** The outcome of a comparison: the problem, loading, or the counts, changes and documents. */
+function DiffResults({
+  diff,
+  changes,
+  sides,
+}: Readonly<{
+  diff: UseInfiniteQueryResult<InfiniteData<DiffPage>>;
+  changes: CompatibilityChange[];
+  sides: UseQueryResult<{ left: string; right: string }>;
+}>) {
+  if (diff.error)
+    return (
+      <ProblemAlert
+        problem={problemOf(diff.error)}
+        onRetry={() => void diff.refetch()}
+      />
+    );
+  const first = diff.data?.pages[0];
+  if (!first) return <Skeleton label="comparison" rows={4} />;
+  return (
+    <>
+      <div className={styles.toolbar}>
+        <Badge intent={BUMP_INTENT[first.required_bump] ?? "neutral"}>
+          Required bump: {first.required_bump}
+        </Badge>
+        {CLASSES.map((klass) => (
+          <Badge key={klass.key} intent={klass.intent}>
+            {klass.label}: {String(first.counts[klass.key] ?? 0)}
+          </Badge>
+        ))}
+        <span className={styles.muted}>
+          {first.changes_total} changes in total
+        </span>
+      </div>
+      {first.truncated ? (
+        <Alert intent="info">Showing the first 10,000 changes.</Alert>
+      ) : null}
+      <ChangeGroups changes={changes} />
+      {diff.hasNextPage ? (
+        <div>
+          <Button
+            variant="secondary"
+            size="small"
+            busy={diff.isFetchingNextPage}
+            busyLabel="Loading…"
+            onClick={() => void diff.fetchNextPage()}
+          >
+            Load more changes
+          </Button>
+        </div>
+      ) : null}
+      <h2 className={styles.sectionHeading}>Side by side (JSON)</h2>
+      <SideBySide sides={sides} />
+    </>
+  );
+}
+
+function ChangeGroups({
+  changes,
+}: Readonly<{ changes: CompatibilityChange[] }>) {
+  if (changes.length === 0)
+    return (
+      <p className={styles.muted}>
+        The two documents are equivalent: no changes.
+      </p>
+    );
+  return groupChanges(changes).map((group) =>
+    group.changes.length === 0 ? null : (
+      <div key={group.key} className={styles.stackTight}>
+        <h2 className={styles.sectionHeading}>
+          {group.label} ({group.changes.length})
+        </h2>
+        <ul className={styles.changeList}>
+          {group.changes.map((change, index) => (
+            <li
+              key={`${change.code}-${change.path}-${String(index)}`}
+              className={styles.changeItem}
+            >
+              <span className={styles.badges}>
+                <Badge intent={group.intent}>{group.label}</Badge>
+                <strong>{changeTitle(change)}</strong>
+              </span>
+              <code className={styles.mono}>
+                {change.path || "(contract)"}
+                {change.attribute ? ` · ${change.attribute}` : ""}
+              </code>
+              {change.before !== null || change.after !== null ? (
+                <span>
+                  {show(change.before)} → {show(change.after)}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </div>
+    ),
+  );
+}
+
+function SideBySide({
+  sides,
+}: Readonly<{ sides: UseQueryResult<{ left: string; right: string }> }>) {
+  if (sides.error) return <ProblemAlert problem={problemOf(sides.error)} />;
+  if (!sides.data) return <Skeleton label="documents" rows={6} />;
+  return (
+    <DiffView
+      original={sides.data.left}
+      modified={sides.data.right}
+      language="json"
+      fit="fill"
+    />
+  );
 }
 
 export function ContractDiff({
@@ -90,7 +232,7 @@ export function ContractDiff({
     { value: "latest", label: "Latest" },
     ...(versions.data ?? []).map((version) => ({
       value: version.semver,
-      label: `${version.semver}${version.status === "latest" ? " (Latest)" : version.status === "preview" ? " (Preview)" : ""}${version.lifecycle === "unpublished" ? " (Unpublished)" : ""}`,
+      label: versionOptionLabel(version),
     })),
     ...(drafts.data ?? []).map((draft) => ({
       value: draft.id,
@@ -139,7 +281,6 @@ export function ContractDiff({
     retry: false,
   });
 
-  const first = diff.data?.pages[0];
   const changes = (diff.data?.pages.flatMap((page) => page.changes) ??
     []) as unknown as CompatibilityChange[];
 
@@ -193,108 +334,13 @@ export function ContractDiff({
           />
         </div>
       </form>
-      {!ready ? (
+      {ready ? (
+        <DiffResults diff={diff} changes={changes} sides={sides} />
+      ) : (
         <EmptyState
           heading="Pick two versions to compare"
           body="Choose an older and a newer version, the Latest or a draft. The platform classifies every change as breaking, warning or info."
         />
-      ) : diff.error ? (
-        <ProblemAlert
-          problem={problemOf(diff.error)}
-          onRetry={() => void diff.refetch()}
-        />
-      ) : !first ? (
-        <Skeleton label="comparison" rows={4} />
-      ) : (
-        <>
-          <div className={styles.toolbar}>
-            <Badge
-              intent={
-                first.required_bump === "major"
-                  ? "danger"
-                  : first.required_bump === "minor"
-                    ? "warning"
-                    : "neutral"
-              }
-            >
-              Required bump: {first.required_bump}
-            </Badge>
-            {CLASSES.map((klass) => (
-              <Badge key={klass.key} intent={klass.intent}>
-                {klass.label}: {String(first.counts[klass.key] ?? 0)}
-              </Badge>
-            ))}
-            <span className={styles.muted}>
-              {first.changes_total} changes in total
-            </span>
-          </div>
-          {first.truncated ? (
-            <Alert intent="info">Showing the first 10,000 changes.</Alert>
-          ) : null}
-          {changes.length === 0 ? (
-            <p className={styles.muted}>
-              The two documents are equivalent: no changes.
-            </p>
-          ) : (
-            groupChanges(changes).map((group) =>
-              group.changes.length === 0 ? null : (
-                <div key={group.key} className={styles.stackTight}>
-                  <h2 className={styles.sectionHeading}>
-                    {group.label} ({group.changes.length})
-                  </h2>
-                  <ul className={styles.changeList}>
-                    {group.changes.map((change, index) => (
-                      <li
-                        key={`${change.code}-${change.path}-${String(index)}`}
-                        className={styles.changeItem}
-                      >
-                        <span className={styles.badges}>
-                          <Badge intent={group.intent}>{group.label}</Badge>
-                          <strong>{changeTitle(change)}</strong>
-                        </span>
-                        <code className={styles.mono}>
-                          {change.path || "(contract)"}
-                          {change.attribute ? ` · ${change.attribute}` : ""}
-                        </code>
-                        {change.before !== null || change.after !== null ? (
-                          <span>
-                            {show(change.before)} → {show(change.after)}
-                          </span>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ),
-            )
-          )}
-          {diff.hasNextPage ? (
-            <div>
-              <Button
-                variant="secondary"
-                size="small"
-                busy={diff.isFetchingNextPage}
-                busyLabel="Loading…"
-                onClick={() => void diff.fetchNextPage()}
-              >
-                Load more changes
-              </Button>
-            </div>
-          ) : null}
-          <h2 className={styles.sectionHeading}>Side by side (JSON)</h2>
-          {sides.error ? (
-            <ProblemAlert problem={problemOf(sides.error)} />
-          ) : sides.data ? (
-            <DiffView
-              original={sides.data.left}
-              modified={sides.data.right}
-              language="json"
-              fit="fill"
-            />
-          ) : (
-            <Skeleton label="documents" rows={6} />
-          )}
-        </>
       )}
     </section>
   );

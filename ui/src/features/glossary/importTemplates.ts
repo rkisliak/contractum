@@ -116,6 +116,23 @@ export function importMediaType(file: File): ImportMediaType {
     : "text/csv";
 }
 
+/** The rest of a quoted cell from `from` (after the opening quote): its text and where it ends. */
+function quotedRun(text: string, from: number): [string, number] {
+  let value = "";
+  let i = from;
+  while (i < text.length) {
+    const char = text[i] ?? "";
+    if (char !== '"') {
+      value += char;
+      i += 1;
+    } else if (text[i + 1] === '"') {
+      value += '"';
+      i += 2;
+    } else return [value, i + 1];
+  }
+  return [value, i];
+}
+
 /**
  * The rows of a CSV text: comma separated, `"` quotes with `""` for a quote, CRLF, LF or CR line
  * ends, a line break kept inside quotes. Lenient: it never throws (the server judges the file).
@@ -124,7 +141,6 @@ export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
-  let quoted = false;
   let i = 0;
   const endRow = () => {
     row.push(cell);
@@ -134,19 +150,13 @@ export function parseCsv(text: string): string[][] {
   };
   while (i < text.length) {
     const char = text[i] ?? "";
-    if (quoted) {
-      if (char === '"' && text[i + 1] === '"') {
-        cell += '"';
-        i += 2;
-        continue;
-      }
-      if (char === '"') quoted = false;
-      else cell += char;
-      i += 1;
+    if (char === '"') {
+      const [value, end] = quotedRun(text, i + 1);
+      cell += value;
+      i = end;
       continue;
     }
-    if (char === '"') quoted = true;
-    else if (char === ",") {
+    if (char === ",") {
       row.push(cell);
       cell = "";
     } else if (char === "\r" || char === "\n") {

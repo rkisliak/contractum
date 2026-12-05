@@ -33,6 +33,24 @@ export function checkDisplayName(value: string): string | undefined {
   return nameRuleError(value);
 }
 
+/**
+ * What a refused save shows: the message under its field, and the alert for anything that field
+ * does not cover.
+ */
+function refusalOf(error: unknown, bodyPointer: string, pointer: string) {
+  const found = problemOf(error);
+  const mapped = mapFieldErrors(found, {
+    [bodyPointer]: "field",
+    [pointer]: "field",
+  });
+  const uncovered =
+    mapped.unmapped.length > 0 || Object.keys(mapped.fieldErrors).length === 0;
+  return {
+    fieldError: mapped.fieldErrors.field,
+    problem: uncovered ? found : null,
+  };
+}
+
 export function ProfilePage() {
   const api = useApi();
   const settle = useSettle();
@@ -94,20 +112,15 @@ export function ProfilePage() {
     if (sendName) {
       try {
         await saveName.mutateAsync(value.trim());
-      } catch (failure) {
-        const found = problemOf(failure);
+      } catch (error_) {
         // Body validation answers /body/display_name; a domain refusal /display_name.
-        const mapped = mapFieldErrors(found, {
-          "/body/display_name": "displayName",
-          "/display_name": "displayName",
-        });
-        setError(mapped.fieldErrors.displayName);
-        setProblem(
-          mapped.unmapped.length > 0 ||
-            Object.keys(mapped.fieldErrors).length === 0
-            ? found
-            : null,
+        const refused = refusalOf(
+          error_,
+          "/body/display_name",
+          "/display_name",
         );
+        setError(refused.fieldError);
+        setProblem(refused.problem);
         return;
       }
       setDraft(null);
@@ -116,19 +129,10 @@ export function ProfilePage() {
     if (emailChanged) {
       try {
         await saveEmail.mutateAsync(email === "" ? null : email);
-      } catch (failure) {
-        const found = problemOf(failure);
-        const mapped = mapFieldErrors(found, {
-          "/body/email": "email",
-          "/email": "email",
-        });
-        setEmailError(mapped.fieldErrors.email);
-        setProblem(
-          mapped.unmapped.length > 0 ||
-            Object.keys(mapped.fieldErrors).length === 0
-            ? found
-            : null,
-        );
+      } catch (error_) {
+        const refused = refusalOf(error_, "/body/email", "/email");
+        setEmailError(refused.fieldError);
+        setProblem(refused.problem);
         // The name (if it was sent) is saved: refresh what shows it, keep the email draft.
         if (sendName)
           void settle(

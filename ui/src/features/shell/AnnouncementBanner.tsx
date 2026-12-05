@@ -22,7 +22,8 @@ export function bannerKey(banner: BannerLike): string {
   for (let i = 0; i < source.length; i += 1) {
     // hash * 33 + c modulo 2^32: the same residue the int32 wrap gave, kept as an unsigned
     // integer (always below 2^53, so exact). Math.trunc would drop the intended 32-bit wrap.
-    hash = (hash * 33 + source.charCodeAt(i)) >>> 0;
+    // One UTF-16 code unit at a time (charAt), so the key of a stored dismissal stays the same.
+    hash = (hash * 33 + Number(source.charAt(i).codePointAt(0))) >>> 0;
   }
   return hash.toString(16);
 }

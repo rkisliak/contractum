@@ -27,7 +27,7 @@ const severityOf = {
 
 /** `text` with every Markdown control character escaped, so it renders literally. */
 export function escapeMarkdown(text: string): string {
-  return text.replace(/[\\`*_{}[\]()#+\-.!|<>~&]/g, "\\$&");
+  return text.replace(/[\\`*_{}[\]()#+\-.!|<>~&]/g, String.raw`\$&`);
 }
 
 function plainMarkdown(text: string): monaco.IMarkdownString {

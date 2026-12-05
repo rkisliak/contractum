@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { Link2, Unlink } from "lucide-react";
 import { useState } from "react";
 import type { Problem } from "@/api/problem";
+import type { paths } from "@/api/schema.gen";
 import type { ContractRuleSetAttachment } from "@/api/types";
 import { Alert } from "@/components/Alert";
 import { Badge } from "@/components/Badge";
@@ -23,6 +24,160 @@ import { problemOf } from "@/lib/unexpected";
 import { contractKeys, useApi, useContract } from "./api";
 import styles from "./Contracts.module.css";
 import { PrincipalName } from "@/components/PrincipalName";
+
+function attachmentColumns(
+  canEdit: boolean,
+  onDetach: (attachment: ContractRuleSetAttachment) => void,
+): Column<ContractRuleSetAttachment>[] {
+  return [
+    {
+      id: "name",
+      header: "Rule set",
+      rowHeader: true,
+      cell: (row) => (
+        <Link
+          to="/rule-sets/$ruleSetId"
+          params={{ ruleSetId: row.rule_set_id }}
+          className={styles.rowLink}
+        >
+          {row.rule_set_name}
+        </Link>
+      ),
+    },
+    {
+      id: "version",
+      header: "Version",
+      cell: (row) =>
+        row.version === "latest" ? (
+          <Badge intent="brand">Tracks latest</Badge>
+        ) : (
+          `Version ${String(row.version)}`
+        ),
+    },
+    {
+      id: "attached",
+      header: "Attached",
+      cell: (row) => (
+        <WhenBy
+          when={formatDateTime(row.attached_at)}
+          by={<PrincipalName id={row.attached_by} />}
+        />
+      ),
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      cell: (row) =>
+        canEdit ? (
+          <Button
+            variant="ghost"
+            size="small"
+            icon={Unlink}
+            aria-label={`Detach ${row.rule_set_name}`}
+            onClick={() => {
+              onDetach(row);
+            }}
+          >
+            Detach
+          </Button>
+        ) : null,
+    },
+  ];
+}
+
+type QueryState = {
+  error: Error | null;
+  refetch: () => unknown;
+};
+
+function AttachedList({
+  attached,
+  columns,
+}: Readonly<{
+  attached: QueryState & {
+    data: { items: ContractRuleSetAttachment[] } | undefined;
+  };
+  columns: Column<ContractRuleSetAttachment>[];
+}>) {
+  if (attached.error)
+    return (
+      <ProblemAlert
+        problem={problemOf(attached.error)}
+        onRetry={() => void attached.refetch()}
+      />
+    );
+  if (!attached.data) return <Skeleton label="rule sets" rows={3} />;
+  if (attached.data.items.length === 0)
+    return (
+      <EmptyState
+        heading="No attached rule sets"
+        body="Only the mandatory rule sets below apply to this contract."
+      />
+    );
+  return (
+    <DataTable
+      caption="Attached rule sets"
+      columns={columns}
+      rows={attached.data.items}
+      getRowId={(row) => row.rule_set_id}
+    />
+  );
+}
+
+type AvailableRuleSet =
+  paths["/api/v1/validation/folders/{folder_id}/available-rule-sets"]["get"]["responses"][200]["content"]["application/json"]["items"][number];
+
+function enforcementText(entry: AvailableRuleSet["resolved"][number]): string {
+  if (entry.paused) return "paused (warns only)";
+  if (entry.mode === "enforce") return "enforced";
+  const until = entry.enforce_at ? formatDateTime(entry.enforce_at) : "later";
+  return `warns until ${until}`;
+}
+
+function MandatoryList({
+  available,
+  mandatory,
+}: Readonly<{
+  available: QueryState & { data: AvailableRuleSet[] | undefined };
+  mandatory: AvailableRuleSet[];
+}>) {
+  if (available.error)
+    return <ProblemAlert problem={problemOf(available.error)} />;
+  if (!available.data) return <Skeleton label="mandatory rule sets" rows={2} />;
+  if (mandatory.length === 0)
+    return (
+      <p className={styles.muted}>
+        No mandatory rule sets apply at this folder.
+      </p>
+    );
+  return (
+    <ul className={styles.changeList}>
+      {mandatory.map((set) => (
+        <li key={set.id} className={styles.changeItem}>
+          <span className={styles.badges}>
+            <strong>{set.name}</strong>
+            <Badge intent="brand">
+              {set.scope === "platform"
+                ? "Platform"
+                : (set.folder_kind ?? "Folder")}
+            </Badge>
+            {set.resolved.map((entry) => (
+              <Badge
+                key={entry.version_no}
+                intent={entry.mode === "enforce" ? "danger" : "warning"}
+              >
+                v{entry.version_no} {enforcementText(entry)}
+              </Badge>
+            ))}
+          </span>
+          {set.description ? (
+            <span className={styles.muted}>{set.description}</span>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function ContractRuleSets({
   contractId,
@@ -99,7 +254,7 @@ export function ContractRuleSets({
       });
       setAttachOpen(false);
       setNotice(
-        data && data.status === "mandatory"
+        data?.status === "mandatory"
           ? `${chosen.name} is already mandatory here, so it always applies.`
           : `${chosen.name} is attached.`,
       );
@@ -110,60 +265,7 @@ export function ContractRuleSets({
     }
   }
 
-  const columns: Column<ContractRuleSetAttachment>[] = [
-    {
-      id: "name",
-      header: "Rule set",
-      rowHeader: true,
-      cell: (row) => (
-        <Link
-          to="/rule-sets/$ruleSetId"
-          params={{ ruleSetId: row.rule_set_id }}
-          className={styles.rowLink}
-        >
-          {row.rule_set_name}
-        </Link>
-      ),
-    },
-    {
-      id: "version",
-      header: "Version",
-      cell: (row) =>
-        row.version === "latest" ? (
-          <Badge intent="brand">Tracks latest</Badge>
-        ) : (
-          `Version ${String(row.version)}`
-        ),
-    },
-    {
-      id: "attached",
-      header: "Attached",
-      cell: (row) => (
-        <WhenBy
-          when={formatDateTime(row.attached_at)}
-          by={<PrincipalName id={row.attached_by} />}
-        />
-      ),
-    },
-    {
-      id: "actions",
-      header: "Actions",
-      cell: (row) =>
-        canEdit ? (
-          <Button
-            variant="ghost"
-            size="small"
-            icon={Unlink}
-            aria-label={`Detach ${row.rule_set_name}`}
-            onClick={() => {
-              setDetach(row);
-            }}
-          >
-            Detach
-          </Button>
-        ) : null,
-    },
-  ];
+  const columns = attachmentColumns(canEdit, setDetach);
 
   return (
     <section className={styles.stack} aria-label="Rule sets">
@@ -189,70 +291,10 @@ export function ContractRuleSets({
           </Button>
         ) : null}
       </div>
-      <p className={styles.status} role="status">
-        {notice}
-      </p>
-      {attached.error ? (
-        <ProblemAlert
-          problem={problemOf(attached.error)}
-          onRetry={() => void attached.refetch()}
-        />
-      ) : !attached.data ? (
-        <Skeleton label="rule sets" rows={3} />
-      ) : attached.data.items.length === 0 ? (
-        <EmptyState
-          heading="No attached rule sets"
-          body="Only the mandatory rule sets below apply to this contract."
-        />
-      ) : (
-        <DataTable
-          caption="Attached rule sets"
-          columns={columns}
-          rows={attached.data.items}
-          getRowId={(row) => row.rule_set_id}
-        />
-      )}
+      <output className={styles.status}>{notice}</output>
+      <AttachedList attached={attached} columns={columns} />
       <h2 className={styles.sectionHeading}>Mandatory here</h2>
-      {available.error ? (
-        <ProblemAlert problem={problemOf(available.error)} />
-      ) : !available.data ? (
-        <Skeleton label="mandatory rule sets" rows={2} />
-      ) : mandatory.length === 0 ? (
-        <p className={styles.muted}>
-          No mandatory rule sets apply at this folder.
-        </p>
-      ) : (
-        <ul className={styles.changeList}>
-          {mandatory.map((set) => (
-            <li key={set.id} className={styles.changeItem}>
-              <span className={styles.badges}>
-                <strong>{set.name}</strong>
-                <Badge intent="brand">
-                  {set.scope === "platform"
-                    ? "Platform"
-                    : (set.folder_kind ?? "Folder")}
-                </Badge>
-                {set.resolved.map((entry) => (
-                  <Badge
-                    key={entry.version_no}
-                    intent={entry.mode === "enforce" ? "danger" : "warning"}
-                  >
-                    v{entry.version_no}{" "}
-                    {entry.paused
-                      ? "paused (warns only)"
-                      : entry.mode === "enforce"
-                        ? "enforced"
-                        : `warns until ${entry.enforce_at ? formatDateTime(entry.enforce_at) : "later"}`}
-                  </Badge>
-                ))}
-              </span>
-              {set.description ? (
-                <span className={styles.muted}>{set.description}</span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
+      <MandatoryList available={available} mandatory={mandatory} />
       <Dialog
         open={attachOpen}
         onOpenChange={setAttachOpen}

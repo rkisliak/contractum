@@ -166,6 +166,42 @@ function TokenInput({
   );
 }
 
+type TakeRules = Pick<TokenListFieldProps, "max" | "validate" | "messages"> & {
+  trim: boolean;
+};
+
+function refusalFor(
+  value: string,
+  taken: string[],
+  { max, validate, messages }: TakeRules,
+): string | undefined {
+  if (taken.includes(value)) return messages.duplicate(value);
+  if (max !== undefined && taken.length >= max) return messages.tooMany(max);
+  return validate?.(value);
+}
+
+/** The candidates accepted in order, up to the first refusal and what stays typed after it. */
+function takeTokens(
+  values: readonly string[],
+  candidates: string[],
+  rules: TakeRules,
+) {
+  const next = [...values];
+  const added: string[] = [];
+  for (const [index, raw] of candidates.entries()) {
+    const value = rules.trim ? raw.trim() : raw;
+    if (value === "") continue;
+    const message = refusalFor(value, next, rules);
+    if (message !== undefined) {
+      const rest = candidates.slice(index).join(",");
+      return { next, added, refused: { message, rest } };
+    }
+    next.push(value);
+    added.push(value);
+  }
+  return { next, added, refused: undefined };
+}
+
 export function TokenListField({
   id,
   label,
@@ -190,30 +226,15 @@ export function TokenListField({
 
   /** Adds the values in order and stops at the first refusal, which stays typed with its message. */
   function add(candidates: string[]): void {
-    const next = [...values];
-    const added: string[] = [];
-    for (const [index, raw] of candidates.entries()) {
-      const value = trim ? raw.trim() : raw;
-      if (value === "") continue;
-      let refusal: string | undefined;
-      if (next.includes(value)) refusal = messages.duplicate(value);
-      else if (max !== undefined && next.length >= max)
-        refusal = messages.tooMany(max);
-      else refusal = validate?.(value);
-      if (refusal !== undefined) {
-        if (added.length > 0) onChange(next);
-        setOwn(refusal);
-        // The refused value and any after it stay typed, so nothing pasted is lost.
-        setDraft(candidates.slice(index).join(","));
-        if (added.length > 0)
-          setAnnouncement(`Added ${itemLabel} ${added.join(", ")}`);
-        return;
-      }
-      next.push(value);
-      added.push(value);
-    }
-    setOwn(undefined);
-    setDraft("");
+    const { next, added, refused } = takeTokens(values, candidates, {
+      trim,
+      max,
+      validate,
+      messages,
+    });
+    setOwn(refused?.message);
+    // The refused value and any after it stay typed, so nothing pasted is lost.
+    setDraft(refused?.rest ?? "");
     if (added.length > 0) {
       onChange(next);
       setAnnouncement(`Added ${itemLabel} ${added.join(", ")}`);

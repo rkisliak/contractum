@@ -59,43 +59,44 @@ function distinctRows(items: readonly { row: number }[]): number {
   return new Set(items.map((item) => item.row)).size;
 }
 
+const ERROR_COLUMNS: Column<GlossaryCandidateSourceRowError>[] = [
+  {
+    id: "row",
+    header: copy.row,
+    rowHeader: true,
+    nowrap: true,
+    cell: (item) => item.row,
+  },
+  {
+    id: "field",
+    header: copy.field,
+    hideBelow: 768,
+    cell: (item) => item.field ?? copy.wholeRow,
+  },
+  {
+    id: "problem",
+    header: copy.problem,
+    cell: (item) => (
+      <div className={importStyles.problemCell}>
+        <span className={importStyles.phoneField}>
+          {item.field ?? copy.wholeRow}
+        </span>
+        {item.problem}
+      </div>
+    ),
+  },
+];
+
 /** Rows with errors: Row | Field | Problem (the server's fixed texts only). */
 function ErrorsTable({
   errors,
 }: Readonly<{
   errors: readonly GlossaryCandidateSourceRowError[];
 }>) {
-  const columns: Column<GlossaryCandidateSourceRowError>[] = [
-    {
-      id: "row",
-      header: copy.row,
-      rowHeader: true,
-      nowrap: true,
-      cell: (item) => item.row,
-    },
-    {
-      id: "field",
-      header: copy.field,
-      hideBelow: 768,
-      cell: (item) => item.field ?? copy.wholeRow,
-    },
-    {
-      id: "problem",
-      header: copy.problem,
-      cell: (item) => (
-        <div className={importStyles.problemCell}>
-          <span className={importStyles.phoneField}>
-            {item.field ?? copy.wholeRow}
-          </span>
-          {item.problem}
-        </div>
-      ),
-    },
-  ];
   return (
     <DataTable
       caption={copy.errorsCaption}
-      columns={columns}
+      columns={ERROR_COLUMNS}
       rows={[...errors]}
       getRowId={(item) =>
         `${String(item.row)}:${item.field ?? ""}:${item.problem}`
@@ -124,6 +125,82 @@ function FileControl({
         onFile(event.target.files?.[0] ?? null);
       }}
     />
+  );
+}
+
+/** The check result once it arrives, or that the check runs. */
+function checkSummary(
+  result: Checked["result"] | undefined,
+  busy: boolean,
+  errorRows: number,
+) {
+  if (result)
+    return (
+      <p className={importStyles.summary}>
+        {copy.summary(result.rows, result.ready, errorRows)}
+      </p>
+    );
+  return busy ? <p className={importStyles.summary}>{copy.checking}</p> : null;
+}
+
+/** The server could not read the file; `detail` says why when it knows. */
+function unreadableAlert(detail: string | null | undefined) {
+  if (detail === undefined) return null;
+  return (
+    <Alert intent="danger" title={copy.unreadable}>
+      {detail ? <p>{detail}</p> : null}
+    </Alert>
+  );
+}
+
+function sourceFooter({
+  result,
+  errorRows,
+  busy,
+  onClose,
+  onChooseAnother,
+  onUpload,
+}: {
+  result: Checked["result"] | undefined;
+  errorRows: number;
+  busy: boolean;
+  onClose: () => void;
+  onChooseAnother: () => void;
+  onUpload: () => void;
+}) {
+  const closeButton = (
+    <Button variant="ghost" size="small" disabled={busy} onClick={onClose}>
+      {copy.close}
+    </Button>
+  );
+  if (result === undefined) return closeButton;
+  if (result.errors.length > 0 || result.ready === 0)
+    return (
+      <>
+        <p className={importStyles.footerNote}>
+          {result.errors.length > 0
+            ? copy.fixRows(errorRows)
+            : copy.nothingReady}
+        </p>
+        {closeButton}
+        <Button variant="secondary" size="small" onClick={onChooseAnother}>
+          {copy.chooseAnother}
+        </Button>
+      </>
+    );
+  return (
+    <>
+      {closeButton}
+      <Button
+        variant="primary"
+        size="small"
+        busy={busy}
+        busyLabel={copy.uploading}
+        onClick={onUpload}
+      >
+        {copy.upload}
+      </Button>
+    </>
   );
 }
 
@@ -271,50 +348,16 @@ export function CandidateSourceDialog({
 
   const result = checked?.result;
   const errorRows = result ? distinctRows(result.errors) : 0;
-  const closeButton = (
-    <Button
-      variant="ghost"
-      size="small"
-      disabled={busy}
-      onClick={() => {
-        onOpenChange(false);
-      }}
-    >
-      {copy.close}
-    </Button>
-  );
-
-  let footer;
-  if (result === undefined) footer = closeButton;
-  else if (result.errors.length > 0 || result.ready === 0)
-    footer = (
-      <>
-        <p className={importStyles.footerNote}>
-          {result.errors.length > 0
-            ? copy.fixRows(errorRows)
-            : copy.nothingReady}
-        </p>
-        {closeButton}
-        <Button variant="secondary" size="small" onClick={chooseAnother}>
-          {copy.chooseAnother}
-        </Button>
-      </>
-    );
-  else
-    footer = (
-      <>
-        {closeButton}
-        <Button
-          variant="primary"
-          size="small"
-          busy={busy}
-          busyLabel={copy.uploading}
-          onClick={upload}
-        >
-          {copy.upload}
-        </Button>
-      </>
-    );
+  const footer = sourceFooter({
+    result,
+    errorRows,
+    busy,
+    onClose: () => {
+      onOpenChange(false);
+    },
+    onChooseAnother: chooseAnother,
+    onUpload: upload,
+  });
 
   return (
     <Dialog
@@ -330,21 +373,9 @@ export function CandidateSourceDialog({
       footer={footer}
     >
       {/* Announces the check result when it arrives, and the check while it runs. */}
-      <div aria-live="polite">
-        {result ? (
-          <p className={importStyles.summary}>
-            {copy.summary(result.rows, result.ready, errorRows)}
-          </p>
-        ) : busy ? (
-          <p className={importStyles.summary}>{copy.checking}</p>
-        ) : null}
-      </div>
+      <div aria-live="polite">{checkSummary(result, busy, errorRows)}</div>
       {problem ? <ProblemAlert problem={problem} context="action" /> : null}
-      {unreadable !== undefined ? (
-        <Alert intent="danger" title={copy.unreadable}>
-          {unreadable ? <p>{unreadable}</p> : null}
-        </Alert>
-      ) : null}
+      {unreadableAlert(unreadable)}
       {result === undefined ? (
         <form
           id={`${id}-form`}
@@ -386,7 +417,8 @@ export function CandidateSourceDialog({
             />
           </FormField>
         </form>
-      ) : result.errors.length > 0 ? (
+      ) : null}
+      {result !== undefined && result.errors.length > 0 ? (
         <ErrorsTable errors={result.errors} />
       ) : null}
     </Dialog>

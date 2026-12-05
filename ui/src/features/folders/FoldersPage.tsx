@@ -14,7 +14,7 @@ import {
   FolderPlus,
   Plus,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef, useState, type Ref } from "react";
 import type { ContractSummary, Folder } from "@/api/types";
 import { Alert } from "@/components/Alert";
 import { Badge } from "@/components/Badge";
@@ -100,11 +100,7 @@ export function FoldersPage({
       />
       <div className={styles.stack}>
         <div className={styles.viewBar}>
-          <div
-            className={styles.viewOptions}
-            role="group"
-            aria-label="View options"
-          >
+          <fieldset className={styles.viewOptions} aria-label="View options">
             <Checkbox
               id="folders-show-archived"
               label="Show archived"
@@ -121,11 +117,10 @@ export function FoldersPage({
                 onShowContractsChange(event.target.checked);
               }}
             />
-          </div>
+          </fieldset>
           {visible.length > 0 ? (
-            <div
+            <fieldset
               className={styles.viewActions}
-              role="group"
               aria-label={treeCopy.actionsLabel}
             >
               <Button
@@ -146,59 +141,18 @@ export function FoldersPage({
               >
                 {treeCopy.collapseAll}
               </Button>
-            </div>
+            </fieldset>
           ) : null}
         </div>
-        {list.isError ? (
-          <ProblemAlert
-            problem={problemOf(list.error)}
-            onRetry={() => void list.refetch()}
-          />
-        ) : list.data === undefined ? (
-          <Skeleton label="folders" rows={5} />
-        ) : visible.length === 0 ? (
-          <EmptyState
-            icon={FolderPlus}
-            heading="No folders yet"
-            body={
-              canCreate
-                ? "Create an organization above to start the hierarchy: organizations hold projects, projects hold teams, and contracts can live at any level."
-                : "You do not have access to any folder yet. Ask a folder admin to grant you access."
-            }
-          />
-        ) : (
-          <>
-            {list.data.truncated ? (
-              <Alert intent="info">
-                Showing the first {FOLDER_CAP} folders. Open a folder to see
-                everything inside it.
-              </Alert>
-            ) : null}
-            <FolderTree
-              ref={treeRef}
-              onExpansionChange={setExpansion}
-              folders={list.data.folders}
-              label="All folders"
-              showContracts={showContracts}
-              columns={FOLDER_COLUMNS}
-              contractLabel={contractRowLabel}
-              renderContractMeta={(contract) => (
-                <ContractRowMeta contract={contract} />
-              )}
-              renderContractActions={(contract, tabbable) => (
-                <ContractRowActions contract={contract} tabbable={tabbable} />
-              )}
-              actionsColumn={{ header: "Actions", width: "4.5rem" }}
-              renderActions={(node, tabbable) => (
-                <FolderRowActions
-                  node={node}
-                  tabbable={tabbable}
-                  onCreate={setCreating}
-                />
-              )}
-            />
-          </>
-        )}
+        <FolderBrowser
+          list={list}
+          visibleCount={visible.length}
+          canCreate={canCreate}
+          showContracts={showContracts}
+          treeRef={treeRef}
+          onExpansionChange={setExpansion}
+          onCreate={setCreating}
+        />
       </div>
       {creating ? (
         <CreateFolderDialog
@@ -213,6 +167,83 @@ export function FoldersPage({
       ) : null}
     </>
   );
+}
+
+/** Below the view bar: the problem, loading, the empty state or the tree. */
+function FolderBrowser({
+  list,
+  visibleCount,
+  canCreate,
+  showContracts,
+  treeRef,
+  onExpansionChange,
+  onCreate,
+}: Readonly<{
+  list: ReturnType<typeof useFolderList>;
+  visibleCount: number;
+  canCreate: boolean;
+  showContracts: boolean;
+  treeRef: Ref<FolderTreeHandle>;
+  onExpansionChange: (expansion: FolderTreeExpansion) => void;
+  onCreate: (target: CreateTarget) => void;
+}>) {
+  if (list.isError)
+    return (
+      <ProblemAlert
+        problem={problemOf(list.error)}
+        onRetry={() => void list.refetch()}
+      />
+    );
+  if (list.data === undefined) return <Skeleton label="folders" rows={5} />;
+  if (visibleCount === 0)
+    return (
+      <EmptyState
+        icon={FolderPlus}
+        heading="No folders yet"
+        body={
+          canCreate
+            ? "Create an organization above to start the hierarchy: organizations hold projects, projects hold teams, and contracts can live at any level."
+            : "You do not have access to any folder yet. Ask a folder admin to grant you access."
+        }
+      />
+    );
+  return (
+    <>
+      {list.data.truncated ? (
+        <Alert intent="info">
+          Showing the first {FOLDER_CAP} folders. Open a folder to see
+          everything inside it.
+        </Alert>
+      ) : null}
+      <FolderTree
+        ref={treeRef}
+        onExpansionChange={onExpansionChange}
+        folders={list.data.folders}
+        label="All folders"
+        showContracts={showContracts}
+        columns={FOLDER_COLUMNS}
+        contractLabel={contractRowLabel}
+        renderContractMeta={renderContractMeta}
+        renderContractActions={renderContractActions}
+        actionsColumn={{ header: "Actions", width: "4.5rem" }}
+        renderActions={(node, tabbable) => (
+          <FolderRowActions
+            node={node}
+            tabbable={tabbable}
+            onCreate={onCreate}
+          />
+        )}
+      />
+    </>
+  );
+}
+
+function renderContractMeta(contract: ContractSummary) {
+  return <ContractRowMeta contract={contract} />;
+}
+
+function renderContractActions(contract: ContractSummary, tabbable: boolean) {
+  return <ContractRowActions contract={contract} tabbable={tabbable} />;
 }
 
 /**

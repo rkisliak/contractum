@@ -62,16 +62,18 @@ export function useProposableFolderIds(): ReadonlySet<string> {
   );
 }
 
-export function OverduePage() {
-  const list = useOverdue();
-  const scopeOf = useScopeLabel();
-  const navigate = useNavigate();
-  const proposable = useProposableFolderIds();
-  const [confirming, setConfirming] = useState<GlossaryOverdueItem | null>(
-    null,
-  );
-
-  const columns: Column<GlossaryOverdueItem>[] = [
+function overdueColumns({
+  scopeOf,
+  proposable,
+  onConfirm,
+  onPropose,
+}: {
+  scopeOf: ReturnType<typeof useScopeLabel>;
+  proposable: ReadonlySet<string>;
+  onConfirm: (row: GlossaryOverdueItem) => void;
+  onPropose: (termId: string) => void;
+}): Column<GlossaryOverdueItem>[] {
+  return [
     {
       id: "term",
       header: copy.term,
@@ -124,7 +126,7 @@ export function OverduePage() {
             size="small"
             icon={CalendarCheck}
             onClick={() => {
-              setConfirming(row);
+              onConfirm(row);
             }}
           >
             {glossaryCopy.confirm.action}
@@ -144,10 +146,7 @@ export function OverduePage() {
                   label: glossaryCopy.form.proposeChange,
                   icon: Plus,
                   onSelect: () => {
-                    void navigate({
-                      to: "/glossary/terms/$termId/edit",
-                      params: { termId: row.term_id },
-                    });
+                    onPropose(row.term_id);
                   },
                 },
               ]}
@@ -157,6 +156,28 @@ export function OverduePage() {
       ),
     },
   ];
+}
+
+export function OverduePage() {
+  const list = useOverdue();
+  const scopeOf = useScopeLabel();
+  const navigate = useNavigate();
+  const proposable = useProposableFolderIds();
+  const [confirming, setConfirming] = useState<GlossaryOverdueItem | null>(
+    null,
+  );
+
+  const columns = overdueColumns({
+    scopeOf,
+    proposable,
+    onConfirm: setConfirming,
+    onPropose: (termId) => {
+      void navigate({
+        to: "/glossary/terms/$termId/edit",
+        params: { termId },
+      });
+    },
+  });
 
   let body;
   if (list.error)

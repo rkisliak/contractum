@@ -4,6 +4,7 @@ import type { ImpactFailingRule } from "@/api/types";
 import { Badge } from "@/components/Badge";
 import { Checkbox, SelectField } from "@/components/form";
 import { useFolderPathLabel } from "@/features/folders/FolderSelect";
+import { cx } from "@/lib/cx";
 import type { ImpactFilters } from "./filters";
 import styles from "./gov.module.css";
 
@@ -69,9 +70,8 @@ export function ImpactFilterBar({
 }>) {
   const pathOf = useFolderPathLabel();
   return (
-    <div
-      className={styles.toolbar}
-      role="group"
+    <fieldset
+      className={cx(styles.toolbar, styles.toolbarGroup)}
       aria-label="Filter loaded results"
     >
       {mode === "dry-run" ? (
@@ -133,6 +133,6 @@ export function ImpactFilterBar({
           }}
         />
       </div>
-    </div>
+    </fieldset>
   );
 }

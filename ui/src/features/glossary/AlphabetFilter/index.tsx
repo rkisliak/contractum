@@ -14,7 +14,7 @@ import type { GlossarySearch } from "../search";
 import styles from "./AlphabetFilter.module.css";
 
 const LETTERS = [
-  ...Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index)),
+  ...Array.from({ length: 26 }, (_, index) => String.fromCodePoint(65 + index)),
   "#",
 ];
 

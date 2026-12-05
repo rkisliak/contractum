@@ -29,6 +29,7 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { EmptyState } from "@/components/states";
 import { useCapabilities } from "@/features/access/useCapabilities";
 import { DiffView } from "@/features/editor/CodeEditor";
+import { cx } from "@/lib/cx";
 import { problemOf } from "@/lib/unexpected";
 import { useApi, useRuleSetWrites } from "./api";
 import {
@@ -70,6 +71,251 @@ type Conflict = {
 
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 
+const byKey = (rules: RuleSetDraft["rules"]) =>
+  [...rules].sort((a, b) => a.key.localeCompare(b.key));
+
+/** The server's copy of what a refused write changed: the whole draft, or one rule. */
+function serverText(
+  data: Pick<RuleSetDraft, "rules"> & {
+    rule_set: Pick<RuleSetDraft["rule_set"], "description">;
+  },
+  key: string | null,
+): string {
+  if (key === null) {
+    return json({
+      description: data.rule_set.description,
+      rules: data.rules,
+    });
+  }
+  const rule = data.rules.find((r) => r.key === key);
+  return rule ? json(rule) : "";
+}
+
+/** The edited draft JSON, or why it cannot be sent. */
+function parseDraftText(text: string): { draft: unknown } | { error: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { error: "This is not valid JSON." };
+  }
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !Array.isArray((parsed as { rules?: unknown }).rules)
+  ) {
+    return { error: 'The draft is an object with a "rules" array.' };
+  }
+  return { draft: parsed };
+}
+
+function refusalText(found: Problem): string {
+  if (found.kind !== "problem")
+    return "The server could not be reached. Try again.";
+  if (found.errors.length > 0)
+    return found.errors.map((e) => `${e.pointer}: ${e.detail}`).join("; ");
+  return found.detail ?? found.title;
+}
+
+function serverCopy(conflict: Conflict) {
+  const { server, key, mine } = conflict;
+  if (server === undefined) {
+    return (
+      <output className={cx(styles.muted, styles.mutedBlock)}>
+        Loading the server copy…
+      </output>
+    );
+  }
+  if (server === null) {
+    return (
+      <p className={styles.muted}>
+        The server copy could not be loaded for comparison.
+      </p>
+    );
+  }
+  const what = key === null ? "draft" : `rule ${key}`;
+  return (
+    <DiffView
+      original={server.text || `Rule ${key ?? ""} is not in the server draft.`}
+      modified={mine}
+      language="json"
+      height="20rem"
+      originalLabel={`Server ${what}, revision ${String(server.revision)}`}
+      modifiedLabel="Your refused change"
+    />
+  );
+}
+
+function checkAlert(report: CheckReport | null) {
+  if (report?.status === "unavailable") {
+    return (
+      <Alert intent="warning">
+        The rule check is unavailable right now. Run Check draft again in a
+        moment.
+      </Alert>
+    );
+  }
+  return null;
+}
+
+function checkResult(report: CheckReport | null) {
+  if (report?.status !== "ok") return null;
+  if (report.ok) {
+    return (
+      <Alert intent="success">
+        The draft passes its check. You can publish it.
+      </Alert>
+    );
+  }
+  return (
+    <Alert intent="danger" title="The draft does not pass its check">
+      {report.ruleSetProblems.length > 0 ? (
+        <ul className={styles.problemList}>
+          {report.ruleSetProblems.map((item) => (
+            <li key={item.code}>{describeProblem(item)}</li>
+          ))}
+        </ul>
+      ) : (
+        "Open the rules marked with problems to see what to fix."
+      )}
+    </Alert>
+  );
+}
+
+function ruleCheckMark(status: ReturnType<typeof statusOf>) {
+  if (status === "ok") {
+    return (
+      <span className={styles.ok}>
+        <CircleCheck size={14} aria-hidden="true" /> Check passed
+      </span>
+    );
+  }
+  if (status === "problems") {
+    return (
+      <span className={styles.bad}>
+        <CircleX size={14} aria-hidden="true" /> Has problems
+      </span>
+    );
+  }
+  return (
+    <span>
+      <CircleDashed size={14} aria-hidden="true" /> Not checked
+    </span>
+  );
+}
+
+function RuleList({
+  rules,
+  report,
+  selected,
+  onSelect,
+}: Readonly<{
+  rules: RuleSetDraft["rules"];
+  report: CheckReport | null;
+  selected: string | null;
+  onSelect: (key: string) => void;
+}>) {
+  if (rules.length === 0)
+    return <p className={styles.muted}>The draft has no rules yet.</p>;
+  return (
+    <ul className={styles.ruleList}>
+      {rules.map((rule) => (
+        <li key={rule.key} className={styles.ruleItem}>
+          <button
+            type="button"
+            className={styles.ruleButton}
+            aria-current={selected === rule.key ? "true" : undefined}
+            onClick={() => {
+              onSelect(rule.key);
+            }}
+          >
+            <span className={styles.ruleKey}>{rule.key}</span>
+            <span className={styles.ruleMeta}>
+              <Badge intent={severityIntent[rule.severity]}>
+                {rule.severity}
+              </Badge>
+              {ruleCheckMark(statusOf(report, rule.key))}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DraftActions({
+  checking,
+  hasRules,
+  checkedClean,
+  nextVersion,
+  canPublish,
+  canEdit,
+  canDelete,
+  onCheck,
+  onPublish,
+  onEditJson,
+  onDelete,
+}: Readonly<{
+  checking: boolean;
+  hasRules: boolean;
+  checkedClean: boolean;
+  nextVersion: number;
+  canPublish: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  onCheck: () => void;
+  onPublish: () => void;
+  onEditJson: () => void;
+  onDelete: () => void;
+}>) {
+  return (
+    <div className={styles.actions}>
+      <Button
+        variant="secondary"
+        size="small"
+        icon={ShieldCheck}
+        busy={checking}
+        busyLabel="Checking…"
+        disabled={!hasRules}
+        onClick={onCheck}
+      >
+        Check draft
+      </Button>
+      {canPublish ? (
+        <Button
+          variant="primary"
+          size="small"
+          icon={Upload}
+          disabled={!checkedClean}
+          onClick={onPublish}
+        >
+          Publish version {nextVersion}
+        </Button>
+      ) : null}
+      {canEdit ? (
+        <Button
+          variant="ghost"
+          size="small"
+          icon={FileJson}
+          onClick={onEditJson}
+        >
+          Edit draft as JSON
+        </Button>
+      ) : null}
+      {canDelete ? (
+        <Button variant="ghost" size="small" icon={Trash2} onClick={onDelete}>
+          Delete rule set
+        </Button>
+      ) : null}
+      {canPublish && !checkedClean ? (
+        <span className={styles.muted}>
+          Run Check draft; publishing needs a clean check of this revision.
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 export function RuleDraftEditor({
   draft,
   onRefetch,
@@ -82,7 +328,7 @@ export function RuleDraftEditor({
   const api = useApi();
   const caps = useCapabilities(ruleSet.folder_id);
   const writes = useRuleSetWrites(ruleSet.id);
-  const rules = [...draft.rules].sort((a, b) => a.key.localeCompare(b.key));
+  const rules = byKey(draft.rules);
   const [selected, setSelected] = useState<string | null>(
     rules[0]?.key ?? null,
   );
@@ -128,27 +374,20 @@ export function RuleDraftEditor({
       })
       .then(({ data }) => {
         if (data === undefined) throw new Error("no body");
-        const current =
-          key === null
-            ? json({
-                description: data.rule_set.description,
-                rules: data.rules,
-              })
-            : (() => {
-                const rule = data.rules.find((r) => r.key === key);
-                return rule ? json(rule) : "";
-              })();
-        return { text: current, revision: data.rule_set.draft_revision };
+        return {
+          text: serverText(data, key),
+          revision: data.rule_set.draft_revision,
+        };
       })
       .then(
         (server) => {
           setConflict((open) =>
-            open && open.mine === mine ? { ...open, server } : open,
+            open?.mine === mine ? { ...open, server } : open,
           );
         },
         () => {
           setConflict((open) =>
-            open && open.mine === mine ? { ...open, server: null } : open,
+            open?.mine === mine ? { ...open, server: null } : open,
           );
         },
       );
@@ -227,22 +466,19 @@ export function RuleDraftEditor({
     setDialog("json");
   }
 
+  function selectFirst(next: RuleSetDraft) {
+    const first = byKey(next.rules)[0];
+    setSelected(first?.key ?? null);
+    setValues(first ? formFromRule(first) : null);
+  }
+
   function saveJson() {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(jsonText);
-    } catch {
-      setJsonError("This is not valid JSON.");
+    const read = parseDraftText(jsonText);
+    if ("error" in read) {
+      setJsonError(read.error);
       return;
     }
-    if (
-      typeof parsed !== "object" ||
-      parsed === null ||
-      !Array.isArray((parsed as { rules?: unknown }).rules)
-    ) {
-      setJsonError('The draft is an object with a "rules" array.');
-      return;
-    }
+    const parsed = read.draft;
     setJsonError(undefined);
     writes.putDraft.mutate(
       {
@@ -253,11 +489,7 @@ export function RuleDraftEditor({
         onSuccess: (next) => {
           afterWrite(next);
           setDialog(null);
-          const first = [...next.rules].sort((a, b) =>
-            a.key.localeCompare(b.key),
-          )[0];
-          setSelected(first?.key ?? null);
-          setValues(first ? formFromRule(first) : null);
+          selectFirst(next);
           setNotice("The draft is replaced.");
         },
         onError: (error) => {
@@ -267,15 +499,7 @@ export function RuleDraftEditor({
             openConflict(null, json(parsed));
             return;
           }
-          if (found.kind !== "problem") {
-            setJsonError("The server could not be reached. Try again.");
-            return;
-          }
-          setJsonError(
-            found.errors.length > 0
-              ? found.errors.map((e) => `${e.pointer}: ${e.detail}`).join("; ")
-              : (found.detail ?? found.title),
-          );
+          setJsonError(refusalText(found));
         },
       },
     );
@@ -286,6 +510,62 @@ export function RuleDraftEditor({
       ? (statuses.get(selected)?.problems ?? [])
       : [];
 
+  function ruleEditor() {
+    if (values === null) {
+      return (
+        <EmptyState
+          level={3}
+          heading="No rule selected"
+          body={
+            canEdit
+              ? "Add a rule: a JSONPath target, a CEL condition that is true when the contract complies, and pass and fail fixtures that prove it."
+              : "This draft has no rules."
+          }
+        />
+      );
+    }
+    const isNew = selected === NEW_RULE;
+    return (
+      <>
+        <RuleForm
+          key={selected ?? "none"}
+          values={values}
+          onChange={setValues}
+          errors={errors}
+          problems={selectedProblems}
+          checked={report?.status === "ok" && !isNew}
+          readOnly={!canEdit}
+          keyLocked={!isNew}
+        />
+        {canEdit ? (
+          <div className={styles.actions}>
+            <Button
+              variant="primary"
+              size="small"
+              busy={writes.putRule.isPending}
+              busyLabel="Saving…"
+              onClick={saveRule}
+            >
+              {isNew ? "Add rule to draft" : "Save rule"}
+            </Button>
+            {!isNew && selected !== null ? (
+              <Button
+                variant="ghost"
+                size="small"
+                icon={Trash2}
+                onClick={() => {
+                  setDialog("delete-rule");
+                }}
+              >
+                Remove rule
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </>
+    );
+  }
+
   return (
     <div className={styles.stack}>
       {conflict ? (
@@ -294,27 +574,7 @@ export function RuleDraftEditor({
             Your change was not saved. Compare it with the current server copy,
             reload the draft, then apply your change again.
           </p>
-          {conflict.server === undefined ? (
-            <p className={styles.muted} role="status">
-              Loading the server copy…
-            </p>
-          ) : conflict.server === null ? (
-            <p className={styles.muted}>
-              The server copy could not be loaded for comparison.
-            </p>
-          ) : (
-            <DiffView
-              original={
-                conflict.server.text ||
-                `Rule ${conflict.key ?? ""} is not in the server draft.`
-              }
-              modified={conflict.mine}
-              language="json"
-              height="20rem"
-              originalLabel={`Server ${conflict.key === null ? "draft" : `rule ${conflict.key}`}, revision ${String(conflict.server.revision)}`}
-              modifiedLabel="Your refused change"
-            />
-          )}
+          {serverCopy(conflict)}
           <Button
             variant="secondary"
             size="small"
@@ -338,132 +598,35 @@ export function RuleDraftEditor({
           {notice}
         </Alert>
       ) : null}
-      {report?.status === "unavailable" ? (
-        <Alert intent="warning">
-          The rule check is unavailable right now. Run Check draft again in a
-          moment.
-        </Alert>
-      ) : null}
-      {report?.status === "ok" ? (
-        report.ok ? (
-          <Alert intent="success">
-            The draft passes its check. You can publish it.
-          </Alert>
-        ) : (
-          <Alert intent="danger" title="The draft does not pass its check">
-            {report.ruleSetProblems.length > 0 ? (
-              <ul className={styles.problemList}>
-                {report.ruleSetProblems.map((item) => (
-                  <li key={item.code}>{describeProblem(item)}</li>
-                ))}
-              </ul>
-            ) : (
-              "Open the rules marked with problems to see what to fix."
-            )}
-          </Alert>
-        )
-      ) : null}
+      {checkAlert(report)}
+      {checkResult(report)}
 
-      <div className={styles.actions}>
-        <Button
-          variant="secondary"
-          size="small"
-          icon={ShieldCheck}
-          busy={writes.check.isPending}
-          busyLabel="Checking…"
-          disabled={draft.rules.length === 0}
-          onClick={runCheck}
-        >
-          Check draft
-        </Button>
-        {canPublish ? (
-          <Button
-            variant="primary"
-            size="small"
-            icon={Upload}
-            disabled={!checkedClean}
-            onClick={() => {
-              setDialog("publish");
-            }}
-          >
-            Publish version {ruleSet.publish_counter + 1}
-          </Button>
-        ) : null}
-        {canEdit ? (
-          <Button
-            variant="ghost"
-            size="small"
-            icon={FileJson}
-            onClick={openJson}
-          >
-            Edit draft as JSON
-          </Button>
-        ) : null}
-        {canEdit && ruleSet.publish_counter === 0 ? (
-          <Button
-            variant="ghost"
-            size="small"
-            icon={Trash2}
-            onClick={() => {
-              setDialog("delete-set");
-            }}
-          >
-            Delete rule set
-          </Button>
-        ) : null}
-        {canPublish && !checkedClean ? (
-          <span className={styles.muted}>
-            Run Check draft; publishing needs a clean check of this revision.
-          </span>
-        ) : null}
-      </div>
+      <DraftActions
+        checking={writes.check.isPending}
+        hasRules={draft.rules.length > 0}
+        checkedClean={checkedClean}
+        nextVersion={ruleSet.publish_counter + 1}
+        canPublish={canPublish}
+        canEdit={canEdit}
+        canDelete={canEdit && ruleSet.publish_counter === 0}
+        onCheck={runCheck}
+        onPublish={() => {
+          setDialog("publish");
+        }}
+        onEditJson={openJson}
+        onDelete={() => {
+          setDialog("delete-set");
+        }}
+      />
 
       <div className={styles.editor}>
         <nav aria-label="Rules in the draft" className={styles.tight}>
-          {rules.length === 0 ? (
-            <p className={styles.muted}>The draft has no rules yet.</p>
-          ) : (
-            <ul className={styles.ruleList}>
-              {rules.map((rule) => {
-                const status = statusOf(report, rule.key);
-                return (
-                  <li key={rule.key} className={styles.ruleItem}>
-                    <button
-                      type="button"
-                      className={styles.ruleButton}
-                      aria-current={selected === rule.key ? "true" : undefined}
-                      onClick={() => {
-                        select(rule.key);
-                      }}
-                    >
-                      <span className={styles.ruleKey}>{rule.key}</span>
-                      <span className={styles.ruleMeta}>
-                        <Badge intent={severityIntent[rule.severity]}>
-                          {rule.severity}
-                        </Badge>
-                        {status === "ok" ? (
-                          <span className={styles.ok}>
-                            <CircleCheck size={14} aria-hidden="true" /> Check
-                            passed
-                          </span>
-                        ) : status === "problems" ? (
-                          <span className={styles.bad}>
-                            <CircleX size={14} aria-hidden="true" /> Has
-                            problems
-                          </span>
-                        ) : (
-                          <span>
-                            <CircleDashed size={14} aria-hidden="true" /> Not
-                            checked
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <RuleList
+            rules={rules}
+            report={report}
+            selected={selected}
+            onSelect={select}
+          />
           {canEdit ? (
             <Button
               variant="secondary"
@@ -484,55 +647,7 @@ export function RuleDraftEditor({
           }
           className={styles.stack}
         >
-          {values === null ? (
-            <EmptyState
-              level={3}
-              heading="No rule selected"
-              body={
-                canEdit
-                  ? "Add a rule: a JSONPath target, a CEL condition that is true when the contract complies, and pass and fail fixtures that prove it."
-                  : "This draft has no rules."
-              }
-            />
-          ) : (
-            <>
-              <RuleForm
-                key={selected ?? "none"}
-                values={values}
-                onChange={setValues}
-                errors={errors}
-                problems={selectedProblems}
-                checked={report?.status === "ok" && selected !== NEW_RULE}
-                readOnly={!canEdit}
-                keyLocked={selected !== NEW_RULE}
-              />
-              {canEdit ? (
-                <div className={styles.actions}>
-                  <Button
-                    variant="primary"
-                    size="small"
-                    busy={writes.putRule.isPending}
-                    busyLabel="Saving…"
-                    onClick={saveRule}
-                  >
-                    {selected === NEW_RULE ? "Add rule to draft" : "Save rule"}
-                  </Button>
-                  {selected !== NEW_RULE && selected !== null ? (
-                    <Button
-                      variant="ghost"
-                      size="small"
-                      icon={Trash2}
-                      onClick={() => {
-                        setDialog("delete-rule");
-                      }}
-                    >
-                      Remove rule
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
-            </>
-          )}
+          {ruleEditor()}
         </section>
       </div>
 
@@ -553,11 +668,7 @@ export function RuleDraftEditor({
             key: selected,
           });
           afterWrite(next);
-          const first = [...next.rules].sort((a, b) =>
-            a.key.localeCompare(b.key),
-          )[0];
-          setSelected(first?.key ?? null);
-          setValues(first ? formFromRule(first) : null);
+          selectFirst(next);
         }}
       />
       <ConfirmDialog

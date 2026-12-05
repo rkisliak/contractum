@@ -8,6 +8,7 @@ import type { MailSecretState } from "@/api/types";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { PasswordField } from "@/components/form";
+import { cx } from "@/lib/cx";
 import { mailCopy } from "./mailCopy";
 import styles from "./settings.module.css";
 
@@ -42,6 +43,31 @@ function stateOf(
   return replacing ? "replacing" : "set";
 }
 
+/** The badge and helper line over the input, by the state it is in. */
+function entryHints(state: "not-set" | "replacing" | "reenter") {
+  if (state === "not-set") {
+    return {
+      badge: (
+        <Badge intent="neutral" icon={CircleDashed}>
+          {mailCopy.secret.notSet}
+        </Badge>
+      ),
+      helper: mailCopy.secret.required,
+    };
+  }
+  if (state === "reenter") {
+    return {
+      badge: (
+        <Badge intent="warning" icon={TriangleAlert}>
+          {mailCopy.secret.enterAgain}
+        </Badge>
+      ),
+      helper: mailCopy.secret.reenter,
+    };
+  }
+  return { badge: null, helper: undefined };
+}
+
 export function SecretField({
   label,
   slot,
@@ -71,11 +97,10 @@ export function SecretField({
     const helperId = `${id}-helper`;
     const labelId = `${id}-label`;
     return (
-      <div
-        role="group"
+      <fieldset
         aria-labelledby={labelId}
         aria-describedby={helperId}
-        className={styles.fieldRow}
+        className={cx(styles.fieldRow, styles.fieldset)}
       >
         <span id={labelId}>{label}</span>
         <div className={styles.fieldMeta}>
@@ -95,27 +120,11 @@ export function SecretField({
         <p id={helperId} className={styles.fieldMeta}>
           {mailCopy.secret.stored}
         </p>
-      </div>
+      </fieldset>
     );
   }
 
-  const badge =
-    state === "not-set" ? (
-      <Badge intent="neutral" icon={CircleDashed}>
-        {mailCopy.secret.notSet}
-      </Badge>
-    ) : state === "reenter" ? (
-      <Badge intent="warning" icon={TriangleAlert}>
-        {mailCopy.secret.enterAgain}
-      </Badge>
-    ) : null;
-
-  const helper =
-    state === "not-set"
-      ? mailCopy.secret.required
-      : state === "reenter"
-        ? mailCopy.secret.reenter
-        : undefined;
+  const { badge, helper } = entryHints(state);
 
   return (
     <div className={styles.fieldRow}>

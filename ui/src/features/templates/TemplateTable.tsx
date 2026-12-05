@@ -13,6 +13,52 @@ import { problemOf } from "@/lib/unexpected";
 import { templateKeys, useTemplatePage } from "./api";
 import styles from "@/features/governance/gov.module.css";
 
+const templateColumns: Column<Template>[] = [
+  {
+    id: "name",
+    header: "Name",
+    rowHeader: true,
+    sortValue: (row) => row.name,
+    cell: (row) => (
+      <Link
+        to="/templates/$templateId"
+        params={{ templateId: row.id }}
+        className={styles.rowLink}
+      >
+        {row.name}
+      </Link>
+    ),
+  },
+  {
+    id: "folder",
+    header: "Owning folder",
+    cell: (row) => <OwningFolder folderId={row.folder_id} />,
+  },
+  {
+    id: "latest",
+    header: "Latest version",
+    cell: (row) =>
+      row.latest_version_no === null ? (
+        <Badge intent="neutral">Draft only</Badge>
+      ) : (
+        `Version ${String(row.latest_version_no)}`
+      ),
+  },
+  {
+    id: "published",
+    header: "Published versions",
+    align: "end",
+    sortValue: (row) => row.publish_counter,
+    cell: (row) => row.publish_counter,
+  },
+  {
+    id: "updated",
+    header: "Updated",
+    sortValue: (row) => row.updated_at,
+    cell: (row) => formatDateTime(row.updated_at),
+  },
+];
+
 export function TemplateTable({
   folderId,
   caption,
@@ -27,52 +73,6 @@ export function TemplateTable({
     queryKey: templateKeys.list(folderId),
     fetchPage: (cursor) => fetchPage(folderId, cursor),
   });
-
-  const columns: Column<Template>[] = [
-    {
-      id: "name",
-      header: "Name",
-      rowHeader: true,
-      sortValue: (row) => row.name,
-      cell: (row) => (
-        <Link
-          to="/templates/$templateId"
-          params={{ templateId: row.id }}
-          className={styles.rowLink}
-        >
-          {row.name}
-        </Link>
-      ),
-    },
-    {
-      id: "folder",
-      header: "Owning folder",
-      cell: (row) => <OwningFolder folderId={row.folder_id} />,
-    },
-    {
-      id: "latest",
-      header: "Latest version",
-      cell: (row) =>
-        row.latest_version_no === null ? (
-          <Badge intent="neutral">Draft only</Badge>
-        ) : (
-          `Version ${String(row.latest_version_no)}`
-        ),
-    },
-    {
-      id: "published",
-      header: "Published versions",
-      align: "end",
-      sortValue: (row) => row.publish_counter,
-      cell: (row) => row.publish_counter,
-    },
-    {
-      id: "updated",
-      header: "Updated",
-      sortValue: (row) => row.updated_at,
-      cell: (row) => formatDateTime(row.updated_at),
-    },
-  ];
 
   if (list.error)
     return (
@@ -91,7 +91,7 @@ export function TemplateTable({
   return (
     <DataTable
       caption={caption}
-      columns={columns}
+      columns={templateColumns}
       rows={list.rows}
       getRowId={(row) => row.id}
       loadMore={{

@@ -14,6 +14,46 @@ import { folderName } from "./tree";
 import { formatDateTime } from "./FolderOverview";
 import styles from "./FolderPages.module.css";
 
+const COLUMNS: Column<Folder>[] = [
+  {
+    id: "name",
+    header: "Name",
+    rowHeader: true,
+    sortValue: (row) => row.display_name,
+    cell: (row) => (
+      <Link
+        to="/folders/$folderId"
+        params={{ folderId: row.id }}
+        className={styles.rowLink}
+      >
+        {row.display_name}
+      </Link>
+    ),
+  },
+  { id: "kind", header: "Kind", cell: (row) => kindLabel(row.kind) },
+  {
+    id: "path",
+    header: "Path",
+    cell: (row) => <span className={styles.ident}>{row.path}</span>,
+  },
+  {
+    id: "status",
+    header: "Status",
+    cell: (row) =>
+      row.archived ? (
+        <Badge intent="warning">Archived</Badge>
+      ) : (
+        <Badge intent="success">Active</Badge>
+      ),
+  },
+  {
+    id: "updated",
+    header: "Updated",
+    sortValue: (row) => row.updated_at,
+    cell: (row) => formatDateTime(row.updated_at),
+  },
+];
+
 export function FolderChildren({ folder }: Readonly<{ folder: Folder }>) {
   const list = useFolderList(true);
   const childKind = childKindOf(folder.kind);
@@ -31,46 +71,6 @@ export function FolderChildren({ folder }: Readonly<{ folder: Folder }>) {
     .filter((candidate) => candidate.parent_id === folder.id)
     .sort((a, b) => a.display_name.localeCompare(b.display_name));
 
-  const columns: Column<Folder>[] = [
-    {
-      id: "name",
-      header: "Name",
-      rowHeader: true,
-      sortValue: (row) => row.display_name,
-      cell: (row) => (
-        <Link
-          to="/folders/$folderId"
-          params={{ folderId: row.id }}
-          className={styles.rowLink}
-        >
-          {row.display_name}
-        </Link>
-      ),
-    },
-    { id: "kind", header: "Kind", cell: (row) => kindLabel(row.kind) },
-    {
-      id: "path",
-      header: "Path",
-      cell: (row) => <span className={styles.ident}>{row.path}</span>,
-    },
-    {
-      id: "status",
-      header: "Status",
-      cell: (row) =>
-        row.archived ? (
-          <Badge intent="warning">Archived</Badge>
-        ) : (
-          <Badge intent="success">Active</Badge>
-        ),
-    },
-    {
-      id: "updated",
-      header: "Updated",
-      sortValue: (row) => row.updated_at,
-      cell: (row) => formatDateTime(row.updated_at),
-    },
-  ];
-
   return (
     <section className={styles.stack} aria-label="Folders">
       {children.length === 0 ? (
@@ -86,7 +86,7 @@ export function FolderChildren({ folder }: Readonly<{ folder: Folder }>) {
       ) : (
         <DataTable
           caption={`Folders in ${folderName(folder)}`}
-          columns={columns}
+          columns={COLUMNS}
           rows={children}
           getRowId={(row) => row.id}
         />

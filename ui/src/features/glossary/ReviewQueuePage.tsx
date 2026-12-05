@@ -87,10 +87,10 @@ function ProposalCell({ row }: Readonly<{ row: GlossaryReviewQueueItem }>) {
   );
 }
 
-export function ReviewQueuePage() {
-  const list = useReviewQueue();
-  const scopeOf = useScopeLabel();
-  const columns: Column<GlossaryReviewQueueItem>[] = [
+function queueColumns(
+  scopeOf: ReturnType<typeof useScopeLabel>,
+): Column<GlossaryReviewQueueItem>[] {
+  return [
     {
       id: "proposal",
       header: copy.proposal,
@@ -143,6 +143,12 @@ export function ReviewQueuePage() {
       ),
     },
   ];
+}
+
+export function ReviewQueuePage() {
+  const list = useReviewQueue();
+  const scopeOf = useScopeLabel();
+  const columns = queueColumns(scopeOf);
 
   let body;
   if (list.error)

@@ -48,6 +48,40 @@ const contactKindLabel: Record<string, string> = {
   text: "Text",
 };
 
+function contactValue(contact: SubscriberCard["contacts"][number]) {
+  if (contact.kind === "email") {
+    return (
+      <a className={styles.rowLink} href={`mailto:${contact.value}`}>
+        {contact.value}
+      </a>
+    );
+  }
+  if (contact.kind === "url" && /^https?:\/\//.test(contact.value)) {
+    return (
+      <a
+        className={styles.rowLink}
+        href={contact.value}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {contact.value}
+      </a>
+    );
+  }
+  return contact.value;
+}
+
+/** Contacts have no id: the key is the content, numbered when the same contact repeats. */
+function keyedContacts(contacts: SubscriberCard["contacts"]) {
+  const seen = new Map<string, number>();
+  return contacts.map((contact) => {
+    const content = JSON.stringify([contact.kind, contact.name, contact.value]);
+    const nth = seen.get(content) ?? 0;
+    seen.set(content, nth + 1);
+    return { contact, key: `${content}:${String(nth)}` };
+  });
+}
+
 function Overview({ card }: Readonly<{ card: SubscriberCard }>) {
   return (
     <div className={styles.grid}>
@@ -96,37 +130,61 @@ function Overview({ card }: Readonly<{ card: SubscriberCard }>) {
           <p className={styles.muted}>No contacts.</p>
         ) : (
           <dl className={styles.facts}>
-            {card.contacts.map((contact, index) => (
-              <div key={index} className={styles.factRow}>
+            {keyedContacts(card.contacts).map(({ contact, key }) => (
+              <div key={key} className={styles.factRow}>
                 <dt>{contact.name ?? contactKindLabel[contact.kind]}</dt>
-                <dd>
-                  {contact.kind === "email" ? (
-                    <a
-                      className={styles.rowLink}
-                      href={`mailto:${contact.value}`}
-                    >
-                      {contact.value}
-                    </a>
-                  ) : contact.kind === "url" &&
-                    /^https?:\/\//.test(contact.value) ? (
-                    <a
-                      className={styles.rowLink}
-                      href={contact.value}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {contact.value}
-                    </a>
-                  ) : (
-                    contact.value
-                  )}
-                </dd>
+                <dd>{contactValue(contact)}</dd>
               </div>
             ))}
           </dl>
         )}
       </Card>
     </div>
+  );
+}
+
+function HeaderActions({
+  cardId,
+  auditable,
+  editable,
+  onEdit,
+  onArchive,
+}: Readonly<{
+  cardId: string;
+  auditable: boolean;
+  editable: boolean;
+  onEdit: () => void;
+  onArchive: () => void;
+}>) {
+  return (
+    <span className={styles.actions}>
+      {auditable ? (
+        <ButtonLink
+          variant="ghost"
+          size="small"
+          icon={History}
+          to="/audit"
+          search={{ aggregate_type: "card", aggregate_id: cardId }}
+        >
+          Audit trail
+        </ButtonLink>
+      ) : null}
+      {editable ? (
+        <Button variant="secondary" size="small" icon={Pencil} onClick={onEdit}>
+          Edit card
+        </Button>
+      ) : null}
+      {editable ? (
+        <Button
+          variant="outline-danger"
+          size="small"
+          icon={Archive}
+          onClick={onArchive}
+        >
+          Archive card
+        </Button>
+      ) : null}
+    </span>
   );
 }
 
@@ -202,43 +260,19 @@ export function CardPage({
           </>
         }
         actions={
-          <span className={styles.actions}>
-            {held.data && holdsAny(held.data, "audit:query", "audit:read") ? (
-              <ButtonLink
-                variant="ghost"
-                size="small"
-                icon={History}
-                to="/audit"
-                search={{ aggregate_type: "card", aggregate_id: data.id }}
-              >
-                Audit trail
-              </ButtonLink>
-            ) : null}
-            {canManage && !archived ? (
-              <Button
-                variant="secondary"
-                size="small"
-                icon={Pencil}
-                onClick={() => {
-                  setEditing(true);
-                }}
-              >
-                Edit card
-              </Button>
-            ) : null}
-            {canManage && !archived ? (
-              <Button
-                variant="outline-danger"
-                size="small"
-                icon={Archive}
-                onClick={() => {
-                  setArchiving(true);
-                }}
-              >
-                Archive card
-              </Button>
-            ) : null}
-          </span>
+          <HeaderActions
+            cardId={data.id}
+            auditable={Boolean(
+              held.data && holdsAny(held.data, "audit:query", "audit:read"),
+            )}
+            editable={canManage && !archived}
+            onEdit={() => {
+              setEditing(true);
+            }}
+            onArchive={() => {
+              setArchiving(true);
+            }}
+          />
         }
       />
       {archived ? (

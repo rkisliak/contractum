@@ -69,6 +69,52 @@ function entraRow(user: EntraUser): UserRow {
   };
 }
 
+function userColumns(): Column<UserRow>[] {
+  return [
+    {
+      id: "name",
+      header: "Name",
+      rowHeader: true,
+      sortValue: (row) => row.name,
+      cell: (row) =>
+        row.source === "local" ? (
+          <Link
+            to="/admin/users/$userId"
+            params={{ userId: row.id }}
+            className={styles.rowLink}
+          >
+            {row.name}
+          </Link>
+        ) : (
+          <Link
+            to="/admin/entra/users/$entraUserId"
+            params={{ entraUserId: row.id }}
+            className={styles.rowLink}
+          >
+            {row.name}
+          </Link>
+        ),
+    },
+    {
+      id: "login",
+      header: "Username/email",
+      sortValue: (row) => row.login ?? "",
+      cell: (row) => orNotSet(row.login),
+    },
+    {
+      id: "source",
+      header: "Source",
+      sortValue: (row) => row.source,
+      cell: (row) => <StatusBadge status={`source-${row.source}`} />,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (row) => <ActiveBadge active={row.active} />,
+    },
+  ];
+}
+
 export function UsersPage({
   search,
   onSearchChange,
@@ -134,49 +180,7 @@ export function UsersPage({
       (!hideInactive || row.active),
   );
 
-  const columns: Column<UserRow>[] = [
-    {
-      id: "name",
-      header: "Name",
-      rowHeader: true,
-      sortValue: (row) => row.name,
-      cell: (row) =>
-        row.source === "local" ? (
-          <Link
-            to="/admin/users/$userId"
-            params={{ userId: row.id }}
-            className={styles.rowLink}
-          >
-            {row.name}
-          </Link>
-        ) : (
-          <Link
-            to="/admin/entra/users/$entraUserId"
-            params={{ entraUserId: row.id }}
-            className={styles.rowLink}
-          >
-            {row.name}
-          </Link>
-        ),
-    },
-    {
-      id: "login",
-      header: "Username/email",
-      sortValue: (row) => row.login ?? "",
-      cell: (row) => orNotSet(row.login),
-    },
-    {
-      id: "source",
-      header: "Source",
-      sortValue: (row) => row.source,
-      cell: (row) => <StatusBadge status={`source-${row.source}`} />,
-    },
-    {
-      id: "status",
-      header: "Status",
-      cell: (row) => <ActiveBadge active={row.active} />,
-    },
-  ];
+  const columns = userColumns();
 
   const menu = (
     <NewMenu
@@ -341,11 +345,7 @@ function CreateUserDialog({
           setErrors({ username: "A user with this username already exists." });
           return;
         }
-        if (
-          found.kind === "problem" &&
-          found.slug !== null &&
-          found.slug.includes("password")
-        ) {
+        if (found.kind === "problem" && found.slug?.includes("password")) {
           setErrors({ password: found.detail ?? found.title });
           return;
         }

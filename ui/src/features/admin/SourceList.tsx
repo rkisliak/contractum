@@ -351,6 +351,80 @@ export function MemberCount({ groupId }: Readonly<{ groupId: string }>) {
   return count.data.capped ? "1,000+" : String(count.data.count);
 }
 
+/** Why a loaded merged table has no rows: nothing exists yet, or the search matches none. */
+function emptyText(
+  plural: string,
+  total: number,
+  search: SourceSearch,
+  shown: ReturnType<typeof sourcesShown>,
+): string {
+  if (total > 0 || search.q !== undefined)
+    return `No ${plural} match the search.`;
+  const source = shown.entra && !shown.local ? "Entra" : "local";
+  return `No ${source} ${plural} yet.`;
+}
+
+function MergedResults<R>({
+  plural,
+  caption,
+  search,
+  shown,
+  merged,
+  rows,
+  columns,
+  getRowId,
+}: Readonly<{
+  plural: string;
+  caption: string;
+  search: SourceSearch;
+  shown: ReturnType<typeof sourcesShown>;
+  merged: ReturnType<typeof useMergedCursorLists<R>>;
+  rows: R[];
+  columns: Column<R>[];
+  getRowId: (row: R) => string;
+}>) {
+  if (merged.error) {
+    return (
+      <ProblemAlert
+        problem={problemOf(merged.error)}
+        onRetry={merged.refetch}
+      />
+    );
+  }
+  if (merged.isPending) return <Skeleton label={plural} rows={4} />;
+  return (
+    <>
+      {merged.failed.map((failure) => (
+        <PartialFailure
+          key={failure.label}
+          label={failure.label}
+          error={failure.error}
+          onRetry={failure.retry}
+        />
+      ))}
+      {rows.length === 0 ? (
+        <p className={styles.muted}>
+          {emptyText(plural, merged.rows.length, search, shown)}
+        </p>
+      ) : (
+        <DataTable
+          caption={caption}
+          captionHidden
+          columns={columns}
+          rows={rows}
+          getRowId={getRowId}
+          loadMore={{
+            hasMore: merged.hasMore,
+            isLoadingMore: merged.isLoadingMore,
+            onLoadMore: merged.loadMore,
+            error: merged.pageError,
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 /**
  * The body of a merged page under its header: a skeleton on the first load, the empty state when
  * nothing exists yet, otherwise the toolbar (kept mounted while a source loads, so a filter click
@@ -428,46 +502,16 @@ export function MergedListView<R>({
         onSearchChange={onSearchChange}
         hideDeactivated={hideDeactivated}
       />
-      {merged.error ? (
-        <ProblemAlert
-          problem={problemOf(merged.error)}
-          onRetry={merged.refetch}
-        />
-      ) : merged.isPending ? (
-        <Skeleton label={plural} rows={4} />
-      ) : (
-        <>
-          {merged.failed.map((failure) => (
-            <PartialFailure
-              key={failure.label}
-              label={failure.label}
-              error={failure.error}
-              onRetry={failure.retry}
-            />
-          ))}
-          {rows.length === 0 ? (
-            <p className={styles.muted}>
-              {merged.rows.length === 0 && search.q === undefined
-                ? `No ${shown.entra && !shown.local ? "Entra" : "local"} ${plural} yet.`
-                : `No ${plural} match the search.`}
-            </p>
-          ) : (
-            <DataTable
-              caption={caption}
-              captionHidden
-              columns={columns}
-              rows={rows}
-              getRowId={getRowId}
-              loadMore={{
-                hasMore: merged.hasMore,
-                isLoadingMore: merged.isLoadingMore,
-                onLoadMore: merged.loadMore,
-                error: merged.pageError,
-              }}
-            />
-          )}
-        </>
-      )}
+      <MergedResults
+        plural={plural}
+        caption={caption}
+        search={search}
+        shown={shown}
+        merged={merged}
+        rows={rows}
+        columns={columns}
+        getRowId={getRowId}
+      />
     </>
   );
 }

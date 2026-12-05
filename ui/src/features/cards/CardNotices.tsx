@@ -31,6 +31,58 @@ function messageOf(notice: CardNotice): string {
   return typeof semver === "string" ? `Version ${semver}` : "";
 }
 
+const noticeColumns: Column<CardNotice>[] = [
+  {
+    id: "time",
+    header: "Time",
+    rowHeader: true,
+    nowrap: true,
+    cell: (row) => (
+      <time dateTime={row.occurred_at} title={row.occurred_at}>
+        {formatDateTime(row.occurred_at)}
+      </time>
+    ),
+  },
+  {
+    id: "kind",
+    header: "Kind",
+    cell: (row) => <code className={styles.mono}>{row.event_type}</code>,
+  },
+  {
+    id: "contract",
+    header: "Contract",
+    cell: (row) => (
+      <Link
+        to="/contracts/$contractId"
+        params={{ contractId: row.contract_id }}
+        className={styles.rowLink}
+      >
+        Open contract
+      </Link>
+    ),
+  },
+  { id: "message", header: "Message", cell: (row) => messageOf(row) },
+  {
+    id: "deliveries",
+    header: "Deliveries",
+    cell: (row) =>
+      row.deliveries.length === 0 ? (
+        "In-app only"
+      ) : (
+        <span className={styles.inline}>
+          {row.deliveries.map((delivery) => (
+            <Badge
+              key={delivery.channel}
+              intent={deliveryIntent[delivery.status] ?? "neutral"}
+            >
+              {`${delivery.channel === "email" ? "Email" : "Webhook"}: ${delivery.status}`}
+            </Badge>
+          ))}
+        </span>
+      ),
+  },
+];
+
 export function CardNotices({ card }: Readonly<{ card: SubscriberCard }>) {
   const api = useApi();
   const list = useCursorList<CardNotice>({
@@ -49,58 +101,6 @@ export function CardNotices({ card }: Readonly<{ card: SubscriberCard }>) {
       return data;
     },
   });
-
-  const columns: Column<CardNotice>[] = [
-    {
-      id: "time",
-      header: "Time",
-      rowHeader: true,
-      nowrap: true,
-      cell: (row) => (
-        <time dateTime={row.occurred_at} title={row.occurred_at}>
-          {formatDateTime(row.occurred_at)}
-        </time>
-      ),
-    },
-    {
-      id: "kind",
-      header: "Kind",
-      cell: (row) => <code className={styles.mono}>{row.event_type}</code>,
-    },
-    {
-      id: "contract",
-      header: "Contract",
-      cell: (row) => (
-        <Link
-          to="/contracts/$contractId"
-          params={{ contractId: row.contract_id }}
-          className={styles.rowLink}
-        >
-          Open contract
-        </Link>
-      ),
-    },
-    { id: "message", header: "Message", cell: (row) => messageOf(row) },
-    {
-      id: "deliveries",
-      header: "Deliveries",
-      cell: (row) =>
-        row.deliveries.length === 0 ? (
-          "In-app only"
-        ) : (
-          <span className={styles.inline}>
-            {row.deliveries.map((delivery) => (
-              <Badge
-                key={delivery.channel}
-                intent={deliveryIntent[delivery.status] ?? "neutral"}
-              >
-                {`${delivery.channel === "email" ? "Email" : "Webhook"}: ${delivery.status}`}
-              </Badge>
-            ))}
-          </span>
-        ),
-    },
-  ];
 
   if (list.error)
     return (
@@ -121,7 +121,7 @@ export function CardNotices({ card }: Readonly<{ card: SubscriberCard }>) {
       caption={`Notices for ${card.name}`}
       captionHidden
       compact
-      columns={columns}
+      columns={noticeColumns}
       rows={list.rows}
       getRowId={(row) => row.id}
       loadMore={{

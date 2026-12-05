@@ -10,7 +10,9 @@ let current: StoredToken | null = null;
 const listeners = new Set<Listener>();
 
 function notify(): void {
-  for (const listener of [...listeners]) listener();
+  // A snapshot: a listener that subscribes or unsubscribes does not change this round.
+  const snapshot = new Set(listeners);
+  for (const listener of snapshot) listener();
 }
 
 export const tokenStore = {

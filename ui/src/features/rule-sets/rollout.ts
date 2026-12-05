@@ -64,8 +64,8 @@ export function platformNote(input: {
   isPlatform: boolean;
   resolved: ResolvedEntry[] | undefined;
   versions: RuleSetVersionSummary[];
-  paused?: boolean | undefined;
-  pausedAt?: string | null | undefined;
+  paused?: boolean;
+  pausedAt?: string | null;
 }): string | null {
   if (!input.isPlatform) return null;
   if (input.paused === true) {
@@ -78,7 +78,7 @@ export function platformNote(input: {
   const newest = [...(input.resolved ?? [])].sort(
     (a, b) => b.version_no - a.version_no,
   )[0];
-  if (newest === undefined || newest.mode !== "warn") return null;
+  if (newest?.mode !== "warn") return null;
   const published = input.versions.find(
     (version) => version.version_no === newest.version_no,
   )?.published_at;

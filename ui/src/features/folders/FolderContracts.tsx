@@ -1,11 +1,10 @@
 // The folder Contracts tab (D-UI-09-05): GET /contracts/contracts?folder_id= with keyset "Load
 // more results", a debounced name search and an "Include subfolders" switch (include_subtree).
 // Both filters are typed search params, so the view can be bookmarked. Rows open the contract.
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import { FileText, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ContractSummary, Folder } from "@/api/types";
-import { useRouteContext } from "@tanstack/react-router";
 import { Badge } from "@/components/Badge";
 import { useCapabilities } from "@/features/access/useCapabilities";
 import { Button } from "@/components/Button";
@@ -68,31 +67,6 @@ export function FolderContracts({
     onSearchChange({ ...search, q: trimmed === "" ? undefined : trimmed });
   }
 
-  const columns: Column<ContractSummary>[] = [
-    contractNameColumn,
-    contractOdcsIdColumn,
-    { id: "domain", header: "Domain", cell: (row) => orNotSet(row.domain) },
-    contractStatusColumn,
-    {
-      id: "tags",
-      header: "Tags",
-      cell: (row) =>
-        row.tags && row.tags.length > 0 ? (
-          <span className={styles.tags}>
-            {row.tags.map((tag) => (
-              <Badge key={tag} intent="neutral">
-                {tag}
-              </Badge>
-            ))}
-          </span>
-        ) : (
-          orNotSet(null)
-        ),
-    },
-    contractLatestColumn,
-    contractUpdatedColumn,
-  ];
-
   const filtered = q !== "";
 
   return (
@@ -152,55 +126,99 @@ export function FolderContracts({
           />
         ) : null}
       </form>
-      {list.error ? (
-        <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
-      ) : list.isPending ? (
-        <Skeleton label="contracts" rows={3} />
-      ) : list.rows.length === 0 ? (
-        filtered ? (
-          <EmptyState
-            level={2}
-            heading="No contracts match these filters."
-            body="Try another search, or clear it to see every contract here."
-            action={
-              <Button
-                variant="secondary"
-                size="small"
-                onClick={() => {
-                  setDraft("");
-                  applyQuery("");
-                }}
-              >
-                Clear filters
-              </Button>
-            }
-          />
-        ) : (
-          <EmptyState
-            level={2}
-            icon={FileText}
-            heading="No contracts yet"
-            body={
-              folder.kind === "team"
-                ? "Contracts created in this team appear here."
-                : "Contracts in this folder and the folders below it appear here."
-            }
-          />
-        )
-      ) : (
-        <DataTable
-          caption={`Contracts in ${folder.display_name}`}
-          columns={columns}
-          rows={list.rows}
-          getRowId={(row) => row.id}
-          loadMore={{
-            hasMore: list.hasMore,
-            isLoadingMore: list.isLoadingMore,
-            onLoadMore: list.loadMore,
-            error: list.pageError,
-          }}
-        />
-      )}
+      <ContractResults
+        folder={folder}
+        list={list}
+        filtered={filtered}
+        onClearFilters={() => {
+          setDraft("");
+          applyQuery("");
+        }}
+      />
     </section>
+  );
+}
+
+const COLUMNS: Column<ContractSummary>[] = [
+  contractNameColumn,
+  contractOdcsIdColumn,
+  { id: "domain", header: "Domain", cell: (row) => orNotSet(row.domain) },
+  contractStatusColumn,
+  {
+    id: "tags",
+    header: "Tags",
+    cell: (row) =>
+      row.tags && row.tags.length > 0 ? (
+        <span className={styles.tags}>
+          {row.tags.map((tag) => (
+            <Badge key={tag} intent="neutral">
+              {tag}
+            </Badge>
+          ))}
+        </span>
+      ) : (
+        orNotSet(null)
+      ),
+  },
+  contractLatestColumn,
+  contractUpdatedColumn,
+];
+
+/** The list below the toolbar: the problem, loading, an empty state or the table. */
+function ContractResults({
+  folder,
+  list,
+  filtered,
+  onClearFilters,
+}: Readonly<{
+  folder: Folder;
+  list: ReturnType<typeof useCursorList<ContractSummary>>;
+  filtered: boolean;
+  onClearFilters: () => void;
+}>) {
+  if (list.error)
+    return (
+      <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
+    );
+  if (list.isPending) return <Skeleton label="contracts" rows={3} />;
+  if (list.rows.length > 0)
+    return (
+      <DataTable
+        caption={`Contracts in ${folder.display_name}`}
+        columns={COLUMNS}
+        rows={list.rows}
+        getRowId={(row) => row.id}
+        loadMore={{
+          hasMore: list.hasMore,
+          isLoadingMore: list.isLoadingMore,
+          onLoadMore: list.loadMore,
+          error: list.pageError,
+        }}
+      />
+    );
+  if (filtered)
+    return (
+      <EmptyState
+        level={2}
+        heading="No contracts match these filters."
+        body="Try another search, or clear it to see every contract here."
+        action={
+          <Button variant="secondary" size="small" onClick={onClearFilters}>
+            Clear filters
+          </Button>
+        }
+      />
+    );
+  return (
+    <EmptyState
+      level={2}
+      icon={FileText}
+      heading="No contracts yet"
+      body={
+        folder.kind === "team"
+          ? "Contracts created in this team appear here."
+          : "Contracts in this folder and the folders below it appear here."
+      }
+    />
   );
 }

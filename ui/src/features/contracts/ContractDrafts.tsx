@@ -35,6 +35,13 @@ const BUMPS = [
   { value: "none", label: "Keep the version" },
 ];
 
+/** The request field naming what a new draft starts from. */
+function draftSource(kind: string, ref: string) {
+  if (kind === "d") return { from_draft_id: ref };
+  if (kind === "v") return { from_version: ref };
+  return {};
+}
+
 export function NewDraftDialog({
   contractId,
   open,
@@ -79,11 +86,7 @@ export function NewDraftDialog({
           params: { path: { contract_id: contractId } },
           body: {
             bump: bump as "major" | "minor" | "patch" | "none",
-            ...(kind === "d"
-              ? { from_draft_id: ref }
-              : kind === "v"
-                ? { from_version: ref }
-                : {}),
+            ...draftSource(kind, ref),
           },
         },
       );
@@ -159,26 +162,18 @@ export function NewDraftDialog({
   );
 }
 
-export function ContractDrafts({
+function draftColumns({
   contractId,
-}: Readonly<{ contractId: string }>) {
-  const api = useApi();
-  const queryClient = useQueryClient();
-  const contract = useContract(contractId);
-  const caps = useCapabilities(contract.data?.folder_id ?? null);
-  const drafts = useDrafts(contractId);
-  const versions = useContractVersions(contractId);
-  const [creating, setCreating] = useState(false);
-  const [discard, setDiscard] = useState<ContractDraft | null>(null);
-  const semverOf = new Map(
-    (versions.data ?? []).map((version) => [
-      version.version_id,
-      version.semver,
-    ]),
-  );
-  const canEdit = caps.can("contract:update");
-
-  const columns: Column<ContractDraft>[] = [
+  semverOf,
+  canEdit,
+  onDiscard,
+}: {
+  contractId: string;
+  semverOf: Map<string, string>;
+  canEdit: boolean;
+  onDiscard: (draft: ContractDraft) => void;
+}): Column<ContractDraft>[] {
+  return [
     {
       id: "version",
       header: "Declared version",
@@ -234,7 +229,7 @@ export function ContractDrafts({
             icon={Trash2}
             aria-label={`Discard draft ${row.declared_version ?? row.id}`}
             onClick={() => {
-              setDiscard(row);
+              onDiscard(row);
             }}
           >
             Discard
@@ -242,6 +237,67 @@ export function ContractDrafts({
         ) : null,
     },
   ];
+}
+
+function DraftList({
+  drafts,
+  columns,
+}: Readonly<{
+  drafts: ReturnType<typeof useDrafts>;
+  columns: Column<ContractDraft>[];
+}>) {
+  if (drafts.error)
+    return (
+      <ProblemAlert
+        problem={problemOf(drafts.error)}
+        onRetry={() => void drafts.refetch()}
+      />
+    );
+  if (drafts.data === undefined) return <Skeleton label="drafts" rows={3} />;
+  if (drafts.data.length === 0)
+    return (
+      <EmptyState
+        icon={FileText}
+        heading="No drafts"
+        body="Every draft has been published. Start a new draft from a version to make changes."
+      />
+    );
+  return (
+    <DataTable
+      caption="Drafts"
+      captionHidden
+      columns={columns}
+      rows={drafts.data}
+      getRowId={(row) => row.id}
+    />
+  );
+}
+
+export function ContractDrafts({
+  contractId,
+}: Readonly<{ contractId: string }>) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const contract = useContract(contractId);
+  const caps = useCapabilities(contract.data?.folder_id ?? null);
+  const drafts = useDrafts(contractId);
+  const versions = useContractVersions(contractId);
+  const [creating, setCreating] = useState(false);
+  const [discard, setDiscard] = useState<ContractDraft | null>(null);
+  const semverOf = new Map(
+    (versions.data ?? []).map((version) => [
+      version.version_id,
+      version.semver,
+    ]),
+  );
+  const canEdit = caps.can("contract:update");
+
+  const columns = draftColumns({
+    contractId,
+    semverOf,
+    canEdit,
+    onDiscard: setDiscard,
+  });
 
   return (
     <section className={styles.stack} aria-label="Drafts">
@@ -263,28 +319,7 @@ export function ContractDrafts({
           </Button>
         ) : null}
       </div>
-      {drafts.error ? (
-        <ProblemAlert
-          problem={problemOf(drafts.error)}
-          onRetry={() => void drafts.refetch()}
-        />
-      ) : drafts.data === undefined ? (
-        <Skeleton label="drafts" rows={3} />
-      ) : drafts.data.length === 0 ? (
-        <EmptyState
-          icon={FileText}
-          heading="No drafts"
-          body="Every draft has been published. Start a new draft from a version to make changes."
-        />
-      ) : (
-        <DataTable
-          caption="Drafts"
-          captionHidden
-          columns={columns}
-          rows={drafts.data}
-          getRowId={(row) => row.id}
-        />
-      )}
+      <DraftList drafts={drafts} columns={columns} />
       {creating ? (
         <NewDraftDialog
           contractId={contractId}

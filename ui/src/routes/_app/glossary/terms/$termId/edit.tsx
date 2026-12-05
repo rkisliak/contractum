@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { boundedId } from "@/features/glossary/search";
 import { ChangeTermPage } from "@/features/glossary/TermForm";
 
-export type EditTermSearch = { again?: string | undefined };
+export type EditTermSearch = { again?: string };
 
 // "Propose a change to {name}": the term form pre-filled from the approved version, or with
 // `?again=` from a rejected change of the caller's ("Propose again"). It is a page of its own, so

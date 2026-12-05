@@ -4,6 +4,7 @@
 // the sign-in method; then "Account settings", "Access tokens", "Versions" and "Sign out".
 import { useRouteContext } from "@tanstack/react-router";
 import { Info, KeyRound, LogOut, Settings } from "lucide-react";
+import type { Folder } from "@/api/types";
 import { Avatar } from "@/components/Avatar";
 import { StatusBadge } from "@/components/Badge/status";
 import { Menu } from "@/components/Menu";
@@ -13,6 +14,16 @@ import { useMe } from "@/features/access/useMe";
 import { useFolderList } from "@/features/folders/api";
 import { cx } from "@/lib/cx";
 import styles from "./AccountMenu.module.css";
+
+/** The folder where the role is held (its display name, else the last path segment). */
+function scopeName(
+  held: { folder_id: string; folder_path: string },
+  folders: Folder[],
+): string {
+  if (held.folder_path === "") return "Root";
+  const folder = folders.find((candidate) => candidate.id === held.folder_id);
+  return folder?.display_name ?? held.folder_path.split("/").at(-1) ?? "";
+}
 
 export function AccountMenu({
   onSignOutFailed,
@@ -31,15 +42,7 @@ export function AccountMenu({
   const name = me.data?.display_name ?? "your account";
   const top = me.data?.assignments[0];
   const role = top ? roleLabel(top.role) : "No folder role";
-  // The folder where the role is held (its display name, else the last path segment).
-  const scope = top
-    ? top.folder_path === ""
-      ? "Root"
-      : (folders.data?.folders.find((folder) => folder.id === top.folder_id)
-          ?.display_name ??
-        top.folder_path.split("/").at(-1) ??
-        "")
-    : "";
+  const scope = top ? scopeName(top, folders.data?.folders ?? []) : "";
   const roleLine = scope ? `${role} · ${scope}` : role;
 
   const trigger = (

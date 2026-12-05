@@ -178,6 +178,7 @@ test("design screenshots of contract authoring", async ({ page }, info) => {
   } finally {
     await api.dispose();
   }
+  // Runtime skip: every screenshot below needs the seeded demo Ledger folder.
   test.skip(
     ledger === undefined,
     "demo folder acme/payments/ledger is missing",

@@ -26,17 +26,16 @@ export function fromDisplay(text: string, unit: Unit): number | null {
   return Math.round(Number(trimmed) * SECONDS[unit]);
 }
 
+const NOUNS: Record<Unit, string> = {
+  count: "",
+  days: " days",
+  hours: " hours",
+  minutes: " minutes",
+};
+
 /** "Between 1 and 20" style hint for a numeric field. */
 export function rangeHint(min: number, max: number, unit: Unit): string {
-  const noun =
-    unit === "count"
-      ? ""
-      : unit === "days"
-        ? " days"
-        : unit === "hours"
-          ? " hours"
-          : " minutes";
-  return `${toDisplay(min, unit)} to ${toDisplay(max, unit)}${noun}`;
+  return `${toDisplay(min, unit)} to ${toDisplay(max, unit)}${NOUNS[unit]}`;
 }
 
 /** Hours and minutes for a duration in seconds: 90000 becomes "25 h", 900 "15 min". */

@@ -68,6 +68,52 @@ export function RuleSetLists({ folder }: Readonly<{ folder: Folder }>) {
   );
 }
 
+const definedColumns: Column<RuleSet>[] = [
+  {
+    id: "name",
+    header: "Name",
+    rowHeader: true,
+    sortValue: (row) => row.name,
+    cell: (row) => (
+      <Link
+        to="/rule-sets/$ruleSetId"
+        params={{ ruleSetId: row.id }}
+        className={styles.rowLink}
+      >
+        {row.name}
+      </Link>
+    ),
+  },
+  {
+    id: "scope",
+    header: "Scope",
+    cell: (row) => scopeLabel(row.scope, row.folder_kind),
+  },
+  {
+    id: "published",
+    header: "Published versions",
+    align: "end",
+    sortValue: (row) => row.publish_counter,
+    cell: (row) => row.publish_counter,
+  },
+  {
+    id: "revision",
+    header: "Draft revision",
+    align: "end",
+    cell: (row) => row.draft_revision,
+  },
+  {
+    id: "mandatory",
+    header: "Mandatory",
+    cell: (row) =>
+      row.mandatory ? (
+        <Badge intent="warning">Mandatory</Badge>
+      ) : (
+        <Badge intent="neutral">Optional</Badge>
+      ),
+  },
+];
+
 function DefinedHere({
   folder,
   canCreate,
@@ -76,51 +122,6 @@ function DefinedHere({
   canCreate: boolean;
 }>) {
   const list = useFolderRuleSets(folder.id);
-  const columns: Column<RuleSet>[] = [
-    {
-      id: "name",
-      header: "Name",
-      rowHeader: true,
-      sortValue: (row) => row.name,
-      cell: (row) => (
-        <Link
-          to="/rule-sets/$ruleSetId"
-          params={{ ruleSetId: row.id }}
-          className={styles.rowLink}
-        >
-          {row.name}
-        </Link>
-      ),
-    },
-    {
-      id: "scope",
-      header: "Scope",
-      cell: (row) => scopeLabel(row.scope, row.folder_kind),
-    },
-    {
-      id: "published",
-      header: "Published versions",
-      align: "end",
-      sortValue: (row) => row.publish_counter,
-      cell: (row) => row.publish_counter,
-    },
-    {
-      id: "revision",
-      header: "Draft revision",
-      align: "end",
-      cell: (row) => row.draft_revision,
-    },
-    {
-      id: "mandatory",
-      header: "Mandatory",
-      cell: (row) =>
-        row.mandatory ? (
-          <Badge intent="warning">Mandatory</Badge>
-        ) : (
-          <Badge intent="neutral">Optional</Badge>
-        ),
-    },
-  ];
   if (list.isError)
     return (
       <ProblemAlert
@@ -146,16 +147,15 @@ function DefinedHere({
     <DataTable
       caption={`Rule sets defined in ${folderName(folder)}`}
       captionHidden
-      columns={columns}
+      columns={definedColumns}
       rows={list.data}
       getRowId={(row) => row.id}
     />
   );
 }
 
-function AvailableHere({ folder }: Readonly<{ folder: Folder }>) {
-  const list = useAvailableRuleSets(folder.id);
-  const columns: Column<AvailableRuleSet>[] = [
+function availableColumns(folderId: string): Column<AvailableRuleSet>[] {
+  return [
     {
       id: "name",
       header: "Name",
@@ -165,7 +165,7 @@ function AvailableHere({ folder }: Readonly<{ folder: Folder }>) {
         <Link
           to="/rule-sets/$ruleSetId"
           params={{ ruleSetId: row.id }}
-          search={{ via: folder.id }}
+          search={{ via: folderId }}
           className={styles.rowLink}
         >
           {row.name}
@@ -193,11 +193,7 @@ function AvailableHere({ folder }: Readonly<{ folder: Folder }>) {
       header: "Latest active",
       align: "end",
       cell: (row) =>
-        row.latest_active_version === null ? (
-          <Badge intent="warning">Deprecated</Badge>
-        ) : (
-          row.latest_active_version
-        ),
+        row.latest_active_version ?? <Badge intent="warning">Deprecated</Badge>,
     },
     {
       id: "mode",
@@ -208,6 +204,11 @@ function AvailableHere({ folder }: Readonly<{ folder: Folder }>) {
       },
     },
   ];
+}
+
+function AvailableHere({ folder }: Readonly<{ folder: Folder }>) {
+  const list = useAvailableRuleSets(folder.id);
+  const columns = availableColumns(folder.id);
   if (list.isError)
     return (
       <ProblemAlert

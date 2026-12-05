@@ -365,9 +365,11 @@ def _plan(
                 }
         else:
             unit_rule = _stripped(rule)
-        unit_kind: Literal["compile", "fixture", "probe"] = (
-            "fixture" if kind_name == "fixture" else "probe" if kind_name == "probe" else "compile"
-        )
+        unit_kind: Literal["compile", "fixture", "probe"] = "compile"
+        if kind_name == "fixture":
+            unit_kind = "fixture"
+        elif kind_name == "probe":
+            unit_kind = "probe"
         plan.append(
             (
                 position,

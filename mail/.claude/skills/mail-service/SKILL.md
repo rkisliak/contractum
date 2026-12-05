@@ -52,7 +52,7 @@ Use when changing `mail/src/dc_mail/` or `dc_core.mail`, or when wiring a new ca
    time; never use `webhook_host_allowed`, an empty list means any host here). DNS is resolved
    fresh each time (no cache), and one denied answer refuses the whole host. `smtp.send(...,
    pinned_ips=...)` connects only to the validated addresses, in order, through `PinnedSMTP` or
-   `PinnedSMTP_SSL`, while STARTTLS and implicit TLS still verify the certificate against the
+   `PinnedSmtpSsl`, while STARTTLS and implicit TLS still verify the certificate against the
    stored name through the one `verified_tls_context()`. Every refusal (port, host, address, no
    answer) is `connection-failed`, so the reply never says which rule refused, and no host or
    address goes into an exception or a log line. `_get_socket` is a private `smtplib` hook: a test

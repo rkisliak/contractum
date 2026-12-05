@@ -45,7 +45,7 @@ from dc_core.platform_settings import (
     validate_template,
 )
 from dc_core.policy import PolicyRouter
-from dc_core.problems import ProblemError
+from dc_core.problems import UNPROCESSABLE_TITLE, ProblemError
 from dc_odcs import SUPPORTED_API_VERSIONS, load_json
 from fastapi import Depends, Header, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -358,7 +358,7 @@ def _import_invalid(pointer: str, detail: str) -> ProblemError:
     return ProblemError(
         422,
         "settings-import-invalid",
-        "Unprocessable Content",
+        UNPROCESSABLE_TITLE,
         detail,
         errors=[{"pointer": pointer, "detail": detail}],
     )
@@ -497,7 +497,7 @@ async def import_settings(
     raw = await read_body_capped(request, IMPORT_MAX_BYTES, detail="The file is too large.")
     try:
         document = load_json(raw.decode("utf-8"))
-    except ValueError, UnicodeDecodeError:  # JSON errors and NestingTooDeepError are ValueErrors
+    except ValueError:  # decode errors, JSON errors and NestingTooDeepError
         raise _import_invalid("", "The file is not valid JSON.") from None
     try:
         incoming = parse_export(document)
@@ -552,7 +552,7 @@ def _as_import_problem(exc: ProblemError) -> ProblemError:
     return ProblemError(
         422,
         "settings-import-invalid",
-        "Unprocessable Content",
+        UNPROCESSABLE_TITLE,
         exc.detail,
         errors=errors,
     )
@@ -590,7 +590,8 @@ async def _read_expiry(request: Request) -> IdentityEntraSecretExpiryOut:
     for tenant in order:
         try:
             ends = await request.app.state.directory.application_secret_expiries(tenant, client_id)
-        except Exception:  # noqa: BLE001 - the overview never fails because Graph did
+        # The overview never fails because Graph did.
+        except Exception:  # noqa: BLE001
             ends = None
         if ends:
             latest = max(ends).astimezone(UTC)
@@ -692,7 +693,8 @@ async def entra_test(
     if tenant is not None:
         try:
             result = await request.app.state.directory.check_connection(tenant)
-        except Exception:  # noqa: BLE001 - one fixed code, never the failure
+        # One fixed code, never the failure.
+        except Exception:  # noqa: BLE001
             result = "graph-error"
     return IdentityEntraTestOut(result=result, tenant_id=tenant, checked_at=datetime.now(UTC))
 
@@ -849,7 +851,7 @@ def _template_problem(pointer: str, exc: TemplateError) -> ProblemError:
     return ProblemError(
         422,
         "validation-error",
-        "Unprocessable Content",
+        UNPROCESSABLE_TITLE,
         str(exc),
         errors=[{"pointer": pointer, "detail": str(exc)}],
     )
@@ -961,7 +963,7 @@ async def runtime_settings(
         raise ProblemError(
             422,
             "validation-error",
-            "Unprocessable Content",
+            UNPROCESSABLE_TITLE,
             "Unknown or non-runtime settings section.",
             errors=[{"pointer": "/query/sections", "detail": "not a runtime section"}],
         )

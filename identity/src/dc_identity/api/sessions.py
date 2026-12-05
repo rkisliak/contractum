@@ -129,14 +129,12 @@ async def list_my_sessions(
     settings: IdentitySettings = request.app.state.settings
     policy = await request_policy(request)
     user_id = await local_user_id(request, principal)
+    current_jti = principal.credential_id if principal.via == "jwt" else None
     found = (
         SessionList(sessions=[], total=0, current_family_id=None)
         if user_id is None
         else await list_sessions(
-            session,
-            user_id,
-            session_max_s=policy.session_max_s,
-            current_jti=principal.credential_id if principal.via == "jwt" else None,
+            session, user_id, session_max_s=policy.session_max_s, current_jti=current_jti
         )
     )
     return session_list_out(

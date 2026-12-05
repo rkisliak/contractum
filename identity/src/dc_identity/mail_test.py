@@ -108,7 +108,7 @@ class MailTestLimiter:
         own.append(now)
         self._process.append(now)
         if len(self._principals) > 1000:  # forget principals with nothing left in the window
-            for key, hits in list(self._principals.items()):
+            for key, hits in self._principals.copy().items():
                 self._trim(hits, now, PER_PRINCIPAL_WINDOW_S)
                 if not hits:
                     del self._principals[key]

@@ -30,7 +30,8 @@ if TYPE_CHECKING:
 AUDIT_STREAM = "AUDIT"
 ACCESS_STREAM = "ACCESS"
 SUBJECT_PREFIXES = ("audit", "access")
-SUBJECT_TOKEN = r"^[A-Za-z0-9_-]+$"  # noqa: S105 - a regex, not a secret
+# A regex, not a secret.
+SUBJECT_TOKEN = r"^[A-Za-z0-9_-]+$"  # noqa: S105
 ENVELOPE_SCHEMA_VERSION = 1
 
 _TOKEN = re.compile(SUBJECT_TOKEN)
@@ -211,5 +212,6 @@ class JetStreamPublisher:
         if nc is not None and not nc.is_closed:
             try:
                 await nc.close()
-            except Exception:  # noqa: S110 - best effort on shutdown
+            # Best effort on shutdown.
+            except Exception:  # noqa: S110
                 pass

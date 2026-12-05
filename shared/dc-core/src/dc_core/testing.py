@@ -147,7 +147,7 @@ def nats_container() -> Iterator[DockerContainer]:
 
 
 @pytest.fixture
-async def nats_url(nats_container: DockerContainer) -> AsyncIterator[str]:
+async def nats_url(nats_container: DockerContainer) -> str:
     """URL of the session NATS server with clean ``AUDIT`` and ``ACCESS`` streams for this test.
 
     Tests share one server, so the streams (and their durable consumers) are deleted first: a
@@ -164,7 +164,7 @@ async def nats_url(nats_container: DockerContainer) -> AsyncIterator[str]:
                 await nc.jetstream().delete_stream(stream)
     finally:
         await nc.close()
-    yield url
+    return url
 
 
 @dataclass

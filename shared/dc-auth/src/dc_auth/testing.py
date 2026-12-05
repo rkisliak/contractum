@@ -94,11 +94,11 @@ class FakeIssuer:
         self,
         oid: str,
         *,
-        token_type: str = "user",  # noqa: S107 - a token kind, not a password
+        # A token kind, not a password.
+        token_type: str = "user",  # noqa: S107
         tid: str | None = None,
         aud: str | None = None,
         iss: str | None = None,
-        ver: str = "2.0",
         scp: str | None = "access_as_user",
         idtyp: str | None = None,
         name: str = "Entra User",
@@ -121,7 +121,7 @@ class FakeIssuer:
             "sub": oid if app_only else "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
             "oid": oid,
             "tid": tenant,
-            "ver": ver,
+            "ver": "2.0",
             "uti": uuid.uuid4().hex,
             "name": name,
         }
@@ -367,7 +367,8 @@ _ISSUER_SINGLETON: FakeIssuer | None = None
 
 @pytest.fixture(scope="session")
 def fake_issuer() -> FakeIssuer:
-    global _ISSUER_SINGLETON  # noqa: PLW0603 - one RSA key per session
+    # One RSA key per session.
+    global _ISSUER_SINGLETON  # noqa: PLW0603
     if _ISSUER_SINGLETON is None:
         _ISSUER_SINGLETON = FakeIssuer()
     return _ISSUER_SINGLETON

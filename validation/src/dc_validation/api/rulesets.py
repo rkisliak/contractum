@@ -25,7 +25,7 @@ from dc_core.body import read_body_capped
 from dc_core.names import NameRule
 from dc_core.nul_guard import find_unstorable, nul_problem
 from dc_core.policy import PolicyRouter
-from dc_core.problems import ProblemError
+from dc_core.problems import UNPROCESSABLE_TITLE, ProblemError
 from dc_odcs import ALLOWED_MEDIA_TYPES, load_json, load_yaml
 from dc_rules.model import RuleDef, RuleSetContent
 from fastapi import Depends, Path, Request, Response
@@ -347,7 +347,7 @@ def _pointer(loc: tuple[Any, ...]) -> str:
 
 
 def _malformed(detail: str) -> ProblemError:
-    return ProblemError(422, "malformed-document", "Unprocessable Content", detail)
+    return ProblemError(422, "malformed-document", UNPROCESSABLE_TITLE, detail)
 
 
 def _parse_draft_text(text: str, media_type: str) -> Any:
@@ -398,7 +398,7 @@ def _shape_problem(exc: ValidationError, detail: str) -> ProblemError:
         {"pointer": _pointer(tuple(err.get("loc", ()))), "detail": str(err.get("msg", ""))}
         for err in exc.errors()
     ]
-    return ProblemError(422, "validation-error", "Unprocessable Content", detail, errors=errors)
+    return ProblemError(422, "validation-error", UNPROCESSABLE_TITLE, detail, errors=errors)
 
 
 async def _parse_draft(raw: bytes, content_type: str) -> RuleSetDraftIn:
@@ -418,7 +418,7 @@ async def _parse_rule(raw: bytes, content_type: str, rule_key: str) -> RuleDef:
         raise ProblemError(
             422,
             "validation-error",
-            "Unprocessable Content",
+            UNPROCESSABLE_TITLE,
             "The rule's key does not match the key in the path.",
             errors=[{"pointer": "/key", "detail": "must equal the key in the path"}],
         )

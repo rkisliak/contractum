@@ -43,7 +43,7 @@ _FLOAT_TAG = "tag:yaml.org,2002:float"
 
 # YAML 1.2 core-style numbers. PyYAML's 1.1 patterns also accept leading-zero octal, 0b/0x,
 # ``_`` separators and base-60 (``12:30``), which silently retype strings (WR-08).
-_INT_PATTERN = re.compile(r"^[-+]?(?:0|[1-9][0-9]*)$")
+_INT_PATTERN = re.compile(r"^[-+]?(?:0|[1-9]\d*)$", re.ASCII)
 _FLOAT_PATTERN = re.compile(
     r"^(?:[-+]?[0-9]+\.[0-9]*(?:[eE][-+][0-9]+)?|\.[0-9]+(?:[eE][-+][0-9]+)?"
     r"|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$"

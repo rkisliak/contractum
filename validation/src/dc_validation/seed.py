@@ -61,6 +61,13 @@ from uuid import UUID
 from dc_core.actor import system_actor
 from dc_rules.model import RuleSetContent
 
+_ODCS_V31 = "v3.1.0"
+_EVERY_PROPERTY = "$.schema[*].properties[*]"
+_EVERY_OBJECT = "$.schema[*]"
+_ORDERS_ID = "orders.id"
+_ODCS_V32 = "v3.2.0"
+_PRERELEASE = "1.2.0-rc.1"
+
 PLATFORM_ODCS_STRUCTURAL_ID: Final[UUID] = UUID("05d2384d-a57d-4922-a576-921b2f7113bd")
 PLATFORM_ODCS_STRUCTURAL_V1_ID: Final[UUID] = UUID("b1a828f6-8bff-45b3-aaf4-b7240e7dba6a")
 PLATFORM_SEED_EVENT_ID: Final[UUID] = UUID("be2e53b7-0479-4072-b248-e12c40b493f7")
@@ -158,7 +165,7 @@ ODCS_STRUCTURAL_V1: Final[RuleSetContent] = RuleSetContent.model_validate(
             _rule(
                 "logical-type-option-bounds",
                 "A logicalTypeOptions lower bound must not exceed its upper bound.",
-                "$.schema[*].properties[*]",
+                _EVERY_PROPERTY,
                 _LOGICAL_TYPE_OPTION_BOUNDS,
                 "warning",
                 "A logicalTypeOptions lower bound is greater than its upper bound.",
@@ -176,7 +183,7 @@ ODCS_STRUCTURAL_V1: Final[RuleSetContent] = RuleSetContent.model_validate(
             _rule(
                 "primary-key-positions-valid",
                 "When primary-key positions are declared they are unique and contiguous from 1.",
-                "$.schema[*]",
+                _EVERY_OBJECT,
                 _PRIMARY_KEY_POSITIONS_VALID,
                 "error",
                 "The primary-key positions of a schema object must be unique and run from 1 "
@@ -210,7 +217,7 @@ ODCS_STRUCTURAL_V1: Final[RuleSetContent] = RuleSetContent.model_validate(
             _rule(
                 "property-names-unique",
                 "Property names are unique within a schema object.",
-                "$.schema[*]",
+                _EVERY_OBJECT,
                 _PROPERTY_NAMES_UNIQUE,
                 "error",
                 "Two properties of a schema object share a name.",
@@ -459,7 +466,7 @@ ODCS_CONSISTENCY_V1: Final[RuleSetContent] = RuleSetContent.model_validate(
             _rule2(
                 "logical-physical-coherent",
                 "The logicalType and the physicalType of a property do not clearly disagree.",
-                "$.schema[*].properties[*]",
+                _EVERY_PROPERTY,
                 _LOGICAL_PHYSICAL_COHERENT,
                 "warning",
                 "The logicalType and the physicalType of a property do not fit together.",
@@ -477,7 +484,7 @@ ODCS_CONSISTENCY_V1: Final[RuleSetContent] = RuleSetContent.model_validate(
             _rule2(
                 "partition-key-position",
                 "A partitioned property declares its partitionKeyPosition.",
-                "$.schema[*].properties[*]",
+                _EVERY_PROPERTY,
                 _PARTITION_KEY_POSITION,
                 "warning",
                 "A partitioned property has no partitionKeyPosition.",
@@ -494,7 +501,7 @@ ODCS_CONSISTENCY_V1: Final[RuleSetContent] = RuleSetContent.model_validate(
             _rule2(
                 "pii-needs-classification",
                 "A property tagged pii (or with customProperties pii true) has a classification.",
-                "$.schema[*].properties[*]",
+                _EVERY_PROPERTY,
                 _PII_NEEDS_CLASSIFICATION,
                 "warning",
                 "A PII property has no classification.",
@@ -519,7 +526,7 @@ ODCS_CONSISTENCY_V1: Final[RuleSetContent] = RuleSetContent.model_validate(
             _rule2(
                 "pii-needs-retention",
                 "Every PII property of a schema object is covered by an SLA retention property.",
-                "$.schema[*]",
+                _EVERY_OBJECT,
                 _PII_NEEDS_RETENTION,
                 "warning",
                 "A PII property has no retention SLA covering it or the whole contract.",
@@ -532,7 +539,7 @@ ODCS_CONSISTENCY_V1: Final[RuleSetContent] = RuleSetContent.model_validate(
                 ],
                 [
                     _fx(_doc(_pii_tagged())),
-                    _fx(_doc(_pii_tagged(), **_retention("orders.id"))),
+                    _fx(_doc(_pii_tagged(), **_retention(_ORDERS_ID))),
                     _fx(
                         _doc(
                             _pii_tagged(),
@@ -544,7 +551,7 @@ ODCS_CONSISTENCY_V1: Final[RuleSetContent] = RuleSetContent.model_validate(
             _rule2(
                 "primary-key-required-unique",
                 "A single-column primary key is required and unique; composite keys are required.",
-                "$.schema[*]",
+                _EVERY_OBJECT,
                 _PRIMARY_KEY_REQUIRED_UNIQUE,
                 "error",
                 "A primary-key property must be required, and a single-column key also unique.",
@@ -662,10 +669,10 @@ ODCS_CONSISTENCY_V1: Final[RuleSetContent] = RuleSetContent.model_validate(
                     _fx(
                         _doc(
                             relationships=[
-                                {"type": "foreignKey", "from": "orders.id", "to": "other.yaml#x"}
+                                {"type": "foreignKey", "from": _ORDERS_ID, "to": "other.yaml#x"}
                             ]
                         ),
-                        elements={"orders.id": "found", "other.yaml#x": "unverifiable"},
+                        elements={_ORDERS_ID: "found", "other.yaml#x": "unverifiable"},
                     ),
                 ],
                 [
@@ -684,12 +691,12 @@ ODCS_CONSISTENCY_V1: Final[RuleSetContent] = RuleSetContent.model_validate(
                                 {
                                     "name": "orders",
                                     "relationships": [
-                                        {"type": "foreignKey", "from": "orders.id", "to": ["c.zz"]}
+                                        {"type": "foreignKey", "from": _ORDERS_ID, "to": ["c.zz"]}
                                     ],
                                 }
                             ]
                         },
-                        elements={"orders.id": "found", "c.zz": "not_found"},
+                        elements={_ORDERS_ID: "found", "c.zz": "not_found"},
                     ),
                 ],
             ),
@@ -709,11 +716,11 @@ ODCS_CONSISTENCY_V1: Final[RuleSetContent] = RuleSetContent.model_validate(
                                     "property": "latency",
                                     "value": 1,
                                     "unit": "d",
-                                    "element": "orders.id",
+                                    "element": _ORDERS_ID,
                                 }
                             ],
                         ),
-                        elements={"orders.id": "found"},
+                        elements={_ORDERS_ID: "found"},
                     ),
                     _fx(
                         _doc(
@@ -939,7 +946,7 @@ ODCS_PUBLICATION_V1: Final[RuleSetContent] = RuleSetContent.model_validate(
                 ],
                 [
                     _pub({"status": "draft"}, "publish"),
-                    _pub({"apiVersion": "v3.2.0"}, "publish"),
+                    _pub({"apiVersion": _ODCS_V32}, "publish"),
                     _pub({"status": "deprecated"}, "publish"),
                     _pub({"status": 1}, "publish"),
                 ],
@@ -991,17 +998,17 @@ ODCS_PUBLICATION_V2: Final[RuleSetContent] = RuleSetContent.model_validate(
                 "This prerelease version was published while the document's status is not "
                 "'active'. A released version (no prerelease part) needs status: active.",
                 [
-                    _pub({"version": "1.2.0-rc.1", "status": "active"}, "publish"),
+                    _pub({"version": _PRERELEASE, "status": "active"}, "publish"),
                     _pub({"version": "1.0.0", "status": "draft"}, "publish"),
                     _pub({"status": "draft"}, "publish"),
-                    _pub({"version": "1.2.0-rc.1", "status": "draft"}, "save"),
-                    _pub({"version": "1.2.0-rc.1", "status": "draft"}),
+                    _pub({"version": _PRERELEASE, "status": "draft"}, "save"),
+                    _pub({"version": _PRERELEASE, "status": "draft"}),
                 ],
                 [
-                    _pub({"version": "1.2.0-rc.1", "status": "draft"}, "publish"),
-                    _pub({"version": "1.2.0-rc.1", "status": "proposed"}, "publish"),
+                    _pub({"version": _PRERELEASE, "status": "draft"}, "publish"),
+                    _pub({"version": _PRERELEASE, "status": "proposed"}, "publish"),
                     _pub({"version": "2.0.0-alpha+build.5"}, "publish"),
-                    _pub({"version": "1.2.0-rc.1", "status": 1}, "publish"),
+                    _pub({"version": _PRERELEASE, "status": 1}, "publish"),
                 ],
             ),
             _rule2(
@@ -1015,8 +1022,8 @@ ODCS_PUBLICATION_V2: Final[RuleSetContent] = RuleSetContent.model_validate(
                 "prerelease version (for example 1.2.0-rc.1) as a Preview.",
                 [
                     _pub({"version": "1.0.0", "status": "active"}, "publish"),
-                    _pub({"version": "1.2.0-rc.1", "status": "draft"}, "publish"),
-                    _pub({"version": "1.2.0-rc.1"}, "publish"),
+                    _pub({"version": _PRERELEASE, "status": "draft"}, "publish"),
+                    _pub({"version": _PRERELEASE}, "publish"),
                     _pub({"version": "1.0.0", "status": "draft"}, "save"),
                     _pub({"version": "1.0.0", "status": "draft"}),
                 ],
@@ -1309,17 +1316,17 @@ _GLOSSARY_COLUMN_RULES: Final[tuple[dict[str, Any], ...]] = (
         "allowed values or classification.",
         [
             _gx(
-                _gdoc("v3.2.0", _size_v32(), _email_v32()),
+                _gdoc(_ODCS_V32, _size_v32(), _email_v32()),
                 size=_size_fact(),
                 email=_email_fact(),
             ),
             _gx(
-                _gdoc("v3.1.0", _size_v31(classification="Restricted")),
+                _gdoc(_ODCS_V31, _size_v31(classification="Restricted")),
                 size=_size_fact("superseded"),
             ),
             _gx(
                 _gdoc(
-                    "v3.2.0",
+                    _ODCS_V32,
                     _size_v32(enum=[{"value": "L"}, {"value": "S"}, {"value": "M"}]),
                     _bound(_TERM_EMAIL, "plain"),
                 ),
@@ -1327,22 +1334,22 @@ _GLOSSARY_COLUMN_RULES: Final[tuple[dict[str, Any], ...]] = (
                 email={"state": "approved", "logical_type": "", "allowed_values": []},
             ),
             _gx(
-                _gdoc("v3.1.0", _bound(_TERM_SIZE, logicalType="integer")),
+                _gdoc(_ODCS_V31, _bound(_TERM_SIZE, logicalType="integer")),
                 size=_size_fact("proposed"),
             ),
             _gx(
-                _gdoc("v3.2.0", _nested(_bound(_TERM_SIZE)), _prop("id")),
+                _gdoc(_ODCS_V32, _nested(_bound(_TERM_SIZE)), _prop("id")),
                 size={"state": "unverifiable"},
             ),
         ],
         [
             _gx(
-                _gdoc("v3.2.0", _size_v32(enum=[{"value": "S"}, {"value": "M"}])),
+                _gdoc(_ODCS_V32, _size_v32(enum=[{"value": "S"}, {"value": "M"}])),
                 size=_size_fact(),
             ),
             _gx(
                 _gdoc(
-                    "v3.1.0",
+                    _ODCS_V31,
                     _size_v31(
                         quality=[
                             {
@@ -1354,17 +1361,17 @@ _GLOSSARY_COLUMN_RULES: Final[tuple[dict[str, Any], ...]] = (
                 ),
                 size=_size_fact(),
             ),
-            _gx(_gdoc("v3.2.0", _size_v32(classification="public")), size=_size_fact()),
+            _gx(_gdoc(_ODCS_V32, _size_v32(classification="public")), size=_size_fact()),
             _gx(
                 _gdoc(
-                    "v3.1.0",
+                    _ODCS_V31,
                     _size_v31(customProperties=[{"property": "unit", "value": "mm"}]),
                 ),
                 size=_size_fact("deprecated"),
             ),
             _gx(
                 _gdoc(
-                    "v3.2.0",
+                    _ODCS_V32,
                     _nested(_email_v32(logicalTypeOptions={"format": "uri"})),
                 ),
                 email=_email_fact("superseded"),
@@ -1380,17 +1387,17 @@ _GLOSSARY_COLUMN_RULES: Final[tuple[dict[str, Any], ...]] = (
         "A column is bound to a deprecated term or to an older major of its term.",
         [
             _gx(
-                _gdoc("v3.2.0", _size_v32(), _email_v32()),
+                _gdoc(_ODCS_V32, _size_v32(), _email_v32()),
                 size=_size_fact(),
                 email=_email_fact("proposed"),
             ),
-            _gx(_gdoc("v3.1.0", _size_v31()), size={"state": "not_found"}),
-            _gx(_gdoc("v3.1.0", _size_v31(), _prop("id")), size={"state": "unverifiable"}),
+            _gx(_gdoc(_ODCS_V31, _size_v31()), size={"state": "not_found"}),
+            _gx(_gdoc(_ODCS_V31, _size_v31(), _prop("id")), size={"state": "unverifiable"}),
         ],
         [
-            _gx(_gdoc("v3.1.0", _size_v31()), size=_size_fact("superseded")),
-            _gx(_gdoc("v3.2.0", _size_v32()), size=_size_fact("deprecated")),
-            _gx(_gdoc("v3.2.0", _nested(_size_v32())), size=_size_fact("superseded")),
+            _gx(_gdoc(_ODCS_V31, _size_v31()), size=_size_fact("superseded")),
+            _gx(_gdoc(_ODCS_V32, _size_v32()), size=_size_fact("deprecated")),
+            _gx(_gdoc(_ODCS_V32, _nested(_size_v32())), size=_size_fact("superseded")),
         ],
     ),
     _rule2(
@@ -1401,13 +1408,13 @@ _GLOSSARY_COLUMN_RULES: Final[tuple[dict[str, Any], ...]] = (
         "warning",
         "A column is bound to a term that is still proposed and has never been approved.",
         [
-            _gx(_gdoc("v3.2.0", _size_v32()), size=_size_fact("deprecated")),
-            _gx(_gdoc("v3.1.0", _size_v31()), size={"state": "unverifiable"}),
-            _gx(_gdoc("v3.1.0", _size_v31()), size={"state": "not_found"}),
+            _gx(_gdoc(_ODCS_V32, _size_v32()), size=_size_fact("deprecated")),
+            _gx(_gdoc(_ODCS_V31, _size_v31()), size={"state": "unverifiable"}),
+            _gx(_gdoc(_ODCS_V31, _size_v31()), size={"state": "not_found"}),
         ],
         [
-            _gx(_gdoc("v3.1.0", _size_v31()), size=_size_fact("proposed")),
-            _gx(_gdoc("v3.2.0", _size_v32()), size=_size_fact("proposed")),
+            _gx(_gdoc(_ODCS_V31, _size_v31()), size=_size_fact("proposed")),
+            _gx(_gdoc(_ODCS_V32, _size_v32()), size=_size_fact("proposed")),
         ],
     ),
     _rule2(
@@ -1421,30 +1428,30 @@ _GLOSSARY_COLUMN_RULES: Final[tuple[dict[str, Any], ...]] = (
         "this folder or has no released version of that major.",
         [
             _gx(
-                _gdoc("v3.2.0", _size_v32(), _email_v32()),
+                _gdoc(_ODCS_V32, _size_v32(), _email_v32()),
                 size=_size_fact(),
                 email=_email_fact("deprecated"),
             ),
-            _gx(_gdoc("v3.1.0", _size_v31()), size={"state": "unverifiable"}),
+            _gx(_gdoc(_ODCS_V31, _size_v31()), size={"state": "unverifiable"}),
             _gx(
                 _gdoc(
-                    "v3.2.0",
+                    _ODCS_V32,
                     _prop("id"),
                     _bound("https://wiki.example.invalid/Glossary/Order"),
                 )
             ),
-            _gx(_gdoc("v3.1.0", _size_v31()), size=_size_fact("proposed")),
+            _gx(_gdoc(_ODCS_V31, _size_v31()), size=_size_fact("proposed")),
         ],
         [
-            _gx(_gdoc("v3.2.0", _size_v32()), size={"state": "not_found"}),
-            _gx(_gdoc("v3.1.0", _size_v31()), size={"state": "not_found"}),
+            _gx(_gdoc(_ODCS_V32, _size_v32()), size={"state": "not_found"}),
+            _gx(_gdoc(_ODCS_V31, _size_v31()), size={"state": "not_found"}),
             _gx(
-                _gdoc("v3.2.0", _nested(_email_v32())),
+                _gdoc(_ODCS_V32, _nested(_email_v32())),
                 email={"state": "not_found"},
             ),
             _gx(
                 _gdoc(
-                    "v3.1.0",
+                    _ODCS_V31,
                     {
                         **_size_v31(),
                         "authoritativeDefinitions": [

@@ -148,7 +148,7 @@ def _snapshot(user_id: uuid.UUID, *, status: str, reason: str | None = None) -> 
     return snap
 
 
-async def issue_refresh_token(
+def issue_refresh_token(
     session: AsyncSession,
     user: User,
     *,
@@ -290,7 +290,7 @@ async def rotate_refresh_token(
             if float(remaining) <= 0:
                 raise _invalid_token()
             token.rotated_at = func.now()
-            new_raw = await issue_refresh_token(
+            new_raw = issue_refresh_token(
                 uow.session,
                 user,
                 family_id=token.family_id,

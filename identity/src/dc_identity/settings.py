@@ -20,7 +20,8 @@ class IdentitySettings(CoreSettings):
     jwt_signing_key_file: Path = Path("/run/secrets/jwt_signing_key.pem")
     jwt_previous_public_key_file: Path | None = None
     local_issuer: str = "http://identity:8000"
-    token_audience: str = "contractum"  # noqa: S105 - an audience name, not a secret
+    # An audience name, not a secret.
+    token_audience: str = "contractum"  # noqa: S105
     access_token_ttl_s: int = 900
     restricted_token_ttl_s: int = 600
     # Idle timeout of a refresh token (it slides on every rotation); the stored ``idle_timeout_s``

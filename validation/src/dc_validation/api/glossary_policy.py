@@ -178,7 +178,6 @@ async def _lock_folder(uow: UnitOfWork, folder_id: uuid.UUID) -> None:
 
 async def _effective(
     session: AsyncSession,
-    folder_id: uuid.UUID,
     ancestors: tuple[uuid.UUID, ...],
     own: GlossaryPolicy | None,
     now: datetime,
@@ -208,7 +207,7 @@ async def get_glossary_policy(
     folder_id, ancestors = _chain(request)
     now = await db_now(session)
     own = await _own_row(session, folder_id, lock=False)
-    effective = await _effective(session, folder_id, ancestors, own, now)
+    effective = await _effective(session, ancestors, own, now)
     # Build the answer before the rollback: it expires the loaded row, and reading an expired
     # attribute afterwards would try a lazy load outside the async context (a 500).
     answer = _out(folder_id, own, effective)
@@ -253,7 +252,7 @@ async def set_glossary_policy(
         raise _weaker()
     own = await _own_row(session, folder_id, lock=True)
     if own is not None and own.mode == body.mode:
-        effective = await _effective(session, folder_id, ancestors, own, now)
+        effective = await _effective(session, ancestors, own, now)
         return _out(folder_id, own, effective)
     enforce_at = now + timedelta(days=warn_days)
     before = UnitOfWork.snapshot(own) if own is not None else None
@@ -283,7 +282,7 @@ async def set_glossary_policy(
         scope_path=(*ancestors, folder_id),
         aggregate_version=own.revision,
     )
-    effective = await _effective(session, folder_id, ancestors, own, now)
+    effective = await _effective(session, ancestors, own, now)
     out = _out(folder_id, own, effective)
     await uow.commit()
     return out

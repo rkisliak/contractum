@@ -42,6 +42,10 @@ from dc_identity.principal_ids import GUID_PATTERN
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+_SELECT = "$select"
+_NO_VALUE_ARRAY = "Microsoft Graph answered without a value array"
+_NEXT_LINK = "@odata.nextLink"
+
 _log = structlog.get_logger("dc_identity.directory.graph")
 
 _GROUP_TYPE = "#microsoft.graph.group"
@@ -261,7 +265,7 @@ class GraphDirectoryClient:
         segment = _SEGMENTS[kind]
         root = f"{self._base}/{segment}/{object_id}"
         response = await self._get(
-            tenant_id, kind, root, {"$select": "id,accountEnabled,displayName"}
+            tenant_id, kind, root, {_SELECT: "id,accountEnabled,displayName"}
         )
         if response.status_code == 404:
             return DirectoryEntry(found=False)
@@ -282,7 +286,7 @@ class GraphDirectoryClient:
     async def _member_groups(self, tenant_id: str, kind: str, first_url: str) -> frozenset[str]:
         groups: set[str] = set()
         url: str | None = first_url
-        params: dict[str, str] | None = {"$select": "id", "$top": "999"}
+        params: dict[str, str] | None = {_SELECT: "id", "$top": "999"}
         pages = 0
         while url is not None:
             if pages >= self._max_pages:
@@ -295,14 +299,14 @@ class GraphDirectoryClient:
             body = self._json(response)
             items = body.get("value")
             if not isinstance(items, list):
-                raise DirectoryUnavailable("Microsoft Graph answered without a value array")
+                raise DirectoryUnavailable(_NO_VALUE_ARRAY)
             for item in items:
                 if not isinstance(item, dict) or item.get("@odata.type") != _GROUP_TYPE:
                     continue
                 gid = item.get("id")
                 if isinstance(gid, str) and GUID_PATTERN.fullmatch(gid.lower()):
                     groups.add(gid.lower())
-            link = body.get("@odata.nextLink")
+            link = body.get(_NEXT_LINK)
             if link is None:
                 url = None
                 continue
@@ -318,7 +322,7 @@ class GraphDirectoryClient:
             tenant_id,
             "group",
             f"{self._base}/groups/{object_id}",
-            {"$select": "id,displayName"},
+            {_SELECT: "id,displayName"},
         )
         if response.status_code == 404:
             return None
@@ -348,7 +352,7 @@ class GraphDirectoryClient:
         truncated = False
         if GUID_PATTERN.fullmatch(guid) is not None:
             response = await self._get(
-                tenant_id, kind, f"{self._base}/{segment}/{guid}", {"$select": select}
+                tenant_id, kind, f"{self._base}/{segment}/{guid}", {_SELECT: select}
             )
             if response.status_code == 200:
                 self._collect(matches, kind, [self._json(response)])
@@ -357,7 +361,7 @@ class GraphDirectoryClient:
                     tenant_id,
                     kind,
                     f"{self._base}/{segment}",
-                    {"$filter": f"appId eq '{guid}'", "$top": str(SEARCH_LIMIT), "$select": select},
+                    {"$filter": f"appId eq '{guid}'", "$top": str(SEARCH_LIMIT), _SELECT: select},
                     _EVENTUAL,
                 )
                 self._collect(matches, kind, self._list_values(listed))
@@ -367,12 +371,12 @@ class GraphDirectoryClient:
                 tenant_id,
                 kind,
                 f"{self._base}/{segment}",
-                {"$search": phrase, "$top": str(SEARCH_LIMIT), "$select": select},
+                {"$search": phrase, "$top": str(SEARCH_LIMIT), _SELECT: select},
                 _EVENTUAL,
             )
             body = self._json(listed)
             values = self._list_values(listed, body)
-            truncated = body.get("@odata.nextLink") is not None or len(values) > SEARCH_LIMIT
+            truncated = body.get(_NEXT_LINK) is not None or len(values) > SEARCH_LIMIT
             self._collect(matches, kind, values)
         items = tuple(list(matches.values())[:SEARCH_LIMIT])
         _log.info(
@@ -392,7 +396,7 @@ class GraphDirectoryClient:
         document = body if body is not None else self._json(response)
         values = document.get("value")
         if not isinstance(values, list):
-            raise DirectoryUnavailable("Microsoft Graph answered without a value array")
+            raise DirectoryUnavailable(_NO_VALUE_ARRAY)
         return values
 
     @staticmethod
@@ -439,7 +443,7 @@ class GraphDirectoryClient:
         self._check(tenant_id, object_id)
         url: str | None = f"{self._base}/groups/{object_id}/transitiveMembers"
         params: dict[str, str] | None = {
-            "$select": _MEMBER_SELECT,
+            _SELECT: _MEMBER_SELECT,
             "$top": str(min(limit + 1, _GRAPH_TOP_MAX)),
             "$count": "true",
         }
@@ -460,7 +464,7 @@ class GraphDirectoryClient:
             body = self._json(response)
             values = body.get("value")
             if not isinstance(values, list):
-                raise DirectoryUnavailable("Microsoft Graph answered without a value array")
+                raise DirectoryUnavailable(_NO_VALUE_ARRAY)
             count = body.get("@odata.count")
             if total is None and isinstance(count, int) and not isinstance(count, bool):
                 total = count
@@ -472,7 +476,7 @@ class GraphDirectoryClient:
                     truncated = True
                     break
                 members[member.object_id] = member
-            link = body.get("@odata.nextLink")
+            link = body.get(_NEXT_LINK)
             if truncated or link is None:
                 url = None
                 continue
@@ -550,7 +554,7 @@ class GraphDirectoryClient:
         try:
             response = await self._http.get(
                 f"{self._base}/servicePrincipals",
-                params={"$filter": f"appId eq '{client_id}'", "$select": "id", "$top": "1"},
+                params={"$filter": f"appId eq '{client_id}'", _SELECT: "id", "$top": "1"},
                 headers={"Authorization": f"Bearer {token}"},
             )
         except httpx.HTTPError as exc:
@@ -588,7 +592,7 @@ class GraphDirectoryClient:
                 tenant_id,
                 "application",
                 f"{self._base}/applications(appId='{app_id}')",
-                {"$select": "passwordCredentials"},
+                {_SELECT: "passwordCredentials"},
             )
             if response.status_code != 200:
                 return None

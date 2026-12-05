@@ -92,7 +92,7 @@ class _Collector:
             if not isinstance(entry, dict) or entry.get("property") != SERVER_PROPERTY:
                 continue
             value = entry.get("value")
-            names = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+            names = value if isinstance(value, list) else [value]  # non-strings are skipped
             for name in names[:MAX_INPUT_REFS]:
                 if isinstance(name, str) and name.strip() and not self.full():
                     self.servers[name.strip()] = None

@@ -53,6 +53,8 @@ from dc_auth.issuers import AuthSettings
 from dc_auth.principal import Principal
 from dc_auth.verify import unauthenticated
 
+_INVALID_RESPONSE = "invalid authorization response"
+
 _log = structlog.get_logger("dc_auth.remote")
 _CHECK_PATH = "/internal/v1/authz/check"
 _FOLDERS_PATH = "/internal/v1/authz/accessible-folders"
@@ -140,7 +142,7 @@ class RemoteAuthorizer:
         try:
             out = AuthzCheckOut.model_validate_json(raw)
         except ValidationError as exc:
-            raise AuthorizerUnavailable("invalid authorization response") from exc
+            raise AuthorizerUnavailable(_INVALID_RESPONSE) from exc
         return Decision(
             outcome=out.outcome, folder=out.folder, permissions=frozenset(out.permissions)
         )
@@ -152,7 +154,7 @@ class RemoteAuthorizer:
         try:
             out = AccessibleFoldersOut.model_validate_json(raw)
         except ValidationError as exc:
-            raise AuthorizerUnavailable("invalid authorization response") from exc
+            raise AuthorizerUnavailable(_INVALID_RESPONSE) from exc
         return FolderScope(
             all=out.all,
             folder_ids=frozenset(out.folder_ids),
@@ -172,7 +174,7 @@ class RemoteAuthorizer:
         try:
             out = AccessibleFoldersOut.model_validate_json(raw)
         except ValidationError as exc:
-            raise AuthorizerUnavailable("invalid authorization response") from exc
+            raise AuthorizerUnavailable(_INVALID_RESPONSE) from exc
         scope = FolderScope(
             all=out.all,
             folder_ids=frozenset(out.folder_ids),
@@ -186,7 +188,7 @@ class RemoteAuthorizer:
         try:
             out = AuthzGranteesOut.model_validate_json(raw)
         except ValidationError as exc:
-            raise AuthorizerUnavailable("invalid authorization response") from exc
+            raise AuthorizerUnavailable(_INVALID_RESPONSE) from exc
         return frozenset((g.type, g.id) for g in out.grantees)
 
     async def check_members(
@@ -200,7 +202,7 @@ class RemoteAuthorizer:
         try:
             out = MemberCheckOut.model_validate_json(raw)
         except ValidationError as exc:
-            raise AuthorizerUnavailable("invalid authorization response") from exc
+            raise AuthorizerUnavailable(_INVALID_RESPONSE) from exc
         answered = {(r.type, r.id): r.valid for r in out.results}
         if any(member not in answered for member in members):
             raise AuthorizerUnavailable("incomplete authorization response")
@@ -258,7 +260,7 @@ class RemoteAuthorizer:
             try:
                 out = PrincipalLookupOut.model_validate_json(raw)
             except ValidationError as exc:
-                raise AuthorizerUnavailable("invalid authorization response") from exc
+                raise AuthorizerUnavailable(_INVALID_RESPONSE) from exc
             found.update((name, out.found[name]) for name in chunk if name in out.found)
         return found
 
@@ -281,7 +283,7 @@ class RemoteAuthorizer:
             try:
                 out = PrincipalKnownOut.model_validate_json(raw)
             except ValidationError as exc:
-                raise AuthorizerUnavailable("invalid authorization response") from exc
+                raise AuthorizerUnavailable(_INVALID_RESPONSE) from exc
             if not set(out.known) <= set(chunk):
                 raise AuthorizerUnavailable("unexpected authorization response")
             known.update(out.known)

@@ -113,7 +113,7 @@ async def test_token_without_jti_is_accepted_but_an_oidc_token_without_jti_is_no
 _REJECTED: list[tuple[str, dict[str, Any]]] = [
     ("wrong-tenant", {"extra_claims": {"tid": TENANT_B}}),
     ("v1-issuer", {"iss": f"https://sts.windows.net/{ENTRA_TENANT_ID}/"}),
-    ("v1-version", {"ver": "1.0"}),
+    ("v1-version", {"extra_claims": {"ver": "1.0"}}),
     ("wrong-audience", {"aud": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"}),
     ("expired", {"exp_delta_s": -120}),
     ("not-yet-valid", {"nbf_delta_s": 3600}),

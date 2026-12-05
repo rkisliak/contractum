@@ -53,7 +53,8 @@ router = PolicyRouter(prefix="/api/v1/identity/auth")
 # Opt-in browser delivery of the refresh token (Phase 8, D-UI-08-12). A client that sends
 # ``X-Token-Delivery: cookie`` gets the token as an HttpOnly cookie scoped to this router's path and
 # never in the body; every other client keeps the body form unchanged.
-REFRESH_COOKIE = "__Secure-dc_refresh"  # noqa: S105 - cookie name, not a credential
+# Cookie name, not a credential.
+REFRESH_COOKIE = "__Secure-dc_refresh"  # noqa: S105
 REFRESH_COOKIE_PATH = "/api/v1/identity/auth"
 DELIVERY_HEADER = "X-Token-Delivery"
 
@@ -134,7 +135,8 @@ class IdentityLoginIn(BaseModel):
 
 class IdentityTokenOut(BaseModel):
     access_token: str
-    token_type: str = "Bearer"  # noqa: S105 - OAuth token type, not a credential
+    # OAuth token type, not a credential.
+    token_type: str = "Bearer"  # noqa: S105
     expires_in: int
     scope: str
     # Present only for full-scope sessions; restricted bootstrap sessions never get one.
@@ -326,7 +328,7 @@ async def _start_session(
             limit=policy.max_sessions_per_user,
             session_max_s=policy.session_max_s,
         )
-        raw = await issue_refresh_token(
+        raw = issue_refresh_token(
             uow.session,
             user,
             ttl_s=policy.idle_timeout_s,
@@ -545,8 +547,10 @@ async def refresh(
             access_jti=jti,
         )
     except ProblemError as exc:
-        if exc.status in (401, 403) and (cookie_mode or from_cookie):
-            exc.headers = {**(exc.headers or {}), "Set-Cookie": _cleared_cookie_header()}
+        used_cookie = cookie_mode or from_cookie
+        if used_cookie and exc.status in (401, 403):
+            headers = exc.headers or {}
+            exc.headers = {**headers, "Set-Cookie": _cleared_cookie_header()}
         raise
     user, next_token = rotated.user, rotated.token
     issued = issue_access_token(

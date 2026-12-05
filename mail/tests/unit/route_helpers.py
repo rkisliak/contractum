@@ -169,7 +169,7 @@ def install_fake_smtp(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (RELAY_ADDRESS, port))]
 
     monkeypatch.setattr("dc_mail.smtp.PinnedSMTP", _pinned("SMTP"))
-    monkeypatch.setattr("dc_mail.smtp.PinnedSMTP_SSL", _pinned("SMTP_SSL"))
+    monkeypatch.setattr("dc_mail.smtp.PinnedSmtpSsl", _pinned("SMTP_SSL"))
     monkeypatch.setattr("dc_mail.guards._system_resolver", _dns)
     return calls
 

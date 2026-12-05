@@ -24,6 +24,9 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+_ID_DESC = "id DESC"
+_OCCURRED_AT_DESC = "occurred_at DESC"
+
 INGEST_ACTOR = "system:audit-ingest"
 CATEGORIES = ("change", "access", "denial")
 
@@ -41,22 +44,22 @@ class AuditEvent(AuditBase, AuditColumnsMixin):
         CheckConstraint("category IN ('change', 'access', 'denial')", name="category"),
         Index("ix_audit_event_service_action", "service", "action"),
         # Keyset query shapes (D-168): newest first, id as the tie-breaker.
-        Index("ix_audit_event_time", text("occurred_at DESC"), text("id DESC")),
+        Index("ix_audit_event_time", text(_OCCURRED_AT_DESC), text(_ID_DESC)),
         Index(
-            "ix_audit_event_leaf_time", "leaf_folder_id", text("occurred_at DESC"), text("id DESC")
+            "ix_audit_event_leaf_time", "leaf_folder_id", text(_OCCURRED_AT_DESC), text(_ID_DESC)
         ),
         Index(
             "ix_audit_event_aggregate_time",
             "aggregate_type",
             "aggregate_id",
-            text("occurred_at DESC"),
-            text("id DESC"),
+            text(_OCCURRED_AT_DESC),
+            text(_ID_DESC),
         ),
         Index(
             "ix_audit_event_actor_time",
             text("(actor ->> 'id')"),
-            text("occurred_at DESC"),
-            text("id DESC"),
+            text(_OCCURRED_AT_DESC),
+            text(_ID_DESC),
         ),
     )
 

@@ -32,6 +32,9 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import UserDefinedType
 
+_FOLDER_ID_COLUMN = "folder.id"
+_NAME_LENGTH_CHECK = "length(name) BETWEEN 1 AND 100"
+
 PRINCIPAL_TYPES = ("user", "local_group", "entra_group", "service_account", "service_principal")
 REGISTRATION_KINDS = ("user", "group", "service_principal")
 _GUID_SHAPE = "'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'"
@@ -145,7 +148,7 @@ class EntraRegistration(IdentityBase, AuditColumnsMixin):
     tenant_id: Mapped[str] = mapped_column(Text, nullable=False)
     object_id: Mapped[str] = mapped_column(Text, nullable=False)
     owner_folder_id: Mapped[uuid.UUID | None] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("folder.id"), nullable=True
+        PG_UUID(as_uuid=True), ForeignKey(_FOLDER_ID_COLUMN), nullable=True
     )
     display_name: Mapped[str] = mapped_column(Text, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
@@ -297,7 +300,7 @@ class Folder(IdentityBase, AuditColumnsMixin):
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("folder.id"), nullable=True
+        PG_UUID(as_uuid=True), ForeignKey(_FOLDER_ID_COLUMN), nullable=True
     )
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     slug: Mapped[str] = mapped_column(Text, nullable=False)
@@ -334,7 +337,7 @@ class RoleAssignment(IdentityBase, AuditColumnsMixin):
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     folder_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("folder.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_FOLDER_ID_COLUMN), nullable=False
     )
     principal_type: Mapped[str] = mapped_column(Text, nullable=False)
     principal_id: Mapped[str] = mapped_column(Text, nullable=False)
@@ -345,12 +348,12 @@ class LocalGroup(IdentityBase, AuditColumnsMixin):
     """A group owned by ROOT or an Organization folder (D-27); members are platform principals."""
 
     __tablename__ = "local_groups"
-    __table_args__ = (CheckConstraint("length(name) BETWEEN 1 AND 100", name="name_length"),)
+    __table_args__ = (CheckConstraint(_NAME_LENGTH_CHECK, name="name_length"),)
     __audit_fields__: ClassVar[tuple[str, ...]] = ("id", "owner_folder_id", "name")
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     owner_folder_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("folder.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_FOLDER_ID_COLUMN), nullable=False
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
 
@@ -385,12 +388,12 @@ class ServiceAccount(IdentityBase, AuditColumnsMixin):
     """A non-human principal owned by an Organization or ROOT; keys are ``api_credentials``."""
 
     __tablename__ = "service_accounts"
-    __table_args__ = (CheckConstraint("length(name) BETWEEN 1 AND 100", name="name_length"),)
+    __table_args__ = (CheckConstraint(_NAME_LENGTH_CHECK, name="name_length"),)
     __audit_fields__: ClassVar[tuple[str, ...]] = ("id", "owner_folder_id", "name", "is_active")
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     owner_folder_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("folder.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_FOLDER_ID_COLUMN), nullable=False
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
@@ -428,7 +431,7 @@ class ApiCredential(IdentityBase, AuditColumnsMixin):
             "AND local_user_id IS NULL AND entra_user_id IS NULL)",
             name="owner_matches_kind",
         ),
-        CheckConstraint("length(name) BETWEEN 1 AND 100", name="name_length"),
+        CheckConstraint(_NAME_LENGTH_CHECK, name="name_length"),
         CheckConstraint("expires_at > created_at", name="expires_after_creation"),
         Index(
             "ix_api_credentials_live_service_account",

@@ -49,6 +49,8 @@ from pydantic_core import PydanticCustomError
 from dc_core.http import make_client
 from dc_core.names import name_problem
 
+_SECTIONS_POINTER = "/sections"
+
 _log = structlog.get_logger("dc_core.platform_settings")
 
 EXPORT_FORMAT = "contractum-settings"
@@ -746,19 +748,23 @@ def parse_export(data: object) -> dict[str, dict[str, Any]]:
         raise SettingsImportError("/exported_at", "exported_at must be a string")
     sections = data.get("sections")
     if not isinstance(sections, dict):
-        raise SettingsImportError("/sections", "sections must be an object")
+        raise SettingsImportError(_SECTIONS_POINTER, "sections must be an object")
     result: dict[str, dict[str, Any]] = {}
     for name, raw in sections.items():
         if name not in SECTIONS:
-            raise SettingsImportError(_pointer((name,), "/sections"), "unknown settings section")
+            raise SettingsImportError(
+                _pointer((name,), _SECTIONS_POINTER), "unknown settings section"
+            )
         if not isinstance(raw, dict):
-            raise SettingsImportError(_pointer((name,), "/sections"), "a section must be an object")
+            raise SettingsImportError(
+                _pointer((name,), _SECTIONS_POINTER), "a section must be an object"
+            )
         try:
             result[name] = normalise_section(name, raw)
         except ValidationError as exc:
             first = exc.errors()[0]
             raise SettingsImportError(
-                _pointer(tuple(first["loc"]), _pointer((name,), "/sections")),
+                _pointer(tuple(first["loc"]), _pointer((name,), _SECTIONS_POINTER)),
                 "invalid or unknown setting",
             ) from None
     return result

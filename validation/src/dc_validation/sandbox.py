@@ -230,7 +230,7 @@ class Sandbox:
     async def aclose(self) -> None:
         """Kill every worker process."""
         self._closed = True
-        for worker in list(self._all):
+        for worker in self._all.copy():
             await self._discard(worker)
 
     # -- one run -------------------------------------------------------------------------------

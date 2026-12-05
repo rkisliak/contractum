@@ -300,7 +300,9 @@ async def send_mail(
         reporter.report(bearer, exc.code)
         raise _delivery_failed(exc.code) from None
     reporter.report(bearer, _status_outcome(result))
-    outcome = "sent" if result.refused == 0 else "refused" if result.accepted == 0 else "partial"
+    outcome = "sent"
+    if result.refused:
+        outcome = "refused" if result.accepted == 0 else "partial"
     _log.info(
         "mail_sent",
         request_id=correlation_id.get(),

@@ -14,14 +14,13 @@ empty page too.
 from __future__ import annotations
 
 import base64
-import binascii
 import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from dc_auth.deps import UnitOfWorkDep, authenticate, current_decision, parse_bearer, require
 from dc_auth.principal import Principal
-from dc_auth.roles import Role, permissions_of, roles_with
+from dc_auth.roles import PERM_FOLDER_READ, Role, permissions_of, roles_with
 from dc_core.app import read_session
 from dc_core.policy import PolicyRouter
 from dc_core.problems import ProblemError
@@ -198,7 +197,7 @@ def _decode_cursor(cursor: str) -> uuid.UUID:
     try:
         padded = cursor + "=" * (-len(cursor) % 4)
         return uuid.UUID(base64.urlsafe_b64decode(padded.encode("ascii")).decode("ascii"))
-    except ValueError, binascii.Error, UnicodeError:
+    except ValueError:
         raise ProblemError(
             422,
             "validation-error",
@@ -267,7 +266,7 @@ async def list_folders(
     # admin at ROOT sees every folder; everyone else joins the visibility subquery.
     grantees = grantees_for(principal)
     if GLOBAL_ADMIN not in await effective_roles(session, grantees, await root_id(session)):
-        visible = visible_folders_subquery(grantees, roles_with("folder:read"))
+        visible = visible_folders_subquery(grantees, roles_with(PERM_FOLDER_READ))
         stmt = stmt.where(Folder.id.in_(select(visible.c.id)))
     if parent_id is not None:
         stmt = stmt.where(Folder.parent_id == parent_id)
@@ -292,7 +291,7 @@ async def list_folders(
 @router.get(
     "/{folder_id}",
     summary="Get a folder",
-    dependencies=[require("folder:read", target=_path_folder_id)],
+    dependencies=[require(PERM_FOLDER_READ, target=_path_folder_id)],
     responses={404: {"description": "Folder not found"}},
 )
 async def get_folder(
@@ -465,7 +464,7 @@ async def set_block_inheritance_route(
     principal: Annotated[Principal, Depends(authenticate)],
 ) -> IdentityFolderOut | IdentityBlockInheritanceOut:
     """Set the flag. The full folder goes only to a caller who could ``GET`` it."""
-    can_read = "folder:read" in current_decision(request).permissions
+    can_read = PERM_FOLDER_READ in current_decision(request).permissions
     folder, _ = await set_block_inheritance(uow, principal, folder_id, enabled=body.enabled)
     if not can_read:
         return IdentityBlockInheritanceOut(id=folder.id, block_inheritance=folder.block_inheritance)
@@ -475,7 +474,7 @@ async def set_block_inheritance_route(
 @router.get(
     "/{folder_id}/effective-access",
     summary="Get your roles and permissions at a folder",
-    dependencies=[require("folder:read", target=_path_folder_id)],
+    dependencies=[require(PERM_FOLDER_READ, target=_path_folder_id)],
     responses={404: {"description": "Folder not found"}},
 )
 async def get_effective_access(
@@ -491,7 +490,7 @@ async def get_effective_access(
     visible_cut = None
     if cut is not None:
         cut_permissions = permissions_of(await effective_roles(session, grantees, cut))
-        visible_cut = cut if "folder:read" in cut_permissions else None
+        visible_cut = cut if PERM_FOLDER_READ in cut_permissions else None
     return IdentityEffectiveAccessOut(
         folder_id=folder_id,
         roles=sorted(held),

@@ -18,6 +18,9 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
+_ID_DESC = "id DESC"
+_OCCURRED_AT_DESC = "occurred_at DESC"
+
 revision: str = "0002_audit_query"
 down_revision: str | None = "0001_audit_baseline"
 branch_labels: str | Sequence[str] | None = None
@@ -43,22 +46,22 @@ def upgrade() -> None:
         ),
     )
     op.create_index(
-        "ix_audit_event_time", "audit_event", [sa.text("occurred_at DESC"), sa.text("id DESC")]
+        "ix_audit_event_time", "audit_event", [sa.text(_OCCURRED_AT_DESC), sa.text(_ID_DESC)]
     )
     op.create_index(
         "ix_audit_event_leaf_time",
         "audit_event",
-        ["leaf_folder_id", sa.text("occurred_at DESC"), sa.text("id DESC")],
+        ["leaf_folder_id", sa.text(_OCCURRED_AT_DESC), sa.text(_ID_DESC)],
     )
     op.create_index(
         "ix_audit_event_aggregate_time",
         "audit_event",
-        ["aggregate_type", "aggregate_id", sa.text("occurred_at DESC"), sa.text("id DESC")],
+        ["aggregate_type", "aggregate_id", sa.text(_OCCURRED_AT_DESC), sa.text(_ID_DESC)],
     )
     op.create_index(
         "ix_audit_event_actor_time",
         "audit_event",
-        [sa.text("(actor ->> 'id')"), sa.text("occurred_at DESC"), sa.text("id DESC")],
+        [sa.text("(actor ->> 'id')"), sa.text(_OCCURRED_AT_DESC), sa.text(_ID_DESC)],
     )
     op.drop_index("ix_audit_event_occurred_at", table_name="audit_event")
     op.drop_index("ix_audit_event_aggregate_id", table_name="audit_event")

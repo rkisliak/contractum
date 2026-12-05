@@ -172,7 +172,7 @@ def mail_default_view(service_defaults: Mapping[str, Mapping[str, Any]]) -> dict
     """The mail defaults: the SMTP setup the mail service runs on its own (Helm or built-in), as
     its About reports it. ``service_defaults`` maps ``mail`` to that About entry; the password is
     only the flag ``password_set``. Without an answer nothing is known and every field is empty."""
-    view: dict[str, Any] = {name: None for name in SECTIONS["mail"].model_fields}
+    view: dict[str, Any] = dict.fromkeys(SECTIONS["mail"].model_fields)
     smtp = service_defaults.get("mail", {}).get("smtp")
     if isinstance(smtp, Mapping):
         view["provider"] = "smtp"
@@ -201,13 +201,10 @@ def section_defaults(
         return notifications_default_view(service_defaults or {})
     if section == "mail":
         return mail_default_view(service_defaults or {})
-    view: dict[str, Any] = {name: None for name in SECTIONS[section].model_fields}
+    view: dict[str, Any] = dict.fromkeys(SECTIONS[section].model_fields)
     if section == "security" and identity_defaults is not None:
         view.update(identity_defaults)
-    elif section == "governance":
-        for answer in (service_defaults or {}).values():
-            view.update({k: v for k, v in answer.items() if k in view})
-    elif section == "platform":
+    elif section in ("governance", "platform"):
         for answer in (service_defaults or {}).values():
             view.update({k: v for k, v in answer.items() if k in view})
     return view

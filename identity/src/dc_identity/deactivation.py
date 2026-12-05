@@ -43,6 +43,8 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
     from sqlalchemy.orm import InstrumentedAttribute
 
+_PERMISSION_DEACTIVATE = "user:deactivate"
+
 
 def _not_found() -> ProblemError:
     return ProblemError(404, "not-found", "Not Found", "The resource was not found.")
@@ -156,7 +158,7 @@ async def deactivate_local_user(uow: UnitOfWork, actor: Principal, user_id: uuid
     session = uow.session
     await lock_authz_writes(session)
     root = await root_folder_id(session)
-    await require_permission(session, actor, root, "user:deactivate")
+    await require_permission(session, actor, root, _PERMISSION_DEACTIVATE)
     user = await _locked_user(session, user_id)
     if not user.is_active:
         return user
@@ -198,7 +200,7 @@ async def reactivate_local_user(uow: UnitOfWork, actor: Principal, user_id: uuid
     session = uow.session
     await lock_authz_writes(session)
     root = await root_folder_id(session)
-    await require_permission(session, actor, root, "user:deactivate")
+    await require_permission(session, actor, root, _PERMISSION_DEACTIVATE)
     user = await _locked_user(session, user_id)
     if user.is_active:
         return user
@@ -262,7 +264,7 @@ async def deactivate_entra_user(
     session = uow.session
     await lock_authz_writes(session)
     root = await root_folder_id(session)
-    await require_permission(session, actor, root, "user:deactivate")
+    await require_permission(session, actor, root, _PERMISSION_DEACTIVATE)
     row = await _locked_entra_user(session, entra_user_id)
     if not row.is_active:
         return row
@@ -296,7 +298,7 @@ async def reactivate_entra_user(
     session = uow.session
     await lock_authz_writes(session)
     root = await root_folder_id(session)
-    await require_permission(session, actor, root, "user:deactivate")
+    await require_permission(session, actor, root, _PERMISSION_DEACTIVATE)
     row = await _locked_entra_user(session, entra_user_id)
     if row.is_active:
         return row

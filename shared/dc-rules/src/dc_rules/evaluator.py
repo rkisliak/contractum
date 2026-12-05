@@ -28,8 +28,8 @@ from dc_rules.targets import TargetError
 # CEL string literals (optionally raw), double or single quoted. Triple-quoted literals are
 # matched as an empty literal followed by a quoted run, which is enough for an identifier scan.
 _STRING_LITERAL = re.compile(r"""[rR]?"(?:[^"\\\n]|\\.)*"|[rR]?'(?:[^'\\\n]|\\.)*'""")
-_CONTRACT_WORD = re.compile(r"(?<![A-Za-z0-9_.])contract(?![A-Za-z0-9_])")
-_DOCUMENT_WORD = re.compile(r"(?<![A-Za-z0-9_.])(?:contract|previous)(?![A-Za-z0-9_])")
+_CONTRACT_WORD = re.compile(r"(?<![\w.])contract(?!\w)", re.ASCII)
+_DOCUMENT_WORD = re.compile(r"(?<![\w.])(?:contract|previous)(?!\w)", re.ASCII)
 
 
 def references_contract(condition: str) -> bool:

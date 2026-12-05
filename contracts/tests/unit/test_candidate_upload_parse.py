@@ -323,7 +323,7 @@ def test_a_lone_surrogate_is_a_row_error_not_a_failing_upload(field: str) -> Non
 
 
 def test_a_catalog_column_that_is_not_an_object_is_a_row_error() -> None:
-    parsed = parse_json(catalog(["just text"]))  # type: ignore[list-item]
+    parsed = parse_json(catalog(["just text"]))
     assert problems(parsed) == [(1, None, ROW_NOT_OBJECT)]
     assert parsed.row_count == 1
 

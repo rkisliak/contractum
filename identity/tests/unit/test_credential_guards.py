@@ -165,6 +165,6 @@ async def test_a_live_credential_without_a_usable_owner_is_rejected(kind: str) -
     minted = new_credential()
     credential = SimpleNamespace(secret_hash=minted.secret_hash, kind=kind)
     row = (credential, None, None, None, True)
-    resolver = LocalOpaqueResolver(lambda: _FoundSession(row))  # type: ignore[arg-type, return-value]
+    resolver = LocalOpaqueResolver(lambda: _FoundSession(row))
     with pytest.raises(ValueError, match="opaque token rejected"):
         await resolver.resolve(minted.token)

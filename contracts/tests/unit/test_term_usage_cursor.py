@@ -63,9 +63,9 @@ async def test_a_version_without_term_bindings_has_no_meanings_and_asks_nothing(
 
     version = SimpleNamespace(document={"schema": []})
     meanings = await usage.version_meanings(
-        None,  # type: ignore[arg-type]
-        None,  # type: ignore[arg-type]
-        version,  # type: ignore[arg-type]
+        None,
+        None,
+        version,
         load_scopes,
     )
     assert meanings == []

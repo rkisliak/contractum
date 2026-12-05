@@ -186,5 +186,5 @@ def test_keeping_an_enabled_webhook_that_has_no_url_is_refused() -> None:
     card = SimpleNamespace(webhook_enabled=True, webhook_url=None)
     changes = {"webhook_enabled": True}
     with pytest.raises(ProblemError) as caught:
-        cards._apply_webhook_enabled(card, changes)  # type: ignore[arg-type]
+        cards._apply_webhook_enabled(card, changes)
     assert caught.value.status == 422

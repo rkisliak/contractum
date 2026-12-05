@@ -177,8 +177,8 @@ async def test_a_lock_connection_that_no_longer_answers_is_closed_and_dropped(
     async def close(conn: object) -> None:
         closed.append(conn)
 
-    detector = CandidateDetector(None, ContractsSettings())  # type: ignore[arg-type]
+    detector = CandidateDetector(None, ContractsSettings())
     monkeypatch.setattr(detector, "_close_lock", close)
     dead = _DeadConnection()
-    assert await detector._live_lock(dead) is None  # type: ignore[arg-type]
+    assert await detector._live_lock(dead) is None
     assert closed == [dead]

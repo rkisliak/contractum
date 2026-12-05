@@ -66,9 +66,9 @@ class _NoRows:
 
 @pytest.mark.parametrize("kind", ["local_user", "service_account"])
 async def test_an_account_without_its_own_row_keeps_the_token_name(kind: str) -> None:
-    ref = PrincipalRef(kind, "id", local_id=uuid.uuid4(), service_account_id=uuid.uuid4())  # type: ignore[arg-type]
+    ref = PrincipalRef(kind, "id", local_id=uuid.uuid4(), service_account_id=uuid.uuid4())
     principal = SimpleNamespace(display="Token Name")
-    names = await me_api._identity_names(_NoRows(), ref, principal)  # type: ignore[arg-type]
+    names = await me_api._identity_names(_NoRows(), ref, principal)
     assert names == ("Token Name", None, None)
 
 
@@ -80,5 +80,5 @@ async def test_keeping_a_provider_without_a_stored_or_new_secret_writes_nothing(
     state = mail_settings.MailState({}, {}, 0, {})
     with pytest.MonkeyPatch.context() as patched:
         patched.setattr(mail_settings, "_secret_rows", no_rows)
-        written = await mail_settings._write_secrets(_Untouchable(), state, slot, {})  # type: ignore[arg-type]
+        written = await mail_settings._write_secrets(_Untouchable(), state, slot, {})
     assert written == {}

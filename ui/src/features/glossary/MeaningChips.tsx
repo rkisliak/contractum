@@ -13,7 +13,9 @@ import styles from "./MeaningChips.module.css";
 
 const copy = meaningCopy.chips;
 
-export function MeaningChip({ meaning }: { meaning: ContractMeaning }) {
+export function MeaningChip({
+  meaning,
+}: Readonly<{ meaning: ContractMeaning }>) {
   if (!meaning.available || meaning.name === null || meaning.version === null)
     return <Badge intent="neutral">{copy.unavailable}</Badge>;
   return (
@@ -33,10 +35,10 @@ export function MeaningChip({ meaning }: { meaning: ContractMeaning }) {
 export function MeaningChips({
   contractId,
   versionRef,
-}: {
+}: Readonly<{
   contractId: string;
   versionRef: string;
-}) {
+}>) {
   const meanings = useVersionMeanings(contractId, versionRef);
   if (meanings.error)
     return (

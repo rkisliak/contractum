@@ -139,7 +139,7 @@ export function RowFilter({
   id,
   filter,
   withInactive = true,
-}: {
+}: Readonly<{
   id: string;
   filter: {
     query: string;
@@ -148,7 +148,7 @@ export function RowFilter({
     setHideInactive: (value: boolean) => void;
   };
   withInactive?: boolean;
-}) {
+}>) {
   return (
     <div className={styles.toolbar}>
       <div className={styles.toolbarField}>
@@ -220,7 +220,7 @@ export function daysUntil(iso: string, now: Date = new Date()): number {
   return Math.ceil((new Date(iso).getTime() - now.getTime()) / 86_400_000);
 }
 
-export function CredentialStatus({ status }: { status: string }) {
+export function CredentialStatus({ status }: Readonly<{ status: string }>) {
   const intent =
     status === "active"
       ? "success"

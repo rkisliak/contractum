@@ -20,10 +20,10 @@ export function defaultFolder(folders: Folder[]): Folder | undefined {
 export function RuleSetsPage({
   folderId,
   onFolderChange,
-}: {
+}: Readonly<{
   folderId: string | undefined;
   onFolderChange: (folderId: string) => void;
-}) {
+}>) {
   const list = useFolderList();
   const folders = list.data?.folders ?? [];
   const selected =

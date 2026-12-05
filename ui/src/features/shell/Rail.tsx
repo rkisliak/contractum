@@ -24,12 +24,12 @@ export function Rail({
   onTogglePanel,
   onSignOutFailed,
   onShowVersions,
-}: {
+}: Readonly<{
   panelOpen: boolean;
   onTogglePanel: () => void;
   onSignOutFailed: () => void;
   onShowVersions: () => void;
-}) {
+}>) {
   const access = useHeldAccess();
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
@@ -144,7 +144,12 @@ function CountedRailItem({
   return <RailItem {...props} waiting={waiting} />;
 }
 
-function RailItem({ first, label, current, waiting = null }: RailItemProps) {
+function RailItem({
+  first,
+  label,
+  current,
+  waiting = null,
+}: Readonly<RailItemProps>) {
   const Icon = first.icon;
   const name = waiting === null ? label : `${label}. ${waiting}`;
   return (

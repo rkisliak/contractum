@@ -85,7 +85,7 @@ export function PublishDialog({
   problem,
   onPublish,
   onChangeStatus,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   contractId: string;
@@ -99,7 +99,7 @@ export function PublishDialog({
   onPublish: () => void;
   /** Rewrites the buffer's status to `active` and closes the dialog; absent when not possible. */
   onChangeStatus?: () => void;
-}) {
+}>) {
   const api = useApi();
   // The acknowledgement starts unticked every time the dialog opens.
   const [acknowledged, setAcknowledged] = useState(false);

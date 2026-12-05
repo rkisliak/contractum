@@ -59,13 +59,13 @@ export function CandidateMeaningForm({
   detail,
   canEdit,
   disabledReasonId,
-}: {
+}: Readonly<{
   detail: GlossaryCandidate;
   /** Open and `can_act`: the button works. */
   canEdit: boolean;
   /** The id of the reason the actions are off, for the disabled button's description. */
   disabledReasonId?: string;
-}) {
+}>) {
   const id = useId();
   const toast = useToast();
   const update = useUpdateCandidateMeaning(detail.id);

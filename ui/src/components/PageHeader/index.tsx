@@ -32,7 +32,7 @@ export function PageHeader({
   crumbLabel,
   badges,
   actions,
-}: PageHeaderProps) {
+}: Readonly<PageHeaderProps>) {
   const trail = frameCrumbs(breadcrumbs, crumbLabel ?? documentTitle ?? title);
   const tabTitle = `${documentTitle ?? title} · Contractum`;
   useEffect(() => {

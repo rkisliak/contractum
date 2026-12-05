@@ -13,14 +13,14 @@ export function FieldShell({
   readOnly,
   multiline = false,
   children,
-}: {
+}: Readonly<{
   controlSize?: ControlSize;
   disabled?: boolean;
   readOnly?: boolean;
   /** A textarea: the shell grows with its rows instead of the fixed 36px control height. */
   multiline?: boolean;
   children: ReactNode;
-}) {
+}>) {
   const { invalid } = useFormFieldControl();
   return (
     <div

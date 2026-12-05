@@ -30,7 +30,7 @@ export function CreateCredentialDialog({
   create,
   onCreated,
   refusalCopy = {},
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
@@ -43,7 +43,7 @@ export function CreateCredentialDialog({
   onCreated: (token: string) => void;
   /** Fixed copy for known problem slugs (shown instead of the API detail). */
   refusalCopy?: Record<string, string>;
-}) {
+}>) {
   // The ceiling is the stored setting (the default expiry never exceeds it); 365 until it is read.
   const maxDays =
     usePublicSettings().data?.credential_max_ttl_days ?? MAX_CREDENTIAL_DAYS;

@@ -247,13 +247,13 @@ function NumberField({
   errors,
   section,
   onChange,
-}: {
+}: Readonly<{
   spec: NumSpec;
   form: Form;
   errors: Errors;
   section: SettingsSection;
   onChange: (key: string, value: string) => void;
-}) {
+}>) {
   const fallback = defaultNumber(section, spec.key);
   return (
     <>
@@ -284,11 +284,11 @@ function SecurityForm({
   section,
   microsoftAvailable,
   onReload,
-}: {
+}: Readonly<{
   section: SettingsSection;
   microsoftAvailable: boolean;
   onReload: () => void;
-}) {
+}>) {
   const save = useSaveSection();
   const [form, setForm] = useState<Form>(() => initialForm(section));
   const [errors, setErrors] = useState<Errors>({});
@@ -525,11 +525,11 @@ export function SecurityTab({
   section,
   choices,
   onReload,
-}: {
+}: Readonly<{
   section: SettingsSection;
   choices: SettingsOut["choices"];
   onReload: () => void;
-}) {
+}>) {
   return (
     <SecurityForm
       section={section}

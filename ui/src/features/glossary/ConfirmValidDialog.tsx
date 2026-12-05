@@ -22,12 +22,12 @@ export function ConfirmValidDialog({
   onOpenChange,
   termId,
   name,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   termId: string;
   name: string;
-}) {
+}>) {
   const toast = useToast();
   const confirm = useConfirmTerm(termId);
   const [problem, setProblem] = useState<Problem | null>(null);

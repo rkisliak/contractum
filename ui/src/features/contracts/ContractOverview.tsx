@@ -58,7 +58,7 @@ export function reasonsOf(problem: Problem): string[] {
   });
 }
 
-export function BlockedDelete({ problem }: { problem: Problem }) {
+export function BlockedDelete({ problem }: Readonly<{ problem: Problem }>) {
   if (problem.kind === "problem" && problem.slug === "contract-referenced") {
     const { list, hidden } = referrersOf(problem);
     return (
@@ -104,10 +104,10 @@ export function BlockedDelete({ problem }: { problem: Problem }) {
 function Facts({
   contract,
   canSeeVersions,
-}: {
+}: Readonly<{
   contract: ContractSummary;
   canSeeVersions: boolean;
-}) {
+}>) {
   // A redacted field is null because the caller may not see it, not because it is empty.
   const hidden = (shown: ReactNode) =>
     contract.content_redacted ? (
@@ -237,7 +237,9 @@ function Facts({
   );
 }
 
-export function ContractOverview({ contractId }: { contractId: string }) {
+export function ContractOverview({
+  contractId,
+}: Readonly<{ contractId: string }>) {
   const api = useApi();
   const queryClient = useQueryClient();
   const contract = useContract(contractId);

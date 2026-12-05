@@ -50,7 +50,7 @@ export function FormField({
   optional = false,
   labelHidden = false,
   children,
-}: FormFieldProps) {
+}: Readonly<FormFieldProps>) {
   const helperId = helper ? `${id}-helper` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy =

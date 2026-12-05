@@ -453,7 +453,7 @@ export function TermForm({
   folderOptions,
   onDone,
   onCancel,
-}: {
+}: Readonly<{
   mode: FormMode;
   initial: TermFormValues;
   /**
@@ -470,7 +470,7 @@ export function TermForm({
   onDone?: (term: GlossaryTerm) => void;
   /** Embedded mode: called by the cancel button instead of leaving the page. */
   onCancel?: () => void;
-}) {
+}>) {
   const navigate = useNavigate();
   const toast = useToast();
   const ids = useId();
@@ -962,10 +962,10 @@ export function TermForm({
 function ChangeHint({
   check,
   problem,
-}: {
+}: Readonly<{
   check: ReturnType<typeof useChangeCheck>["data"];
   problem: Problem | null;
-}) {
+}>) {
   if (problem !== null)
     return <ProblemAlert problem={problem} context="action" />;
   if (check === undefined) return null;
@@ -985,12 +985,12 @@ function OwnerField({
   value,
   error,
   onChange,
-}: {
+}: Readonly<{
   initialOwner: PickedPrincipal | null;
   value: PickedPrincipal | null;
   error?: string;
   onChange: (value: PickedPrincipal | null) => void;
-}) {
+}>) {
   // The current owner's display name arrives after the form: show it once it does.
   const initialLabel = useOwnerLabel(initialOwner);
   const shown =
@@ -1021,13 +1021,13 @@ function RelatedTermsField({
   value,
   error,
   onChange,
-}: {
+}: Readonly<{
   id: string;
   termId: string | null;
   value: RelatedTerm[];
   error?: string;
   onChange: (value: RelatedTerm[]) => void;
-}) {
+}>) {
   const [text, setText] = useState("");
   const [own, setOwn] = useState<string | undefined>(undefined);
   const [announcement, setAnnouncement] = useState("");
@@ -1100,11 +1100,11 @@ function FormPage({
   title,
   breadcrumbs,
   children,
-}: {
+}: Readonly<{
   title: string;
   breadcrumbs: { label: string; to: string }[];
   children: ReactNode;
-}) {
+}>) {
   return (
     <>
       <PageHeader title={title} breadcrumbs={breadcrumbs} />
@@ -1146,11 +1146,11 @@ function useRejectedProposal(again: string | undefined) {
 export function NewTermPage({
   folder,
   again,
-}: {
+}: Readonly<{
   folder?: string;
   /** A rejected new term of the caller's whose values pre-fill the form. */
   again?: string;
-}) {
+}>) {
   const held = useHeldAccess();
   const me = useMe();
   const folders = useFolderList();
@@ -1214,11 +1214,11 @@ export function NewTermPage({
 export function ChangeTermPage({
   termId,
   again,
-}: {
+}: Readonly<{
   termId: string;
   /** A rejected change of the caller's to this term whose values pre-fill the form. */
   again?: string;
-}) {
+}>) {
   const term = useTerm(termId);
   const caps = useTermFolderCapabilities(term.data?.folder_id);
   const rejected = useRejectedProposal(again);

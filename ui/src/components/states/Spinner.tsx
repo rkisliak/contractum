@@ -30,7 +30,7 @@ export type SpinnerProps = {
   label?: string;
 };
 
-export function Spinner({ label = "Loading…" }: SpinnerProps) {
+export function Spinner({ label = "Loading…" }: Readonly<SpinnerProps>) {
   const reduced = useSyncExternalStore(subscribe, getSnapshot, () => false);
   if (reduced) {
     return (

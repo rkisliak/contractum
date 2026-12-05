@@ -112,7 +112,7 @@ export function headBadges(
   return versionBadges(headVersionLike(row));
 }
 
-export function VersionBadges({ version }: { version: VersionLike }) {
+export function VersionBadges({ version }: Readonly<{ version: VersionLike }>) {
   return (
     <>
       {versionBadges(version).map((badge) => (

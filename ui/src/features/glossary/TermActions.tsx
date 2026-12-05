@@ -60,13 +60,13 @@ export function TermActions({
   term,
   can,
   onCopyFailed,
-}: {
+}: Readonly<{
   term: GlossaryTerm;
   /** The caller's capability in the term's folder. */
   can: (permission: string) => boolean;
   /** The clipboard refused: the page shows the link to copy by hand. */
   onCopyFailed: (url: string) => void;
-}) {
+}>) {
   const me = useMe();
   const toast = useToast();
   const deprecate = useDeprecateTerm(term.id);

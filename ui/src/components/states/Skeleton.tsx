@@ -9,7 +9,7 @@ export type SkeletonProps = {
   rows?: number;
 };
 
-export function Skeleton({ label, rows = 1 }: SkeletonProps) {
+export function Skeleton({ label, rows = 1 }: Readonly<SkeletonProps>) {
   return (
     <div className={styles.skeleton} aria-busy="true">
       <VisuallyHidden role="status">Loading {label}</VisuallyHidden>

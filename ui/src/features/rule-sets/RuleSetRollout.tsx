@@ -33,7 +33,7 @@ export function RuleSetRollout({
   canPause = false,
   canReschedule = false,
   platformRootId,
-}: {
+}: Readonly<{
   ruleSetId: string;
   name: string;
   folderLabel: string;
@@ -51,7 +51,7 @@ export function RuleSetRollout({
   canReschedule?: boolean;
   /** For a platform set: the ROOT folder id its enforce-now route goes through. */
   platformRootId?: string;
-}) {
+}>) {
   const writes = useRuleSetWrites(ruleSetId);
   const [confirm, setConfirm] = useState<"on" | "off" | null>(null);
   const [enforcing, setEnforcing] = useState<number | null>(null);

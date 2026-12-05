@@ -48,7 +48,7 @@ const contactKindLabel: Record<string, string> = {
   text: "Text",
 };
 
-function Overview({ card }: { card: SubscriberCard }) {
+function Overview({ card }: Readonly<{ card: SubscriberCard }>) {
   return (
     <div className={styles.grid}>
       <Card title="Details">
@@ -134,11 +134,11 @@ export function CardPage({
   cardId,
   tab,
   onTabChange,
-}: {
+}: Readonly<{
   cardId: string;
   tab: CardTab;
   onTabChange: (tab: CardTab) => void;
-}) {
+}>) {
   const card = useCard(cardId);
   const caps = useCapabilities(card.data?.folder_id ?? null);
   // The audit trail is only offered to a caller with an audit scope (audit:query).

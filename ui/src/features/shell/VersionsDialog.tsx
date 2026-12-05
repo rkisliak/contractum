@@ -70,10 +70,10 @@ function formatBuilt(value: string | undefined): string {
 export function VersionsDialog({
   open,
   onOpenChange,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+}>) {
   const { api } = useRouteContext({ from: "__root__" });
   const uiBuild = useUiBuild();
   const results = useQueries({

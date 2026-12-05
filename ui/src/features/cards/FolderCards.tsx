@@ -13,11 +13,11 @@ export function FolderCards({
   folder,
   search,
   onSearchChange,
-}: {
+}: Readonly<{
   folder: Folder;
   search: FolderCardsSearch;
   onSearchChange: (next: FolderCardsSearch) => void;
-}) {
+}>) {
   const filters: CardIndexFilters = {
     folderId: folder.id,
     subtree: true,

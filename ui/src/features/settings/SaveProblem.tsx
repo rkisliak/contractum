@@ -14,11 +14,11 @@ export function SaveProblem({
   problem,
   onReload,
   fieldLabels,
-}: {
+}: Readonly<{
   problem: Problem;
   onReload: () => void;
   fieldLabels?: Record<string, string>;
-}) {
+}>) {
   if (isStale(problem)) {
     return (
       <Alert

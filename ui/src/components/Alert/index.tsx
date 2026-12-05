@@ -53,7 +53,7 @@ export function Alert({
   onDismiss,
   action,
   className,
-}: AlertProps) {
+}: Readonly<AlertProps>) {
   const Icon = intentIcon[intent];
   return (
     <div

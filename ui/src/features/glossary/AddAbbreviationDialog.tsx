@@ -42,12 +42,12 @@ export function AddAbbreviationDialog({
   onOpenChange,
   organizationId,
   organizationName,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   organizationId: string;
   organizationName: string;
-}) {
+}>) {
   const id = useId();
   const toast = useToast();
   const add = useAddAbbreviation(organizationId);

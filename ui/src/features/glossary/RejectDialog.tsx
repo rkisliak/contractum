@@ -27,7 +27,7 @@ export function RejectDialog({
   detail,
   onRejected,
   onReload,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   detail: GlossaryProposalDetail;
@@ -35,7 +35,7 @@ export function RejectDialog({
   onRejected: () => void;
   /** "Reload proposal" after someone else decided it. */
   onReload: () => void;
-}) {
+}>) {
   const id = useId();
   const toast = useToast();
   const reject = useRejectProposal(detail.proposal.id);

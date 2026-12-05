@@ -51,10 +51,10 @@ export const ODCS_STATUSES = [
 function DeletedNotice({
   search,
   onDone,
-}: {
+}: Readonly<{
   search: ContractsSearch;
   onDone: () => void;
-}) {
+}>) {
   const api = useApi();
   const queryClient = useQueryClient();
   const caps = useCapabilities(search.deletedFolder ?? null);
@@ -129,10 +129,10 @@ function DeletedNotice({
 export function ContractsPage({
   search,
   onSearchChange,
-}: {
+}: Readonly<{
   search: ContractsSearch;
   onSearchChange: (next: ContractsSearch) => void;
-}) {
+}>) {
   const api = useApi();
   const navigate = useNavigate();
   const folders = useFolderList(true).data?.folders ?? [];

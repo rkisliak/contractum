@@ -86,7 +86,7 @@ export function EffectiveAccess({
   fullAccess = `Full access ${where}.`,
   inheritance,
   emptyRoles = "You hold no role here.",
-}: EffectiveAccessProps) {
+}: Readonly<EffectiveAccessProps>) {
   // One scope is the same answer as the union, so only 2+ scopes switch the view.
   const selectId = useId();
   const scopeList = scopes !== undefined && scopes.length > 1 ? scopes : [];
@@ -176,7 +176,7 @@ export function EffectiveAccess({
   );
 }
 
-function Mark({ state }: { state: CellState }) {
+function Mark({ state }: Readonly<{ state: CellState }>) {
   switch (state) {
     case "yes":
       return (
@@ -219,10 +219,10 @@ function Mark({ state }: { state: CellState }) {
 function AccessTable({
   areas,
   where,
-}: {
+}: Readonly<{
   areas: AreaSummary[];
   where: string;
-}) {
+}>) {
   const id = useId();
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (area: string) => {
@@ -320,7 +320,9 @@ function AccessTable({
   );
 }
 
-function TechnicalNames({ permissions }: { permissions: readonly string[] }) {
+function TechnicalNames({
+  permissions,
+}: Readonly<{ permissions: readonly string[] }>) {
   return (
     <details className={styles.disclosure}>
       <summary className={cx(styles.disclosureSummary, styles.quiet)}>
@@ -365,7 +367,7 @@ function TechnicalNames({ permissions }: { permissions: readonly string[] }) {
   );
 }
 
-function FolderLink({ folder }: { folder: FolderRef }) {
+function FolderLink({ folder }: Readonly<{ folder: FolderRef }>) {
   return (
     <Link
       to="/folders/$folderId"
@@ -377,7 +379,7 @@ function FolderLink({ folder }: { folder: FolderRef }) {
   );
 }
 
-function RoleSources({ sources }: { sources: RoleSource[] }) {
+function RoleSources({ sources }: Readonly<{ sources: RoleSource[] }>) {
   if (sources.length === 0) return <>Granted on a folder above.</>;
   return (
     <>
@@ -411,7 +413,7 @@ function joinRefs(refs: FolderRef[]) {
   ));
 }
 
-function InheritanceLine({ state }: { state: InheritanceState }) {
+function InheritanceLine({ state }: Readonly<{ state: InheritanceState }>) {
   return (
     <p className={styles.muted}>
       {state.kind === "top" ? (

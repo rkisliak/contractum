@@ -47,7 +47,9 @@ type DialogState =
   | { revoke: ServiceAccountKey }
   | null;
 
-export function ServiceAccountDetailPage({ accountId }: { accountId: string }) {
+export function ServiceAccountDetailPage({
+  accountId,
+}: Readonly<{ accountId: string }>) {
   const api = useApi();
   const settle = useSettle();
   const lookup = useFolderLookup();
@@ -392,11 +394,11 @@ function RenameDialog({
   open,
   onOpenChange,
   account,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   account: ServiceAccount;
-}) {
+}>) {
   const api = useApi();
   const settle = useSettle();
   const [name, setName] = useState(account.name);

@@ -9,11 +9,11 @@ import styles from "./Stat.module.css";
 export function StatGrid({
   label,
   children,
-}: {
+}: Readonly<{
   /** Accessible name of the group, for example "Account summary". */
   label: string;
   children: ReactNode;
-}) {
+}>) {
   return (
     <dl className={styles.grid} aria-label={label}>
       {children}
@@ -26,12 +26,12 @@ export function Stat({
   value,
   icon: Icon,
   hint,
-}: {
+}: Readonly<{
   label: string;
   value: ReactNode;
   icon: LucideIcon;
   hint?: ReactNode;
-}) {
+}>) {
   return (
     <div className={cx(styles.tile, hint === undefined && styles.noHint)}>
       <dt className={styles.label}>

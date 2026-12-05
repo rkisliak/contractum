@@ -21,12 +21,12 @@ function OptOutDialog({
   pointer,
   onOpenChange,
   onConfirm,
-}: {
+}: Readonly<{
   pointer: string | null;
   onOpenChange: (open: boolean) => void;
   /** Returns false when the edit was refused (the dialog then says so and stays open). */
   onConfirm: (pointer: string, reason: string) => boolean;
-}) {
+}>) {
   const id = useId();
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const [reason, setReason] = useState("");

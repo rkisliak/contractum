@@ -68,7 +68,7 @@ export function EntraDirectorySearch({
   picked,
   onPick,
   error,
-}: {
+}: Readonly<{
   kind: DirectoryKind;
   /** Prefix for the element ids. */
   id: string;
@@ -79,7 +79,7 @@ export function EntraDirectorySearch({
   picked: EntraDirectoryMatch | null;
   onPick: (match: EntraDirectoryMatch | null) => void;
   error?: string;
-}) {
+}>) {
   const api = useApi();
   const [typed, setTyped] = useState("");
   const [settled, setSettled] = useState("");

@@ -71,7 +71,7 @@ export function SourceToolbar({
   search,
   onSearchChange,
   hideDeactivated,
-}: {
+}: Readonly<{
   id: string;
   /** For example "Search users". */
   searchLabel: string;
@@ -79,7 +79,7 @@ export function SourceToolbar({
   search: SourceSearch;
   onSearchChange: (next: SourceSearch) => void;
   hideDeactivated?: { checked: boolean; onChange: (checked: boolean) => void };
-}) {
+}>) {
   const [draft, setDraft] = useState<string | null>(null);
   const q = search.q ?? "";
   const text = draft !== null && draft.trim() === q ? draft : q;
@@ -135,9 +135,9 @@ export function SourceToolbar({
 /** The one "New" menu of a merged page; nothing when the caller may create nothing. */
 export function NewMenu({
   items,
-}: {
+}: Readonly<{
   items: { label: string; onSelect: () => void }[];
-}) {
+}>) {
   if (items.length === 0) return null;
   return (
     <Menu
@@ -217,11 +217,11 @@ export function PartialFailure({
   label,
   error,
   onRetry,
-}: {
+}: Readonly<{
   label: string;
   error: unknown;
   onRetry: () => void;
-}) {
+}>) {
   const problem = problemOf(error);
   return (
     <Alert
@@ -344,7 +344,7 @@ export function useMemberCount(groupId: string, enabled = true) {
 }
 
 /** A local group's member count as a table cell. */
-export function MemberCount({ groupId }: { groupId: string }) {
+export function MemberCount({ groupId }: Readonly<{ groupId: string }>) {
   const count = useMemberCount(groupId);
   if (count.isError) return <span className={styles.muted}>Not available</span>;
   if (count.data === undefined) return <span className={styles.muted}>…</span>;
@@ -370,7 +370,7 @@ export function MergedListView<R>({
   columns,
   getRowId,
   empty,
-}: {
+}: Readonly<{
   id: string;
   /** For example "users": names the skeleton, the search box and the messages. */
   plural: string;
@@ -393,7 +393,7 @@ export function MergedListView<R>({
     /** Only where the screen has no header action of its own: the header "New" is the one entry. */
     action?: ReactNode;
   };
-}) {
+}>) {
   const [settled, setSettled] = useState(false);
   if (!settled && !loading && !merged.isPending) setSettled(true);
   if (loading || (merged.isPending && !settled))

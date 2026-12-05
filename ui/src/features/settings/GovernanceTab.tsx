@@ -97,11 +97,11 @@ function GovernanceForm({
   section,
   versions,
   onReload,
-}: {
+}: Readonly<{
   section: SettingsSection;
   versions: string[];
   onReload: () => void;
-}) {
+}>) {
   const save = useSaveSection();
   const [form, setForm] = useState<Form>(() => initialForm(section));
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
@@ -302,11 +302,11 @@ export function GovernanceTab({
   section,
   choices,
   onReload,
-}: {
+}: Readonly<{
   section: SettingsSection;
   choices: SettingsOut["choices"];
   onReload: () => void;
-}) {
+}>) {
   return (
     <GovernanceForm
       section={section}

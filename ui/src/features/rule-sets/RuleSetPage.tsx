@@ -48,12 +48,12 @@ export function RuleSetPage({
   via,
   tab,
   onTabChange,
-}: {
+}: Readonly<{
   ruleSetId: string;
   via: string | undefined;
   tab: RuleSetTab | undefined;
   onTabChange: (tab: RuleSetTab) => void;
-}) {
+}>) {
   const root = useRootFolder();
   const foldersKnown = useFolderList().data !== undefined;
   const pathOf = useFolderPathLabel();
@@ -256,12 +256,12 @@ function ImpactTab({
   folderId,
   versions,
   allowDraft,
-}: {
+}: Readonly<{
   ruleSetId: string;
   folderId: string | null;
   versions: number[];
   allowDraft: boolean;
-}) {
+}>) {
   const sorted = [...versions].sort((a, b) => b - a);
   const [version, setVersion] = useState(
     sorted[0] !== undefined ? String(sorted[0]) : allowDraft ? "draft" : "",

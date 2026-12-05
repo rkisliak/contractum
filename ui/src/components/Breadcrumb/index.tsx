@@ -10,7 +10,7 @@ export type Crumb = {
   to?: string;
 };
 
-export function Breadcrumb({ items }: { items: Crumb[] }) {
+export function Breadcrumb({ items }: Readonly<{ items: Crumb[] }>) {
   if (items.length === 0) return null;
   return (
     <nav aria-label="Breadcrumb" className={styles.nav}>

@@ -35,7 +35,7 @@ export function SignInPage({
   redirect,
   notice,
   methods: configured = { local: true, entra: false },
-}: SignInPageProps) {
+}: Readonly<SignInPageProps>) {
   const router = useRouter();
   // A method is offered only when the deployment's runtime config enables it AND the platform
   // policy (an admin can switch one off) says it is on. While the policy loads nothing is offered,

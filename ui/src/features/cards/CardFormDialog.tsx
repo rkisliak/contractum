@@ -63,7 +63,7 @@ export function CardFormDialog({
   initialFolderId,
   card,
   onSecret,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Create mode: the folder the card is created in. */
@@ -77,7 +77,7 @@ export function CardFormDialog({
   card?: SubscriberCard;
   /** Edit mode: the first webhook secret, returned once by the PATCH that created it. */
   onSecret?: (secret: string) => void;
-}) {
+}>) {
   const navigate = useNavigate();
   const { create, update } = useCardWrites();
   const editing = card !== undefined;

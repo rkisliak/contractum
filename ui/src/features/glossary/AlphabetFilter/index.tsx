@@ -21,10 +21,10 @@ const LETTERS = [
 export function AlphabetFilter({
   search,
   letters,
-}: {
+}: Readonly<{
   search: GlossarySearch;
   letters: readonly string[] | undefined;
-}) {
+}>) {
   const current = search.letter;
   const listRef = useRef<HTMLUListElement>(null);
   const currentRef = useRef<HTMLAnchorElement>(null);

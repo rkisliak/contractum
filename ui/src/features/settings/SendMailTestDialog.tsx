@@ -34,7 +34,7 @@ export function SendMailTestDialog({
   onOpenChange,
   draftDiffers,
   mailpit,
-}: SendMailTestDialogProps) {
+}: Readonly<SendMailTestDialogProps>) {
   const copy = mailCopy.testDialog;
   const send = useSendMailTest();
   const entra = useMe().data?.idp === "entra";

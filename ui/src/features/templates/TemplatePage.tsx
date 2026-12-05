@@ -33,7 +33,7 @@ import {
 import styles from "@/features/governance/gov.module.css";
 import { PrincipalName } from "@/components/PrincipalName";
 
-export function TemplatePage({ templateId }: { templateId: string }) {
+export function TemplatePage({ templateId }: Readonly<{ templateId: string }>) {
   const template = useTemplate(templateId);
   const pathOf = useFolderPathLabel();
   if (template.isError)
@@ -90,7 +90,7 @@ export function TemplatePage({ templateId }: { templateId: string }) {
   );
 }
 
-function StructuralSummary({ report }: { report: StructuralReport }) {
+function StructuralSummary({ report }: Readonly<{ report: StructuralReport }>) {
   if (report.valid)
     return (
       <Alert intent="success">
@@ -111,7 +111,7 @@ function StructuralSummary({ report }: { report: StructuralReport }) {
   );
 }
 
-function TemplateDraft({ template }: { template: Template }) {
+function TemplateDraft({ template }: Readonly<{ template: Template }>) {
   const caps = useCapabilities(template.folder_id);
   const documentQuery = useTemplateDocument(template.id, true);
   const { saveDraft, publish } = useTemplateWrites();
@@ -250,7 +250,7 @@ function TemplateDraft({ template }: { template: Template }) {
   );
 }
 
-function TemplateVersions({ template }: { template: Template }) {
+function TemplateVersions({ template }: Readonly<{ template: Template }>) {
   const caps = useCapabilities(template.folder_id);
   const versions = useTemplateVersions(template.id);
   const { deprecate } = useTemplateWrites();

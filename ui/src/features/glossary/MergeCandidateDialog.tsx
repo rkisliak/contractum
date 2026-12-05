@@ -26,11 +26,11 @@ export function MergeCandidateDialog({
   open,
   onOpenChange,
   detail,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   detail: GlossaryCandidate;
-}) {
+}>) {
   const id = useId();
   const toast = useToast();
   const navigate = useNavigate();

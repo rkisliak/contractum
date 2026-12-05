@@ -116,7 +116,7 @@ export default function MonacoEditor({
   onSave,
   assist,
   ref,
-}: CodeEditorProps) {
+}: Readonly<CodeEditorProps>) {
   const scheme = useColorScheme();
   const theme = useMemo(() => editorTheme(scheme), [scheme]);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -266,7 +266,7 @@ export function MonacoDiff({
   height = "32rem",
   originalLabel = "Before",
   modifiedLabel = "After",
-}: DiffViewProps) {
+}: Readonly<DiffViewProps>) {
   const scheme = useColorScheme();
   const theme = useMemo(() => editorTheme(scheme), [scheme]);
   return (

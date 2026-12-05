@@ -31,7 +31,7 @@ const SETS_REVIEW_DATE = new Set([
   "glossary_term.review_confirmed",
 ]);
 
-function Details({ item }: { item: GlossaryTermHistoryItem }) {
+function Details({ item }: Readonly<{ item: GlossaryTermHistoryItem }>) {
   const fields = item.changed_fields.map(termFieldLabel);
   return (
     <span className={styles.details}>
@@ -68,7 +68,7 @@ function Details({ item }: { item: GlossaryTermHistoryItem }) {
   );
 }
 
-export function TermHistory({ termId }: { termId: string }) {
+export function TermHistory({ termId }: Readonly<{ termId: string }>) {
   const term = useTerm(termId);
   const caps = useTermFolderCapabilities(term.data?.folder_id);
   const allowed = caps.can("glossary:read");

@@ -22,10 +22,10 @@ import styles from "./Sidebar.module.css";
 export function Sidebar({
   id,
   onNavigate,
-}: {
+}: Readonly<{
   id: string;
   onNavigate?: () => void;
-}) {
+}>) {
   const access = useHeldAccess();
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
@@ -95,12 +95,12 @@ function NavLink({
 function CountedNavLink({
   useCount,
   ...props
-}: {
+}: Readonly<{
   entry: NavEntry;
   useCount: () => number | undefined;
   current: boolean;
   onNavigate?: () => void;
-}) {
+}>) {
   return <EntryLink {...props} count={countLabel(useCount())} />;
 }
 
@@ -109,12 +109,12 @@ function EntryLink({
   current,
   onNavigate,
   count = null,
-}: {
+}: Readonly<{
   entry: NavEntry;
   current: boolean;
   onNavigate?: () => void;
   count?: string | null;
-}) {
+}>) {
   const Icon = entry.icon;
   return (
     <Link

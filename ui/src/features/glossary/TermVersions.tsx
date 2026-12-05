@@ -66,10 +66,10 @@ export function ChangeBadge({ change }: { change: string }) {
 export function DecisionFlags({
   selfApproved,
   classificationLowered,
-}: {
+}: Readonly<{
   selfApproved: boolean | null | undefined;
   classificationLowered: boolean | null | undefined;
-}) {
+}>) {
   if (!selfApproved && !classificationLowered) return null;
   return (
     <span className={styles.flags}>
@@ -85,11 +85,11 @@ export function TermVersions({
   termId,
   search,
   onSearchChange,
-}: {
+}: Readonly<{
   termId: string;
   search: VersionsSearch;
   onSearchChange: (next: VersionsSearch) => void;
-}) {
+}>) {
   const term = useTerm(termId);
   const versions = useTermVersions(termId);
   const rows = versions.rows;
@@ -226,12 +226,12 @@ function CompareBar({
   nameOf,
   search,
   onCompare,
-}: {
+}: Readonly<{
   rows: readonly Row[];
   nameOf: (row: Row) => string;
   search: VersionsSearch;
   onCompare: (next: VersionsSearch) => void;
-}) {
+}>) {
   const known = (id: string | undefined) =>
     id !== undefined && rows.some((row) => row.id === id);
   // Default: the newest version against the one before it.

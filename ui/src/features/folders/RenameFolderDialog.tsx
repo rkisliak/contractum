@@ -15,11 +15,11 @@ export function RenameFolderDialog({
   open,
   onOpenChange,
   folder,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   folder: Folder;
-}) {
+}>) {
   const { rename } = useFolderWrites();
   const [name, setName] = useState(folder.display_name);
   const [error, setError] = useState<string | undefined>();

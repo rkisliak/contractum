@@ -73,10 +73,10 @@ const json = (value: unknown) => JSON.stringify(value, null, 2);
 export function RuleDraftEditor({
   draft,
   onRefetch,
-}: {
+}: Readonly<{
   draft: RuleSetDraft;
   onRefetch: () => void;
-}) {
+}>) {
   const ruleSet = draft.rule_set;
   const navigate = useNavigate();
   const api = useApi();

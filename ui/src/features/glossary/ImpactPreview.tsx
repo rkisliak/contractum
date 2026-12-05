@@ -27,11 +27,11 @@ function ImpactList({
   label,
   help,
   rows,
-}: {
+}: Readonly<{
   label: string;
   help: string;
   rows: ImpactRow[];
-}) {
+}>) {
   if (rows.length === 0) return null;
   return (
     <div className={styles.group}>
@@ -56,10 +56,10 @@ function ImpactList({
 export function ImpactPreview({
   versionId,
   open,
-}: {
+}: Readonly<{
   versionId: string;
   open: boolean;
-}) {
+}>) {
   const impact = useProposalImpact(versionId, open);
   const bound = impact.rows.filter((row) => row.kind === "bound");
   const matches = impact.rows.filter((row) => row.kind === "new_matches");

@@ -39,10 +39,10 @@ const statusBadge: Record<
 export function DriftPage({
   folderId,
   onFolderChange,
-}: {
+}: Readonly<{
   folderId: string | undefined;
   onFolderChange: (folderId: string) => void;
-}) {
+}>) {
   const list = useFolderList();
   const folders = list.data?.folders ?? [];
   const selected =
@@ -82,7 +82,7 @@ export function DriftPage({
 }
 
 /** The report needs governance:drift-read at the folder; without it a calm note replaces it. */
-function GatedDriftReport({ folderId }: { folderId: string }) {
+function GatedDriftReport({ folderId }: Readonly<{ folderId: string }>) {
   const caps = useCapabilities(folderId);
   if (caps.isPending) return <Skeleton label="drift report" rows={4} />;
   if (!caps.can("governance:drift-read"))
@@ -90,7 +90,7 @@ function GatedDriftReport({ folderId }: { folderId: string }) {
   return <DriftReport folderId={folderId} />;
 }
 
-function DriftReport({ folderId }: { folderId: string }) {
+function DriftReport({ folderId }: Readonly<{ folderId: string }>) {
   const { api } = useRouteContext({ from: "__root__" });
   const pathOf = useFolderPathLabel();
   const [filters, setFilters] = useState<ImpactFilters>({});

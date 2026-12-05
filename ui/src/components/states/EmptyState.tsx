@@ -21,7 +21,7 @@ export function EmptyState({
   action,
   icon: Icon,
   level = 2,
-}: EmptyStateProps) {
+}: Readonly<EmptyStateProps>) {
   const Heading = `h${String(level)}` as "h2" | "h3" | "h4";
   return (
     <section className={styles.empty}>

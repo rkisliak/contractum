@@ -29,7 +29,7 @@ export const TOAST_DURATION_MS = 6000;
 
 const ToastContext = createContext<((toast: ToastInput) => void) | null>(null);
 
-export function ToastProvider({ children }: { children: ReactNode }) {
+export function ToastProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
 

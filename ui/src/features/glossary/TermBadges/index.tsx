@@ -23,14 +23,14 @@ export function TermBadges({
   classification,
   pii = false,
   overdue = false,
-}: {
+}: Readonly<{
   state?: string;
   /** "2.1": shown as "Version 2.1" in the normal font. */
   version?: string;
   classification?: string;
   pii?: boolean;
   overdue?: boolean;
-}) {
+}>) {
   const stateKey = `term-${state ?? ""}`;
   const classificationKey = `classification-${classification ?? ""}`;
   return (

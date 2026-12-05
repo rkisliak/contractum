@@ -70,7 +70,7 @@ export function downgradeText(detail: GlossaryProposalDetail): string {
   );
 }
 
-export function ReviewPage({ versionId }: { versionId: string }) {
+export function ReviewPage({ versionId }: Readonly<{ versionId: string }>) {
   const proposal = useProposal(versionId);
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<"approve" | "reject" | null>(null);
@@ -183,11 +183,11 @@ function Actions({
   detail,
   onApprove,
   onReject,
-}: {
+}: Readonly<{
   detail: GlossaryProposalDetail;
   onApprove: () => void;
   onReject: () => void;
-}) {
+}>) {
   const reasonId = useId();
   const flagged = detail.flags.own || detail.flags.classification_lowered;
   const blockedDowngrade =
@@ -241,7 +241,7 @@ function Actions({
 }
 
 /** The warnings and the decision, each only when it applies. */
-function Notices({ detail }: { detail: GlossaryProposalDetail }) {
+function Notices({ detail }: Readonly<{ detail: GlossaryProposalDetail }>) {
   const pending = detail.state === "proposed";
   const decider = usePrincipalLabel(detail.decision?.by);
   const notices: ReactNode[] = [];
@@ -290,7 +290,9 @@ function Notices({ detail }: { detail: GlossaryProposalDetail }) {
   return <div className={overview.notices}>{notices}</div>;
 }
 
-function ProposalCard({ detail }: { detail: GlossaryProposalDetail }) {
+function ProposalCard({
+  detail,
+}: Readonly<{ detail: GlossaryProposalDetail }>) {
   const scopeOf = useScopeLabel();
   return (
     <Card title={copy.proposalCard}>
@@ -313,7 +315,9 @@ function ProposalCard({ detail }: { detail: GlossaryProposalDetail }) {
 }
 
 /** A new term: the values the term page's Overview would show, in one card. */
-function ProposedTermCard({ detail }: { detail: GlossaryProposalDetail }) {
+function ProposedTermCard({
+  detail,
+}: Readonly<{ detail: GlossaryProposalDetail }>) {
   const version: GlossaryTermVersion = detail.proposal;
   const meaning =
     version.classification in CLASSIFICATION_MEANINGS

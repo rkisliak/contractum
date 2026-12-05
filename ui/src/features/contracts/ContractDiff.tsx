@@ -73,11 +73,11 @@ export function ContractDiff({
   contractId,
   search,
   onSearchChange,
-}: {
+}: Readonly<{
   contractId: string;
   search: DiffSearch;
   onSearchChange: (next: DiffSearch) => void;
-}) {
+}>) {
   const api = useApi();
   const versions = useContractVersions(contractId);
   // Drafts are offered only to a caller who may read them (contract:read).

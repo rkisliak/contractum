@@ -27,7 +27,9 @@ import { contractName } from "./ContractLayout";
 import { DocumentDownloads, FormatToggle } from "./DocumentDownloads";
 import styles from "./Contracts.module.css";
 
-export function ContractDocument({ contractId }: { contractId: string }) {
+export function ContractDocument({
+  contractId,
+}: Readonly<{ contractId: string }>) {
   const api = useApi();
   const contract = useContract(contractId);
   const [format, setFormat] = useState<DocFormat | "stored">("stored");

@@ -71,7 +71,9 @@ const STATE_INTENT: Record<CandidateState, BadgeIntent> = {
 };
 
 /** The candidate's state as a badge. */
-export function CandidateStateBadge({ state }: { state: CandidateState }) {
+export function CandidateStateBadge({
+  state,
+}: Readonly<{ state: CandidateState }>) {
   return <Badge intent={STATE_INTENT[state]}>{copy.states[state]}</Badge>;
 }
 
@@ -79,7 +81,7 @@ function typeText(type: string | null): string {
   return type ?? copy.noType;
 }
 
-function CandidateCell({ row }: { row: GlossaryCandidateItem }) {
+function CandidateCell({ row }: Readonly<{ row: GlossaryCandidateItem }>) {
   return (
     <div className={glossaryStyles.termCell}>
       <Link
@@ -102,10 +104,10 @@ function CandidateCell({ row }: { row: GlossaryCandidateItem }) {
 export function CandidatesPage({
   search,
   onSearchChange,
-}: {
+}: Readonly<{
   search: CandidateSearch;
   onSearchChange: (next: CandidateSearch) => void;
-}) {
+}>) {
   const ids = useId();
   const state = search.state ?? "open";
   const q = search.q ?? "";

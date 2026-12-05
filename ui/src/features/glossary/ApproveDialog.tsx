@@ -53,7 +53,7 @@ export function ApproveDialog({
   detail,
   onApproved,
   onReload,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   detail: GlossaryProposalDetail;
@@ -61,7 +61,7 @@ export function ApproveDialog({
   onApproved: () => void;
   /** "Reload proposal" after someone else decided it. */
   onReload: () => void;
-}) {
+}>) {
   const id = useId();
   const toast = useToast();
   const approve = useApproveProposal(detail.proposal.id);

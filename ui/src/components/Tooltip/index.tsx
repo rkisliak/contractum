@@ -14,12 +14,12 @@ export function Tooltip({
   side = "right",
   align = "center",
   children,
-}: {
+}: Readonly<{
   content: ReactNode;
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
   children: ReactElement;
-}) {
+}>) {
   const container = useDialogContainer();
   return (
     <RadixTooltip.Root delayDuration={300}>

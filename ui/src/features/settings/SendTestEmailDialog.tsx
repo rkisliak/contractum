@@ -44,10 +44,10 @@ const OUTCOME_COPY: Record<
 export function SendTestEmailDialog({
   open,
   onOpenChange,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+}>) {
   const send = useSendTestEmail();
   const [to, setTo] = useState("");
   const [error, setError] = useState<string | undefined>();

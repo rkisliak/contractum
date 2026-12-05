@@ -22,7 +22,7 @@ export function Card({
   header = "plain",
   children,
   footer,
-}: CardProps) {
+}: Readonly<CardProps>) {
   const titleId = useId();
   return (
     <section

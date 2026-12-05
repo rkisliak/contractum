@@ -13,7 +13,7 @@ import styles from "./TermPage.module.css";
 
 const copy = meaningCopy.usage;
 
-function Older({ item }: { item: TermUsageItem }) {
+function Older({ item }: Readonly<{ item: TermUsageItem }>) {
   if (item.older.length === 0 && !item.more_versions) return null;
   return (
     <span className={styles.details}>
@@ -32,7 +32,7 @@ function Older({ item }: { item: TermUsageItem }) {
   );
 }
 
-export function TermUsage({ termId }: { termId: string }) {
+export function TermUsage({ termId }: Readonly<{ termId: string }>) {
   const usage = useTermUsage(termId);
   if (usage.error)
     return (

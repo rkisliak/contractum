@@ -143,7 +143,7 @@ export function FolderTree({
   contractLabel,
   ref,
   onExpansionChange,
-}: FolderTreeProps) {
+}: Readonly<FolderTreeProps>) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const treeId = useId();

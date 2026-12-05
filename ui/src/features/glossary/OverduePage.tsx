@@ -34,10 +34,10 @@ const copy = glossaryCopy.overdue;
 export function OverdueBy({
   reviewBy,
   days,
-}: {
+}: Readonly<{
   reviewBy: string;
   days: number;
-}) {
+}>) {
   return (
     <div className={styles.termCell}>
       <span className={styles.oneLine}>{formatDay(reviewBy)}</span>

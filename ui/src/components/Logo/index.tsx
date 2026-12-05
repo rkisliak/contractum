@@ -12,12 +12,12 @@ export function LogoMark({
   size = 28,
   tone = "light",
   className,
-}: {
+}: Readonly<{
   /** Edge in px (28 sidebar, 32 top bar, boot screen and sign-in). */
   size?: number;
   tone?: Tone;
   className?: string;
-}) {
+}>) {
   return (
     <svg
       className={cx(styles.mark, styles[tone], className)}
@@ -33,7 +33,7 @@ export function LogoMark({
 }
 
 /** "Contractum" in Saira 700; one phrase for assistive tech. */
-export function Wordmark({ className }: { className?: string }) {
+export function Wordmark({ className }: Readonly<{ className?: string }>) {
   return (
     <span className={cx(styles.wordmark, className)}>
       <span className={styles.wordStrong}>Contractum</span>
@@ -46,11 +46,11 @@ export function Logo({
   size = 28,
   tone = "light",
   className,
-}: {
+}: Readonly<{
   size?: number;
   tone?: Tone;
   className?: string;
-}) {
+}>) {
   return (
     <span className={cx(styles.logo, className)}>
       <LogoMark size={size} tone={tone} />

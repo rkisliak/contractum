@@ -45,10 +45,10 @@ function updatedAt(row: GlossaryMyProposalItem): string {
 export function WithdrawDialog({
   target,
   onClose,
-}: {
+}: Readonly<{
   target: { versionId: string; name: string } | null;
   onClose: () => void;
-}) {
+}>) {
   const toast = useToast();
   const withdraw = useWithdrawProposal();
   return (
@@ -71,7 +71,7 @@ export function WithdrawDialog({
   );
 }
 
-function TermCell({ row }: { row: GlossaryMyProposalItem }) {
+function TermCell({ row }: Readonly<{ row: GlossaryMyProposalItem }>) {
   return (
     <div className={styles.termCell}>
       <Link
@@ -93,7 +93,7 @@ function TermCell({ row }: { row: GlossaryMyProposalItem }) {
   );
 }
 
-function StateCell({ row }: { row: GlossaryMyProposalItem }) {
+function StateCell({ row }: Readonly<{ row: GlossaryMyProposalItem }>) {
   return (
     <div className={styles.termCell}>
       <TermBadges state={row.state} />

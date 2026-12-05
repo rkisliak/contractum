@@ -23,7 +23,7 @@ import { TermBadges } from "./TermBadges";
 import gov from "@/features/governance/gov.module.css";
 import styles from "./glossary.module.css";
 
-function TermCell({ term }: { term: GlossaryTermListItem }) {
+function TermCell({ term }: Readonly<{ term: GlossaryTermListItem }>) {
   const match = term.matched;
   return (
     <div className={styles.termCell}>
@@ -57,7 +57,7 @@ function TermCell({ term }: { term: GlossaryTermListItem }) {
 /** A format this short stays on one line ("C-NNNNNN" never breaks at its hyphen). */
 const SHORT_FORMAT = 24;
 
-function TypeCell({ term }: { term: GlossaryTermListItem }) {
+function TypeCell({ term }: Readonly<{ term: GlossaryTermListItem }>) {
   const format = term.format;
   return (
     <span>
@@ -80,7 +80,7 @@ export function TermTable({
   emptyBody,
   emptyAction,
   clearFilters,
-}: {
+}: Readonly<{
   list: ReturnType<typeof useTermList>;
   /** Any filter is set: an empty answer means "no match", not "no terms". */
   filtered: boolean;
@@ -89,7 +89,7 @@ export function TermTable({
   /** The no-terms action for a proposer ("Propose term"). */
   emptyAction?: ReactNode;
   clearFilters: ReactNode;
-}) {
+}>) {
   const scopeLabel = useScopeLabel();
   const columns: Column<GlossaryTermListItem>[] = [
     {

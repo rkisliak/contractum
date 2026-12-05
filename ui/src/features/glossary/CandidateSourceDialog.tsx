@@ -62,9 +62,9 @@ function distinctRows(items: readonly { row: number }[]): number {
 /** Rows with errors: Row | Field | Problem (the server's fixed texts only). */
 function ErrorsTable({
   errors,
-}: {
+}: Readonly<{
   errors: readonly GlossaryCandidateSourceRowError[];
-}) {
+}>) {
   const columns: Column<GlossaryCandidateSourceRowError>[] = [
     {
       id: "row",
@@ -105,7 +105,9 @@ function ErrorsTable({
 }
 
 /** The native file input inside the field frame (label, helper, error, aria wiring). */
-function FileControl({ onFile }: { onFile: (file: File | null) => void }) {
+function FileControl({
+  onFile,
+}: Readonly<{ onFile: (file: File | null) => void }>) {
   const wiring = useFormFieldControl();
   return (
     <input
@@ -128,10 +130,10 @@ function FileControl({ onFile }: { onFile: (file: File | null) => void }) {
 export function CandidateSourceDialog({
   open,
   onOpenChange,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+}>) {
   const id = useId();
   const toast = useToast();
   const curatable = useCuratableFolderIds();

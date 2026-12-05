@@ -50,10 +50,10 @@ type AccountRow = {
 export function ServiceAccountsPage({
   search,
   onSearchChange,
-}: {
+}: Readonly<{
   search: SourceSearch;
   onSearchChange: (next: SourceSearch) => void;
-}) {
+}>) {
   const api = useApi();
   const settle = useSettle();
   const navigate = useNavigate();

@@ -37,7 +37,7 @@ export function SecretRevealDialog({
   kind,
   secret,
   onClosed,
-}: SecretRevealDialogProps) {
+}: Readonly<SecretRevealDialogProps>) {
   // Mounted only while open: closing and reopening starts from a clean, unticked state.
   if (!open) return null;
   return <SecretReveal kind={kind} secret={secret} onClosed={onClosed} />;
@@ -47,7 +47,7 @@ function SecretReveal({
   kind,
   secret,
   onClosed,
-}: Omit<SecretRevealDialogProps, "open">) {
+}: Readonly<Omit<SecretRevealDialogProps, "open">>) {
   const ids = useId();
   const fieldId = `${ids}-secret`;
   const checkboxId = `${ids}-stored`;

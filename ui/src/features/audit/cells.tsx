@@ -12,7 +12,7 @@ const categoryIntent: Record<string, BadgeIntent> = {
   denial: "danger",
 };
 
-export function CategoryBadge({ category }: { category: string }) {
+export function CategoryBadge({ category }: Readonly<{ category: string }>) {
   return (
     <Badge intent={categoryIntent[category] ?? "neutral"}>
       {category.charAt(0).toUpperCase() + category.slice(1)}
@@ -66,7 +66,7 @@ function snapshotText(event: AuditEvent, key: string): string | undefined {
   return undefined;
 }
 
-export function ObjectCell({ event }: { event: AuditEvent }) {
+export function ObjectCell({ event }: Readonly<{ event: AuditEvent }>) {
   const id = event.aggregate_id;
   const label = `${event.aggregate_type} ${id.length > 13 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id}`;
   const title = `${event.aggregate_type} ${id}`;

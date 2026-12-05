@@ -7,11 +7,11 @@ import styles from "./Identifier.module.css";
 export function Identifier({
   value,
   max = "18rem",
-}: {
+}: Readonly<{
   value: string;
   /** The widest the identifier may render before it is truncated. */
   max?: string;
-}) {
+}>) {
   return (
     <span
       className={styles.id}

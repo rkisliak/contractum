@@ -29,7 +29,7 @@ export function MailExpiryNotice({
   expiry,
   action,
   onDismiss,
-}: MailExpiryNoticeProps) {
+}: Readonly<MailExpiryNoticeProps>) {
   if (!expiry || expiry.level === "none") return null;
   const date = formatExpiryDate(expiry.expires_on);
   if (expiry.level === "expired") {

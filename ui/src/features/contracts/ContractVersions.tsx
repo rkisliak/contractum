@@ -75,10 +75,10 @@ function sizeLabel(bytes: number): string {
 export function ContractVersions({
   contractId,
   search,
-}: {
+}: Readonly<{
   contractId: string;
   search: VersionsSearch;
-}) {
+}>) {
   const contract = useContract(contractId);
   const caps = useCapabilities(contract.data?.folder_id ?? null);
   const versions = useContractVersions(contractId);

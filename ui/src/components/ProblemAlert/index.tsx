@@ -55,7 +55,7 @@ export function ProblemAlert({
   onRetry,
   fieldLabels,
   className,
-}: ProblemAlertProps) {
+}: Readonly<ProblemAlertProps>) {
   const [expanded, setExpanded] = useState(false);
   // Fixed wording from the Copywriting Contract. Without a context only the classes that read
   // the same everywhere apply (network, 503, 429); signin 401 and action 403 need a context.
@@ -147,10 +147,10 @@ export function ProblemAlert({
 function Meta({
   slug,
   requestId,
-}: {
+}: Readonly<{
   slug: string | null;
   requestId: string | null | undefined;
-}) {
+}>) {
   return (
     <div className={styles.meta}>
       {slug ? (
@@ -176,10 +176,10 @@ function Meta({
 function ErrorRow({
   error,
   label,
-}: {
+}: Readonly<{
   error: ProblemFieldError;
   label: string | undefined;
-}) {
+}>) {
   return (
     <li className={styles.error}>
       {label ? (

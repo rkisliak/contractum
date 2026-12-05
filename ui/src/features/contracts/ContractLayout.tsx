@@ -87,10 +87,10 @@ export function useFolderCrumbs(folderId: string | undefined): Crumb[] {
 export function ContractLayout({
   contractId,
   children,
-}: {
+}: Readonly<{
   contractId: string;
   children: ReactNode;
-}) {
+}>) {
   const contract = useContract(contractId);
   const folderCrumbs = useFolderCrumbs(contract.data?.folder_id);
   const caps = useCapabilities(contract.data?.folder_id ?? null);

@@ -133,10 +133,10 @@ export function blankSkeleton(
 function SourcePicker({
   value,
   onChange,
-}: {
+}: Readonly<{
   value: Source;
   onChange: (next: Source) => void;
-}) {
+}>) {
   return (
     <fieldset className={styles.sources}>
       <legend>Start from</legend>
@@ -171,13 +171,13 @@ function TemplateFields({
   setTemplateId,
   templateVersion,
   setTemplateVersion,
-}: {
+}: Readonly<{
   folderId: string;
   templateId: string;
   setTemplateId: (value: string) => void;
   templateVersion: string;
   setTemplateVersion: (value: string) => void;
-}) {
+}>) {
   const api = useApi();
   const templates = useQuery({
     queryKey: ["contracts", "available-templates", folderId],
@@ -283,12 +283,12 @@ function VersionFields({
   setSourceId,
   sourceRef,
   setSourceRef,
-}: {
+}: Readonly<{
   sourceId: string;
   setSourceId: (value: string) => void;
   sourceRef: string;
   setSourceRef: (value: string) => void;
-}) {
+}>) {
   const api = useApi();
   const [q, setQ] = useState("");
   const contracts = useQuery({
@@ -353,11 +353,13 @@ function VersionFields({
   );
 }
 
-function Section({ children }: { children: ReactNode }) {
+function Section({ children }: Readonly<{ children: ReactNode }>) {
   return <div className={styles.stackTight}>{children}</div>;
 }
 
-export function NewContractPage({ search }: { search: NewContractSearch }) {
+export function NewContractPage({
+  search,
+}: Readonly<{ search: NewContractSearch }>) {
   const held = useHeldAccess();
   const api = useApi();
   const navigate = useNavigate();

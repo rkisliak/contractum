@@ -61,13 +61,13 @@ export function TokenChips({
   chips,
   monospace = false,
   onRemove,
-}: {
+}: Readonly<{
   /** The list's accessible name: the field label. */
   label: string;
   chips: readonly TokenChip[];
   monospace?: boolean;
   onRemove: (chip: TokenChip) => void;
-}) {
+}>) {
   if (chips.length === 0) return null;
   return (
     <ul className={styles.chips} aria-label={label}>
@@ -127,7 +127,7 @@ function TokenInput({
   monospace,
   maxLength,
   inputRef,
-}: {
+}: Readonly<{
   draft: string;
   setDraft: (value: string) => void;
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
@@ -136,7 +136,7 @@ function TokenInput({
   monospace: boolean;
   maxLength: number | undefined;
   inputRef: RefObject<HTMLInputElement | null>;
-}) {
+}>) {
   const wiring = useFormFieldControl();
   return (
     <FieldShell>
@@ -181,7 +181,7 @@ export function TokenListField({
   trim = true,
   validate,
   messages,
-}: TokenListFieldProps) {
+}: Readonly<TokenListFieldProps>) {
   const [draft, setDraft] = useState("");
   const [own, setOwn] = useState<string | undefined>(undefined);
   const [announcement, setAnnouncement] = useState("");

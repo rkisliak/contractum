@@ -38,12 +38,12 @@ export function DecisionProblem({
   problem,
   verb,
   onReload,
-}: {
+}: Readonly<{
   problem: Problem;
   verb: DecisionVerb;
   /** Closes the dialog and reads the proposal again ("Reload proposal"). */
   onReload: () => void;
-}) {
+}>) {
   const text = refusalText(problem, verb);
   if (text === null) return <ProblemAlert problem={problem} />;
   const decided =

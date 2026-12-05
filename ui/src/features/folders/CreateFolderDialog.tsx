@@ -21,13 +21,13 @@ export function CreateFolderDialog({
   parentId,
   parentName,
   childKind,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   parentId: string;
   parentName: string;
   childKind: string;
-}) {
+}>) {
   const navigate = useNavigate();
   const { create } = useFolderWrites();
   const [name, setName] = useState("");

@@ -21,7 +21,7 @@ export function useOwnerLabel(owner: TermOwner | null | undefined): string {
   return name ?? shortPrincipal(owner.id);
 }
 
-export function OwnerName({ owner }: { owner: TermOwner }) {
+export function OwnerName({ owner }: Readonly<{ owner: TermOwner }>) {
   if (owner.type === "user") return <PrincipalName id={owner.id} />;
   return <span title={owner.id}>{groupLabel(owner)}</span>;
 }

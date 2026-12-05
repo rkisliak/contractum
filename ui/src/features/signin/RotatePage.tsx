@@ -38,7 +38,7 @@ function validate(next: string, confirm: string, rules: PasswordRules): Errors {
   return found;
 }
 
-export function RotatePage({ session, redirect }: RotatePageProps) {
+export function RotatePage({ session, redirect }: Readonly<RotatePageProps>) {
   const router = useRouter();
   const toast = useToast();
   const rules = usePasswordRules();

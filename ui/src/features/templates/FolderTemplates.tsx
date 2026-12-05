@@ -21,7 +21,7 @@ import { CreateTemplateDialog } from "./CreateTemplateDialog";
 import { TemplateTable } from "./TemplateTable";
 import styles from "@/features/governance/gov.module.css";
 
-export function FolderTemplates({ folder }: { folder: Folder }) {
+export function FolderTemplates({ folder }: Readonly<{ folder: Folder }>) {
   const caps = useCapabilities(folder.id);
   const [creating, setCreating] = useState(false);
   const canCreate = caps.can("template:create") && !folder.archived;
@@ -78,7 +78,7 @@ export function FolderTemplates({ folder }: { folder: Folder }) {
   );
 }
 
-function AvailableTemplates({ folder }: { folder: Folder }) {
+function AvailableTemplates({ folder }: Readonly<{ folder: Folder }>) {
   const caps = useCapabilities(folder.id);
   // Contracts live in folders of any kind; the API re-checks the permission.
   const canStart = !folder.archived && caps.can("contract:create");

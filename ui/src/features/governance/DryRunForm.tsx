@@ -20,10 +20,10 @@ export type DryRunChoice = {
 export function DryRunForm({
   initial,
   onRun,
-}: {
+}: Readonly<{
   initial: Partial<DryRunChoice>;
   onRun: (choice: DryRunChoice) => void;
-}) {
+}>) {
   const [folderId, setFolderId] = useState(initial.folderId ?? "");
   const [ruleSetId, setRuleSetId] = useState(initial.ruleSetId ?? "");
   const [version, setVersion] = useState(

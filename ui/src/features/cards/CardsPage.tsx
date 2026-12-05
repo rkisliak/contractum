@@ -33,10 +33,10 @@ export function toCardsSearch(filters: CardIndexFilters): CardsSearch {
 export function CardsPage({
   search,
   onSearchChange,
-}: {
+}: Readonly<{
   search: CardsSearch;
   onSearchChange: (next: CardsSearch) => void;
-}) {
+}>) {
   const list = useFolderList(true);
   const all = list.data?.folders ?? [];
   const byId = new Map(all.map((folder) => [folder.id, folder]));

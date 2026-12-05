@@ -7,9 +7,9 @@ import styles from "./OwningFolder.module.css";
 
 export function OwningFolder({
   folderId,
-}: {
+}: Readonly<{
   folderId: string | null | undefined;
-}) {
+}>) {
   const pathOf = useFolderPathLabel();
   const label = pathOf(folderId);
   if (label === HIDDEN_FOLDER_LABEL)

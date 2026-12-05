@@ -10,10 +10,10 @@ import styles from "./gov.module.css";
 export function SummaryStats({
   stats,
   label,
-}: {
+}: Readonly<{
   stats: { label: string; value: number }[];
   label: string;
-}) {
+}>) {
   return (
     <dl className={styles.summary} aria-label={label}>
       {stats.map((stat) => (
@@ -29,7 +29,9 @@ export function SummaryStats({
 export const WITHHELD =
   "Details withheld: you do not have contract access here";
 
-export function FailingRules({ rules }: { rules: ImpactFailingRule[] }) {
+export function FailingRules({
+  rules,
+}: Readonly<{ rules: ImpactFailingRule[] }>) {
   if (rules.length === 0) return <span>None</span>;
   const withheld = rules.some((rule) => rule.pointers_withheld);
   return (
@@ -57,14 +59,14 @@ export function ImpactFilterBar({
   ruleKeys,
   folderIds,
   mode,
-}: {
+}: Readonly<{
   idPrefix: string;
   filters: ImpactFilters;
   onChange: (filters: ImpactFilters) => void;
   ruleKeys: string[];
   folderIds: string[];
   mode: "dry-run" | "drift";
-}) {
+}>) {
   const pathOf = useFolderPathLabel();
   return (
     <div

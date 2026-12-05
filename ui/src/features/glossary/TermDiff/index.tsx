@@ -78,13 +78,13 @@ function ListSide({
   mark,
   field,
   names,
-}: {
+}: Readonly<{
   values: readonly string[];
   other: readonly string[];
   mark: "diff-added" | "diff-removed";
   field: ListField;
   names: ReadonlyMap<string, string>;
-}) {
+}>) {
   if (values.length === 0)
     return <span className={styles.notSet}>{copy.notSet}</span>;
   const mono = field === "examples" || field === "allowed_values";
@@ -118,7 +118,7 @@ function RelatedName({
   return known === undefined ? <FetchedName id={id} /> : <span>{known}</span>;
 }
 
-function FetchedName({ id }: { id: string }) {
+function FetchedName({ id }: Readonly<{ id: string }>) {
   const term = useTerm(id);
   if (term.data) return <span>{term.data.name}</span>;
   if (term.isError && isNotFound(term.error))
@@ -132,13 +132,13 @@ function Value({
   other,
   side,
   names,
-}: {
+}: Readonly<{
   field: DiffField;
   version: DiffVersion;
   other: DiffVersion;
   side: "before" | "after";
   names: ReadonlyMap<string, string>;
-}): ReactNode {
+}>): ReactNode {
   if (isListField(field))
     return (
       <ListSide
@@ -176,7 +176,7 @@ export function TermDiff({
   toLabel,
   relatedNames = new Map(),
   captionHidden = false,
-}: {
+}: Readonly<{
   from: DiffVersion;
   to: DiffVersion;
   /** The column headings: the version numbers ("1.0", "Based on 1.0"). */
@@ -186,7 +186,7 @@ export function TermDiff({
   relatedNames?: ReadonlyMap<string, string>;
   /** Keep the caption for screen readers only, under a card that already names the diff. */
   captionHidden?: boolean;
-}) {
+}>) {
   const fields = changedFields(from, to);
   if (fields.length === 0)
     return <p className={styles.same}>{copy.noChanges}</p>;

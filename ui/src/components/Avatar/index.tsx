@@ -19,10 +19,10 @@ export function initialsOf(name: string): string {
 export function Avatar({
   name,
   className,
-}: {
+}: Readonly<{
   name: string;
   className?: string;
-}) {
+}>) {
   return (
     <span aria-hidden="true" className={cx(styles.avatar, className)}>
       {initialsOf(name)}

@@ -87,7 +87,9 @@ export function usePrincipalLabel(id: string | null | undefined): string {
   return usePrincipalName(id) ?? shortPrincipal(id);
 }
 
-export function PrincipalName({ id }: { id: string | null | undefined }) {
+export function PrincipalName({
+  id,
+}: Readonly<{ id: string | null | undefined }>) {
   const name = usePrincipalName(id);
   if (!id) return <>Not set</>;
   return <span title={id}>{name ?? shortPrincipal(id)}</span>;

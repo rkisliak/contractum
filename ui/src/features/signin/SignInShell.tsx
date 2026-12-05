@@ -6,7 +6,7 @@ import { Wordmark } from "@/components/Logo";
 import { signInCopy } from "./copy";
 import styles from "./SignInPage.module.css";
 
-export function SignInShell({ children }: { children: ReactNode }) {
+export function SignInShell({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <div className={styles.page}>
       <aside className={styles.brand} aria-label="About Contractum">

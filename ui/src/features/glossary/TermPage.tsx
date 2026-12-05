@@ -65,10 +65,10 @@ export function useTermFolderCapabilities(folderId: string | undefined) {
 export function TermPage({
   termId,
   children,
-}: {
+}: Readonly<{
   termId: string;
   children?: ReactNode;
-}) {
+}>) {
   const term = useTerm(termId);
   const caps = useTermFolderCapabilities(term.data?.folder_id);
   const me = useMe();
@@ -160,7 +160,7 @@ export function TermPage({
   );
 }
 
-function FactRow({ term }: { term: GlossaryTerm }) {
+function FactRow({ term }: Readonly<{ term: GlossaryTerm }>) {
   const version = shownVersion(term);
   const owner = useOwnerLabel(version?.owner);
   const scopeOf = useScopeLabel();
@@ -193,7 +193,7 @@ function Notices({
   canConfirm,
   linkToCopy,
   onLinkShown,
-}: {
+}: Readonly<{
   term: GlossaryTerm;
   overdue: boolean;
   canApprove: boolean;
@@ -201,7 +201,7 @@ function Notices({
   canConfirm: boolean;
   linkToCopy: string | null;
   onLinkShown: () => void;
-}) {
+}>) {
   const [confirming, setConfirming] = useState(false);
   const pending = term.pending_proposal ?? null;
   // A waiting change to an approved term; a new term's own proposal is its Proposed state.
@@ -263,10 +263,10 @@ function Notices({
 function PendingNotice({
   term,
   canApprove,
-}: {
+}: Readonly<{
   term: GlossaryTerm;
   canApprove: boolean;
-}) {
+}>) {
   const pending = term.pending_proposal;
   const proposer = usePrincipalLabel(pending?.proposed_by);
   if (!pending) return null;

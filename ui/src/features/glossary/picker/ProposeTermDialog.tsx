@@ -28,13 +28,13 @@ function ProposeForm({
   options,
   onDone,
   onCancel,
-}: {
+}: Readonly<{
   name: string;
   folderId: string | null;
   options: readonly Folder[];
   onDone: (term: GlossaryTerm) => void;
   onCancel: () => void;
-}) {
+}>) {
   const me = useMe();
   if (me.data === undefined)
     return <Skeleton label={glossaryCopy.loadingTerm} rows={6} />;
@@ -70,7 +70,7 @@ export function ProposeTermDialog({
   folderId,
   options,
   onProposed,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The panel's search text: the new term's starting name. */
@@ -80,7 +80,7 @@ export function ProposeTermDialog({
   /** The folders the caller may propose in (useProposableFolders). */
   options: readonly Folder[];
   onProposed: (term: GlossaryTerm) => void;
-}) {
+}>) {
   return (
     <Dialog
       open={open}

@@ -33,7 +33,7 @@ import {
 import styles from "./admin.module.css";
 import { PrincipalName } from "@/components/PrincipalName";
 
-export function UserDetailPage({ userId }: { userId: string }) {
+export function UserDetailPage({ userId }: Readonly<{ userId: string }>) {
   const api = useApi();
   const me = useMe();
   const settle = useSettle();
@@ -201,11 +201,11 @@ function EditDisplayNameDialog({
   open,
   onOpenChange,
   user,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   user: LocalUser;
-}) {
+}>) {
   const api = useApi();
   const settle = useSettle();
   const toast = useToast();

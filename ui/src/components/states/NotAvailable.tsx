@@ -7,11 +7,11 @@ import { EmptyState } from "./EmptyState";
 export function NotAvailable({
   what,
   level = 2,
-}: {
+}: Readonly<{
   /** What is not available, as a sentence start ("The drift report for this folder"). */
   what: string;
   level?: 2 | 3 | 4;
-}) {
+}>) {
   return (
     <EmptyState
       level={level}

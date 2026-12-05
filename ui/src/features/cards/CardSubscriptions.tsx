@@ -30,7 +30,7 @@ import { PrincipalName } from "@/components/PrincipalName";
 
 type State = "active" | "ended" | "all";
 
-function ContractName({ contractId }: { contractId: string }) {
+function ContractName({ contractId }: Readonly<{ contractId: string }>) {
   const api = useApi();
   const contract = useQuery({
     queryKey: ["contracts", "detail", contractId],
@@ -55,7 +55,7 @@ function ContractName({ contractId }: { contractId: string }) {
   );
 }
 
-function PinnedVersion({ row }: { row: CardSubscription }) {
+function PinnedVersion({ row }: Readonly<{ row: CardSubscription }>) {
   const versions = usePublishedVersions(row.contract_id);
   const version = versions.data?.find((v) => v.version_id === row.version_id);
   return (
@@ -75,10 +75,10 @@ function PinnedVersion({ row }: { row: CardSubscription }) {
 export function CardSubscriptions({
   card,
   canWrite,
-}: {
+}: Readonly<{
   card: SubscriberCard;
   canWrite: boolean;
-}) {
+}>) {
   const api = useApi();
   const { unsubscribe } = useCardWrites();
   const [state, setState] = useState<State>("active");

@@ -19,11 +19,11 @@ export function DocumentDownloads({
   fetchDoc,
   odcsId,
   label,
-}: {
+}: Readonly<{
   fetchDoc: (format: DocFormat) => Promise<TextDocument>;
   odcsId: string;
   label: string;
-}) {
+}>) {
   const [busy, setBusy] = useState<DocFormat | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   async function download(format: DocFormat) {
@@ -71,11 +71,11 @@ export function FormatToggle({
   value,
   onChange,
   id,
-}: {
+}: Readonly<{
   value: DocFormat | "stored";
   onChange: (next: DocFormat | "stored") => void;
   id: string;
-}) {
+}>) {
   return (
     <div
       role="group"

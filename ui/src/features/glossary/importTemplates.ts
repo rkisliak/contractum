@@ -121,7 +121,7 @@ function quotedRun(text: string, from: number): [string, number] {
   let value = "";
   let i = from;
   while (i < text.length) {
-    const char = text[i] ?? "";
+    const char = text.charAt(i);
     if (char !== '"') {
       value += char;
       i += 1;

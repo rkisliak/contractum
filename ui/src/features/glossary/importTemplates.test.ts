@@ -163,3 +163,9 @@ describe("rowNames", () => {
     expect(rowNames(new TextEncoder().encode(""), "text/csv").size).toBe(0);
   });
 });
+
+describe("parseCsv with a quote that never closes", () => {
+  it("keeps the rest of the text as the cell", () => {
+    expect(parseCsv('a,"b,c')).toEqual([["a", "b,c"]]);
+  });
+});

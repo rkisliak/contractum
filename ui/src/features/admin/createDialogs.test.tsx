@@ -4,7 +4,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, type Problem } from "@/api/problem";
+import { ApiError, networkProblem, type Problem } from "@/api/problem";
 import { renderWithApi } from "@/test/governance-hooks";
 import { http, HttpResponse, server } from "@/test/msw";
 import { makeMe } from "@/test/renderApp";
@@ -228,5 +228,15 @@ describe("create credential dialog", () => {
       expect(within(dialog).getByLabelText("Name")).toHaveValue("");
     });
     expect(within(dialog).queryByText("broken detail")).toBeNull();
+  });
+});
+
+describe("create credential dialog without an answer", () => {
+  it("shows the network problem as an alert", async () => {
+    mountCredential(() => Promise.reject(new ApiError(networkProblem())));
+    const { dialog } = await submitCredential();
+    expect(await within(dialog).findByRole("status")).toHaveTextContent(
+      "Check your connection and try again.",
+    );
   });
 });

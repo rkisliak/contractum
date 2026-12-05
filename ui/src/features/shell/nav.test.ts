@@ -309,3 +309,9 @@ describe("role and kind labels", () => {
     expect(childKindOf("team")).toBeNull();
   });
 });
+
+describe("countedName without a unit", () => {
+  it("is the label and the count alone", () => {
+    expect(countedName({ label: "Drift" }, "3")).toBe("Drift, 3");
+  });
+});

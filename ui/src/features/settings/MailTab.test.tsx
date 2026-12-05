@@ -968,3 +968,27 @@ describe("the expiry notice in the Mail tab", () => {
     expect(screen.queryByText(/Entra client secret/)).toBeNull();
   });
 });
+
+describe("the encryption word of a stored server", () => {
+  it.each([
+    ["none", /smtp\.example\.test:25/],
+    [null, /smtp\.example\.test:25/],
+  ])("shows a %s encryption as it came", async (tls, server) => {
+    const stored = adminSmtp();
+    open(SMTP_VALUES, {
+      ...stored,
+      active_server: {
+        kind: "smtp",
+        host: "smtp.example.test",
+        port: 25,
+        tls: tls as "starttls" | null,
+        mailbox: null,
+      },
+    });
+    const card = (
+      await screen.findByRole("heading", { name: "Active setup" }, LOAD)
+    ).parentElement as HTMLElement;
+    expect(within(card).getByText(server)).toBeVisible();
+    expect(within(card).queryByText(/STARTTLS/)).toBeNull();
+  });
+});

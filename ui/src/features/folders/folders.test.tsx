@@ -498,3 +498,30 @@ describe("folder page", () => {
     ).toBeVisible();
   });
 });
+
+describe("a folder list past the cap", () => {
+  it("says only the first folders are shown", async () => {
+    renderApp("/folders", {
+      handlers: [
+        http.get("*/api/v1/identity/folders", ({ request }) => {
+          const cursor = new URL(request.url).searchParams.get("cursor");
+          const page = Number(cursor ?? 0);
+          // 100 folders a page whose parent the caller cannot read, so few rows render.
+          const filler = Array.from({ length: 100 }, (_, index) =>
+            makeFolder({
+              id: `f-${String(page)}-${String(index)}`,
+              parent_id: "unreadable",
+            }),
+          );
+          return HttpResponse.json({
+            items: page === 0 ? [rootFolder, acme, ...filler] : filler,
+            next_cursor: String(page + 1),
+          });
+        }),
+      ],
+    });
+    expect(
+      await screen.findByText(/Open a folder to see everything inside it\./),
+    ).toBeVisible();
+  });
+});

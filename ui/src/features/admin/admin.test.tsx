@@ -856,3 +856,41 @@ describe("the name rule on user creation", () => {
     expect(posted).toBe(false);
   });
 });
+
+describe("the users list sorted by username or email", () => {
+  it("sorts an Entra user without a sign-in name first", async () => {
+    const actor = userEvent.setup();
+    const entra = (id: string, name: string, login: string | null) => ({
+      id,
+      tenant_id: "11111111-2222-4333-8444-555555555555",
+      object_id: id,
+      display_name: name,
+      preferred_username: login,
+      is_active: true,
+    });
+    renderApp("/admin/users?source=entra", {
+      folders,
+      config: { entraEnabled: true },
+      me: makeMe({ global_permissions: ["user:read", "entra:read"] }),
+      handlers: [
+        http.get("*/api/v1/identity/users", () =>
+          HttpResponse.json({ items: [], next_cursor: null }),
+        ),
+        http.get("*/api/v1/identity/entra/users", () =>
+          HttpResponse.json({
+            items: [
+              entra("e-1", "Zed Named", "zed@contoso.test"),
+              entra("e-2", "No Login", null),
+            ],
+            next_cursor: null,
+          }),
+        ),
+      ],
+    });
+    await screen.findByRole("link", { name: "Zed Named" }, { timeout: 10000 });
+    await actor.click(screen.getByRole("button", { name: /Username\/email/ }));
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveTextContent("No Login");
+    expect(rows[1]).toHaveTextContent("Zed Named");
+  });
+});

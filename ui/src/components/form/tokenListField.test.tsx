@@ -230,3 +230,13 @@ describe("TokenListField", () => {
     expect(values()).toBe(" a ");
   });
 });
+
+describe("TokenListField with an empty entry in a pasted list", () => {
+  it("skips it and adds the others", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(screen.getByRole("textbox", { name: "Synonyms" }));
+    await user.paste("client,,customer");
+    expect(values()).toBe("client|customer");
+  });
+});

@@ -2895,6 +2895,35 @@ describe("the Sessions card on the user detail page", () => {
     expect(await screen.findByText("No active sessions")).toBeVisible();
   });
 
+  it("counts a single ended session in the singular", async () => {
+    const actor = userEvent.setup();
+    renderApp(`/admin/users/${UUID}`, {
+      folders,
+      me: makeMe({ global_permissions: ["user:read", "user:deactivate"] }),
+      handlers: [
+        userHandler,
+        http.get(SESSIONS_PATH, () =>
+          sessionList([sessionItem("s-1", "Chrome on macOS")]),
+        ),
+        http.post(`${SESSIONS_PATH}/revoke-all`, () =>
+          HttpResponse.json({ revoked: 1 }),
+        ),
+      ],
+    });
+    await actor.click(
+      await screen.findByRole(
+        "button",
+        { name: "Sign out all sessions" },
+        LONG,
+      ),
+    );
+    const all = await screen.findByRole("alertdialog");
+    await actor.click(
+      within(all).getByRole("button", { name: "Sign out all sessions" }),
+    );
+    expect(await screen.findByText("Signed out 1 session.")).toBeVisible();
+  });
+
   it("shows the list but no sign-out control with user:read alone", async () => {
     renderApp(`/admin/users/${UUID}`, {
       folders,

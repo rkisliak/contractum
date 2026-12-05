@@ -481,6 +481,18 @@ describe("the Mail tab for an Entra admin, unlocked", () => {
     },
   );
 
+  it("keeps the form unlocked for a 403 that is not about the sign-in", async () => {
+    const actor = userEvent.setup();
+    setMailStepUpGrant(GRANT, future());
+    open(SMTP_VALUES, mailState(), [
+      http.put(MAIL_URL, () => problem(403, "forbidden")),
+    ]);
+    await changeHost(actor);
+    expect(await screen.findByText("forbidden")).toBeInTheDocument();
+    expect(screen.queryByText("Sign in again to save.")).toBeNull();
+    expect(screen.getByLabelText("Host")).toBeVisible();
+  });
+
   it("maps step-up-unavailable on a save to the unavailable message", async () => {
     const actor = userEvent.setup();
     setMailStepUpGrant(GRANT, future());

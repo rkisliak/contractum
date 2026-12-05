@@ -9,7 +9,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { delay } from "msw";
 import type { EntraDirectoryMatch, Me } from "@/api/types";
 import { tokenStore } from "@/auth/tokenStore";
-import { http, HttpResponse } from "@/test/msw";
+import { renderWithApi } from "@/test/governance-hooks";
+import { EntraRegisterDialog } from "./EntraRegisterDialog";
+import { http, server, HttpResponse } from "@/test/msw";
 import {
   makeFolder,
   makeMe,
@@ -494,5 +496,25 @@ describe("the merged lists have one New button when empty", () => {
       await screen.findByRole("heading", { name: heading }, LOAD),
     ).toBeVisible();
     expect(screen.getAllByRole("button", { name: "New" })).toHaveLength(1);
+  });
+});
+
+describe("the Register Entra group dialog without a possible owner", () => {
+  it("asks for an owner on submit and registers nothing", async () => {
+    const actor = userEvent.setup();
+    server.use(
+      http.get("*/api/v1/identity/me", () => HttpResponse.json(entraAdmin)),
+      http.get("*/api/v1/identity/folders", () => page([])),
+    );
+    renderWithApi(
+      <EntraRegisterDialog kind="group" open onOpenChange={() => {}} />,
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Register Entra group",
+    });
+    await actor.click(
+      within(dialog).getByRole("button", { name: "Register Entra group" }),
+    );
+    expect(await within(dialog).findByText("Choose an owner.")).toBeVisible();
   });
 });

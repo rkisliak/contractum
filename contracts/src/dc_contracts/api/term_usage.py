@@ -61,6 +61,8 @@ from dc_contracts.glossary.visibility import (
 from dc_contracts.impact import parse_cursor, scope_for
 from dc_contracts.lifecycle import parts_of
 
+_CURSOR_POINTER = "/query/cursor"
+
 glossary_router = PolicyRouter(prefix="/api/v1/glossary", tags=["glossary"])
 contracts_router = PolicyRouter(prefix="/api/v1/contracts")
 
@@ -316,7 +318,7 @@ async def list_glossary_term_usage(
     """Where a term you may see is used: the contracts you may read whose published versions
     bind it, page by page, with the bound columns of each contract's newest binding version.
     There is no total and no count."""
-    after = parse_cursor(cursor, "/query/cursor")
+    after = parse_cursor(cursor, _CURSOR_POINTER)
     await visible_term(request, session, term_id)
     scope = await scope_of(request, READ_PUBLISHED)
     page = await where_used_page(session, term_id, scope, after, limit)
@@ -347,7 +349,7 @@ async def get_glossary_proposal_impact(
     to the current major, for added names or synonyms the unbound columns that would newly
     match. You need to be allowed to read proposals in the term's folder. Nothing you may not
     see is counted or mentioned."""
-    after = parse_cursor(cursor, "/query/cursor")
+    after = parse_cursor(cursor, _CURSOR_POINTER)
     term, proposal, _base = await queue.proposal_detail(session, version_id)
     authorizer = request.app.state.authorizer_factory(request)
     try:
@@ -449,7 +451,7 @@ async def list_glossary_updates(
     """For Home: the contracts in folders where you may edit contracts that bind a deprecated
     term or a term with a newer major, page by page. You see an empty page when you may edit
     nothing. There is no total."""
-    after = parse_cursor(cursor, "/query/cursor")
+    after = parse_cursor(cursor, _CURSOR_POINTER)
     scope = await scope_of(request, UPDATE)
     page = await glossary_updates_page(session, scope, after, term_scopes(request))
     return ContractsGlossaryUpdatesPageOut(

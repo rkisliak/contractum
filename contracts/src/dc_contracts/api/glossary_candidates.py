@@ -275,7 +275,7 @@ def _detail_out(detail: candidates.CandidateDetail) -> GlossaryCandidateOut:
 # --- candidate sources -------------------------------------------------------------------------
 
 
-async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
+def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
     return folder_id
 
 
@@ -283,7 +283,7 @@ _SOURCE_FILE = {"schema": {"type": "string", "format": "binary"}}
 _SOURCE_BODY = {
     "requestBody": {
         "required": True,
-        "content": {media_type: _SOURCE_FILE for media_type in MEDIA_TYPES},
+        "content": dict.fromkeys(MEDIA_TYPES, _SOURCE_FILE),
     }
 }
 

@@ -190,7 +190,7 @@ async def rule_set_dry_run(
     return page
 
 
-async def _query_folder_id(folder_id: Annotated[uuid.UUID, Query()]) -> uuid.UUID:
+def _query_folder_id(folder_id: Annotated[uuid.UUID, Query()]) -> uuid.UUID:
     """Target resolver: the scope folder named in the query (FastAPI validates it first, 422)."""
     return folder_id
 

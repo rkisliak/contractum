@@ -57,7 +57,7 @@ class ContractsFolderPurgeOut(BaseModel):
     glossary_abbreviations: int
 
 
-async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
+def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
     return folder_id
 
 

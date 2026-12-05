@@ -59,12 +59,14 @@ from dc_contracts.templates import (
     update_draft,
 )
 
+_TEMPLATE_READ = "template:read"
+
 router = PolicyRouter(prefix="/api/v1/contracts")
 
 NAME_MAX_CHARS = 200
 
 _BINARY = {"schema": {"type": "string", "format": "binary"}}
-_DOCUMENT_MEDIA_TYPES = {media_type: _BINARY for media_type in sorted(ALLOWED_MEDIA_TYPES)}
+_DOCUMENT_MEDIA_TYPES = dict.fromkeys(sorted(ALLOWED_MEDIA_TYPES), _BINARY)
 _WRITE_BODY = {"requestBody": {"required": True, "content": _DOCUMENT_MEDIA_TYPES}}
 
 # The database column is a 32-bit integer; a larger path value would raise a DataError (a 500).
@@ -246,7 +248,7 @@ def _archived() -> ProblemError:
 
 def _drafts_visible(request: Request) -> bool:
     """Whether the caller holds template:read here (a manager), as opposed to published-only."""
-    return "template:read" in current_decision(request).permissions
+    return _TEMPLATE_READ in current_decision(request).permissions
 
 
 async def _require_published_access(
@@ -257,10 +259,10 @@ async def _require_published_access(
     The PDP is asked for ``template:read`` first, so the refusal is a recorded denial (WR-01).
     """
     if not drafts_visible and template.publish_counter == 0:
-        raise await recorded_refusal(request, "template:read")
+        raise await recorded_refusal(request, _TEMPLATE_READ)
 
 
-async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
+def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
     return folder_id
 
 
@@ -389,7 +391,7 @@ async def list_templates(
     """
     after = decode_cursor(cursor) if cursor is not None else None
     authorizer = request.app.state.authorizer_factory(request)
-    read = await authorizer.accessible_folders(principal, "template:read")
+    read = await authorizer.accessible_folders(principal, _TEMPLATE_READ)
     published = await authorizer.accessible_folders(principal, "template:read-published")
     read_clause = scope_clause(
         read, folder_col=Template.folder_id, ancestors_col=Template.ancestor_ids
@@ -453,7 +455,7 @@ async def get_template(
     "/templates/{template_id}/document",
     summary="Get the draft document of a template",
     response_class=Response,
-    dependencies=[require("template:read", target=template_folder)],
+    dependencies=[require(_TEMPLATE_READ, target=template_folder)],
     responses={
         200: {
             "description": "The exact draft bytes with the submitted media type. An Accept "

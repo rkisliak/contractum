@@ -86,6 +86,8 @@ from dc_contracts.search import (
 )
 from dc_contracts.subscriptions import move_subscription, subscribe, unsubscribe
 
+_NO_CONTROL_CHARS = "must not contain control characters"
+
 router = PolicyRouter(prefix="/api/v1/contracts")
 
 
@@ -131,7 +133,7 @@ def _checked_text(value: str, *, allow: str = "") -> str:
     if not value.strip():
         raise ValueError("must not be empty")
     if _has_control(value, allow=allow):
-        raise ValueError("must not contain control characters")
+        raise ValueError(_NO_CONTROL_CHARS)
     return value
 
 
@@ -148,14 +150,14 @@ class CardContactIn(BaseModel):
     @classmethod
     def _name(cls, value: str | None) -> str | None:
         if value is not None and _has_control(value):
-            raise ValueError("must not contain control characters")
+            raise ValueError(_NO_CONTROL_CHARS)
         return value
 
     @field_validator("value")
     @classmethod
     def _value(cls, value: str, info: ValidationInfo) -> str:
         if _has_control(value):
-            raise ValueError("must not contain control characters")
+            raise ValueError(_NO_CONTROL_CHARS)
         kind = info.data.get("kind")
         if kind == "email" and not _valid_email(value):
             raise ValueError("is not a valid email address")
@@ -430,7 +432,7 @@ def _member_out(member: CardMember) -> CardMemberOut:
     )
 
 
-def _unavailable(exc: AuthorizerUnavailable) -> ProblemError:
+def _unavailable() -> ProblemError:
     return ProblemError(
         503,
         "service-unavailable",
@@ -549,7 +551,7 @@ async def _readable_card_with_capability(
             request.app.state.authorizer_factory(request), principal, card, session, need="read"
         )
     except AuthorizerUnavailable as exc:  # pragma: no cover - a folder reader's lookup is skipped
-        raise _unavailable(exc) from exc
+        raise _unavailable() from exc
     if not capability.read:
         raise _not_found()
     return card, capability
@@ -613,7 +615,7 @@ async def _managed_card(
             try:
                 await authorizer.check(principal, "folder:read", card.folder_id, fresh=True)
             except AuthorizerUnavailable as exc:
-                raise _unavailable(exc) from exc
+                raise _unavailable() from exc
         raise ProblemError(
             403,
             "forbidden",
@@ -702,7 +704,7 @@ async def _require_interactive_secret_right(request: Request, principal: Princip
     try:
         decision = await authorizer.check(principal, "card:manage-secret")
     except AuthorizerUnavailable as exc:
-        raise _unavailable(exc) from exc
+        raise _unavailable() from exc
     if decision.outcome is not Outcome.ALLOW:
         raise ProblemError(
             403, "forbidden", "Forbidden", "You are not permitted to manage webhook secrets."
@@ -825,7 +827,7 @@ async def add_card_member_route(
             raise AuthorizerUnavailable("authorizer cannot check members")
         answer = await authorizer.check_members(principal, card.folder_id, [key])
     except AuthorizerUnavailable as exc:
-        raise _unavailable(exc) from exc
+        raise _unavailable() from exc
     if answer.get(key) is not True:
         raise ProblemError(
             422,
@@ -896,7 +898,7 @@ async def _subscribing_card(
             need="subscribe",
         )
     except AuthorizerUnavailable as exc:
-        raise _unavailable(exc) from exc
+        raise _unavailable() from exc
     if not capability.read:
         raise _not_found()
     if not capability.subscribe:
@@ -963,7 +965,7 @@ async def subscribe_card_route(
             body.version,
         )
     except AuthorizerUnavailable as exc:
-        raise _unavailable(exc) from exc
+        raise _unavailable() from exc
     if created:
         await uow.commit()
         response.headers["Location"] = f"/api/v1/contracts/cards/{card.id}/subscriptions/{pin.id}"
@@ -1022,7 +1024,7 @@ async def move_subscription_route(
             body.version,
         )
     except AuthorizerUnavailable as exc:
-        raise _unavailable(exc) from exc
+        raise _unavailable() from exc
     if changed:
         await uow.commit()
     stored, semver = await pin_with_semver(uow.session, pin.id)
@@ -1231,18 +1233,13 @@ async def list_all_cards_route(
             if isinstance(authorizer, GranteeAuthorizer)
             else frozenset()
         )
-        name_scopes = tuple(
-            [
-                await authorizer.accessible_folders(principal, permission)
-                for permission in (
-                    "contract:read-metadata",
-                    "contract:read",
-                    "contract:read-published",
-                )
-            ]
+        name_scopes = (
+            await authorizer.accessible_folders(principal, "contract:read-metadata"),
+            await authorizer.accessible_folders(principal, "contract:read"),
+            await authorizer.accessible_folders(principal, "contract:read-published"),
         )
     except AuthorizerUnavailable as exc:
-        raise _unavailable(exc) from exc
+        raise _unavailable() from exc
     page = await list_visible_cards(
         session,
         CardIndexScopes(folder_read=folder_scope, grantees=grantees, contract_names=name_scopes),

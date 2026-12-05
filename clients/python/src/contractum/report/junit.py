@@ -7,7 +7,8 @@ the document or add elements to it.
 
 from __future__ import annotations
 
-import xml.etree.ElementTree as ET  # noqa: S405  (generation only, nothing is parsed)
+# Generation only, nothing is parsed.
+import xml.etree.ElementTree as ET  # noqa: S405
 from collections.abc import Sequence
 
 from contractum.models import ColumnMeaning

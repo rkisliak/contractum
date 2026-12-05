@@ -169,7 +169,9 @@ def _section(body: dict[str, Any], name: str) -> dict[str, Any]:
 
 def _verdict(summary: dict[str, Any]) -> str:
     publishable = summary.get("publishable")
-    return "unknown" if not isinstance(publishable, bool) else "yes" if publishable else "no"
+    if not isinstance(publishable, bool):
+        return "unknown"
+    return "yes" if publishable else "no"
 
 
 def _structural_line(structural: dict[str, Any]) -> str:

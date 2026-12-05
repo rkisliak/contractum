@@ -45,7 +45,8 @@ _TRUE = frozenset({"1", "true", "yes", "on"})
 _FALSE = frozenset({"0", "false", "no", "off"})
 
 ENV_URL = "CONTRACTUM_URL"
-ENV_TOKEN = "CONTRACTUM_TOKEN"  # noqa: S105 - the variable name, not a secret
+# The variable name, not a secret.
+ENV_TOKEN = "CONTRACTUM_TOKEN"  # noqa: S105
 ENV_PROFILE = "CONTRACTUM_PROFILE"
 ENV_CA_BUNDLE = "CONTRACTUM_CA_BUNDLE"
 ENV_ALLOW_INSECURE_HTTP = "CONTRACTUM_ALLOW_INSECURE_HTTP"

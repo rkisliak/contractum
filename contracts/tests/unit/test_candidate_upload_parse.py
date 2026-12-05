@@ -173,7 +173,7 @@ def test_a_cell_that_starts_like_a_formula_is_a_row_error_and_never_kept(start: 
         assert PLANTED not in repr(parsed)
 
 
-@pytest.mark.parametrize("char", ["\x07", "\n", "‮", " ", "\x85"])
+@pytest.mark.parametrize("char", ["\x07", "\n", "\u202e", "\u2028", "\x85"])
 def test_a_control_character_inside_a_cell_is_a_row_error(char: str) -> None:
     parsed = parse_json([{"column": f"cust{char}id", "type": "text"}])
     assert problems(parsed) == [(1, "column", CONTROL_CHARACTER)]

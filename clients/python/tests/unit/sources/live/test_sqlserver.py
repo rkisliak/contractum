@@ -568,7 +568,7 @@ _HOSTILE = [
     pytest.param("x" * 200, id="over-long"),
     pytest.param("x\x00y", id="nul"),
     pytest.param("'; EXEC xp_cmdshell 'dir'; --", id="quote-escape"),
-    pytest.param("orders‮", id="bidi-override"),
+    pytest.param("orders\u202e", id="bidi-override"),
 ]
 
 

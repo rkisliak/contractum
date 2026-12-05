@@ -114,7 +114,7 @@ router = PolicyRouter(prefix="/api/v1/contracts")
 AUDIT_NAME_MAX_CHARS = 200
 
 _BINARY = {"schema": {"type": "string", "format": "binary"}}
-_DOCUMENT_MEDIA_TYPES = dict.fromkeys(sorted(ALLOWED_MEDIA_TYPES), _BINARY)
+_DOCUMENT_MEDIA_TYPES = {media: dict(_BINARY) for media in sorted(ALLOWED_MEDIA_TYPES)}
 
 
 class ContractVersionSummaryOut(BaseModel):

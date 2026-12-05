@@ -283,7 +283,7 @@ _SOURCE_FILE = {"schema": {"type": "string", "format": "binary"}}
 _SOURCE_BODY = {
     "requestBody": {
         "required": True,
-        "content": dict.fromkeys(MEDIA_TYPES, _SOURCE_FILE),
+        "content": {media: dict(_SOURCE_FILE) for media in MEDIA_TYPES},
     }
 }
 

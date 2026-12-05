@@ -66,7 +66,7 @@ router = PolicyRouter(prefix="/api/v1/contracts")
 NAME_MAX_CHARS = 200
 
 _BINARY = {"schema": {"type": "string", "format": "binary"}}
-_DOCUMENT_MEDIA_TYPES = dict.fromkeys(sorted(ALLOWED_MEDIA_TYPES), _BINARY)
+_DOCUMENT_MEDIA_TYPES = {media: dict(_BINARY) for media in sorted(ALLOWED_MEDIA_TYPES)}
 _WRITE_BODY = {"requestBody": {"required": True, "content": _DOCUMENT_MEDIA_TYPES}}
 
 # The database column is a 32-bit integer; a larger path value would raise a DataError (a 500).

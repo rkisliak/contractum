@@ -96,14 +96,16 @@ def test_a_nul_character_in_a_text_filter_is_422(name: str) -> None:
 
 @pytest.mark.parametrize("name", ["from_", "to"])
 def test_a_naive_time_bound_is_422(name: str) -> None:
+    arguments = {name: datetime(2026, 11, 9, 12, 0)}
     with pytest.raises(ProblemError) as exc:
-        make_filters(**{name: datetime(2026, 11, 9, 12, 0)})
+        make_filters(**arguments)
     _assert_422(exc, "/query/" + name.rstrip("_"))
 
 
 def test_from_after_to_is_422_and_from_equal_to_is_allowed() -> None:
+    before_start = AT - timedelta(microseconds=1)
     with pytest.raises(ProblemError) as exc:
-        make_filters(from_=AT, to=AT - timedelta(microseconds=1))
+        make_filters(from_=AT, to=before_start)
     _assert_422(exc, "/query/from")
     assert make_filters(from_=AT, to=AT).from_ == AT
 

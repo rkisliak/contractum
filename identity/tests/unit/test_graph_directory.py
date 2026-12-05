@@ -58,7 +58,7 @@ def _token_route(router: respx.MockRouter, tenant: str = ENTRA_TENANT_ID) -> res
 @pytest.fixture
 def make_graph(
     tmp_path: Path,
-) -> Iterator[Callable[..., tuple[GraphDirectoryClient, Clock]]]:
+) -> Callable[..., tuple[GraphDirectoryClient, Clock]]:
     clients: list[httpx.AsyncClient] = []
 
     def _make(
@@ -86,7 +86,7 @@ def make_graph(
             clock,
         )
 
-    yield _make
+    return _make
     # respx has no pending work here; the clients hold no sockets (all calls were mocked).
 
 
@@ -511,8 +511,10 @@ def test_identity_refuses_to_start_with_an_entra_issuer_and_no_graph_directory(
 ) -> None:
     from dc_identity.main import create_identity_app
 
+    app_settings = _app_settings(tmp_path)
+    entra_auth = _entra_auth(fake_issuer)
     with pytest.raises(RuntimeError, match="DC_GRAPH_CLIENT_ID"):
-        create_identity_app(_app_settings(tmp_path), _entra_auth(fake_issuer))
+        create_identity_app(app_settings, entra_auth)
 
 
 def test_identity_starts_with_an_entra_issuer_when_a_graph_client_is_configured(

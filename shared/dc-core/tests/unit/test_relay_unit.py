@@ -53,8 +53,9 @@ def _relay(bind: Any) -> OutboxRelay:
 
 
 async def test_the_lock_needs_a_session_factory_bound_to_an_engine() -> None:
+    relay = _relay(None)
     with pytest.raises(RuntimeError, match="bound to an engine"):
-        await _relay(None)._try_lock()
+        await relay._try_lock()
 
 
 async def test_a_failed_lock_query_closes_its_connection_and_propagates() -> None:
@@ -64,8 +65,9 @@ async def test_a_failed_lock_query_closes_its_connection_and_propagates() -> Non
         async def connect(self) -> _Conn:
             return conn
 
+    relay = _relay(_Engine())
     with pytest.raises(ConnectionResetError):
-        await _relay(_Engine())._try_lock()
+        await relay._try_lock()
     assert conn.closed == 1
 
 

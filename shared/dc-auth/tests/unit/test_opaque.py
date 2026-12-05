@@ -362,8 +362,9 @@ def test_principal_out_round_trips_the_wire_fields() -> None:
         credential_id=PUBLIC_ID,
     )
     assert PrincipalOut.model_validate_json(out.model_dump_json()) == out
+    payload = {**out.model_dump(), "via": "other"}
     with pytest.raises(ValidationError):
-        PrincipalOut.model_validate({**out.model_dump(), "via": "other"})
+        PrincipalOut.model_validate(payload)
 
 
 # --- auth_lifespan default --------------------------------------------------------------------

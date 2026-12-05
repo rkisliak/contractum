@@ -70,8 +70,9 @@ def test_2048_and_3072_keys_are_accepted(
 
 
 def test_a_1024_bit_key_is_refused() -> None:
+    weak_key = _key(1024)
     with pytest.raises(ValueError, match="at least 2048"):
-        SigningKeys(_key(1024))
+        SigningKeys(weak_key)
 
 
 def test_rotation_overlap_lists_two_distinct_kids(

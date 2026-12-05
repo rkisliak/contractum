@@ -80,8 +80,9 @@ def test_a_failed_write_leaves_no_temporary_file(
         raise PermissionError("chown refused")
 
     monkeypatch.setattr(gen.os, "fchown", refuse)
+    owner = _owner()
     with pytest.raises(PermissionError):
-        gen._write_private(tmp_path / "nats.conf", b"x", mode=0o400, **_owner())
+        gen._write_private(tmp_path / "nats.conf", b"x", mode=0o400, **owner)
     assert list(tmp_path.iterdir()) == []
 
 

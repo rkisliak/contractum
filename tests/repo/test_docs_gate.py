@@ -15,7 +15,6 @@ import stat
 import subprocess
 import sys
 import zipfile
-from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 
@@ -480,7 +479,7 @@ def test_downloaded_vale_packages_are_git_ignored() -> None:
 
 
 @pytest.fixture
-def scratch_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+def scratch_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A git repository with the phrase list, a docs page and a UI file; the gate points at it."""
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -504,7 +503,7 @@ def scratch_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pa
     _git("add", ".", cwd=repo)
     _git("commit", "-q", "-m", "chore: start", cwd=repo)
     monkeypatch.setattr(gate, "ROOT", repo)
-    yield repo
+    return repo
 
 
 def test_stale_only_mode(scratch_repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

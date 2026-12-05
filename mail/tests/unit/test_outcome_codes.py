@@ -126,8 +126,9 @@ async def test_a_graph_send_whose_token_endpoint_fails_is_a_closed_code() -> Non
     ids=["graph-no-secret", "graph-no-target", "smtp-no-connection"],
 )
 async def test_a_setup_without_its_parts_is_incomplete(effective: EffectiveMailConfig) -> None:
+    transports = _transports(_SpyGraph())
     with pytest.raises(DeliveryFailed) as caught:
-        await deliver(effective, MESSAGE, _transports(_SpyGraph()))
+        await deliver(effective, MESSAGE, transports)
     assert caught.value.code == "incomplete"
 
 

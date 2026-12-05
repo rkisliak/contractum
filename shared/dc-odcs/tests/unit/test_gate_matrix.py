@@ -388,8 +388,9 @@ class TestNonBlockingStructuralReport:
         assert all(error.pointer.startswith("/customProperties/0") for error in report.errors)
 
     def test_unknown_api_version_for_validation_is_a_programming_error(self) -> None:
+        export = _doc()
         with pytest.raises(ValueError, match="No vendored ODCS schema"):
-            validate_structure(_doc(), "v3.0.2")
+            validate_structure(export, "v3.0.2")
 
 
 @pytest.mark.parametrize(("media_type", "label"), [(JSON, "JSON"), (YAML, "YAML")])

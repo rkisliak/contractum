@@ -99,8 +99,9 @@ def test_a_one_mib_deep_nest_is_refused_in_well_under_a_second(make, fmt) -> Non
 def test_the_detail_never_echoes_the_document(fmt: str) -> None:
     secret = "s3cr3t-value"
     nest = ("[" * (MAX_NESTING_DEPTH + 5)) + f'"{secret}"' + ("]" * (MAX_NESTING_DEPTH + 5))
+    contract = _contract_with_nest(nest, fmt)
     with pytest.raises(ContractRejected) as raised:
-        parse_contract(_contract_with_nest(nest, fmt), fmt, max_bytes=ONE_MIB)
+        parse_contract(contract, fmt, max_bytes=ONE_MIB)
 
     assert secret not in raised.value.detail
     assert raised.value.pointer is None
@@ -120,8 +121,9 @@ def test_a_document_exactly_at_the_cap_still_parses(fmt: str) -> None:
 def test_one_level_past_the_cap_is_refused(fmt: str) -> None:
     nest = _flow(MAX_NESTING_DEPTH - 2)  # one deeper than the exact-cap case
 
+    contract = _contract_with_nest(nest, fmt)
     with pytest.raises(ContractRejected) as raised:
-        parse_contract(_contract_with_nest(nest, fmt), fmt, max_bytes=ONE_MIB)
+        parse_contract(contract, fmt, max_bytes=ONE_MIB)
 
     assert raised.value.slug == "malformed-document"
 
@@ -136,10 +138,12 @@ def test_brackets_inside_json_strings_and_yaml_scalars_do_not_count() -> None:
 
 
 def test_the_loaders_raise_a_value_error_subclass_directly() -> None:
+    deep_text = _flow(MAX_NESTING_DEPTH + 1)
     with pytest.raises(NestingTooDeepError):
-        load_yaml(_flow(MAX_NESTING_DEPTH + 1))
+        load_yaml(deep_text)
+    given_deep_text = _flow(MAX_NESTING_DEPTH + 1)
     with pytest.raises(NestingTooDeepError):
-        load_json(_flow(MAX_NESTING_DEPTH + 1))
+        load_json(given_deep_text)
     assert issubclass(NestingTooDeepError, ValueError)
 
 

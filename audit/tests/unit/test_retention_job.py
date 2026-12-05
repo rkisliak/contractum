@@ -39,8 +39,9 @@ def _job(bind: Any = None, **settings: Any) -> RetentionJob:
 
 
 async def test_a_session_factory_without_an_engine_is_refused() -> None:
+    job = _job()
     with pytest.raises(RuntimeError, match="bound to an engine"):
-        await _job().run_once()
+        await job.run_once()
 
 
 async def test_a_failed_lock_query_closes_the_connection_and_raises() -> None:
@@ -49,8 +50,9 @@ async def test_a_failed_lock_query_closes_the_connection_and_raises() -> None:
     async def _connect() -> _Conn:
         return conn
 
+    job = _job(SimpleNamespace(connect=_connect))
     with pytest.raises(ConnectionResetError):
-        await _job(SimpleNamespace(connect=_connect)).run_once()
+        await job.run_once()
     assert conn.closed is True
 
 

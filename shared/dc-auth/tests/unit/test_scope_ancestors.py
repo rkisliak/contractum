@@ -195,8 +195,9 @@ async def test_an_identity_problem_on_the_ancestors_call_is_unavailable(
     http = make_client()
     with respx.mock() as router:
         router.post(FOLDERS).mock(return_value=answer)
+        remote = _remote(http)
         with pytest.raises(AuthorizerUnavailable):
-            await _remote(http).accessible_folders_with_ancestors(PRINCIPAL, PERMISSION)
+            await remote.accessible_folders_with_ancestors(PRINCIPAL, PERMISSION)
     await http.aclose()
 
 
@@ -204,8 +205,9 @@ async def test_a_timeout_on_the_ancestors_call_is_unavailable() -> None:
     http = make_client()
     with respx.mock() as router:
         router.post(FOLDERS).mock(side_effect=httpx.ReadTimeout("slow"))
+        remote = _remote(http)
         with pytest.raises(AuthorizerUnavailable):
-            await _remote(http).accessible_folders_with_ancestors(PRINCIPAL, PERMISSION)
+            await remote.accessible_folders_with_ancestors(PRINCIPAL, PERMISSION)
     await http.aclose()
 
 
@@ -213,8 +215,9 @@ async def test_identity_401_on_the_ancestors_call_stays_an_answer_about_the_call
     http = make_client()
     with respx.mock() as router:
         router.post(FOLDERS).respond(401)
+        remote = _remote(http)
         with pytest.raises(ProblemError) as raised:
-            await _remote(http).accessible_folders_with_ancestors(PRINCIPAL, PERMISSION)
+            await remote.accessible_folders_with_ancestors(PRINCIPAL, PERMISSION)
     await http.aclose()
     assert raised.value.status == 401
 

@@ -115,8 +115,9 @@ def test_a_secret_of_exactly_256_utf8_bytes_seals_and_257_bytes_and_empty_do_not
 
 
 def test_an_unknown_slot_or_provider_is_refused(private_key: rsa.RSAPrivateKey) -> None:
+    public_key = private_key.public_key()
     with pytest.raises(SecretBoxError, match="Unknown secret slot"):
-        seal(private_key.public_key(), "other_slot", PLAINTEXT, SMTP_DESTINATION)
+        seal(public_key, "other_slot", PLAINTEXT, SMTP_DESTINATION)
     with pytest.raises(SecretBoxError, match="Unknown mail provider"):
         destination_of("pigeon", {})
 

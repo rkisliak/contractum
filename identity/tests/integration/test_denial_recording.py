@@ -291,8 +291,10 @@ async def test_a_deactivated_user_is_recorded_as_gate_refused_with_the_folder_an
             headers={"Authorization": f"Bearer {w.admin}"},
         )
         assert deactivated.status_code == 200, deactivated.text
+        authorizer = w.authorizer()
+        caller = local_principal(w.user.id)
         with pytest.raises(ProblemError) as raised:
-            await w.authorizer().check(local_principal(w.user.id), "folder:read", w.team)
+            await authorizer.check(caller, "folder:read", w.team)
     assert raised.value.status == 401
     assert raised.value.slug == "unauthenticated"
     row = only_denial(sql, w.env.db_url)
@@ -305,8 +307,10 @@ async def test_a_deactivated_user_is_recorded_as_gate_refused_with_the_folder_an
 async def test_a_gate_refused_root_permission_is_recorded_at_root(world: Any, sql: Sql) -> None:
     async with world() as w:
         sql(w.env.db_url, "UPDATE users SET is_active = false WHERE id = %s", w.user.id)
+        authorizer = w.authorizer()
+        caller = local_principal(w.user.id)
         with pytest.raises(ProblemError) as raised:
-            await w.authorizer().check(local_principal(w.user.id), "user:read")
+            await authorizer.check(caller, "user:read")
     assert raised.value.status == 401
     row = only_denial(sql, w.env.db_url)
     assert row["detail"]["outcome"] == "gate_refused"
@@ -320,8 +324,11 @@ async def test_an_unregistered_entra_principal_is_recorded_as_gate_refused(
     oid = str(uuid.uuid4())
     async with world() as w:
         w.env.directory.add_principal("user", oid)
+        authorizer = w.authorizer()
+        caller = entra_principal(oid)
+        random_id = uuid.uuid4()
         with pytest.raises(ProblemError) as raised:
-            await w.authorizer().check(entra_principal(oid), "folder:read", uuid.uuid4())
+            await authorizer.check(caller, "folder:read", random_id)
     assert raised.value.status == 403
     assert raised.value.slug == "principal-not-registered"
     row = only_denial(sql, w.env.db_url)
@@ -336,8 +343,10 @@ async def test_a_gate_503_is_not_a_denial_and_propagates_unchanged(world: Any, s
         w.env.directory.add_principal("user", oid)
         w.env.directory.fail = True
         try:
+            authorizer = w.authorizer()
+            caller = entra_principal(oid)
             with pytest.raises(ProblemError) as raised:
-                await w.authorizer().check(entra_principal(oid), "folder:read", w.team)
+                await authorizer.check(caller, "folder:read", w.team)
         finally:
             w.env.directory.fail = False
     assert raised.value.status == 503

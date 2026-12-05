@@ -255,8 +255,9 @@ async def test_a_known_kid_never_triggers_another_issuers_jwks_fetch_or_outage(
         assert principal.id == "fake:u-1"
         assert down.call_count == 0
         # An unknown kid might belong to the issuer that is down: fail closed with a retryable 503.
+        token = fake_issuer.mint("u-1", headers={"kid": "rotated-key"})
         with pytest.raises(ProblemError) as info:
-            await verifier.verify(fake_issuer.mint("u-1", headers={"kid": "rotated-key"}))
+            await verifier.verify(token)
         assert info.value.status == 503
         assert down.call_count == 1
     await http.aclose()
@@ -283,8 +284,9 @@ async def test_jwks_outage_fails_closed_with_503_not_401(fake_issuer: FakeIssuer
     verifier, http = _verifier(fake_issuer, static=False)
     with respx.mock(assert_all_called=False) as router:
         router.get(fake_issuer.jwks_uri).mock(side_effect=httpx.ConnectError("down"))
+        token = fake_issuer.mint("a")
         with pytest.raises(ProblemError) as info:
-            await verifier.verify(fake_issuer.mint("a"))
+            await verifier.verify(token)
     assert info.value.status == 503
     assert info.value.slug == "service-unavailable"
     await http.aclose()
@@ -317,8 +319,9 @@ async def test_a_non_object_jwks_document_is_an_outage_not_a_500(fake_issuer: Fa
     verifier, http = _verifier(fake_issuer, static=False)
     with respx.mock(assert_all_called=False) as router:
         router.get(fake_issuer.jwks_uri).respond(json=[{"kid": "x"}])
+        token = fake_issuer.mint("a")
         with pytest.raises(ProblemError) as info:
-            await verifier.verify(fake_issuer.mint("a"))
+            await verifier.verify(token)
     assert info.value.status == 503
     await http.aclose()
 

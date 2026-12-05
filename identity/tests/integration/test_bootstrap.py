@@ -184,7 +184,8 @@ async def test_restart_with_the_same_secret_file_changes_nothing(
         assert (await _login(client, "admin", env.secret)).status_code == 401
         assert (await _login(client, "admin", NEW_PASSWORD)).status_code == 200
 
-    assert (_outbox(env.db_url), _sql(env.db_url, "SELECT * FROM users")) == before
+    after = (_outbox(env.db_url), _sql(env.db_url, "SELECT * FROM users"))
+    assert after == before
     for table in ("folder", "role_assignments", "bootstrap_state"):
         assert len(_sql(env.db_url, f"SELECT 1 FROM {table}")) == 1  # noqa: S608
 

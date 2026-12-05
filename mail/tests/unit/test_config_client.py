@@ -97,8 +97,9 @@ async def test_a_fresh_client_whose_first_call_fails_has_nothing_to_use() -> Non
     for mode in ("down", "timeout", 500, 503):
         identity = _Identity()
         identity.mode = mode
+        client = _client(identity, _Clock())
         with pytest.raises(ConfigUnavailable):
-            await _client(identity, _Clock()).get("tok")
+            await client.get("tok")
 
 
 async def test_a_smaller_bound_from_the_settings_applies() -> None:
@@ -149,8 +150,9 @@ async def test_a_refusal_drops_the_held_answer_so_a_later_outage_cannot_bring_it
 
 async def test_a_304_without_a_held_answer_is_refused() -> None:
     http = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(304)))
+    client = MailConfigClient("http://identity.test", http)
     with pytest.raises(ConfigRefused):
-        await MailConfigClient("http://identity.test", http).get("tok")
+        await client.get("tok")
 
 
 async def test_an_unusable_body_is_refused_and_drops_the_held_answer() -> None:

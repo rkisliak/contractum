@@ -14,8 +14,9 @@ BASE = "apiVersion: v3.2.0\nkind: DataContract\nid: urn:x\n"
 
 
 def _reject(body: str, media_type: str = "application/yaml") -> ContractRejected:
+    raw = body.encode()
     with pytest.raises(ContractRejected) as excinfo:
-        parse_contract(body.encode(), media_type)
+        parse_contract(raw, media_type)
     return excinfo.value
 
 

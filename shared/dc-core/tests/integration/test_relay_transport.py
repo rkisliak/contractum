@@ -159,8 +159,9 @@ async def test_a_failed_publish_commits_earlier_rows_counts_the_attempt_and_rais
 ) -> None:
     event_ids = await write_widgets(factory, 3)
     with structlog.testing.capture_logs() as captured:
+        given_relay = relay(factory, Recording(fail_at=2))
         with pytest.raises(ConnectionError):
-            await relay(factory, Recording(fail_at=2)).drain_once()
+            await given_relay.drain_once()
     rows = await outbox_rows(factory)
     assert [row.published_at is not None for row in rows] == [True, False, False]
     assert [row.attempts for row in rows] == [0, 1, 0]

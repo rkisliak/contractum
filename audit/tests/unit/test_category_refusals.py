@@ -32,13 +32,15 @@ def test_an_explicit_null_detail_is_accepted_as_no_detail() -> None:
 
 
 def test_a_subject_outside_the_audit_and_access_families_is_refused() -> None:
+    envelope = _envelope()
     with pytest.raises(SubjectMismatchError, match="does not match the subject"):
-        category_for("events.contracts.contract.read", _envelope())
+        category_for("events.contracts.contract.read", envelope)
 
 
 def test_an_access_subject_refuses_an_envelope_claiming_another_category() -> None:
+    envelope = _envelope(category="change")
     with pytest.raises(SubjectMismatchError, match="carries only access events"):
-        category_for("access.contracts.contract.read", _envelope(category="change"))
+        category_for("access.contracts.contract.read", envelope)
 
 
 def test_an_access_subject_with_a_matching_envelope_is_an_access_event() -> None:

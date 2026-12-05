@@ -88,7 +88,8 @@ def test_the_existing_requests_render_unchanged() -> None:
     for _, name, container in _containers(_render(), {"Deployment", "StatefulSet"}):
         if name in REQUESTS:
             requests = container["resources"]["requests"]
-            assert (requests["cpu"], requests["memory"]) == REQUESTS[name], name
+            actual = (requests["cpu"], requests["memory"])
+            assert actual == REQUESTS[name], name
             seen.add(name)
     assert seen == set(REQUESTS)
 

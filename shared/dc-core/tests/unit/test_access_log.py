@@ -243,8 +243,9 @@ async def test_flush_publishes_everything_queued_when_the_publisher_works() -> N
     [{"capacity": 0}, {"batch": 0}, {"flush_s": 0.0}, {"publish_timeout_s": -1.0}],
 )
 def test_a_degenerate_configuration_is_refused(kwargs: dict[str, Any]) -> None:
+    recorder = Recording()
     with pytest.raises(ValueError, match="capacity and batch"):
-        AccessLog(Recording(), **kwargs)
+        AccessLog(recorder, **kwargs)
 
 
 class _BrokenWake:

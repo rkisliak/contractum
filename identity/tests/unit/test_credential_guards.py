@@ -61,8 +61,10 @@ def test_an_expiry_outside_the_window_is_422(expires_at: datetime) -> None:
 
 def test_the_stored_ceiling_overrides_the_environment_value() -> None:
     check_expiry(_future(300), IdentitySettings())
+    expiry = _future(300)
+    identity_settings = IdentitySettings()
     with pytest.raises(ProblemError):
-        check_expiry(_future(300), IdentitySettings(), max_days=30)
+        check_expiry(expiry, identity_settings, max_days=30)
 
 
 @pytest.mark.parametrize(
@@ -78,13 +80,16 @@ async def test_only_a_local_or_entra_human_may_create_a_pat(
     make_principal: Callable[..., Principal], principal_id: str, ptype: str
 ) -> None:
     actor = make_principal(principal_id, type=ptype)
+    uow = _UnitOfWork()
+    expiry = _future()
+    identity_settings = IdentitySettings()
     with pytest.raises(ProblemError) as caught:
         await create_pat(
-            _UnitOfWork(),  # type: ignore[arg-type]
+            uow,  # type: ignore[arg-type]
             actor,
             name="pat",
-            expires_at=_future(),
-            settings=IdentitySettings(),
+            expires_at=expiry,
+            settings=identity_settings,
         )
     assert (caught.value.status, caught.value.slug) == (403, "forbidden")
 
@@ -105,8 +110,10 @@ async def test_a_principal_that_owns_no_pats_sees_none_and_revokes_none(
     session: Any = _Untouchable()
     assert await count_live_pats(session, actor) == 0
     assert await list_own_pats(session, actor, cursor=None, limit=10) == ([], None)
+    uow = _UnitOfWork()
+    random_id = uuid.uuid4()
     with pytest.raises(ProblemError) as caught:
-        await revoke_own_pat(_UnitOfWork(), actor, uuid.uuid4())  # type: ignore[arg-type]
+        await revoke_own_pat(uow, actor, random_id)  # type: ignore[arg-type]
     assert (caught.value.status, caught.value.slug) == (404, "not-found")
 
 

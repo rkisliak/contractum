@@ -450,8 +450,9 @@ async def test_a_request_cancelled_while_waiting_for_a_slot_leaves_no_stuck_slot
         stack.app.state.settings.queue_wait_s = 10.0
 
         async with sandbox.slot():
+            pending_upload = upload(stack, chain.team, ted, document)
             with pytest.raises(TimeoutError):
-                await asyncio.wait_for(upload(stack, chain.team, ted, document), 0.05)
+                await asyncio.wait_for(pending_upload, 0.05)
 
         after = await upload(stack, chain.team, ted, document)
         assert after.status_code == 200, after.text

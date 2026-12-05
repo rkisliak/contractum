@@ -78,8 +78,9 @@ async def test_relay_publisher_seam_rejects_an_unpublishable_subject_without_pub
 ) -> None:
     await audit_env.write_event("bad action")  # the producer wrote an action NATS cannot carry
     publisher = RecordingPublisher()
+    relay = audit_env.relay(publisher)
     with pytest.raises(ValueError, match="action"):
-        await audit_env.relay(publisher).drain_once()
+        await relay.drain_once()
     assert publisher.sent == []
     (row,) = await _outbox(audit_env)
     assert row["published_at"] is None

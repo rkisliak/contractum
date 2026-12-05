@@ -123,10 +123,12 @@ def test_registry_exposes_sorted_entra_tenants(fake_issuer: FakeIssuer) -> None:
 
 
 def test_registry_still_refuses_duplicate_issuers_and_namespaces() -> None:
+    same_issuer = [_cfg(), _cfg(namespace="other")]
     with pytest.raises(ValueError, match="duplicate issuer or namespace"):
-        IssuerRegistry([_cfg(), _cfg(namespace="other")])
+        IssuerRegistry(same_issuer)
+    same_namespace = [_cfg(), _cfg(issuer="https://idp2.test")]
     with pytest.raises(ValueError, match="duplicate issuer or namespace"):
-        IssuerRegistry([_cfg(), _cfg(issuer="https://idp2.test")])
+        IssuerRegistry(same_namespace)
 
 
 def test_auth_settings_parse_an_entra_entry_from_the_environment(

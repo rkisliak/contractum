@@ -28,14 +28,16 @@ async def test_the_recorder_refuses_an_outcome_that_is_not_a_denial(
     make_principal: Callable[..., Principal], outcome: str
 ) -> None:
     recorder = DenialRecorder(_no_session)  # type: ignore[arg-type]
+    caller = make_principal(f"local:{uuid.uuid4()}")
+    check_context = CheckContext(service="identity", route="/x")
     with pytest.raises(ValueError, match="not a denial outcome"):
         await recorder.record(
-            make_principal(f"local:{uuid.uuid4()}"),
+            caller,
             "folder:read",
             outcome,  # type: ignore[arg-type]
             folder_id=None,
             scope_path=None,
-            context=CheckContext(service="identity", route="/x"),
+            context=check_context,
         )
 
 

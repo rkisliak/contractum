@@ -611,7 +611,6 @@ async def test_the_database_refuses_to_pause_a_folder_owned_set(make_stack: Any)
         created = await stack.create_rule_set(chain.org, "Folder scoped", token=root_pam)
         assert created.status_code == 201, created.text
 
+        rule_set_id = created.json()["id"]
         with pytest.raises(psycopg.errors.CheckViolation):
-            stack.validation_sql(
-                "UPDATE rule_set SET paused_at = now() WHERE id = %s", created.json()["id"]
-            )
+            stack.validation_sql("UPDATE rule_set SET paused_at = now() WHERE id = %s", rule_set_id)

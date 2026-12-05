@@ -81,6 +81,7 @@ async def test_a_disconnected_caller_stops_the_page_with_503() -> None:
     async def gone() -> bool:
         return True
 
+    clock = PageClock(60.0, gone)
     with pytest.raises(ProblemError) as stopped:
-        await PageClock(60.0, gone).check()
+        await clock.check()
     assert stopped.value.status == 503

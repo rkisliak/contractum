@@ -790,3 +790,33 @@ describe("api.ts body guards", () => {
     expect(await screen.findByText("Something went wrong")).toBeVisible();
   });
 });
+
+describe("a card with more subscriptions than the preview", () => {
+  it("says how many more there are", async () => {
+    renderApp("/cards", {
+      folders,
+      permissions: creator,
+      handlers: [
+        http.get("*/api/v1/contracts/cards", () =>
+          HttpResponse.json(
+            page([
+              item({
+                active_subscription_count: 3,
+                subscriptions: [
+                  {
+                    contract_id: "c-1",
+                    contract_name: "Orders",
+                    version_id: "v-1",
+                    semver: "1.0.0",
+                  },
+                ],
+              }),
+            ]),
+          ),
+        ),
+      ],
+    });
+    expect(await screen.findByText("+2 more")).toBeVisible();
+    expect(screen.getByText("Orders 1.0.0")).toBeVisible();
+  });
+});

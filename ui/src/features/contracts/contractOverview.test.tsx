@@ -458,3 +458,15 @@ describe("contract document tab", () => {
     expect(accepts).toContain("application/yaml");
   });
 });
+
+describe("contract actions for a caller who may only delete", () => {
+  it("offers the delete button and no draft or version links", async () => {
+    contractPage("/contracts/c-1", { permissions: ["contract:delete"] });
+    expect(
+      await screen.findByRole("button", { name: "Delete contract" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Open drafts" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "View versions" })).toBeNull();
+    expect(screen.queryByText(/Versions tab/)).toBeNull();
+  });
+});

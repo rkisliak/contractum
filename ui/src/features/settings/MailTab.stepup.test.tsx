@@ -1,6 +1,7 @@
 // The Mail tab for an Entra admin: locked until a fresh Microsoft sign-in, the redirect that
 // starts it, the unlocked form that sends the one-time grant instead of a password, and every way
 // the grant can fail. The grant lives in memory only. The API and MSAL are stubbed.
+import { mailCopy } from "./mailCopy";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -610,5 +611,34 @@ describe("the Mail tab for a local admin", () => {
     ).toBeNull();
     expect(screen.queryByText("You confirmed it's you.")).toBeNull();
     expect(screen.getByLabelText("Your password")).toBeVisible();
+  });
+});
+
+describe("the expiry notice for a locked Entra admin", () => {
+  it("offers no replace link, as the secret field is not shown", async () => {
+    open(
+      GRAPH_VALUES,
+      mailState({
+        active_method: "graph",
+        active_server: {
+          kind: "graph",
+          host: null,
+          port: null,
+          tls: null,
+          mailbox: "noreply@example.test",
+        },
+        secret_expiry: {
+          days_left: 7,
+          expires_on: "2027-01-10",
+          level: "danger",
+        },
+      }),
+    );
+    expect(
+      await screen.findByText("Entra client secret expires in 7 days"),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: mailCopy.expiry.replaceLink }),
+    ).toBeNull();
   });
 });

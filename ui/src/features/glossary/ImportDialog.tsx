@@ -362,7 +362,7 @@ function importFooter({
 /** The folder when the caller may import into exactly one, else "". */
 function onlyFolder(curatable: ReadonlySet<string> | undefined): string {
   const options = curatable === undefined ? [] : [...curatable];
-  return options.length === 1 ? (options[0] ?? "") : "";
+  return options.length === 1 ? String(options[0]) : "";
 }
 
 export function ImportDialog({

@@ -229,3 +229,25 @@ describe("card subscriptions tab", () => {
     expect(await screen.findByText("Something went wrong")).toBeVisible();
   });
 });
+
+describe("a second page of subscriptions", () => {
+  it("is asked for with the cursor of the first", async () => {
+    const user = userEvent.setup();
+    const cursors: (string | null)[] = [];
+    mount([
+      http.get(`${C}/cards/card-1/subscriptions`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        cursors.push(cursor);
+        return HttpResponse.json(
+          cursor === null
+            ? { items: [ordersPin], next_cursor: "page-2" }
+            : { items: [paymentsPin], next_cursor: null },
+        );
+      }),
+      ...contractHandlers,
+    ]);
+    await user.click(await screen.findByRole("button", { name: /Load more/ }));
+    expect(await screen.findByRole("link", { name: "Payments" })).toBeVisible();
+    expect(cursors).toEqual([null, "page-2"]);
+  });
+});

@@ -1,11 +1,13 @@
 // The card dialogs through the real router: SubscribeDialog (search, version picker, every
 // validation and API failure path), MoveDialog and CardFormDialog in edit and create mode.
+import { CardFormDialog } from "./CardFormDialog";
+import { renderWithApi } from "@/test/governance-hooks";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CardSubscription, Me, SubscriberCard } from "@/api/types";
 import { tokenStore } from "@/auth/tokenStore";
-import { http, HttpResponse } from "@/test/msw";
+import { server, http, HttpResponse } from "@/test/msw";
 import {
   makeFolder,
   makeMe,
@@ -1077,5 +1079,28 @@ describe("the name rule on the card form", () => {
       within(dialog).getByRole("button", { name: "Create card" }),
     );
     expect(posted).toBe(false);
+  });
+});
+
+describe("create card dialog without a folder name", () => {
+  it("says the card is created in this folder", async () => {
+    server.use(
+      http.get("*/api/v1/identity/me/capabilities", () =>
+        HttpResponse.json({ folder_id: null, roles: [], permissions: [] }),
+      ),
+      http.post("*/api/v1/identity/principals/names", () =>
+        HttpResponse.json({ items: [] }),
+      ),
+      http.get("*/api/v1/identity/me", () => HttpResponse.json(makeMe())),
+      http.get("*/api/v1/identity/folders", () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
+      ),
+    );
+    renderWithApi(
+      <CardFormDialog open onOpenChange={() => {}} folderId="ledger-id" />,
+    );
+    expect(
+      await screen.findByText(/The card is created in this folder\./),
+    ).toBeVisible();
   });
 });

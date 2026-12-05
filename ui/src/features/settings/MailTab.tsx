@@ -19,6 +19,7 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
+  type RefObject,
   type SubmitEvent,
 } from "react";
 import { mapFieldErrors } from "@/api/fieldErrors";
@@ -104,12 +105,11 @@ const SOURCE_BADGE: Record<
   },
 };
 
-const tlsWord = (tls: string | null): string =>
-  tls === "implicit"
-    ? mailCopy.encryption.implicit
-    : tls === "starttls"
-      ? mailCopy.encryption.starttls
-      : (tls ?? "");
+function tlsWord(tls: string | null): string {
+  if (tls === "implicit") return mailCopy.encryption.implicit;
+  if (tls === "starttls") return mailCopy.encryption.starttls;
+  return tls ?? "";
+}
 
 /** Focuses the first input or button in a box; the browser scrolls it into view. */
 function focusFirstControl(box: HTMLElement | null) {
@@ -272,6 +272,413 @@ function HelmCard({ mail }: Readonly<{ mail: MailState }>) {
   );
 }
 
+type EditDraft = <K extends keyof MailDraft>(
+  key: K,
+  value: MailDraft[K],
+) => void;
+
+type MethodCardProps = {
+  /** Bumped to remount the fields, so the secret control starts in its stored state. */
+  epoch: number;
+  draft: MailDraft;
+  errors: Record<string, string>;
+  secretState: MailState["secrets"]["smtp_password"];
+  destinationChanged: boolean;
+  secret: string;
+  onSecret: (value: string) => void;
+  onEdit: EditDraft;
+};
+
+function SmtpCard({
+  epoch,
+  draft,
+  errors,
+  secretState,
+  destinationChanged,
+  secret,
+  onSecret,
+  onEdit,
+  onDraft,
+}: Readonly<
+  MethodCardProps & {
+    onDraft: (update: (current: MailDraft) => MailDraft) => void;
+  }
+>) {
+  const preset = presetOf(draft);
+  const presetHint = MAIL_PRESETS.find((item) => item.id === preset)?.hint;
+  return (
+    <Card title={mailCopy.smtpCardTitle}>
+      <div className={styles.measure} key={epoch}>
+        <SelectField
+          id="mail-preset"
+          label={mailCopy.preset}
+          helper={presetHint ?? undefined}
+          value={preset}
+          options={MAIL_PRESETS.map((item) => ({
+            value: item.id,
+            label: item.label,
+          }))}
+          onChange={(event) => {
+            onDraft((current) =>
+              applyPreset(current, event.target.value as MailPresetId),
+            );
+          }}
+        />
+        <div className={styles.pair}>
+          <TextField
+            id="mail-host"
+            label={mailCopy.host}
+            autoComplete="off"
+            value={draft.host}
+            title={draft.host}
+            error={errors.host}
+            onChange={(event) => {
+              onEdit("host", event.target.value);
+            }}
+          />
+          <TextField
+            id="mail-port"
+            label={mailCopy.port}
+            helper={mailCopy.portHelper}
+            autoComplete="off"
+            inputMode="numeric"
+            value={draft.port}
+            error={errors.port}
+            onChange={(event) => {
+              onEdit("port", event.target.value);
+            }}
+          />
+        </div>
+        <SelectField
+          id="mail-tls"
+          label={mailCopy.encryptionLabel}
+          value={draft.tls}
+          options={[
+            { value: "starttls", label: mailCopy.encryption.starttls },
+            {
+              value: "implicit",
+              label: mailCopy.encryption.implicitOption,
+            },
+          ]}
+          onChange={(event) => {
+            onEdit(
+              "tls",
+              event.target.value === "implicit" ? "implicit" : "starttls",
+            );
+          }}
+        />
+        <TextField
+          id="mail-username"
+          label={mailCopy.username}
+          autoComplete="off"
+          value={draft.username}
+          title={draft.username}
+          error={errors.username}
+          onChange={(event) => {
+            onEdit("username", event.target.value);
+          }}
+        />
+        <SecretField
+          label={mailCopy.secret.smtp_password.label}
+          slot="smtp_password"
+          serverState={secretState}
+          destinationChanged={destinationChanged}
+          value={secret}
+          error={errors.smtp_password}
+          onChange={onSecret}
+        />
+      </div>
+    </Card>
+  );
+}
+
+function GraphCard({
+  epoch,
+  draft,
+  errors,
+  secretState,
+  destinationChanged,
+  secret,
+  secretBox,
+  onSecret,
+  onEdit,
+}: Readonly<
+  MethodCardProps & { secretBox: RefObject<HTMLDivElement | null> }
+>) {
+  return (
+    <Card title={mailCopy.graphCardTitle}>
+      <div className={styles.measure} key={epoch}>
+        <Alert
+          intent="warning"
+          title={mailCopy.graphRbac.title}
+          action={
+            <TextLink href={MAIL_RUNBOOK_URL} external>
+              {mailCopy.graphRbac.link}
+            </TextLink>
+          }
+        >
+          {mailCopy.graphRbac.text}
+        </Alert>
+        <TextField
+          id="mail-tenant"
+          label={mailCopy.tenantId}
+          helper={mailCopy.tenantIdHelper}
+          autoComplete="off"
+          value={draft.tenantId}
+          title={draft.tenantId}
+          error={errors.tenantId}
+          onChange={(event) => {
+            onEdit("tenantId", event.target.value);
+          }}
+        />
+        <TextField
+          id="mail-client"
+          label={mailCopy.clientId}
+          helper={mailCopy.clientIdHelper}
+          autoComplete="off"
+          value={draft.clientId}
+          title={draft.clientId}
+          error={errors.clientId}
+          onChange={(event) => {
+            onEdit("clientId", event.target.value);
+          }}
+        />
+        <div id="mail-graph-secret" ref={secretBox}>
+          <SecretField
+            label={mailCopy.secret.graph_client_secret.label}
+            slot="graph_client_secret"
+            serverState={secretState}
+            destinationChanged={destinationChanged}
+            value={secret}
+            error={errors.graph_client_secret}
+            onChange={onSecret}
+          />
+        </div>
+        <TextField
+          id="mail-expiry"
+          type="date"
+          label={mailCopy.expiryField}
+          helper={
+            draft.expiry === ""
+              ? `${mailCopy.expiryHelper} ${mailCopy.expiryHelperEmpty}`
+              : mailCopy.expiryHelper
+          }
+          autoComplete="off"
+          optional
+          value={draft.expiry}
+          error={errors.expiry}
+          onChange={(event) => {
+            onEdit("expiry", event.target.value);
+          }}
+        />
+        <TextField
+          id="mail-mailbox"
+          type="email"
+          label={mailCopy.mailbox}
+          helper={mailCopy.mailboxHelper}
+          autoComplete="off"
+          value={draft.mailbox}
+          title={draft.mailbox}
+          error={errors.mailbox}
+          onChange={(event) => {
+            onEdit("mailbox", event.target.value);
+          }}
+        />
+      </div>
+    </Card>
+  );
+}
+
+function MailNotices({
+  mail,
+  entra,
+  unlocked,
+  onReplaceSecret,
+}: Readonly<{
+  mail: MailState;
+  entra: boolean;
+  unlocked: boolean;
+  onReplaceSecret: () => void;
+}>) {
+  const unreadable =
+    mail.secrets.smtp_password === "unreadable" ||
+    mail.secrets.graph_client_secret === "unreadable";
+  return (
+    <>
+      {mailExpiryApplies(mail) ? (
+        <MailExpiryNotice
+          expiry={mail.secret_expiry}
+          action={
+            entra ? undefined : (
+              <TextLink
+                href="#mail-graph-secret"
+                onClick={(event) => {
+                  event.preventDefault();
+                  onReplaceSecret();
+                }}
+              >
+                {mailCopy.expiry.replaceLink}
+              </TextLink>
+            )
+          }
+        />
+      ) : null}
+      {unreadable && mail.source === "admin" ? (
+        <Alert intent="warning" title={mailCopy.secretUnreadable.title}>
+          {mailCopy.secretUnreadable.text}
+        </Alert>
+      ) : null}
+      {mail.mailpit_evaluation ? (
+        <Alert
+          intent="warning"
+          title={mailCopy.mailpit.title}
+          action={
+            <TextLink href={MAILPIT_SWITCH_URL} external>
+              {mailCopy.mailpit.link}
+            </TextLink>
+          }
+        >
+          {mailCopy.mailpit.text}
+        </Alert>
+      ) : null}
+      {mail.managed_by_helm ? (
+        <Alert intent="info" title={mailCopy.helmManaged.title}>
+          {mailCopy.helmManaged.text}
+        </Alert>
+      ) : null}
+      {entra && unlocked && !mail.managed_by_helm ? (
+        <Alert intent="info" title={mailCopy.entraUnlocked.title}>
+          {mailCopy.entraUnlocked.text}
+        </Alert>
+      ) : null}
+    </>
+  );
+}
+
+function SaveResult({
+  notice,
+  problem,
+  onReload,
+}: Readonly<{
+  notice: Notice;
+  problem: Problem | null;
+  onReload: () => void;
+}>) {
+  return (
+    <>
+      {notice === "saved" ? (
+        <Alert intent="success" title={mailCopy.saved.title}>
+          {mailCopy.saved.text}
+        </Alert>
+      ) : null}
+      {notice === "reset" ? (
+        <Alert intent="success">{mailCopy.resetDone}</Alert>
+      ) : null}
+      {notice === "helm" ? (
+        <Alert
+          intent="warning"
+          title={mailCopy.helmNow.title}
+          action={
+            <Button variant="outline-neutral" size="small" onClick={onReload}>
+              {mailCopy.reload}
+            </Button>
+          }
+        >
+          {mailCopy.helmNow.text}
+        </Alert>
+      ) : null}
+      {notice === "secret-store" ? (
+        <Alert intent="warning" title={mailCopy.secretStoreUnavailable.title}>
+          {mailCopy.secretStoreUnavailable.text}
+        </Alert>
+      ) : null}
+      {problem ? <SaveProblem problem={problem} onReload={onReload} /> : null}
+    </>
+  );
+}
+
+/** The refusals after which an Entra admin has to sign in with Microsoft again. */
+function relockReason(status: number, slug: string | null): StepUpNote | null {
+  if (status !== 403) return null;
+  if (slug === "step-up-unavailable") return "unavailable";
+  if (slug === "step-up-invalid" || slug === "step-up-required")
+    return "invalid";
+  return null;
+}
+
+/** The refusals that say the setup cannot be changed here at all. */
+function blockedNotice(status: number, slug: string | null): Notice {
+  if (status === 409 && slug === "settings-managed-by-helm") return "helm";
+  if (status === 503 && slug === "secret-store-unavailable")
+    return "secret-store";
+  return null;
+}
+
+/** What the form refuses before anything is sent. */
+function formErrors({
+  draft,
+  typed,
+  secretNeeded,
+  passwordMissing,
+}: {
+  draft: MailDraft;
+  typed: string;
+  secretNeeded: boolean;
+  passwordMissing: boolean;
+}): Record<string, string> {
+  const found: Record<string, string> = {
+    ...missingFields(draft, mailCopy.fieldRequired, mailCopy.portError),
+  };
+  const slot = SLOT_OF[draft.method];
+  if (tooLong(typed)) found[slot] = mailCopy.secret.tooLong;
+  else if (secretNeeded && typed === "") found[slot] = mailCopy.secret.empty;
+  if (passwordMissing) found.password = mailCopy.passwordRequired;
+  return found;
+}
+
+/** An Entra admin's locked tab: why it is locked, and the button that starts the sign-in. */
+function LockedSetupCard({
+  note,
+  startProblem,
+  opening,
+  onEdit,
+}: Readonly<{
+  note: StepUpNote | null;
+  startProblem: Problem | null;
+  opening: boolean;
+  onEdit: () => void;
+}>) {
+  return (
+    <Card title={mailCopy.changeSetupCardTitle}>
+      <div className={styles.stack}>
+        {note === null ? null : (
+          <Alert intent="warning" title={noteCopy[note].title}>
+            {noteCopy[note].text}
+          </Alert>
+        )}
+        {startProblem ? (
+          <ProblemAlert problem={startProblem} context="action" />
+        ) : null}
+        <p>{mailCopy.entraLocked}</p>
+        {note === "unavailable" ? null : (
+          <div className={styles.actions}>
+            <Button
+              variant="primary"
+              size="small"
+              icon={Pencil}
+              busy={opening}
+              busyLabel={mailCopy.openingMicrosoft}
+              onClick={onEdit}
+            >
+              {mailCopy.editSetup}
+            </Button>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 function MailBody({
   section,
   mail,
@@ -391,20 +798,23 @@ function MailBody({
     setDraft((current) => ({ ...current, [key]: value }));
   }
 
+  // "Replace client secret" focuses the field at once on Graph, else after the switch to it.
+  function replaceSecret() {
+    if (draft.method === "graph") {
+      focusFirstControl(graphSecretBox.current);
+      return;
+    }
+    focusRequested.current = true;
+    chooseMethod("graph");
+  }
+
   function failed(error: unknown) {
     const found = problemOf(error);
     const status = found.kind === "problem" ? found.status : 0;
     const slug = found.kind === "problem" ? found.slug : null;
-    if (entra && status === 403 && slug === "step-up-unavailable") {
-      relock("unavailable");
-      return;
-    }
-    if (
-      entra &&
-      status === 403 &&
-      (slug === "step-up-invalid" || slug === "step-up-required")
-    ) {
-      relock("invalid");
+    const lock = entra ? relockReason(status, slug) : null;
+    if (lock !== null) {
+      relock(lock);
       return;
     }
     if (status === 403 && slug === "step-up-invalid") {
@@ -416,12 +826,9 @@ function MailBody({
       setErrors({ password: mailCopy.passwordRequired });
       return;
     }
-    if (status === 409 && slug === "settings-managed-by-helm") {
-      setNotice("helm");
-      return;
-    }
-    if (status === 503 && slug === "secret-store-unavailable") {
-      setNotice("secret-store");
+    const blocked = blockedNotice(status, slug);
+    if (blocked !== null) {
+      setNotice(blocked);
       return;
     }
     const mapped = mapFieldErrors(found, FIELD_POINTERS);
@@ -439,14 +846,12 @@ function MailBody({
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const found: Record<string, string> = {
-      ...missingFields(draft, mailCopy.fieldRequired, mailCopy.portError),
-    };
-    if (tooLong(typed)) found[slot] = mailCopy.secret.tooLong;
-    else if (secretNeeded && typed === "") found[slot] = mailCopy.secret.empty;
-    if (!entra && passwordNeeded && password === "") {
-      found.password = mailCopy.passwordRequired;
-    }
+    const found = formErrors({
+      draft,
+      typed,
+      secretNeeded,
+      passwordMissing: !entra && passwordNeeded && password === "",
+    });
     setNotice(null);
     setProblem(null);
     setErrors(found);
@@ -486,8 +891,6 @@ function MailBody({
     clearTyped();
   }
 
-  const preset = presetOf(draft);
-  const presetHint = MAIL_PRESETS.find((item) => item.id === preset)?.hint;
   // Saving one method removes the other's stored secret: say so only when a stored one is at stake.
   const otherSlot = SLOT_OF[draft.method === "smtp" ? "graph" : "smtp"];
   const losesSecret =
@@ -495,66 +898,15 @@ function MailBody({
     provider !== draft.method &&
     mail.secrets[otherSlot] !== "not-set";
 
-  const expiryShown = mailExpiryApplies(mail);
-  const unreadable =
-    mail.secrets.smtp_password === "unreadable" ||
-    mail.secrets.graph_client_secret === "unreadable";
   const helmView = mail.managed_by_helm;
 
   const notices = (
-    <>
-      {expiryShown ? (
-        <MailExpiryNotice
-          expiry={mail.secret_expiry}
-          action={
-            entra ? undefined : (
-              <TextLink
-                href="#mail-graph-secret"
-                onClick={(event) => {
-                  event.preventDefault();
-                  if (draft.method === "graph") {
-                    focusFirstControl(graphSecretBox.current);
-                  } else {
-                    focusRequested.current = true;
-                    chooseMethod("graph");
-                  }
-                }}
-              >
-                {mailCopy.expiry.replaceLink}
-              </TextLink>
-            )
-          }
-        />
-      ) : null}
-      {unreadable && mail.source === "admin" ? (
-        <Alert intent="warning" title={mailCopy.secretUnreadable.title}>
-          {mailCopy.secretUnreadable.text}
-        </Alert>
-      ) : null}
-      {mail.mailpit_evaluation ? (
-        <Alert
-          intent="warning"
-          title={mailCopy.mailpit.title}
-          action={
-            <TextLink href={MAILPIT_SWITCH_URL} external>
-              {mailCopy.mailpit.link}
-            </TextLink>
-          }
-        >
-          {mailCopy.mailpit.text}
-        </Alert>
-      ) : null}
-      {helmView ? (
-        <Alert intent="info" title={mailCopy.helmManaged.title}>
-          {mailCopy.helmManaged.text}
-        </Alert>
-      ) : null}
-      {entra && unlocked && !helmView ? (
-        <Alert intent="info" title={mailCopy.entraUnlocked.title}>
-          {mailCopy.entraUnlocked.text}
-        </Alert>
-      ) : null}
-    </>
+    <MailNotices
+      mail={mail}
+      entra={entra}
+      unlocked={unlocked}
+      onReplaceSecret={replaceSecret}
+    />
   );
 
   const testDialog = (
@@ -569,45 +921,9 @@ function MailBody({
     setTestOpen(true);
   };
 
-  // Why the tab is locked again, in one place with the button that fixes it.
-  const stepUpNote =
-    note === null ? null : (
-      <Alert intent="warning" title={noteCopy[note].title}>
-        {noteCopy[note].text}
-      </Alert>
-    );
-
   // What the last save or reset answered, next to the buttons that caused it.
   const result = (
-    <>
-      {notice === "saved" ? (
-        <Alert intent="success" title={mailCopy.saved.title}>
-          {mailCopy.saved.text}
-        </Alert>
-      ) : null}
-      {notice === "reset" ? (
-        <Alert intent="success">{mailCopy.resetDone}</Alert>
-      ) : null}
-      {notice === "helm" ? (
-        <Alert
-          intent="warning"
-          title={mailCopy.helmNow.title}
-          action={
-            <Button variant="outline-neutral" size="small" onClick={onReload}>
-              {mailCopy.reload}
-            </Button>
-          }
-        >
-          {mailCopy.helmNow.text}
-        </Alert>
-      ) : null}
-      {notice === "secret-store" ? (
-        <Alert intent="warning" title={mailCopy.secretStoreUnavailable.title}>
-          {mailCopy.secretStoreUnavailable.text}
-        </Alert>
-      ) : null}
-      {problem ? <SaveProblem problem={problem} onReload={onReload} /> : null}
-    </>
+    <SaveResult notice={notice} problem={problem} onReload={onReload} />
   );
 
   const resetButton =
@@ -660,29 +976,12 @@ function MailBody({
       <div className={styles.wide}>
         {notices}
         <ActiveSetupCard mail={mail} onTest={openTest} />
-        <Card title={mailCopy.changeSetupCardTitle}>
-          <div className={styles.stack}>
-            {stepUpNote}
-            {startProblem ? (
-              <ProblemAlert problem={startProblem} context="action" />
-            ) : null}
-            <p>{mailCopy.entraLocked}</p>
-            {note === "unavailable" ? null : (
-              <div className={styles.actions}>
-                <Button
-                  variant="primary"
-                  size="small"
-                  icon={Pencil}
-                  busy={startStepUp.isPending || redirecting}
-                  busyLabel={mailCopy.openingMicrosoft}
-                  onClick={editSetup}
-                >
-                  {mailCopy.editSetup}
-                </Button>
-              </div>
-            )}
-          </div>
-        </Card>
+        <LockedSetupCard
+          note={note}
+          startProblem={startProblem}
+          opening={startStepUp.isPending || redirecting}
+          onEdit={editSetup}
+        />
         {result}
         {resetButton === null ? null : (
           <div className={styles.actions}>{resetButton}</div>
@@ -715,169 +1014,29 @@ function MailBody({
           </div>
         </Card>
         {draft.method === "smtp" ? (
-          <Card title={mailCopy.smtpCardTitle}>
-            <div className={styles.measure} key={epoch}>
-              <SelectField
-                id="mail-preset"
-                label={mailCopy.preset}
-                helper={presetHint ?? undefined}
-                value={preset}
-                options={MAIL_PRESETS.map((item) => ({
-                  value: item.id,
-                  label: item.label,
-                }))}
-                onChange={(event) => {
-                  setDraft((current) =>
-                    applyPreset(current, event.target.value as MailPresetId),
-                  );
-                }}
-              />
-              <div className={styles.pair}>
-                <TextField
-                  id="mail-host"
-                  label={mailCopy.host}
-                  autoComplete="off"
-                  value={draft.host}
-                  title={draft.host}
-                  error={errors.host}
-                  onChange={(event) => {
-                    edit("host", event.target.value);
-                  }}
-                />
-                <TextField
-                  id="mail-port"
-                  label={mailCopy.port}
-                  helper={mailCopy.portHelper}
-                  autoComplete="off"
-                  inputMode="numeric"
-                  value={draft.port}
-                  error={errors.port}
-                  onChange={(event) => {
-                    edit("port", event.target.value);
-                  }}
-                />
-              </div>
-              <SelectField
-                id="mail-tls"
-                label={mailCopy.encryptionLabel}
-                value={draft.tls}
-                options={[
-                  { value: "starttls", label: mailCopy.encryption.starttls },
-                  {
-                    value: "implicit",
-                    label: mailCopy.encryption.implicitOption,
-                  },
-                ]}
-                onChange={(event) => {
-                  edit(
-                    "tls",
-                    event.target.value === "implicit" ? "implicit" : "starttls",
-                  );
-                }}
-              />
-              <TextField
-                id="mail-username"
-                label={mailCopy.username}
-                autoComplete="off"
-                value={draft.username}
-                title={draft.username}
-                error={errors.username}
-                onChange={(event) => {
-                  edit("username", event.target.value);
-                }}
-              />
-              <SecretField
-                label={mailCopy.secret.smtp_password.label}
-                slot="smtp_password"
-                serverState={mail.secrets.smtp_password}
-                destinationChanged={changed}
-                value={smtpPassword}
-                error={errors.smtp_password}
-                onChange={setSmtpPassword}
-              />
-            </div>
-          </Card>
+          <SmtpCard
+            epoch={epoch}
+            draft={draft}
+            errors={errors}
+            secretState={mail.secrets.smtp_password}
+            destinationChanged={changed}
+            secret={smtpPassword}
+            onSecret={setSmtpPassword}
+            onDraft={setDraft}
+            onEdit={edit}
+          />
         ) : (
-          <Card title={mailCopy.graphCardTitle}>
-            <div className={styles.measure} key={epoch}>
-              <Alert
-                intent="warning"
-                title={mailCopy.graphRbac.title}
-                action={
-                  <TextLink href={MAIL_RUNBOOK_URL} external>
-                    {mailCopy.graphRbac.link}
-                  </TextLink>
-                }
-              >
-                {mailCopy.graphRbac.text}
-              </Alert>
-              <TextField
-                id="mail-tenant"
-                label={mailCopy.tenantId}
-                helper={mailCopy.tenantIdHelper}
-                autoComplete="off"
-                value={draft.tenantId}
-                title={draft.tenantId}
-                error={errors.tenantId}
-                onChange={(event) => {
-                  edit("tenantId", event.target.value);
-                }}
-              />
-              <TextField
-                id="mail-client"
-                label={mailCopy.clientId}
-                helper={mailCopy.clientIdHelper}
-                autoComplete="off"
-                value={draft.clientId}
-                title={draft.clientId}
-                error={errors.clientId}
-                onChange={(event) => {
-                  edit("clientId", event.target.value);
-                }}
-              />
-              <div id="mail-graph-secret" ref={graphSecretBox}>
-                <SecretField
-                  label={mailCopy.secret.graph_client_secret.label}
-                  slot="graph_client_secret"
-                  serverState={mail.secrets.graph_client_secret}
-                  destinationChanged={changed}
-                  value={graphSecret}
-                  error={errors.graph_client_secret}
-                  onChange={setGraphSecret}
-                />
-              </div>
-              <TextField
-                id="mail-expiry"
-                type="date"
-                label={mailCopy.expiryField}
-                helper={
-                  draft.expiry === ""
-                    ? `${mailCopy.expiryHelper} ${mailCopy.expiryHelperEmpty}`
-                    : mailCopy.expiryHelper
-                }
-                autoComplete="off"
-                optional
-                value={draft.expiry}
-                error={errors.expiry}
-                onChange={(event) => {
-                  edit("expiry", event.target.value);
-                }}
-              />
-              <TextField
-                id="mail-mailbox"
-                type="email"
-                label={mailCopy.mailbox}
-                helper={mailCopy.mailboxHelper}
-                autoComplete="off"
-                value={draft.mailbox}
-                title={draft.mailbox}
-                error={errors.mailbox}
-                onChange={(event) => {
-                  edit("mailbox", event.target.value);
-                }}
-              />
-            </div>
-          </Card>
+          <GraphCard
+            epoch={epoch}
+            draft={draft}
+            errors={errors}
+            secretState={mail.secrets.graph_client_secret}
+            destinationChanged={changed}
+            secret={graphSecret}
+            secretBox={graphSecretBox}
+            onSecret={setGraphSecret}
+            onEdit={edit}
+          />
         )}
         {entra ? null : (
           <Card title={mailCopy.confirmCardTitle}>

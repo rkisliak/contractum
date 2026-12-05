@@ -2,9 +2,13 @@
 // deactivate (type the name; every key is revoked) or reactivate, and its keys: list with expiry
 // warnings, "Create key" (show-once secret), revoke (type the key name). At most two keys are
 // active; the rotation recipe shows when a key nears expiry.
-import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
-import { useState, type SubmitEvent } from "react";
+import { useState, type ReactNode, type SubmitEvent } from "react";
 import type { Problem } from "@/api/problem";
 import type { ServiceAccount, ServiceAccountKey } from "@/api/types";
 import { Alert } from "@/components/Alert";
@@ -46,6 +50,128 @@ type DialogState =
   | "create-key"
   | { revoke: ServiceAccountKey }
   | null;
+
+/** How long an active key still has: a warning badge under 30 days. */
+function expiryNote(key: ServiceAccountKey) {
+  if (key.status !== "active") return null;
+  const days = daysUntil(key.expires_at);
+  if (days < 30) {
+    return (
+      <Badge intent="warning">
+        {`Expires in ${String(days)} day${days === 1 ? "" : "s"}`}
+      </Badge>
+    );
+  }
+  return (
+    <span className={styles.muted}>{`Expires in ${String(days)} days`}</span>
+  );
+}
+
+function keyColumns(
+  onRevoke: (row: ServiceAccountKey) => void,
+): Column<ServiceAccountKey>[] {
+  return [
+    {
+      id: "name",
+      header: "Name",
+      rowHeader: true,
+      sortValue: (row) => row.name,
+      cell: (row) => row.name,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (row) => <CredentialStatus status={row.status} />,
+    },
+    {
+      id: "expires",
+      header: "Expires",
+      sortValue: (row) => row.expires_at,
+      cell: (row) => (
+        <span className={styles.principal}>
+          <span className={styles.oneLine}>
+            {formatDateTime(row.expires_at)}
+          </span>
+          {expiryNote(row)}
+        </span>
+      ),
+    },
+    {
+      id: "created",
+      header: "Created",
+      sortValue: (row) => row.created_at,
+      cell: (row) => formatDateTime(row.created_at),
+    },
+    {
+      id: "used",
+      header: "Last used",
+      cell: (row) =>
+        row.last_used_at ? formatDateTime(row.last_used_at) : "Never",
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      align: "end",
+      cell: (row) =>
+        row.status === "active" ? (
+          <Button
+            variant="ghost"
+            size="small"
+            onClick={() => {
+              onRevoke(row);
+            }}
+          >
+            Revoke
+          </Button>
+        ) : null,
+    },
+  ];
+}
+
+function KeyList({
+  keys,
+  columns,
+  account,
+  createKeyButton,
+}: Readonly<{
+  keys: UseQueryResult<ServiceAccountKey[]>;
+  columns: Column<ServiceAccountKey>[];
+  account: ServiceAccount;
+  createKeyButton: ReactNode;
+}>) {
+  if (keys.isError) {
+    return (
+      <ProblemAlert
+        problem={problemOf(keys.error)}
+        onRetry={() => void keys.refetch()}
+      />
+    );
+  }
+  if (keys.data === undefined) return <Skeleton label="keys" rows={2} />;
+  if (keys.data.length === 0) {
+    return (
+      <EmptyState
+        level={3}
+        heading="No keys yet"
+        body={
+          account.is_active
+            ? "Create a key and store it in your pipeline's secret manager."
+            : "Reactivate this account to create keys."
+        }
+        action={createKeyButton}
+      />
+    );
+  }
+  return (
+    <DataTable
+      caption={`Keys of ${account.name}`}
+      captionHidden
+      columns={columns}
+      rows={keys.data}
+      getRowId={(row) => row.id}
+    />
+  );
+}
 
 export function ServiceAccountDetailPage({
   accountId,
@@ -115,75 +241,9 @@ export function ServiceAccountDetailPage({
     await settle(idKeys.serviceAccounts);
   }
 
-  const columns: Column<ServiceAccountKey>[] = [
-    {
-      id: "name",
-      header: "Name",
-      rowHeader: true,
-      sortValue: (row) => row.name,
-      cell: (row) => row.name,
-    },
-    {
-      id: "status",
-      header: "Status",
-      cell: (row) => <CredentialStatus status={row.status} />,
-    },
-    {
-      id: "expires",
-      header: "Expires",
-      sortValue: (row) => row.expires_at,
-      cell: (row) => {
-        const days = daysUntil(row.expires_at);
-        return (
-          <span className={styles.principal}>
-            <span className={styles.oneLine}>
-              {formatDateTime(row.expires_at)}
-            </span>
-            {row.status === "active" ? (
-              days < 30 ? (
-                <Badge intent="warning">
-                  {`Expires in ${String(days)} day${days === 1 ? "" : "s"}`}
-                </Badge>
-              ) : (
-                <span
-                  className={styles.muted}
-                >{`Expires in ${String(days)} days`}</span>
-              )
-            ) : null}
-          </span>
-        );
-      },
-    },
-    {
-      id: "created",
-      header: "Created",
-      sortValue: (row) => row.created_at,
-      cell: (row) => formatDateTime(row.created_at),
-    },
-    {
-      id: "used",
-      header: "Last used",
-      cell: (row) =>
-        row.last_used_at ? formatDateTime(row.last_used_at) : "Never",
-    },
-    {
-      id: "actions",
-      header: "Actions",
-      align: "end",
-      cell: (row) =>
-        row.status === "active" ? (
-          <Button
-            variant="ghost"
-            size="small"
-            onClick={() => {
-              setDialog({ revoke: row });
-            }}
-          >
-            Revoke
-          </Button>
-        ) : null,
-    },
-  ];
+  const columns = keyColumns((row) => {
+    setDialog({ revoke: row });
+  });
 
   const createKeyButton = a.is_active ? (
     <Button
@@ -276,33 +336,12 @@ export function ServiceAccountDetailPage({
             to it, then revoke the old key.
           </Alert>
         ) : null}
-        {keys.isError ? (
-          <ProblemAlert
-            problem={problemOf(keys.error)}
-            onRetry={() => void keys.refetch()}
-          />
-        ) : keys.data === undefined ? (
-          <Skeleton label="keys" rows={2} />
-        ) : keys.data.length === 0 ? (
-          <EmptyState
-            level={3}
-            heading="No keys yet"
-            body={
-              a.is_active
-                ? "Create a key and store it in your pipeline's secret manager."
-                : "Reactivate this account to create keys."
-            }
-            action={createKeyButton}
-          />
-        ) : (
-          <DataTable
-            caption={`Keys of ${a.name}`}
-            captionHidden
-            columns={columns}
-            rows={keys.data}
-            getRowId={(row) => row.id}
-          />
-        )}
+        <KeyList
+          keys={keys}
+          columns={columns}
+          account={a}
+          createKeyButton={createKeyButton}
+        />
       </section>
       <RenameDialog
         open={dialog === "rename"}

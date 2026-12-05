@@ -4,7 +4,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { UserPlus } from "lucide-react";
-import { useState, type SubmitEvent } from "react";
+import { useState, type ReactNode, type SubmitEvent } from "react";
 import type { Problem } from "@/api/problem";
 import type { GroupMember, LocalGroup } from "@/api/types";
 import { Alert } from "@/components/Alert";
@@ -34,6 +34,132 @@ import {
 } from "./shared";
 import styles from "./admin.module.css";
 import { PrincipalName } from "@/components/PrincipalName";
+
+function memberColumns(
+  onRemove: (row: GroupMember) => void,
+): Column<GroupMember>[] {
+  return [
+    {
+      id: "name",
+      header: "Member",
+      rowHeader: true,
+      sortValue: (row) => row.display_name ?? row.member_id,
+      cell: (row) => (
+        <span className={styles.principal}>
+          <span>{row.display_name ?? row.username ?? row.member_id}</span>
+          <Identifier value={row.member_id} max="16rem" />
+        </span>
+      ),
+    },
+    {
+      id: "type",
+      header: "Type",
+      cell: (row) => (
+        <Badge intent="neutral">
+          {principalTypeLabel(row.member_type, row.member_id)}
+        </Badge>
+      ),
+    },
+    {
+      id: "username",
+      header: "Username",
+      cell: (row) => orNotSet(row.username),
+    },
+    {
+      id: "added",
+      header: "Added",
+      sortValue: (row) => row.added_at,
+      cell: (row) => formatDateTime(row.added_at),
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      align: "end",
+      cell: (row) => (
+        <Button
+          variant="ghost"
+          size="small"
+          onClick={() => {
+            onRemove(row);
+          }}
+        >
+          Remove
+        </Button>
+      ),
+    },
+  ];
+}
+
+function MemberList({
+  members,
+  columns,
+  groupName,
+  addButton,
+}: Readonly<{
+  members: ReturnType<typeof useCursorList<GroupMember>>;
+  columns: Column<GroupMember>[];
+  groupName: string;
+  addButton: ReactNode;
+}>) {
+  if (members.error) {
+    return (
+      <ProblemAlert
+        problem={problemOf(members.error)}
+        onRetry={members.refetch}
+      />
+    );
+  }
+  if (members.isPending) return <Skeleton label="members" rows={3} />;
+  if (members.rows.length === 0) {
+    return (
+      <EmptyState
+        level={3}
+        heading="No members yet"
+        body="Add users or service accounts; they get every role granted to this group."
+        action={addButton}
+      />
+    );
+  }
+  return (
+    <DataTable
+      caption={`Members of ${groupName}`}
+      captionHidden
+      columns={columns}
+      rows={members.rows}
+      getRowId={(row) => `${row.member_type}:${row.member_id}`}
+      loadMore={{
+        hasMore: members.hasMore,
+        isLoadingMore: members.isLoadingMore,
+        onLoadMore: members.loadMore,
+        error: members.pageError,
+      }}
+    />
+  );
+}
+
+/** A refused member: the API's reason for a 403 or 422, else the generic problem. */
+function AddMemberProblem({ problem }: Readonly<{ problem: Problem | null }>) {
+  if (problem === null) return null;
+  if (
+    problem.kind !== "problem" ||
+    (problem.status !== 403 && problem.status !== 422) ||
+    !problem.detail
+  )
+    return <ProblemAlert problem={problem} context="action" />;
+  return (
+    <Alert intent="danger" title="Cannot add this member:">
+      {problem.detail}
+      {problem.slug ? (
+        <>
+          {" "}
+          <Badge intent="danger" mono>
+            {problem.slug}
+          </Badge>
+        </>
+      ) : null}
+    </Alert>
+  );
+}
 
 export function GroupDetailPage({ groupId }: Readonly<{ groupId: string }>) {
   const api = useApi();
@@ -87,56 +213,9 @@ export function GroupDetailPage({ groupId }: Readonly<{ groupId: string }>) {
     if (!open) setDialog(null);
   };
 
-  const columns: Column<GroupMember>[] = [
-    {
-      id: "name",
-      header: "Member",
-      rowHeader: true,
-      sortValue: (row) => row.display_name ?? row.member_id,
-      cell: (row) => (
-        <span className={styles.principal}>
-          <span>{row.display_name ?? row.username ?? row.member_id}</span>
-          <Identifier value={row.member_id} max="16rem" />
-        </span>
-      ),
-    },
-    {
-      id: "type",
-      header: "Type",
-      cell: (row) => (
-        <Badge intent="neutral">
-          {principalTypeLabel(row.member_type, row.member_id)}
-        </Badge>
-      ),
-    },
-    {
-      id: "username",
-      header: "Username",
-      cell: (row) => orNotSet(row.username),
-    },
-    {
-      id: "added",
-      header: "Added",
-      sortValue: (row) => row.added_at,
-      cell: (row) => formatDateTime(row.added_at),
-    },
-    {
-      id: "actions",
-      header: "Actions",
-      align: "end",
-      cell: (row) => (
-        <Button
-          variant="ghost"
-          size="small"
-          onClick={() => {
-            setDialog({ remove: row });
-          }}
-        >
-          Remove
-        </Button>
-      ),
-    },
-  ];
+  const columns = memberColumns((row) => {
+    setDialog({ remove: row });
+  });
 
   const addButton = (
     <Button
@@ -206,35 +285,12 @@ export function GroupDetailPage({ groupId }: Readonly<{ groupId: string }>) {
           </h2>
           {members.rows.length > 0 ? addButton : null}
         </div>
-        {members.error ? (
-          <ProblemAlert
-            problem={problemOf(members.error)}
-            onRetry={members.refetch}
-          />
-        ) : members.isPending ? (
-          <Skeleton label="members" rows={3} />
-        ) : members.rows.length === 0 ? (
-          <EmptyState
-            level={3}
-            heading="No members yet"
-            body="Add users or service accounts; they get every role granted to this group."
-            action={addButton}
-          />
-        ) : (
-          <DataTable
-            caption={`Members of ${g.name}`}
-            captionHidden
-            columns={columns}
-            rows={members.rows}
-            getRowId={(row) => `${row.member_type}:${row.member_id}`}
-            loadMore={{
-              hasMore: members.hasMore,
-              isLoadingMore: members.isLoadingMore,
-              onLoadMore: members.loadMore,
-              error: members.pageError,
-            }}
-          />
-        )}
+        <MemberList
+          members={members}
+          columns={columns}
+          groupName={g.name}
+          addButton={addButton}
+        />
       </section>
       <RenameGroupDialog
         open={dialog === "rename"}
@@ -494,25 +550,7 @@ function AddMemberDialog({
         noValidate
         onSubmit={onSubmit}
       >
-        {problem ? (
-          problem.kind === "problem" &&
-          (problem.status === 403 || problem.status === 422) &&
-          problem.detail ? (
-            <Alert intent="danger" title="Cannot add this member:">
-              {problem.detail}
-              {problem.slug ? (
-                <>
-                  {" "}
-                  <Badge intent="danger" mono>
-                    {problem.slug}
-                  </Badge>
-                </>
-              ) : null}
-            </Alert>
-          ) : (
-            <ProblemAlert problem={problem} context="action" />
-          )
-        ) : null}
+        <AddMemberProblem problem={problem} />
         <PrincipalPicker
           types={["user", "service_account"]}
           value={picked}

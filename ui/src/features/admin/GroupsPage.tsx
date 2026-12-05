@@ -46,6 +46,49 @@ type GroupRow = {
   text: string;
 };
 
+function groupRowColumns(
+  lookup: ReturnType<typeof useFolderLookup>,
+): Column<GroupRow>[] {
+  return [
+    {
+      id: "name",
+      header: "Name",
+      rowHeader: true,
+      sortValue: (row) => row.name,
+      cell: (row) =>
+        row.source === "local" ? (
+          <Link
+            to="/admin/groups/$groupId"
+            params={{ groupId: row.id }}
+            className={styles.rowLink}
+          >
+            {row.name}
+          </Link>
+        ) : (
+          <Link
+            to="/admin/entra/groups/$registrationId"
+            params={{ registrationId: row.id }}
+            className={styles.rowLink}
+          >
+            {row.name}
+          </Link>
+        ),
+    },
+    sourceColumn<GroupRow>(),
+    ownerColumn<GroupRow>(lookup),
+    {
+      id: "members",
+      header: "Members",
+      cell: (row) =>
+        row.source === "local" ? (
+          <MemberCount groupId={row.id} />
+        ) : (
+          <span className={styles.muted}>Managed in Entra</span>
+        ),
+    },
+  ];
+}
+
 export function GroupsPage({
   search,
   onSearchChange,
@@ -131,44 +174,7 @@ export function GroupsPage({
     (row) => needle === "" || row.text.toLowerCase().includes(needle),
   );
 
-  const columns: Column<GroupRow>[] = [
-    {
-      id: "name",
-      header: "Name",
-      rowHeader: true,
-      sortValue: (row) => row.name,
-      cell: (row) =>
-        row.source === "local" ? (
-          <Link
-            to="/admin/groups/$groupId"
-            params={{ groupId: row.id }}
-            className={styles.rowLink}
-          >
-            {row.name}
-          </Link>
-        ) : (
-          <Link
-            to="/admin/entra/groups/$registrationId"
-            params={{ registrationId: row.id }}
-            className={styles.rowLink}
-          >
-            {row.name}
-          </Link>
-        ),
-    },
-    sourceColumn<GroupRow>(),
-    ownerColumn<GroupRow>(lookup),
-    {
-      id: "members",
-      header: "Members",
-      cell: (row) =>
-        row.source === "local" ? (
-          <MemberCount groupId={row.id} />
-        ) : (
-          <span className={styles.muted}>Managed in Entra</span>
-        ),
-    },
-  ];
+  const columns = groupRowColumns(lookup);
 
   const menu = (
     <NewMenu

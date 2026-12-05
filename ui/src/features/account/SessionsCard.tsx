@@ -97,28 +97,28 @@ function others(count: number): string {
   return `${String(count)} other session${count === 1 ? "" : "s"}`;
 }
 
-export function SessionsCard(props: SessionsCardProps) {
-  const api = useApi();
-  const me = useMe();
-  const settle = useSettle();
-  const toast = useToast();
-  const admin = props.mode === "admin";
-  const scope = props.mode === "admin" ? props.userId : "me";
-  const [target, setTarget] = useState<Session | null>(null);
-  const [bulk, setBulk] = useState(false);
-
-  const managedByEntra = !admin && me.data?.idp === "entra";
+/** What the caller may see and do on this card; the API re-checks every call. */
+function sessionAccess(me: ReturnType<typeof useMe>["data"], admin: boolean) {
+  const managedByEntra = !admin && me?.idp === "entra";
   // Admin mode needs user:read; nothing is requested before /me answers or for an Entra account.
   const allowed = admin
-    ? hasGlobal(me.data, "user:read")
-    : me.data !== undefined && !managedByEntra;
+    ? hasGlobal(me, "user:read")
+    : me !== undefined && !managedByEntra;
   const canSignOut = admin
-    ? hasGlobal(me.data, "user:deactivate")
-    : me.data?.interactive === true;
+    ? hasGlobal(me, "user:deactivate")
+    : me?.interactive === true;
+  return { managedByEntra, allowed, canSignOut };
+}
 
-  const query = useQuery({
+function useSessionList(
+  props: SessionsCardProps,
+  scope: string,
+  enabled: boolean,
+) {
+  const api = useApi();
+  return useQuery({
     queryKey: idKeys.sessions(scope),
-    enabled: allowed,
+    enabled,
     queryFn: async (): Promise<SessionList> => {
       const { data } =
         props.mode === "admin"
@@ -130,7 +130,10 @@ export function SessionsCard(props: SessionsCardProps) {
       return data;
     },
   });
+}
 
+function useSignOut(props: SessionsCardProps) {
+  const api = useApi();
   const signOut = useMutation({
     mutationFn: async (sessionId: string) => {
       if (props.mode === "admin") {
@@ -159,6 +162,81 @@ export function SessionsCard(props: SessionsCardProps) {
       return data?.revoked ?? 0;
     },
   });
+  return { signOut, signOutMany };
+}
+
+function signedOutTitle(admin: boolean, revoked: number): string {
+  if (!admin) return `Signed out ${others(revoked)}.`;
+  const plural = revoked === 1 ? "" : "s";
+  return `Signed out ${String(revoked)} session${plural}.`;
+}
+
+function SessionRows({
+  query,
+  admin,
+  canSignOut,
+  onSignOut,
+}: Readonly<{
+  query: ReturnType<typeof useSessionList>;
+  admin: boolean;
+  canSignOut: boolean;
+  onSignOut: (row: Session) => void;
+}>) {
+  const data = query.data;
+  if (query.isError) {
+    return (
+      <ProblemAlert
+        problem={problemOf(query.error)}
+        onRetry={() => void query.refetch()}
+      />
+    );
+  }
+  if (data === undefined) return <Skeleton label="sessions" rows={2} />;
+  if (data.items.length === 0) {
+    return (
+      <EmptyState
+        icon={MonitorSmartphone}
+        level={3}
+        heading="No active sessions"
+        body="Sessions signed in with a password appear here."
+      />
+    );
+  }
+  const lifetimeMinutes = Math.round(data.access_token_lifetime_s / 60);
+  return (
+    <>
+      <DataTable
+        caption={admin ? "Active sessions" : "Your active sessions"}
+        captionHidden
+        columns={columns(canSignOut ? onSignOut : undefined)}
+        rows={data.items}
+        getRowId={(row) => row.id}
+      />
+      <p className={styles.note}>
+        {String(data.total)} of at most {String(data.max_sessions)} sessions.
+        Signing in beyond that ends the oldest one.
+      </p>
+      {canSignOut ? (
+        <p className={styles.note}>
+          A signed-out session ends at its next refresh; it keeps the access it
+          already has for up to {String(lifetimeMinutes)} minutes.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+export function SessionsCard(props: SessionsCardProps) {
+  const me = useMe();
+  const settle = useSettle();
+  const toast = useToast();
+  const admin = props.mode === "admin";
+  const scope = props.mode === "admin" ? props.userId : "me";
+  const [target, setTarget] = useState<Session | null>(null);
+  const [bulk, setBulk] = useState(false);
+  const { managedByEntra, allowed, canSignOut } = sessionAccess(me.data, admin);
+  const query = useSessionList(props, scope, allowed);
+  const { signOut, signOutMany } = useSignOut(props);
 
   if (!admin && managedByEntra) {
     return (
@@ -171,11 +249,8 @@ export function SessionsCard(props: SessionsCardProps) {
   }
   if (admin && me.data !== undefined && !allowed) return null;
 
-  const data = query.data;
-  const hasOthers = data?.items.some((row) => !row.current) ?? false;
+  const hasOthers = query.data?.items.some((row) => !row.current) ?? false;
   const showBulk = canSignOut && hasOthers;
-  const lifetimeMinutes =
-    data === undefined ? 15 : Math.round(data.access_token_lifetime_s / 60);
 
   return (
     <Card title="Sessions">
@@ -194,42 +269,12 @@ export function SessionsCard(props: SessionsCardProps) {
             </Button>
           </div>
         ) : null}
-        {query.isError ? (
-          <ProblemAlert
-            problem={problemOf(query.error)}
-            onRetry={() => void query.refetch()}
-          />
-        ) : data === undefined ? (
-          <Skeleton label="sessions" rows={2} />
-        ) : data.items.length === 0 ? (
-          <EmptyState
-            icon={MonitorSmartphone}
-            level={3}
-            heading="No active sessions"
-            body="Sessions signed in with a password appear here."
-          />
-        ) : (
-          <>
-            <DataTable
-              caption={admin ? "Active sessions" : "Your active sessions"}
-              captionHidden
-              columns={columns(canSignOut ? setTarget : undefined)}
-              rows={data.items}
-              getRowId={(row) => row.id}
-            />
-            <p className={styles.note}>
-              {String(data.total)} of at most {String(data.max_sessions)}{" "}
-              sessions. Signing in beyond that ends the oldest one.
-            </p>
-            {canSignOut ? (
-              <p className={styles.note}>
-                A signed-out session ends at its next refresh; it keeps the
-                access it already has for up to {String(lifetimeMinutes)}{" "}
-                minutes.
-              </p>
-            ) : null}
-          </>
-        )}
+        <SessionRows
+          query={query}
+          admin={admin}
+          canSignOut={canSignOut}
+          onSignOut={setTarget}
+        />
       </div>
       {target ? (
         <ConfirmDialog
@@ -270,9 +315,7 @@ export function SessionsCard(props: SessionsCardProps) {
         onConfirm={async () => {
           const revoked = await signOutMany.mutateAsync();
           toast({
-            title: admin
-              ? `Signed out ${String(revoked)} session${revoked === 1 ? "" : "s"}.`
-              : `Signed out ${others(revoked)}.`,
+            title: signedOutTitle(admin, revoked),
             intent: "success",
           });
           await settle(idKeys.sessions(scope));

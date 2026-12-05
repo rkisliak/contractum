@@ -72,6 +72,12 @@ function build(
   return Object.keys(errors).length > 0 ? { errors } : { values };
 }
 
+function fieldAt(pointer: string): FieldName | undefined {
+  if (pointer === "/mandatory_warn_days") return "warnDays";
+  if (pointer === "/default_odcs_api_version") return "version";
+  return undefined;
+}
+
 function mapErrors(problem: Problem): {
   fields: Partial<Record<FieldName, string>>;
   rest: boolean;
@@ -81,12 +87,7 @@ function mapErrors(problem: Problem): {
     return { fields, rest: true };
   let rest = false;
   for (const error of problem.errors) {
-    const field: FieldName | undefined =
-      error.pointer === "/mandatory_warn_days"
-        ? "warnDays"
-        : error.pointer === "/default_odcs_api_version"
-          ? "version"
-          : undefined;
+    const field = fieldAt(error.pointer);
     if (field === undefined || fields[field] !== undefined) rest = true;
     else fields[field] = error.detail;
   }

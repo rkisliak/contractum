@@ -16,6 +16,14 @@
   gap: var(--spacing-2);
 }
 
+/* A fieldset used for its group name only: no browser box around it. */
+.fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .fieldMeta {
   display: flex;
   flex-wrap: wrap;

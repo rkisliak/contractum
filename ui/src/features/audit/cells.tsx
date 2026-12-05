@@ -68,7 +68,8 @@ function snapshotText(event: AuditEvent, key: string): string | undefined {
 
 export function ObjectCell({ event }: Readonly<{ event: AuditEvent }>) {
   const id = event.aggregate_id;
-  const label = `${event.aggregate_type} ${id.length > 13 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id}`;
+  const shortId = id.length > 13 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id;
+  const label = `${event.aggregate_type} ${shortId}`;
   const title = `${event.aggregate_type} ${id}`;
   const props = { className: styles.link, title, children: label };
   switch (event.aggregate_type) {

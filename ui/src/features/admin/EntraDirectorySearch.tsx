@@ -60,6 +60,84 @@ export function searchTerm(raw: string): string {
   return kept.replace(/\s+/g, " ").trim().slice(0, 100).trim();
 }
 
+function secondaryOf(
+  kind: DirectoryKind,
+  match: EntraDirectoryMatch,
+): string | undefined {
+  if (!match.secondary) return undefined;
+  return kind === "service-principal"
+    ? `Application ID ${match.secondary}`
+    : match.secondary;
+}
+
+function optionOf(
+  kind: DirectoryKind,
+  match: EntraDirectoryMatch,
+): ComboboxOption {
+  return {
+    key: match.object_id,
+    label: match.display_name,
+    detail: secondaryOf(kind, match),
+    meta: match.object_id,
+    note: match.already_registered ? "Already registered" : undefined,
+    disabled: match.already_registered,
+  };
+}
+
+/** The line under the matches: still searching, nothing found, or more than are shown. */
+function statusOf(
+  searching: boolean,
+  answer: { items: unknown[]; truncated: boolean } | undefined,
+): ComboboxStatus | null {
+  if (searching) return { text: "Searching…", busy: true };
+  if (answer === undefined) return null;
+  if (answer.items.length === 0) {
+    return {
+      text: "No matches in the directory. Check the spelling, or enter an object ID instead.",
+    };
+  }
+  if (answer.truncated) {
+    return {
+      text: "Showing the first 20 matches. Type more to narrow the list.",
+    };
+  }
+  return null;
+}
+
+function SearchFailure({
+  error,
+  enabled,
+  onRetry,
+}: Readonly<{
+  /** The failed search's error, or null when it did not fail. */
+  error: Error | null;
+  enabled: boolean;
+  onRetry: () => void;
+}>) {
+  if (error === null) return null;
+  const problem = problemOf(error);
+  if (problem.kind === "problem" && problem.status === 503) {
+    return (
+      <Alert
+        intent="warning"
+        action={
+          <Button variant="secondary" size="small" onClick={onRetry}>
+            Retry search
+          </Button>
+        }
+      >
+        The Entra directory is unreachable or not configured, so it cannot be
+        searched. Retry, or enter an object ID instead.
+      </Alert>
+    );
+  }
+  return enabled ? (
+    <Alert intent="danger">
+      The directory search failed. Retry, or enter an object ID instead.
+    </Alert>
+  ) : null;
+}
+
 export function EntraDirectorySearch({
   kind,
   id,
@@ -132,47 +210,18 @@ export function EntraDirectorySearch({
   });
 
   const waiting = term.length >= MIN_CHARS && term !== settled && !showingPick;
-  const unreachable =
-    search.isError &&
-    (() => {
-      const problem = problemOf(search.error);
-      return problem.kind === "problem" && problem.status === 503;
-    })();
   const items = enabled ? (search.data?.items ?? []) : [];
-  const secondaryOf = (match: EntraDirectoryMatch) =>
-    match.secondary
-      ? kind === "service-principal"
-        ? `Application ID ${match.secondary}`
-        : match.secondary
-      : undefined;
   const options: ComboboxOption[] =
     enabled && search.isSuccess && !waiting
-      ? items.map((match) => ({
-          key: match.object_id,
-          label: match.display_name,
-          detail: secondaryOf(match),
-          meta: match.object_id,
-          note: match.already_registered ? "Already registered" : undefined,
-          disabled: match.already_registered,
-        }))
+      ? items.map((match) => optionOf(kind, match))
       : [];
-
-  let status: ComboboxStatus | null = null;
-  if (waiting || (enabled && search.isFetching))
-    status = { text: "Searching…", busy: true };
-  else if (enabled && search.isSuccess) {
-    if (items.length === 0)
-      status = {
-        text: "No matches in the directory. Check the spelling, or enter an object ID instead.",
-      };
-    else if (search.data.truncated)
-      status = {
-        text: "Showing the first 20 matches. Type more to narrow the list.",
-      };
-  }
+  const status = statusOf(
+    waiting || (enabled && search.isFetching),
+    enabled && search.isSuccess ? search.data : undefined,
+  );
 
   const pickedLine = picked
-    ? [secondaryOf(picked), picked.object_id].filter(Boolean).join(" · ")
+    ? [secondaryOf(kind, picked), picked.object_id].filter(Boolean).join(" · ")
     : undefined;
 
   return (
@@ -202,29 +251,13 @@ export function EntraDirectorySearch({
       {needsOwner && ownerId === "" && term.length >= MIN_CHARS ? (
         <p className={styles.muted}>Choose an owner to search.</p>
       ) : null}
-      {unreachable ? (
-        <Alert
-          intent="warning"
-          action={
-            <Button
-              variant="secondary"
-              size="small"
-              onClick={() => {
-                void search.refetch();
-              }}
-            >
-              Retry search
-            </Button>
-          }
-        >
-          The Entra directory is unreachable or not configured, so it cannot be
-          searched. Retry, or enter an object ID instead.
-        </Alert>
-      ) : search.isError && enabled ? (
-        <Alert intent="danger">
-          The directory search failed. Retry, or enter an object ID instead.
-        </Alert>
-      ) : null}
+      <SearchFailure
+        error={search.isError ? search.error : null}
+        enabled={enabled}
+        onRetry={() => {
+          void search.refetch();
+        }}
+      />
     </div>
   );
 }

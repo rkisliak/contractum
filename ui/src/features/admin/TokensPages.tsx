@@ -2,7 +2,7 @@
 // create (name, expiry default 30 days, Read-only) with the show-once dialog, and revoke. "All
 // access tokens" (/admin/pats, `pat:read-all`): every PAT with its owner, metadata only, and
 // revoke-any through the admin endpoint.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { AdminPat, Pat } from "@/api/types";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
@@ -110,6 +110,48 @@ function patColumns<T extends Pat>(
 /** One page of `GET /pats`: the rows plus the caller's active count and the effective limit. */
 type PatPage = CursorPage<Pat> & { active_count: number; max_active: number };
 
+function MyTokenList({
+  list,
+  createButton,
+  onRevoke,
+}: Readonly<{
+  list: ReturnType<typeof useCursorList<Pat, PatPage>>;
+  createButton: ReactNode;
+  onRevoke: (row: Pat) => void;
+}>) {
+  if (list.error) {
+    return (
+      <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
+    );
+  }
+  if (list.isPending) return <Skeleton label="access tokens" rows={3} />;
+  if (list.rows.length === 0) {
+    return (
+      <EmptyState
+        icon={KeyRound}
+        heading="No access tokens yet"
+        body="Create a token to call the API from a script or to test contracts locally."
+        action={createButton}
+      />
+    );
+  }
+  return (
+    <DataTable
+      caption="Your access tokens"
+      captionHidden
+      columns={patColumns<Pat>(onRevoke)}
+      rows={list.rows}
+      getRowId={(row) => row.id}
+      loadMore={{
+        hasMore: list.hasMore,
+        isLoadingMore: list.isLoadingMore,
+        onLoadMore: list.loadMore,
+        error: list.pageError,
+      }}
+    />
+  );
+}
+
 export function MyTokensPage() {
   const api = useApi();
   const settle = useSettle();
@@ -170,32 +212,11 @@ export function MyTokensPage() {
             : null}
         </p>
       ) : null}
-      {list.error ? (
-        <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
-      ) : list.isPending ? (
-        <Skeleton label="access tokens" rows={3} />
-      ) : list.rows.length === 0 ? (
-        <EmptyState
-          icon={KeyRound}
-          heading="No access tokens yet"
-          body="Create a token to call the API from a script or to test contracts locally."
-          action={createButton}
-        />
-      ) : (
-        <DataTable
-          caption="Your access tokens"
-          captionHidden
-          columns={patColumns<Pat>(setRevoking)}
-          rows={list.rows}
-          getRowId={(row) => row.id}
-          loadMore={{
-            hasMore: list.hasMore,
-            isLoadingMore: list.isLoadingMore,
-            onLoadMore: list.loadMore,
-            error: list.pageError,
-          }}
-        />
-      )}
+      <MyTokenList
+        list={list}
+        createButton={createButton}
+        onRevoke={setRevoking}
+      />
       <CreateCredentialDialog
         open={creating}
         onOpenChange={setCreating}
@@ -249,6 +270,70 @@ export function MyTokensPage() {
   );
 }
 
+function ownerColumn(
+  nameOf: ReturnType<typeof usePrincipalNames>,
+): Column<AdminPat> {
+  return {
+    id: "owner",
+    header: "Owner",
+    sortValue: (row) =>
+      nameOf(row.owner_principal_id) ?? row.owner_principal_id,
+    cell: (row) => (
+      <span className={styles.principal}>
+        <span>{nameOf(row.owner_principal_id) ?? "Unknown owner"}</span>
+        <span className={styles.ident}>{row.owner_principal_id}</span>
+      </span>
+    ),
+  };
+}
+
+function AllTokenList({
+  denied,
+  list,
+  filter,
+  columns,
+}: Readonly<{
+  denied: boolean;
+  list: ReturnType<typeof useCursorList<AdminPat>>;
+  filter: ReturnType<typeof useRowFilter<AdminPat>>;
+  columns: Column<AdminPat>[];
+}>) {
+  if (denied) return <NotAvailable what="The list of every access token" />;
+  if (list.error) {
+    return (
+      <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
+    );
+  }
+  if (list.isPending) return <Skeleton label="access tokens" rows={3} />;
+  if (list.rows.length === 0) {
+    return (
+      <EmptyState
+        icon={KeyRound}
+        heading="No access tokens"
+        body="Tokens people create from their account settings appear here."
+      />
+    );
+  }
+  return (
+    <>
+      <RowFilter id="all-pats" filter={filter} withInactive={false} />
+      <DataTable
+        caption="All access tokens"
+        captionHidden
+        columns={columns}
+        rows={filter.filtered}
+        getRowId={(row) => row.id}
+        loadMore={{
+          hasMore: list.hasMore,
+          isLoadingMore: list.isLoadingMore,
+          onLoadMore: list.loadMore,
+          error: list.pageError,
+        }}
+      />
+    </>
+  );
+}
+
 const STATUS_OPTIONS = [
   { value: "", label: "Any status" },
   { value: "active", label: "Active" },
@@ -294,20 +379,7 @@ export function AllPatsPage() {
     (row) => {
       if (canRevoke) setRevoking(row);
     },
-    [
-      {
-        id: "owner",
-        header: "Owner",
-        sortValue: (row) =>
-          nameOf(row.owner_principal_id) ?? row.owner_principal_id,
-        cell: (row) => (
-          <span className={styles.principal}>
-            <span>{nameOf(row.owner_principal_id) ?? "Unknown owner"}</span>
-            <span className={styles.ident}>{row.owner_principal_id}</span>
-          </span>
-        ),
-      },
-    ],
+    [ownerColumn(nameOf)],
   ).filter((column) => canRevoke || column.id !== "actions");
 
   return (
@@ -331,36 +403,12 @@ export function AllPatsPage() {
           />
         </div>
       </div>
-      {denied ? (
-        <NotAvailable what="The list of every access token" />
-      ) : list.error ? (
-        <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
-      ) : list.isPending ? (
-        <Skeleton label="access tokens" rows={3} />
-      ) : list.rows.length === 0 ? (
-        <EmptyState
-          icon={KeyRound}
-          heading="No access tokens"
-          body="Tokens people create from their account settings appear here."
-        />
-      ) : (
-        <>
-          <RowFilter id="all-pats" filter={filter} withInactive={false} />
-          <DataTable
-            caption="All access tokens"
-            captionHidden
-            columns={columns}
-            rows={filter.filtered}
-            getRowId={(row) => row.id}
-            loadMore={{
-              hasMore: list.hasMore,
-              isLoadingMore: list.isLoadingMore,
-              onLoadMore: list.loadMore,
-              error: list.pageError,
-            }}
-          />
-        </>
-      )}
+      <AllTokenList
+        denied={denied}
+        list={list}
+        filter={filter}
+        columns={columns}
+      />
       {revoking ? (
         <ConfirmDialog
           open

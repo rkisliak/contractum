@@ -2,7 +2,7 @@
 // RFC 6902 changes as a readable list (op, path, old and new value), the before/after snapshots
 // side by side, and for access and denial events the `detail` object as key/value pairs. A
 // `contract.deleted` event offers "Restore contract" to holders of `contract:restore`.
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { AuditEvent } from "@/api/types";
 import { CopyButton } from "@/components/CopyButton";
 import { Drawer } from "@/components/Drawer";
@@ -73,31 +73,33 @@ function Snapshots({ event }: Readonly<{ event: AuditEvent }>) {
         <div>
           <h4 className={styles.paneTitle}>Before</h4>
           {/* A scrollable region must be keyboard-focusable (axe scrollable-region-focusable). */}
-          <pre
+          <section
             className={styles.json}
             // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region
             tabIndex={0}
-            role="region"
             aria-label="Before snapshot"
           >
-            {event.before
-              ? JSON.stringify(event.before, null, 2)
-              : "None (created)"}
-          </pre>
+            <pre className={styles.jsonText}>
+              {event.before
+                ? JSON.stringify(event.before, null, 2)
+                : "None (created)"}
+            </pre>
+          </section>
         </div>
         <div>
           <h4 className={styles.paneTitle}>After</h4>
-          <pre
+          <section
             className={styles.json}
             // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region
             tabIndex={0}
-            role="region"
             aria-label="After snapshot"
           >
-            {event.after
-              ? JSON.stringify(event.after, null, 2)
-              : "None (removed)"}
-          </pre>
+            <pre className={styles.jsonText}>
+              {event.after
+                ? JSON.stringify(event.after, null, 2)
+                : "None (removed)"}
+            </pre>
+          </section>
         </div>
       </div>
     </section>
@@ -179,6 +181,26 @@ function EventBody({ event }: Readonly<{ event: AuditEvent }>) {
   );
 }
 
+function DrawerContent({
+  event,
+}: Readonly<{ event: UseQueryResult<AuditEvent> }>) {
+  if (event.isError) {
+    return isNotFound(event.error) ? (
+      <NotFound nested />
+    ) : (
+      <ProblemAlert
+        problem={problemOf(event.error)}
+        onRetry={() => void event.refetch()}
+      />
+    );
+  }
+  return event.data ? (
+    <EventBody event={event.data} />
+  ) : (
+    <Skeleton label="audit event" rows={5} />
+  );
+}
+
 export function AuditEventDrawer({
   eventId,
   onClose,
@@ -208,20 +230,7 @@ export function AuditEventDrawer({
       side="end"
       width="wide"
     >
-      {event.isError ? (
-        isNotFound(event.error) ? (
-          <NotFound nested />
-        ) : (
-          <ProblemAlert
-            problem={problemOf(event.error)}
-            onRetry={() => void event.refetch()}
-          />
-        )
-      ) : event.data ? (
-        <EventBody event={event.data} />
-      ) : (
-        <Skeleton label="audit event" rows={5} />
-      )}
+      <DrawerContent event={event} />
     </Drawer>
   );
 }

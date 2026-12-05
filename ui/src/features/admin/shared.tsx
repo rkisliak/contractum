@@ -220,13 +220,13 @@ export function daysUntil(iso: string, now: Date = new Date()): number {
   return Math.ceil((new Date(iso).getTime() - now.getTime()) / 86_400_000);
 }
 
+function credentialIntent(status: string) {
+  if (status === "active") return "success";
+  return status === "expired" ? "warning" : "neutral";
+}
+
 export function CredentialStatus({ status }: Readonly<{ status: string }>) {
-  const intent =
-    status === "active"
-      ? "success"
-      : status === "expired"
-        ? "warning"
-        : "neutral";
+  const intent = credentialIntent(status);
   const label = status.charAt(0).toUpperCase() + status.slice(1);
   return <Badge intent={intent}>{label}</Badge>;
 }

@@ -25,10 +25,51 @@ export type SignInPageProps = {
   /** Which sign-in methods the deployment offers (runtime config). */
   methods?: { local: boolean; entra: boolean };
   /** The `redirect` search param, untrusted. */
-  redirect?: string | undefined;
+  redirect?: string;
   /** The validated `notice` search param. */
-  notice?: Notice | undefined;
+  notice?: Notice;
 };
+
+function MicrosoftSignIn({
+  divided,
+  redirect,
+}: Readonly<{
+  /** The local form is above: the "or" divider separates the two. */
+  divided: boolean;
+  redirect: string | undefined;
+}>) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className={styles.entra}>
+      {divided ? (
+        <p className={styles.divider}>
+          <span>{signInCopy.divider}</span>
+        </p>
+      ) : null}
+      <Button
+        variant="outline-neutral"
+        size="large"
+        fullWidth
+        busy={busy}
+        busyLabel="Redirecting…"
+        onClick={() => {
+          setBusy(true);
+          // The redirect starts on /auth/callback so the bridge returns there (A-4).
+          void router.navigate({
+            to: "/auth/callback",
+            search: {
+              start: "1",
+              ...(redirect === undefined ? {} : { redirect }),
+            },
+          });
+        }}
+      >
+        {signInCopy.microsoft}
+      </Button>
+    </div>
+  );
+}
 
 export function SignInPage({
   session,
@@ -46,7 +87,6 @@ export function SignInPage({
     local: configured.local && (policy.data?.methods.local ?? true),
     entra: configured.entra && (policy.data?.methods.microsoft ?? true),
   };
-  const [entraBusy, setEntraBusy] = useState(false);
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   // A submit that lands before React commits `busy` (a fast double Enter) is still ignored.
@@ -173,33 +213,7 @@ export function SignInPage({
           </form>
         ) : null}
         {!policyPending && methods.entra ? (
-          <div className={styles.entra}>
-            {methods.local ? (
-              <p className={styles.divider}>
-                <span>{signInCopy.divider}</span>
-              </p>
-            ) : null}
-            <Button
-              variant="outline-neutral"
-              size="large"
-              fullWidth
-              busy={entraBusy}
-              busyLabel="Redirecting…"
-              onClick={() => {
-                setEntraBusy(true);
-                // The redirect starts on /auth/callback so the bridge returns there (A-4).
-                void router.navigate({
-                  to: "/auth/callback",
-                  search: {
-                    start: "1",
-                    ...(redirect === undefined ? {} : { redirect }),
-                  },
-                });
-              }}
-            >
-              {signInCopy.microsoft}
-            </Button>
-          </div>
+          <MicrosoftSignIn divided={methods.local} redirect={redirect} />
         ) : null}
       </Card>
     </SignInShell>

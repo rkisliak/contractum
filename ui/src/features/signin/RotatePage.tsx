@@ -27,7 +27,7 @@ type Errors = { next?: string; confirm?: string };
 export type RotatePageProps = {
   session: Session;
   /** The `redirect` search param, untrusted. */
-  redirect?: string | undefined;
+  redirect?: string;
 };
 
 function validate(next: string, confirm: string, rules: PasswordRules): Errors {
@@ -36,6 +36,18 @@ function validate(next: string, confirm: string, rules: PasswordRules): Errors {
   if (unmet !== null) found.next = unmet;
   if (confirm !== next) found.confirm = rotateCopy.mismatch;
   return found;
+}
+
+/** The alert lists only what no field shows, so a refusal is never repeated. */
+function alertProblem(
+  found: Problem,
+  fieldErrors: Errors,
+  unmapped: ReturnType<typeof mapFieldErrors>["unmapped"],
+): Problem | null {
+  if (Object.keys(fieldErrors).length === 0) return found;
+  if (unmapped.length > 0 && found.kind === "problem")
+    return { ...found, errors: unmapped };
+  return null;
 }
 
 export function RotatePage({ session, redirect }: Readonly<RotatePageProps>) {
@@ -106,13 +118,7 @@ export function RotatePage({ session, redirect }: Readonly<RotatePageProps>) {
       const fieldErrors = mapped.fieldErrors as Errors;
       setErrors(fieldErrors);
       // The alert lists only what no field shows, so a refusal is never repeated.
-      setProblem(
-        Object.keys(fieldErrors).length === 0
-          ? found
-          : mapped.unmapped.length > 0 && found.kind === "problem"
-            ? { ...found, errors: mapped.unmapped }
-            : null,
-      );
+      setProblem(alertProblem(found, fieldErrors, mapped.unmapped));
       if (fieldErrors.next) nextRef.current?.focus();
     }
     inFlight.current = false;

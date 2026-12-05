@@ -33,6 +33,26 @@ import {
 import styles from "./admin.module.css";
 import { PrincipalName } from "@/components/PrincipalName";
 
+function ActivationButton({
+  active,
+  onPick,
+}: Readonly<{
+  active: boolean;
+  onPick: (dialog: "deactivate" | "reactivate") => void;
+}>) {
+  return (
+    <Button
+      variant={active ? "danger" : "secondary"}
+      size="small"
+      onClick={() => {
+        onPick(active ? "deactivate" : "reactivate");
+      }}
+    >
+      {active ? "Deactivate user" : "Reactivate user"}
+    </Button>
+  );
+}
+
 export function UserDetailPage({ userId }: Readonly<{ userId: string }>) {
   const api = useApi();
   const me = useMe();
@@ -102,27 +122,7 @@ export function UserDetailPage({ userId }: Readonly<{ userId: string }>) {
                 </Button>
               ) : null}
               {canDeactivate ? (
-                u.is_active ? (
-                  <Button
-                    variant="danger"
-                    size="small"
-                    onClick={() => {
-                      setDialog("deactivate");
-                    }}
-                  >
-                    Deactivate user
-                  </Button>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    size="small"
-                    onClick={() => {
-                      setDialog("reactivate");
-                    }}
-                  >
-                    Reactivate user
-                  </Button>
-                )
+                <ActivationButton active={u.is_active} onPick={setDialog} />
               ) : null}
             </>
           ) : null

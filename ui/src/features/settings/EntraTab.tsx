@@ -71,7 +71,8 @@ function DefaultNote({
   return (
     <div className={styles.fieldMeta}>
       <span>
-        Default: <span className={styles.ident}>{value ? value : "none"}</span>
+        Default:{" "}
+        <span className={styles.ident}>{value?.length ? value : "none"}</span>
       </span>
       <Button
         variant="ghost"
@@ -290,6 +291,24 @@ function expiryText(expiry: {
   return "Unknown";
 }
 
+/** Why the connection test did not run. */
+function TestFailure({ error }: Readonly<{ error: Error | null }>) {
+  if (error === null) return null;
+  const problem = problemOf(error);
+  if (problem.kind === "problem" && problem.status === 429) {
+    return (
+      <Alert intent="warning" title="Too many tests">
+        At most 6 connection tests per minute. Try again shortly.
+      </Alert>
+    );
+  }
+  return (
+    <Alert intent="warning" title="The test could not run">
+      Try again shortly.
+    </Alert>
+  );
+}
+
 function Overview() {
   const overview = useEntraOverview();
   const test = useEntraTest();
@@ -310,7 +329,6 @@ function Overview() {
     (expiry.status === "known" && (expiry.days_left ?? 0) < 30);
   const result =
     test.data !== undefined ? TEST_COPY[test.data.result] : undefined;
-  const testProblem = test.isError ? problemOf(test.error) : null;
   return (
     <Card title="Managed in Helm (view only)">
       <div className={styles.stack}>
@@ -372,15 +390,7 @@ function Overview() {
             {result.text}
           </Alert>
         ) : null}
-        {testProblem?.kind === "problem" && testProblem.status === 429 ? (
-          <Alert intent="warning" title="Too many tests">
-            At most 6 connection tests per minute. Try again shortly.
-          </Alert>
-        ) : testProblem ? (
-          <Alert intent="warning" title="The test could not run">
-            Try again shortly.
-          </Alert>
-        ) : null}
+        <TestFailure error={test.isError ? test.error : null} />
       </div>
     </Card>
   );

@@ -44,7 +44,7 @@ export function roleMeaning(role: string): string {
 export function roleLabel(role: string): string {
   const known = ROLE_LABELS[role];
   if (known !== undefined) return known;
-  const words = role.replace(/_/g, " ");
+  const words = role.replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

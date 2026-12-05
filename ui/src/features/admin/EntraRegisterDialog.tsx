@@ -48,6 +48,63 @@ const KIND_COPY: Record<RegisterKind, { noun: string; title: string }> = {
   },
 };
 
+type Errors = {
+  objectId?: string;
+  tenantId?: string;
+  owner?: string;
+  picked?: string;
+};
+
+/** What the form refuses before anything is sent. */
+function validate({
+  searching,
+  picked,
+  oid,
+  tid,
+  ownerMissing,
+  noun,
+}: {
+  searching: boolean;
+  picked: EntraDirectoryMatch | null;
+  oid: string;
+  tid: string;
+  ownerMissing: boolean;
+  noun: string;
+}): Errors {
+  const found: Errors = {};
+  if (searching) {
+    if (picked === null)
+      found.picked = `Choose a ${noun} from the results, or enter an object ID instead.`;
+  } else if (!GUID.test(oid)) found.objectId = "Enter the object ID as a GUID.";
+  if (tid !== "" && !GUID.test(tid))
+    found.tenantId = "Enter the tenant ID as a GUID, or leave it empty.";
+  if (ownerMissing) found.owner = "Choose an owner.";
+  return found;
+}
+
+/** Registers the object of that kind, then refreshes the list it belongs to. */
+async function register(
+  api: ReturnType<typeof useApi>,
+  settle: ReturnType<typeof useSettle>,
+  kind: RegisterKind,
+  object: { object_id: string; tenant_id: string | null },
+  ownerFolderId: string,
+) {
+  if (kind === "user") {
+    await api.POST("/api/v1/identity/entra/users", { body: object });
+    await settle(idKeys.entraUsers);
+    return;
+  }
+  const body = { ...object, owner_folder_id: ownerFolderId };
+  if (kind === "group") {
+    await api.POST("/api/v1/identity/entra/groups", { body });
+    await settle(idKeys.entraGroups);
+    return;
+  }
+  await api.POST("/api/v1/identity/entra/service-principals", { body });
+  await settle(idKeys.entraSps);
+}
+
 export function EntraRegisterDialog({
   kind,
   open,
@@ -74,12 +131,7 @@ export function EntraRegisterDialog({
   // A reset remounts the search, so its typed text goes with the form.
   const [round, setRound] = useState(0);
   const [picked, setPicked] = useState<EntraDirectoryMatch | null>(null);
-  const [errors, setErrors] = useState<{
-    objectId?: string;
-    tenantId?: string;
-    owner?: string;
-    picked?: string;
-  }>({});
+  const [errors, setErrors] = useState<Errors>({});
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   const copy = KIND_COPY[kind];
@@ -108,45 +160,27 @@ export function EntraRegisterDialog({
     const tid = (searching && picked ? picked.tenant_id : tenantId)
       .trim()
       .toLowerCase();
-    const found: typeof errors = {};
-    if (searching) {
-      if (picked === null)
-        found.picked = `Choose a ${copy.noun} from the results, or enter an object ID instead.`;
-    } else if (!GUID.test(oid))
-      found.objectId = "Enter the object ID as a GUID.";
-    if (tid !== "" && !GUID.test(tid))
-      found.tenantId = "Enter the tenant ID as a GUID, or leave it empty.";
-    if (kind !== "user" && ownerValue === "") found.owner = "Choose an owner.";
+    const found = validate({
+      searching,
+      picked,
+      oid,
+      tid,
+      ownerMissing: kind !== "user" && ownerValue === "",
+      noun: copy.noun,
+    });
     setErrors(found);
     setProblem(null);
     if (Object.keys(found).length > 0) return;
     const tenant = tid === "" ? null : tid;
     setBusy(true);
     try {
-      if (kind === "user") {
-        await api.POST("/api/v1/identity/entra/users", {
-          body: { object_id: oid, tenant_id: tenant },
-        });
-        await settle(idKeys.entraUsers);
-      } else if (kind === "group") {
-        await api.POST("/api/v1/identity/entra/groups", {
-          body: {
-            object_id: oid,
-            tenant_id: tenant,
-            owner_folder_id: ownerValue,
-          },
-        });
-        await settle(idKeys.entraGroups);
-      } else {
-        await api.POST("/api/v1/identity/entra/service-principals", {
-          body: {
-            object_id: oid,
-            tenant_id: tenant,
-            owner_folder_id: ownerValue,
-          },
-        });
-        await settle(idKeys.entraSps);
-      }
+      await register(
+        api,
+        settle,
+        kind,
+        { object_id: oid, tenant_id: tenant },
+        ownerValue,
+      );
       await settle(idKeys.entraDirectory);
       reset();
       onOpenChange(false);

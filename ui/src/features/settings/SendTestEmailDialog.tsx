@@ -41,6 +41,17 @@ const OUTCOME_COPY: Record<
   },
 };
 
+function SendProblem({ problem }: Readonly<{ problem: Problem | null }>) {
+  if (problem === null) return null;
+  if (problem.kind !== "problem" || problem.status !== 429)
+    return <ProblemAlert problem={problem} context="action" />;
+  return (
+    <Alert intent="warning" title="Too many test emails">
+      At most 5 test emails per 10 minutes. Try again {waitText(problem)}.
+    </Alert>
+  );
+}
+
 export function SendTestEmailDialog({
   open,
   onOpenChange,
@@ -86,8 +97,6 @@ export function SendTestEmailDialog({
   }
 
   const copy = result === null ? undefined : OUTCOME_COPY[result.outcome];
-  const limited =
-    problem?.kind === "problem" && problem.status === 429 ? problem : null;
   return (
     <Dialog
       open={open}
@@ -146,13 +155,7 @@ export function SendTestEmailDialog({
             {copy.text}
           </Alert>
         ) : null}
-        {limited ? (
-          <Alert intent="warning" title="Too many test emails">
-            At most 5 test emails per 10 minutes. Try again {waitText(limited)}.
-          </Alert>
-        ) : problem ? (
-          <ProblemAlert problem={problem} context="action" />
-        ) : null}
+        <SendProblem problem={problem} />
       </form>
     </Dialog>
   );

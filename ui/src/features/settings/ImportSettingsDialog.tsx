@@ -36,6 +36,20 @@ const columns: Column<SettingsChange>[] = [
   },
 ];
 
+function ImportProblem({
+  problem,
+}: Readonly<{ problem: ReturnType<typeof problemOf> | null }>) {
+  if (problem === null) return null;
+  if (!isStale(problem))
+    return <ProblemAlert problem={problem} context="action" />;
+  return (
+    <Alert intent="warning" title="These settings changed elsewhere">
+      Settings changed after you chose the file. Choose the file again to see
+      the current differences.
+    </Alert>
+  );
+}
+
 export function ImportSettingsDialog({
   open,
   onOpenChange,
@@ -153,14 +167,7 @@ export function ImportSettingsDialog({
           />
         </div>
         {fileError ? <Alert intent="danger">{fileError}</Alert> : null}
-        {problem !== null && isStale(problem) ? (
-          <Alert intent="warning" title="These settings changed elsewhere">
-            Settings changed after you chose the file. Choose the file again to
-            see the current differences.
-          </Alert>
-        ) : problem !== null ? (
-          <ProblemAlert problem={problem} context="action" />
-        ) : null}
+        <ImportProblem problem={problem} />
         {changes !== null && changes.length === 0 ? (
           <EmptyState
             level={3}

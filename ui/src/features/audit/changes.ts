@@ -20,14 +20,14 @@ export function resolvePointer(document: unknown, pointer: string): unknown {
   if (!pointer.startsWith("/")) return MISSING;
   let current: unknown = document;
   for (const raw of pointer.slice(1).split("/")) {
-    const token = raw.replace(/~1/g, "/").replace(/~0/g, "~");
+    const token = raw.replaceAll("~1", "/").replaceAll("~0", "~");
     if (Array.isArray(current)) {
       const index = Number(token);
       if (!Number.isInteger(index) || index < 0 || index >= current.length)
         return MISSING;
       current = current[index];
     } else if (current !== null && typeof current === "object") {
-      if (!Object.prototype.hasOwnProperty.call(current, token)) return MISSING;
+      if (!Object.hasOwn(current, token)) return MISSING;
       current = (current as Record<string, unknown>)[token];
     } else {
       return MISSING;

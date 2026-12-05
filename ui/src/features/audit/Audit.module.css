@@ -47,6 +47,14 @@
   gap: var(--spacing-2);
 }
 
+/* The time presets are a fieldset for their group name only: no browser box around them. */
+fieldset.presets {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .ident {
   /* Identifiers read in the normal font (D-03). Tabular figures are switched off: they widen the hyphens of a UUID until it looks monospaced. */
   font-variant-numeric: normal;
@@ -199,9 +207,6 @@
 
 .changeTable thead th {
   white-space: nowrap;
-}
-
-.changeTable thead th {
   color: var(--color-heading);
   font-weight: var(--font-weight-semibold);
 }
@@ -256,6 +261,15 @@
   font-size: var(--font-size-sm);
   white-space: pre;
   border-radius: var(--radius-card);
+}
+
+/* The text of a snapshot: the box above scrolls and sets its type. As wide as the longest line,
+ * so the box keeps its end padding when scrolled. */
+.jsonText {
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  font: inherit;
 }
 
 @media (max-width: 767px) {

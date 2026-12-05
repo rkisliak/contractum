@@ -3,7 +3,11 @@
 // inheritance switch on Organization and Team folders, and the caller's effective access. Every
 // write invalidates grants, effective access, capabilities and `/me`.
 import { WhenBy } from "@/components/DataTable/WhenBy";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { KeyRound, ShieldOff } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
@@ -97,41 +101,12 @@ function RevokeGrantButton({
   );
 }
 
-export function FolderAccess({ folder }: Readonly<{ folder: Folder }>) {
-  const api = useApi();
-  const caps = useCapabilities(folder.id);
-  const nameOf = usePrincipalNames();
-  const refresh = useAccessSettle(folder.id);
-  const [granting, setGranting] = useState(false);
-  const [revoking, setRevoking] = useState<Grant | null>(null);
-  const revokingName = useGranteeName(
-    revoking ? nameOf(revoking.principal_id) : undefined,
-    revoking?.principal_id,
-  );
-  const canManage = caps.can("grant:manage");
-  // The grant list needs grant:read here (the API refuses it otherwise): without it the section
-  // is left out and only inheritance and the caller's own access are shown.
-  const canReadGrants = caps.can("grant:read");
-  const grants = useCursorList<Grant>({
-    queryKey: idKeys.grants(folder.id),
-    enabled: canReadGrants,
-    fetchPage: async (cursor) => {
-      const { data } = await api.GET(
-        "/api/v1/identity/folders/{folder_id}/grants",
-        {
-          params: {
-            path: { folder_id: folder.id },
-            query: { limit: 100, ...(cursor ? { cursor } : {}) },
-          },
-        },
-      );
-      if (data === undefined) throw new Error("GET grants had no body");
-      return data;
-    },
-  });
-  const where = folderName(folder);
-
-  const columns: Column<Grant>[] = [
+function grantColumns(
+  nameOf: ReturnType<typeof usePrincipalNames>,
+  canManage: boolean,
+  onRevoke: (row: Grant) => void,
+): Column<Grant>[] {
+  return [
     {
       id: "principal",
       header: "Principal",
@@ -182,7 +157,7 @@ export function FolderAccess({ folder }: Readonly<{ folder: Folder }>) {
                 row={row}
                 known={nameOf(row.principal_id)}
                 onClick={() => {
-                  setRevoking(row);
+                  onRevoke(row);
                 }}
               />
             ),
@@ -190,6 +165,107 @@ export function FolderAccess({ folder }: Readonly<{ folder: Folder }>) {
         ]
       : []),
   ];
+}
+
+function GrantList({
+  grants,
+  columns,
+  where,
+}: Readonly<{
+  grants: ReturnType<typeof useCursorList<Grant>>;
+  columns: Column<Grant>[];
+  where: string;
+}>) {
+  if (grants.error) {
+    return (
+      <ProblemAlert
+        problem={problemOf(grants.error)}
+        onRetry={grants.refetch}
+      />
+    );
+  }
+  if (grants.isPending) return <Skeleton label="grants" rows={3} />;
+  if (grants.rows.length === 0) {
+    return (
+      <EmptyState
+        level={3}
+        heading="No grants at this folder"
+        body="Access here comes only from grants made above."
+      />
+    );
+  }
+  return (
+    <DataTable
+      caption={`Grants at ${where}`}
+      captionHidden
+      columns={columns}
+      rows={grants.rows}
+      getRowId={(row) => row.id}
+      loadMore={{
+        hasMore: grants.hasMore,
+        isLoadingMore: grants.isLoadingMore,
+        onLoadMore: grants.loadMore,
+        error: grants.pageError,
+      }}
+    />
+  );
+}
+
+/** A refused grant: the API's own reason when it gives one, else the generic problem. */
+function GrantProblem({ problem }: Readonly<{ problem: Problem | null }>) {
+  if (problem === null) return null;
+  if (problem.kind !== "problem" || !problem.detail)
+    return <ProblemAlert problem={problem} context="action" />;
+  return (
+    <Alert intent="danger" title="The grant was refused">
+      {problem.detail}
+      {problem.slug ? (
+        <>
+          {" "}
+          <Badge intent="danger" mono>
+            {problem.slug}
+          </Badge>
+        </>
+      ) : null}
+    </Alert>
+  );
+}
+
+export function FolderAccess({ folder }: Readonly<{ folder: Folder }>) {
+  const api = useApi();
+  const caps = useCapabilities(folder.id);
+  const nameOf = usePrincipalNames();
+  const refresh = useAccessSettle(folder.id);
+  const [granting, setGranting] = useState(false);
+  const [revoking, setRevoking] = useState<Grant | null>(null);
+  const revokingName = useGranteeName(
+    revoking ? nameOf(revoking.principal_id) : undefined,
+    revoking?.principal_id,
+  );
+  const canManage = caps.can("grant:manage");
+  // The grant list needs grant:read here (the API refuses it otherwise): without it the section
+  // is left out and only inheritance and the caller's own access are shown.
+  const canReadGrants = caps.can("grant:read");
+  const grants = useCursorList<Grant>({
+    queryKey: idKeys.grants(folder.id),
+    enabled: canReadGrants,
+    fetchPage: async (cursor) => {
+      const { data } = await api.GET(
+        "/api/v1/identity/folders/{folder_id}/grants",
+        {
+          params: {
+            path: { folder_id: folder.id },
+            query: { limit: 100, ...(cursor ? { cursor } : {}) },
+          },
+        },
+      );
+      if (data === undefined) throw new Error("GET grants had no body");
+      return data;
+    },
+  });
+  const where = folderName(folder);
+
+  const columns = grantColumns(nameOf, canManage, setRevoking);
 
   const grantButton = canManage ? (
     <Button
@@ -218,34 +294,7 @@ export function FolderAccess({ folder }: Readonly<{ folder: Folder }>) {
             Grants inherited from above are shown on the folders where they were
             made. A grant here applies here and below.
           </p>
-          {grants.error ? (
-            <ProblemAlert
-              problem={problemOf(grants.error)}
-              onRetry={grants.refetch}
-            />
-          ) : grants.isPending ? (
-            <Skeleton label="grants" rows={3} />
-          ) : grants.rows.length === 0 ? (
-            <EmptyState
-              level={3}
-              heading="No grants at this folder"
-              body="Access here comes only from grants made above."
-            />
-          ) : (
-            <DataTable
-              caption={`Grants at ${where}`}
-              captionHidden
-              columns={columns}
-              rows={grants.rows}
-              getRowId={(row) => row.id}
-              loadMore={{
-                hasMore: grants.hasMore,
-                isLoadingMore: grants.isLoadingMore,
-                onLoadMore: grants.loadMore,
-                error: grants.pageError,
-              }}
-            />
-          )}
+          <GrantList grants={grants} columns={columns} where={where} />
         </section>
       ) : null}
       <BlockInheritance folder={folder} />
@@ -387,23 +436,7 @@ export function GrantDialog({
         noValidate
         onSubmit={onSubmit}
       >
-        {problem ? (
-          problem.kind === "problem" && problem.detail ? (
-            <Alert intent="danger" title="The grant was refused">
-              {problem.detail}
-              {problem.slug ? (
-                <>
-                  {" "}
-                  <Badge intent="danger" mono>
-                    {problem.slug}
-                  </Badge>
-                </>
-              ) : null}
-            </Alert>
-          ) : (
-            <ProblemAlert problem={problem} context="action" />
-          )
-        ) : null}
+        <GrantProblem problem={problem} />
         <PrincipalPicker
           types={[
             "user",
@@ -554,9 +587,39 @@ function BlockInheritance({ folder }: Readonly<{ folder: Folder }>) {
   );
 }
 
+function EffectiveAccessBody({
+  folder,
+  folders,
+  access,
+}: Readonly<{
+  folder: Folder;
+  folders: Folder[];
+  access: UseQueryResult<EffectiveAccessOut>;
+}>) {
+  const me = useMe();
+  if (access.isError) {
+    return (
+      <ProblemAlert
+        problem={problemOf(access.error)}
+        onRetry={() => void access.refetch()}
+      />
+    );
+  }
+  if (access.data === undefined)
+    return <Skeleton label="effective access" rows={3} />;
+  return (
+    <EffectiveAccess
+      roles={folderRoles(me.data, folder, folders, access.data)}
+      permissions={access.data.permissions}
+      where="here and in the folders below"
+      inheritance={folderInheritance(folder, folders, access.data)}
+      emptyRoles="You hold no role at this folder or above it."
+    />
+  );
+}
+
 function EffectiveAccessPanel({ folder }: Readonly<{ folder: Folder }>) {
   const api = useApi();
-  const me = useMe();
   const list = useFolderList(true);
   const access = useQuery({
     queryKey: idKeys.effective(folder.id),
@@ -573,22 +636,7 @@ function EffectiveAccessPanel({ folder }: Readonly<{ folder: Folder }>) {
   const folders = list.data?.folders ?? [folder];
   return (
     <Card title="Your effective access">
-      {access.isError ? (
-        <ProblemAlert
-          problem={problemOf(access.error)}
-          onRetry={() => void access.refetch()}
-        />
-      ) : access.data === undefined ? (
-        <Skeleton label="effective access" rows={3} />
-      ) : (
-        <EffectiveAccess
-          roles={folderRoles(me.data, folder, folders, access.data)}
-          permissions={access.data.permissions}
-          where="here and in the folders below"
-          inheritance={folderInheritance(folder, folders, access.data)}
-          emptyRoles="You hold no role at this folder or above it."
-        />
-      )}
+      <EffectiveAccessBody folder={folder} folders={folders} access={access} />
     </Card>
   );
 }

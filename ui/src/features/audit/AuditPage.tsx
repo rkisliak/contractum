@@ -30,40 +30,8 @@ import {
 } from "./query";
 import styles from "./Audit.module.css";
 
-export function AuditPage({
-  search,
-  onSearchChange,
-}: Readonly<{
-  search: AuditSearch;
-  onSearchChange: (next: AuditSearch) => void;
-}>) {
-  const { api } = useRouteContext({ from: "__root__" });
-  const me = useMe();
-  const { event, ...filters } = search;
-  const query = toApiQuery(filters);
-
-  const list = useCursorList<AuditEvent>({
-    queryKey: ["audit", "events", query],
-    fetchPage: async (cursor) => {
-      const { data } = await api.GET("/api/v1/audit/events", {
-        params: {
-          query: {
-            ...query,
-            limit: 50,
-            ...(cursor === null ? {} : { cursor }),
-          },
-        },
-      });
-      if (data === undefined) throw new Error("GET /audit/events had no body");
-      return data;
-    },
-  });
-
-  const open = (id: string) => {
-    onSearchChange({ ...search, event: id });
-  };
-
-  const columns: Column<AuditEvent>[] = [
+function eventColumns(open: (id: string) => void): Column<AuditEvent>[] {
+  return [
     {
       id: "time",
       header: "Time",
@@ -122,6 +90,98 @@ export function AuditPage({
       cell: (row) => <ObjectCell event={row} />,
     },
   ];
+}
+
+function EventList({
+  list,
+  columns,
+  filtered,
+  onClear,
+}: Readonly<{
+  list: ReturnType<typeof useCursorList<AuditEvent>>;
+  columns: Column<AuditEvent>[];
+  filtered: boolean;
+  onClear: () => void;
+}>) {
+  if (list.error) {
+    return (
+      <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
+    );
+  }
+  if (list.isPending) return <Skeleton label="audit events" rows={5} />;
+  if (list.rows.length === 0) {
+    return (
+      <EmptyState
+        level={2}
+        icon={ScrollText}
+        heading="No events you can see match these filters"
+        body={
+          filtered
+            ? "Widen the time range or clear a filter."
+            : "Events appear here as people work with folders, contracts and rules."
+        }
+        action={
+          filtered ? (
+            <Button variant="secondary" size="small" onClick={onClear}>
+              Clear filters
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  }
+  return (
+    <DataTable
+      caption="Audit events, newest first"
+      captionHidden
+      compact
+      columns={columns}
+      rows={list.rows}
+      getRowId={(row) => row.event_id}
+      loadMore={{
+        hasMore: list.hasMore,
+        isLoadingMore: list.isLoadingMore,
+        onLoadMore: list.loadMore,
+        error: list.pageError,
+      }}
+    />
+  );
+}
+
+export function AuditPage({
+  search,
+  onSearchChange,
+}: Readonly<{
+  search: AuditSearch;
+  onSearchChange: (next: AuditSearch) => void;
+}>) {
+  const { api } = useRouteContext({ from: "__root__" });
+  const me = useMe();
+  const { event, ...filters } = search;
+  const query = toApiQuery(filters);
+
+  const list = useCursorList<AuditEvent>({
+    queryKey: ["audit", "events", query],
+    fetchPage: async (cursor) => {
+      const { data } = await api.GET("/api/v1/audit/events", {
+        params: {
+          query: {
+            ...query,
+            limit: 50,
+            ...(cursor === null ? {} : { cursor }),
+          },
+        },
+      });
+      if (data === undefined) throw new Error("GET /audit/events had no body");
+      return data;
+    },
+  });
+
+  const open = (id: string) => {
+    onSearchChange({ ...search, event: id });
+  };
+
+  const columns = eventColumns(open);
 
   return (
     <div className={styles.stack}>
@@ -137,50 +197,14 @@ export function AuditPage({
           onSearchChange(next);
         }}
       />
-      {list.error ? (
-        <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
-      ) : list.isPending ? (
-        <Skeleton label="audit events" rows={5} />
-      ) : list.rows.length === 0 ? (
-        <EmptyState
-          level={2}
-          icon={ScrollText}
-          heading="No events you can see match these filters"
-          body={
-            hasFilters(filters)
-              ? "Widen the time range or clear a filter."
-              : "Events appear here as people work with folders, contracts and rules."
-          }
-          action={
-            hasFilters(filters) ? (
-              <Button
-                variant="secondary"
-                size="small"
-                onClick={() => {
-                  onSearchChange({});
-                }}
-              >
-                Clear filters
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <DataTable
-          caption="Audit events, newest first"
-          captionHidden
-          compact
-          columns={columns}
-          rows={list.rows}
-          getRowId={(row) => row.event_id}
-          loadMore={{
-            hasMore: list.hasMore,
-            isLoadingMore: list.isLoadingMore,
-            onLoadMore: list.loadMore,
-            error: list.pageError,
-          }}
-        />
-      )}
+      <EventList
+        list={list}
+        columns={columns}
+        filtered={hasFilters(filters)}
+        onClear={() => {
+          onSearchChange({});
+        }}
+      />
       <AuditEventDrawer
         eventId={event}
         onClose={() => {

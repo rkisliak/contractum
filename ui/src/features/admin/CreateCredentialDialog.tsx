@@ -19,6 +19,31 @@ export type CredentialInput = {
   readOnly: boolean;
 };
 
+type Errors = { name?: string; expiry?: string };
+
+function checkName(name: string): string | undefined {
+  return name.trim() === "" ? "Enter a name." : nameRuleError(name);
+}
+
+/** Where a refused create shows: under a field, or as the alert over the form. */
+function refusalOf(
+  error: unknown,
+  refusalCopy: Record<string, string>,
+): { errors: Errors } | { problem: Problem } {
+  const p = problemOf(error);
+  if (p.kind !== "problem") return { problem: p };
+  if (p.slug === "expiry-out-of-range")
+    return { errors: { expiry: p.detail ?? "This expiry is out of range." } };
+  if (
+    p.status === 409 &&
+    !p.slug?.startsWith("credential") &&
+    p.slug !== "token-limit-reached"
+  )
+    return { errors: { name: "A credential with this name already exists." } };
+  const copy = p.slug ? refusalCopy[p.slug] : undefined;
+  return { problem: copy ? { ...p, detail: copy } : p };
+}
+
 export function CreateCredentialDialog({
   open,
   onOpenChange,
@@ -51,7 +76,7 @@ export function CreateCredentialDialog({
   const [name, setName] = useState("");
   const [expiry, setExpiry] = useState(() => dateInDays(startDays));
   const [readOnly, setReadOnly] = useState(false);
-  const [errors, setErrors] = useState<{ name?: string; expiry?: string }>({});
+  const [errors, setErrors] = useState<Errors>({});
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -65,9 +90,8 @@ export function CreateCredentialDialog({
 
   async function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const found: { name?: string; expiry?: string } = {};
-    if (name.trim() === "") found.name = "Enter a name.";
-    else found.name = nameRuleError(name);
+    const found: Errors = {};
+    found.name = checkName(name);
     const expiresAt = expiresAtFor(expiry, new Date(), maxDays);
     if (expiresAt === null)
       found.expiry = `Choose a date from tomorrow up to ${String(maxDays)} days from today.`;
@@ -81,21 +105,9 @@ export function CreateCredentialDialog({
       onOpenChange(false);
       onCreated(token);
     } catch (error) {
-      const p = problemOf(error);
-      if (p.kind === "problem" && p.slug === "expiry-out-of-range") {
-        setErrors({ expiry: p.detail ?? "This expiry is out of range." });
-      } else if (
-        p.kind === "problem" &&
-        p.status === 409 &&
-        !p.slug?.startsWith("credential") &&
-        p.slug !== "token-limit-reached"
-      ) {
-        setErrors({ name: "A credential with this name already exists." });
-      } else {
-        const copy =
-          p.kind === "problem" && p.slug ? refusalCopy[p.slug] : undefined;
-        setProblem(copy && p.kind === "problem" ? { ...p, detail: copy } : p);
-      }
+      const refused = refusalOf(error, refusalCopy);
+      if ("errors" in refused) setErrors(refused.errors);
+      else setProblem(refused.problem);
     } finally {
       setBusy(false);
     }

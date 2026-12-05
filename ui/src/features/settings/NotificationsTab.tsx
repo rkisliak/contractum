@@ -96,8 +96,15 @@ type FieldName =
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
+const numberOr = (v: unknown, fallback: number): number =>
+  typeof v === "number" ? v : fallback;
 const numbersOf = (v: unknown, fallback: number[]): number[] =>
   Array.isArray(v) && v.every((n) => typeof n === "number") ? v : fallback;
+
+function unitName(name: string, count: number): string {
+  if (name !== "day") return name;
+  return count === 1 ? "day" : "days";
+}
 
 /** "1 min, 5 min, 30 min": a human reading of delays in seconds. */
 export function humanSeconds(total: number): string {
@@ -112,11 +119,7 @@ export function humanSeconds(total: number): string {
   for (const [name, size] of units) {
     const count = Math.floor(rest / size);
     if (count > 0) {
-      parts.push(
-        name === "day"
-          ? `${String(count)} ${count === 1 ? "day" : "days"}`
-          : `${String(count)} ${name}`,
-      );
+      parts.push(`${String(count)} ${unitName(name, count)}`);
       rest -= count * size;
     }
   }
@@ -158,12 +161,10 @@ function initialForm(section: SettingsSection, event?: string): Form {
     stored.sunset_lead_days,
     numbersOf(section.defaults.sunset_lead_days, BUILTIN_LEADS),
   );
-  const attempts =
-    typeof stored.max_attempts === "number"
-      ? stored.max_attempts
-      : typeof section.defaults.max_attempts === "number"
-        ? section.defaults.max_attempts
-        : BUILTIN_ATTEMPTS;
+  const attempts = numberOr(
+    stored.max_attempts,
+    numberOr(section.defaults.max_attempts, BUILTIN_ATTEMPTS),
+  );
   return {
     event: event ?? EVENT_OPTIONS[0].value,
     drafts,
@@ -196,9 +197,20 @@ type Built =
   | { values: Record<string, unknown>; errors?: undefined }
   | { errors: Partial<Record<FieldName, string>>; values?: undefined };
 
-function build(form: Form, section: SettingsSection): Built {
-  const errors: Partial<Record<FieldName, string>> = {};
-  const values: Record<string, unknown> = {};
+/** The webhook hosts as typed, one per line, without blanks. */
+function hostLines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((h) => h.trim())
+    .filter((h) => h !== "");
+}
+
+function buildTemplates(
+  form: Form,
+  section: SettingsSection,
+  values: Record<string, unknown>,
+  errors: Partial<Record<FieldName, string>>,
+): void {
   const templates: Record<string, Record<string, string>> = {};
   for (const { value } of EVENT_OPTIONS) {
     const base = defaultDraft(section.defaults, value);
@@ -215,7 +227,13 @@ function build(form: Form, section: SettingsSection): Built {
     if (Object.keys(entry).length > 0) templates[value] = entry;
   }
   if (Object.keys(templates).length > 0) values.email_templates = templates;
+}
 
+function buildSender(
+  form: Form,
+  values: Record<string, unknown>,
+  errors: Partial<Record<FieldName, string>>,
+): void {
   const name = form.senderName.trim();
   const address = form.senderAddress.trim();
   const refusedName = nameRuleError(form.senderName);
@@ -226,7 +244,14 @@ function build(form: Form, section: SettingsSection): Built {
       ...(address !== "" ? { address } : {}),
     };
   }
+}
 
+function buildRetries(
+  form: Form,
+  section: SettingsSection,
+  values: Record<string, unknown>,
+  errors: Partial<Record<FieldName, string>>,
+): void {
   const delays = parseNumbers(form.delays);
   if (delays === null)
     errors.delays =
@@ -241,12 +266,17 @@ function build(form: Form, section: SettingsSection): Built {
     errors.attempts = "Enter a whole number of attempts.";
   else if (
     Number(attempts) !==
-    (typeof section.defaults.max_attempts === "number"
-      ? section.defaults.max_attempts
-      : BUILTIN_ATTEMPTS)
+    numberOr(section.defaults.max_attempts, BUILTIN_ATTEMPTS)
   )
     values.max_attempts = Number(attempts);
+}
 
+function buildLeads(
+  form: Form,
+  section: SettingsSection,
+  values: Record<string, unknown>,
+  errors: Partial<Record<FieldName, string>>,
+): void {
   const leads = parseNumbers(form.leads);
   if (leads === null)
     errors.leads =
@@ -260,11 +290,17 @@ function build(form: Form, section: SettingsSection): Built {
     )
   )
     values.sunset_lead_days = leads;
+}
 
-  const hosts = form.hosts
-    .split("\n")
-    .map((h) => h.trim())
-    .filter((h) => h !== "");
+function build(form: Form, section: SettingsSection): Built {
+  const errors: Partial<Record<FieldName, string>> = {};
+  const values: Record<string, unknown> = {};
+  buildTemplates(form, section, values, errors);
+  buildSender(form, values, errors);
+  buildRetries(form, section, values, errors);
+  buildLeads(form, section, values, errors);
+
+  const hosts = hostLines(form.hosts);
   if (hosts.length > 0) values.webhook_allowed_hosts = hosts;
 
   return Object.keys(errors).length > 0 ? { errors } : { values };
@@ -290,7 +326,7 @@ function mapErrors(problem: Problem): {
     let field: FieldName | undefined;
     if (template?.[1] !== undefined && template[2] !== undefined) {
       field = template[2] as FieldName;
-      event = template[1].replace(/~1/g, "/").replace(/~0/g, "~");
+      event = template[1].replaceAll("~1", "/").replaceAll("~0", "~");
     } else if (pointer === "/sender/name") field = "senderName";
     else if (pointer === "/sender/address") field = "senderAddress";
     else if (pointer.startsWith("/retry_schedule_s")) field = "delays";
@@ -312,6 +348,172 @@ function PlaceholderList({ names }: Readonly<{ names: string[] }>) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function TemplatesCard({
+  event,
+  draft,
+  errors,
+  preview,
+  stored,
+  onEvent,
+  onDraft,
+  onPreview,
+  onReset,
+}: Readonly<{
+  event: string;
+  draft: Draft;
+  errors: Partial<Record<FieldName, string>>;
+  preview: ReturnType<typeof usePreviewTemplate>;
+  /** The selected notice has a stored template of its own. */
+  stored: boolean;
+  onEvent: (event: string) => void;
+  onDraft: (patch: Partial<Draft>) => void;
+  onPreview: () => void;
+  onReset: () => void;
+}>) {
+  // A 422 is shown under the fields; any other failure is the card's own warning.
+  const failure = preview.isError ? problemOf(preview.error) : null;
+  const previewFailed =
+    failure !== null && !(failure.kind === "problem" && failure.status === 422);
+  return (
+    <Card title="Email templates">
+      <div className={styles.measure}>
+        <SelectField
+          id="settings-notify-event"
+          label="Notice"
+          helper="Each notice type has its own subject and body."
+          value={event}
+          options={EVENT_OPTIONS.map((o) => ({
+            value: o.value,
+            label: o.label,
+          }))}
+          onChange={(selected) => {
+            onEvent(selected.target.value);
+          }}
+        />
+        <TextField
+          id="settings-notify-subject"
+          label="Subject"
+          autoComplete="off"
+          value={draft.subject}
+          error={errors.subject}
+          onChange={(event) => {
+            onDraft({ subject: event.target.value });
+          }}
+        />
+        <PlaceholderList names={SUBJECT_PLACEHOLDERS} />
+        <TextareaField
+          id="settings-notify-body"
+          label="Body"
+          helper="Plain text. Use {{ and }} for a literal brace."
+          rows={10}
+          value={draft.body}
+          error={errors.body}
+          onChange={(event) => {
+            onDraft({ body: event.target.value });
+          }}
+        />
+        <PlaceholderList names={BODY_PLACEHOLDERS} />
+        <div className={styles.actions}>
+          <Button
+            variant="outline-neutral"
+            size="small"
+            busy={preview.isPending}
+            busyLabel="Rendering…"
+            onClick={onPreview}
+          >
+            Preview
+          </Button>
+          <Button
+            variant="ghost"
+            size="small"
+            disabled={!stored}
+            aria-label="Reset to default for this template"
+            onClick={onReset}
+          >
+            Reset to default
+          </Button>
+        </div>
+        {previewFailed ? (
+          <Alert intent="warning" title="The preview could not run">
+            Try again shortly.
+          </Alert>
+        ) : null}
+        {preview.data ? (
+          <div className={styles.previewBox} data-testid="template-preview">
+            <p className={styles.subhead}>Preview with sample values</p>
+            <p className={styles.previewText}>
+              <strong>{preview.data.subject}</strong>
+            </p>
+            <p className={styles.previewText}>{preview.data.body}</p>
+          </div>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
+function hostsNote(count: number): string {
+  if (count === 0) return "Default: no host is allowed";
+  const noun = count === 1 ? "host" : "hosts";
+  return `${String(count)} ${noun} listed. One per line; *. matches every subdomain.`;
+}
+
+function WebhookCard({
+  hosts,
+  error,
+  stored,
+  onChange,
+  onReset,
+}: Readonly<{
+  hosts: string;
+  error: string | undefined;
+  stored: boolean;
+  onChange: (hosts: string) => void;
+  onReset: () => void;
+}>) {
+  const hostsList = hostLines(hosts);
+  return (
+    <Card title="Webhook security">
+      <div className={styles.form}>
+        <div className={styles.fieldMeta}>
+          <span>HTTPS only</span>
+          <Badge intent="success">Enforced</Badge>
+        </div>
+        {hostsList.length === 0 ? (
+          <Alert intent="warning" title="No webhook host is allowed">
+            No webhook host is allowed, so card owners cannot add webhooks and
+            none are sent.
+          </Alert>
+        ) : null}
+        <TextareaField
+          id="settings-notify-hosts"
+          label="Allowed webhook hosts"
+          helper="Webhooks are sent only to these hosts, one per line (hooks.example.com or *.example.com)."
+          rows={4}
+          value={hosts}
+          error={error}
+          placeholder={"hooks.example.com\n*.example.org"}
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
+        />
+        <div className={styles.fieldMeta}>
+          <span>{hostsNote(hostsList.length)}</span>
+          <Button
+            variant="ghost"
+            size="small"
+            disabled={!stored}
+            aria-label="Reset to default for allowed hosts"
+            onClick={onReset}
+          >
+            Reset to default
+          </Button>
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -464,19 +666,7 @@ function NotificationsForm({
     );
   }
 
-  const previewProblem =
-    preview.isError &&
-    !(
-      problemOf(preview.error).kind === "problem" &&
-      problemOf(preview.error).status === 422
-    )
-      ? problemOf(preview.error)
-      : null;
   const storedFor = (key: string) => section.values[key] !== undefined;
-  const hostsList = form.hosts
-    .split("\n")
-    .map((h) => h.trim())
-    .filter((h) => h !== "");
   const isStoredTemplate = isRecord(storedTemplates[form.event]);
 
   // The test-email dialog stays outside this form: React bubbles a portal's submit event through
@@ -504,81 +694,20 @@ function NotificationsForm({
           </Alert>
         ) : null}
 
-        <Card title="Email templates">
-          <div className={styles.measure}>
-            <SelectField
-              id="settings-notify-event"
-              label="Notice"
-              helper="Each notice type has its own subject and body."
-              value={form.event}
-              options={EVENT_OPTIONS.map((o) => ({
-                value: o.value,
-                label: o.label,
-              }))}
-              onChange={(event) => {
-                setErrors({});
-                change({ event: event.target.value });
-              }}
-            />
-            <TextField
-              id="settings-notify-subject"
-              label="Subject"
-              autoComplete="off"
-              value={draft.subject}
-              error={errors.subject}
-              onChange={(event) => {
-                setDraft({ subject: event.target.value });
-              }}
-            />
-            <PlaceholderList names={SUBJECT_PLACEHOLDERS} />
-            <TextareaField
-              id="settings-notify-body"
-              label="Body"
-              helper="Plain text. Use {{ and }} for a literal brace."
-              rows={10}
-              value={draft.body}
-              error={errors.body}
-              onChange={(event) => {
-                setDraft({ body: event.target.value });
-              }}
-            />
-            <PlaceholderList names={BODY_PLACEHOLDERS} />
-            <div className={styles.actions}>
-              <Button
-                variant="outline-neutral"
-                size="small"
-                busy={preview.isPending}
-                busyLabel="Rendering…"
-                onClick={runPreview}
-              >
-                Preview
-              </Button>
-              <Button
-                variant="ghost"
-                size="small"
-                disabled={!isStoredTemplate}
-                aria-label="Reset to default for this template"
-                onClick={resetTemplate}
-              >
-                Reset to default
-              </Button>
-            </div>
-            {previewProblem ? (
-              <Alert intent="warning" title="The preview could not run">
-                Try again shortly.
-              </Alert>
-            ) : null}
-            {preview.data ? (
-              <div className={styles.previewBox} data-testid="template-preview">
-                <p className={styles.subhead}>Preview with sample values</p>
-                <p className={styles.previewText}>
-                  <strong>{preview.data.subject}</strong>
-                </p>
-                <p className={styles.previewText}>{preview.data.body}</p>
-              </div>
-            ) : null}
-          </div>
-        </Card>
+        <TemplatesCard
+          event={form.event}
+          draft={draft}
+          errors={errors}
+          preview={preview}
+          stored={isStoredTemplate}
+          onEvent={(next) => {
+            setErrors({});
+            change({ event: next });
+          }}
+          onDraft={setDraft}
+          onPreview={runPreview}
+          onReset={resetTemplate}
+        />
 
         <Card title="Sender">
           <div className={styles.measure}>
@@ -739,53 +868,20 @@ function NotificationsForm({
           </div>
         </Card>
 
-        <Card title="Webhook security">
-          <div className={styles.form}>
-            <div className={styles.fieldMeta}>
-              <span>HTTPS only</span>
-              <Badge intent="success">Enforced</Badge>
-            </div>
-            {hostsList.length === 0 ? (
-              <Alert intent="warning" title="No webhook host is allowed">
-                No webhook host is allowed, so card owners cannot add webhooks
-                and none are sent.
-              </Alert>
-            ) : null}
-            <TextareaField
-              id="settings-notify-hosts"
-              label="Allowed webhook hosts"
-              helper="Webhooks are sent only to these hosts, one per line (hooks.example.com or *.example.com)."
-              rows={4}
-              value={form.hosts}
-              error={errors.hosts}
-              placeholder={"hooks.example.com\n*.example.org"}
-              onChange={(event) => {
-                change({ hosts: event.target.value });
-              }}
-            />
-            <div className={styles.fieldMeta}>
-              <span>
-                {hostsList.length === 0
-                  ? "Default: no host is allowed"
-                  : `${String(hostsList.length)} ${hostsList.length === 1 ? "host" : "hosts"} listed. One per line; *. matches every subdomain.`}
-              </span>
-              <Button
-                variant="ghost"
-                size="small"
-                disabled={!storedFor("webhook_allowed_hosts")}
-                aria-label="Reset to default for allowed hosts"
-                onClick={() => {
-                  resetField(
-                    ["webhook_allowed_hosts"],
-                    "Allowed hosts reset to default.",
-                  );
-                }}
-              >
-                Reset to default
-              </Button>
-            </div>
-          </div>
-        </Card>
+        <WebhookCard
+          hosts={form.hosts}
+          error={errors.hosts}
+          stored={storedFor("webhook_allowed_hosts")}
+          onChange={(hosts) => {
+            change({ hosts });
+          }}
+          onReset={() => {
+            resetField(
+              ["webhook_allowed_hosts"],
+              "Allowed hosts reset to default.",
+            );
+          }}
+        />
 
         <div className={styles.actions}>
           <Button

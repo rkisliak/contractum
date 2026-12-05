@@ -86,6 +86,8 @@
   color: var(--color-body);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-component);
+  /* As for any text container (global.css): user text never reorders what surrounds it. */
+  unicode-bidi: isolate;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -49,6 +49,12 @@ export function DriftPage({
     folders.find((folder) => folder.id === folderId) ??
     folders.find((folder) => folder.kind === "root") ??
     folders[0];
+  function report() {
+    if (selected !== undefined)
+      return <GatedDriftReport key={selected.id} folderId={selected.id} />;
+    if (list.isPending) return <Skeleton label="folders" rows={2} />;
+    return <p className={styles.muted}>You cannot see any folder yet.</p>;
+  }
   return (
     <>
       <PageHeader
@@ -67,15 +73,7 @@ export function DriftPage({
             />
           </div>
         </div>
-        {selected === undefined ? (
-          list.isPending ? (
-            <Skeleton label="folders" rows={2} />
-          ) : (
-            <p className={styles.muted}>You cannot see any folder yet.</p>
-          )
-        ) : (
-          <GatedDriftReport key={selected.id} folderId={selected.id} />
-        )}
+        {report()}
       </div>
     </>
   );
@@ -90,45 +88,10 @@ function GatedDriftReport({ folderId }: Readonly<{ folderId: string }>) {
   return <DriftReport folderId={folderId} />;
 }
 
-function DriftReport({ folderId }: Readonly<{ folderId: string }>) {
-  const { api } = useRouteContext({ from: "__root__" });
-  const pathOf = useFolderPathLabel();
-  const [filters, setFilters] = useState<ImpactFilters>({});
-  const query = useInfiniteQuery({
-    queryKey: ["governance", "drift", folderId],
-    initialPageParam: null as string | null,
-    getNextPageParam: (last: DriftResult) => last.next_cursor ?? undefined,
-    queryFn: async ({ pageParam }): Promise<DriftResult> => {
-      const { data } = await api.GET("/api/v1/contracts/governance/drift", {
-        params: {
-          query: {
-            folder_id: folderId,
-            ...(pageParam === null ? {} : { cursor: pageParam }),
-          },
-        },
-      });
-      if (data === undefined) throw new Error("GET drift had no body");
-      return data;
-    },
-  });
-
-  if (query.isError && query.data === undefined)
-    return (
-      <ProblemAlert
-        problem={problemOf(query.error)}
-        onRetry={() => void query.refetch()}
-      />
-    );
-  if (query.data === undefined)
-    return <Skeleton label="drift report" rows={4} />;
-  const pages = query.data.pages;
-  const items = pages.flatMap((page) => page.items);
-  const sum = (pick: (page: DriftResult) => number) =>
-    pages.reduce((total, page) => total + pick(page), 0);
-  const total = pages[0]?.total_in_scope ?? 0;
-  const rows = filterDrift(items, filters);
-
-  const columns: Column<DriftItem>[] = [
+function driftColumns(
+  pathOf: ReturnType<typeof useFolderPathLabel>,
+): Column<DriftItem>[] {
+  return [
     {
       id: "contract",
       header: "Contract and status",
@@ -170,8 +133,8 @@ function DriftReport({ folderId }: Readonly<{ folderId: string }>) {
       align: "end",
       cell: (row) =>
         // No-break spaces: the three counts always read as one value.
-        `${String(row.counts.fail)}\u00a0/ ${String(row.counts.error)}\u00a0/ ${String(row.counts.warn)}`.replace(
-          / /g,
+        `${String(row.counts.fail)}\u00a0/ ${String(row.counts.error)}\u00a0/ ${String(row.counts.warn)}`.replaceAll(
+          " ",
           "\u00a0",
         ),
     },
@@ -208,6 +171,47 @@ function DriftReport({ folderId }: Readonly<{ folderId: string }>) {
       ),
     },
   ];
+}
+
+function DriftReport({ folderId }: Readonly<{ folderId: string }>) {
+  const { api } = useRouteContext({ from: "__root__" });
+  const pathOf = useFolderPathLabel();
+  const [filters, setFilters] = useState<ImpactFilters>({});
+  const query = useInfiniteQuery({
+    queryKey: ["governance", "drift", folderId],
+    initialPageParam: null as string | null,
+    getNextPageParam: (last: DriftResult) => last.next_cursor ?? undefined,
+    queryFn: async ({ pageParam }): Promise<DriftResult> => {
+      const { data } = await api.GET("/api/v1/contracts/governance/drift", {
+        params: {
+          query: {
+            folder_id: folderId,
+            ...(pageParam === null ? {} : { cursor: pageParam }),
+          },
+        },
+      });
+      if (data === undefined) throw new Error("GET drift had no body");
+      return data;
+    },
+  });
+
+  if (query.isError && query.data === undefined)
+    return (
+      <ProblemAlert
+        problem={problemOf(query.error)}
+        onRetry={() => void query.refetch()}
+      />
+    );
+  if (query.data === undefined)
+    return <Skeleton label="drift report" rows={4} />;
+  const pages = query.data.pages;
+  const items = pages.flatMap((page) => page.items);
+  const sum = (pick: (page: DriftResult) => number) =>
+    pages.reduce((total, page) => total + pick(page), 0);
+  const total = pages[0]?.total_in_scope ?? 0;
+  const rows = filterDrift(items, filters);
+
+  const columns = driftColumns(pathOf);
 
   return (
     <div className={styles.stack}>

@@ -5,6 +5,8 @@
 // `frame-ancestors 'self'` and no COOP (A-7).
 import { broadcastResponseToMainFrame } from "@azure/msal-browser/redirect-bridge";
 
-broadcastResponseToMainFrame().catch((error: unknown) => {
+try {
+  await broadcastResponseToMainFrame();
+} catch (error: unknown) {
   console.error(error);
-});
+}

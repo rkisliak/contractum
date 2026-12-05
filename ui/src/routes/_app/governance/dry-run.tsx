@@ -4,14 +4,15 @@ import {
   type DryRunSearch,
 } from "@/features/governance/DryRunPage";
 
+function versionParam(value: unknown): number | "draft" | undefined {
+  if (value === "draft") return "draft";
+  const number = Number(value);
+  return Number.isInteger(number) && number > 0 ? number : undefined;
+}
+
 export const Route = createFileRoute("/_app/governance/dry-run")({
   validateSearch: (search: Record<string, unknown>): DryRunSearch => {
-    const version =
-      search.version === "draft"
-        ? ("draft" as const)
-        : Number.isInteger(Number(search.version)) && Number(search.version) > 0
-          ? Number(search.version)
-          : undefined;
+    const version = versionParam(search.version);
     return {
       ...(typeof search.rule_set_id === "string" && search.rule_set_id !== ""
         ? { rule_set_id: search.rule_set_id }

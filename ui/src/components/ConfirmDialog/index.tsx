@@ -42,6 +42,17 @@ export type ConfirmDialogProps = {
   onConfirm: () => Promise<void>;
 };
 
+function failureAlert(failure: Problem | "generic" | null) {
+  if (failure === "generic") {
+    return (
+      <Alert intent="danger" title={GENERIC_TITLE}>
+        <p>The action did not complete. Try again.</p>
+      </Alert>
+    );
+  }
+  return failure ? <ProblemAlert problem={failure} context="action" /> : null;
+}
+
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -131,13 +142,7 @@ export function ConfirmDialog({
               <AlertDialog.Description asChild>
                 <div className={dialogStyles.description}>{body}</div>
               </AlertDialog.Description>
-              {failure === "generic" ? (
-                <Alert intent="danger" title={GENERIC_TITLE}>
-                  <p>The action did not complete. Try again.</p>
-                </Alert>
-              ) : failure ? (
-                <ProblemAlert problem={failure} context="action" />
-              ) : null}
+              {failureAlert(failure)}
               {typeToConfirm !== undefined ? (
                 <TextField
                   id={fieldId}

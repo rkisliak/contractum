@@ -3,14 +3,14 @@ import { RuleSetPage, type RuleSetTab } from "@/features/rule-sets/RuleSetPage";
 
 type RuleSetSearch = { via?: string; tab?: RuleSetTab };
 
-const TABS: RuleSetTab[] = ["draft", "versions", "rollout", "impact"];
+const TABS = new Set<RuleSetTab>(["draft", "versions", "rollout", "impact"]);
 
 export const Route = createFileRoute("/_app/rule-sets/$ruleSetId")({
   validateSearch: (search: Record<string, unknown>): RuleSetSearch => ({
     ...(typeof search.via === "string" && search.via !== ""
       ? { via: search.via }
       : {}),
-    ...(TABS.includes(search.tab as RuleSetTab)
+    ...(TABS.has(search.tab as RuleSetTab)
       ? { tab: search.tab as RuleSetTab }
       : {}),
   }),

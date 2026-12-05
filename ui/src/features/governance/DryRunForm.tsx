@@ -17,6 +17,15 @@ export type DryRunChoice = {
   version: number | "draft";
 };
 
+/** The version preselected for a rule set: its newest published one, else its draft. */
+function initialVersion(
+  choice: { versions: number[]; draft: boolean } | undefined,
+): string {
+  const newest = choice?.versions[0];
+  if (newest !== undefined) return String(newest);
+  return choice?.draft ? "draft" : "";
+}
+
 export function DryRunForm({
   initial,
   onRun,
@@ -114,14 +123,7 @@ export function DryRunForm({
           onChange={(event) => {
             setRuleSetId(event.target.value);
             const next = options.get(event.target.value);
-            const newest = next?.versions[0];
-            setVersion(
-              newest !== undefined
-                ? String(newest)
-                : next?.draft
-                  ? "draft"
-                  : "",
-            );
+            setVersion(initialVersion(next));
           }}
         />
       </div>

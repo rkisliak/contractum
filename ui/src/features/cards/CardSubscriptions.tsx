@@ -72,41 +72,18 @@ function PinnedVersion({ row }: Readonly<{ row: CardSubscription }>) {
   );
 }
 
-export function CardSubscriptions({
-  card,
-  canWrite,
-}: Readonly<{
-  card: SubscriberCard;
-  canWrite: boolean;
-}>) {
-  const api = useApi();
-  const { unsubscribe } = useCardWrites();
-  const [state, setState] = useState<State>("active");
-  const [subscribing, setSubscribing] = useState(false);
-  const [moving, setMoving] = useState<CardSubscription | null>(null);
-  const [ending, setEnding] = useState<CardSubscription | null>(null);
-  const archived = card.archived_at !== null;
-  const writable = canWrite && !archived;
-
-  const list = useCursorList<CardSubscription>({
-    queryKey: cardKeys.subscriptions(card.id, state),
-    fetchPage: async (cursor) => {
-      const { data } = await api.GET(
-        "/api/v1/contracts/cards/{card_id}/subscriptions",
-        {
-          params: {
-            path: { card_id: card.id },
-            query: { state, limit: 50, ...(cursor === null ? {} : { cursor }) },
-          },
-        },
-      );
-      if (data === undefined) throw new Error("GET /subscriptions had no body");
-      return data;
-    },
-  });
-
-  const me = useMe();
-  const columns: Column<CardSubscription>[] = [
+function subscriptionColumns({
+  principalId,
+  writable,
+  onMove,
+  onEnd,
+}: {
+  principalId: string | undefined;
+  writable: boolean;
+  onMove: (row: CardSubscription) => void;
+  onEnd: (row: CardSubscription) => void;
+}): Column<CardSubscription>[] {
+  return [
     {
       id: "contract",
       header: "Contract",
@@ -123,7 +100,7 @@ export function CardSubscriptions({
       header: "Pinned by",
       // A name when the caller can resolve it ("You" for itself), else the one-line id.
       cell: (row) =>
-        row.pinned_by === me.data?.principal_id ? (
+        row.pinned_by === principalId ? (
           "You"
         ) : (
           <PrincipalName id={row.pinned_by} />
@@ -159,7 +136,7 @@ export function CardSubscriptions({
               size="small"
               aria-label={`Move pin ${row.semver}`}
               onClick={() => {
-                setMoving(row);
+                onMove(row);
               }}
             >
               Move
@@ -169,7 +146,7 @@ export function CardSubscriptions({
               size="small"
               aria-label={`Unsubscribe from ${row.semver}`}
               onClick={() => {
-                setEnding(row);
+                onEnd(row);
               }}
             >
               Unsubscribe
@@ -178,6 +155,83 @@ export function CardSubscriptions({
         ) : null,
     },
   ];
+}
+
+export function CardSubscriptions({
+  card,
+  canWrite,
+}: Readonly<{
+  card: SubscriberCard;
+  canWrite: boolean;
+}>) {
+  const api = useApi();
+  const { unsubscribe } = useCardWrites();
+  const [state, setState] = useState<State>("active");
+  const [subscribing, setSubscribing] = useState(false);
+  const [moving, setMoving] = useState<CardSubscription | null>(null);
+  const [ending, setEnding] = useState<CardSubscription | null>(null);
+  const archived = card.archived_at !== null;
+  const writable = canWrite && !archived;
+
+  const list = useCursorList<CardSubscription>({
+    queryKey: cardKeys.subscriptions(card.id, state),
+    fetchPage: async (cursor) => {
+      const { data } = await api.GET(
+        "/api/v1/contracts/cards/{card_id}/subscriptions",
+        {
+          params: {
+            path: { card_id: card.id },
+            query: { state, limit: 50, ...(cursor === null ? {} : { cursor }) },
+          },
+        },
+      );
+      if (data === undefined) throw new Error("GET /subscriptions had no body");
+      return data;
+    },
+  });
+
+  const me = useMe();
+  const columns = subscriptionColumns({
+    principalId: me.data?.principal_id,
+    writable,
+    onMove: setMoving,
+    onEnd: setEnding,
+  });
+
+  function subscriptionResults() {
+    if (list.error) {
+      return (
+        <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
+      );
+    }
+    if (list.isPending) return <Skeleton label="subscriptions" rows={3} />;
+    if (list.rows.length === 0) {
+      return (
+        <EmptyState
+          level={3}
+          heading={
+            state === "active" ? "No active subscriptions" : "No pins here"
+          }
+          body="Subscribe the card to a published contract version to receive notices when it is deprecated, superseded or unpublished."
+        />
+      );
+    }
+    return (
+      <DataTable
+        caption={`Subscriptions of ${card.name}`}
+        captionHidden
+        columns={columns}
+        rows={list.rows}
+        getRowId={(row) => row.id}
+        loadMore={{
+          hasMore: list.hasMore,
+          isLoadingMore: list.isLoadingMore,
+          onLoadMore: list.loadMore,
+          error: list.pageError,
+        }}
+      />
+    );
+  }
 
   const subscribeButton = writable ? (
     <Button
@@ -213,33 +267,7 @@ export function CardSubscriptions({
         </div>
         {subscribeButton}
       </div>
-      {list.error ? (
-        <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
-      ) : list.isPending ? (
-        <Skeleton label="subscriptions" rows={3} />
-      ) : list.rows.length === 0 ? (
-        <EmptyState
-          level={3}
-          heading={
-            state === "active" ? "No active subscriptions" : "No pins here"
-          }
-          body="Subscribe the card to a published contract version to receive notices when it is deprecated, superseded or unpublished."
-        />
-      ) : (
-        <DataTable
-          caption={`Subscriptions of ${card.name}`}
-          captionHidden
-          columns={columns}
-          rows={list.rows}
-          getRowId={(row) => row.id}
-          loadMore={{
-            hasMore: list.hasMore,
-            isLoadingMore: list.isLoadingMore,
-            onLoadMore: list.loadMore,
-            error: list.pageError,
-          }}
-        />
-      )}
+      {subscriptionResults()}
       <SubscribeDialog
         open={subscribing}
         onOpenChange={setSubscribing}

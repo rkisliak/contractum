@@ -31,6 +31,76 @@ export type DryRunRequest = {
   run: number;
 };
 
+function outcomeBadge(row: DryRunItem) {
+  if (row.status === "unparseable")
+    return <Badge intent="warning">Unparseable</Badge>;
+  if (row.would_block) return <Badge intent="danger">Would block</Badge>;
+  if (row.failing_rules.length > 0)
+    return <Badge intent="warning">Warnings</Badge>;
+  return <Badge intent="success">Passes</Badge>;
+}
+
+function dryRunColumns(
+  pathOf: ReturnType<typeof useFolderPathLabel>,
+): Column<DryRunItem>[] {
+  return [
+    {
+      id: "contract",
+      header: "Contract and outcome",
+      rowHeader: true,
+      sortValue: (row) => row.name ?? row.odcs_id,
+      // The outcome badge sits under the name, so the table fits a desktop width.
+      cell: (row) => (
+        <div className={styles.cellStack}>
+          <Link
+            to="/contracts/$contractId"
+            params={{ contractId: row.contract_id }}
+            className={styles.rowLink}
+          >
+            {row.name ?? row.odcs_id}
+          </Link>
+          {outcomeBadge(row)}
+        </div>
+      ),
+    },
+    {
+      id: "odcs",
+      header: "ODCS id",
+      cell: (row) => <Identifier value={row.odcs_id} max="12rem" />,
+    },
+    {
+      id: "folder",
+      header: "Folder",
+      cell: (row) => (
+        <span className={styles.ident}>
+          <Breakable text={pathOf(row.folder_id)} />
+        </span>
+      ),
+    },
+    {
+      id: "semver",
+      header: "Latest",
+      cell: (row) => row.latest_semver ?? "Not published",
+    },
+    {
+      id: "counts",
+      header: "Fail / error / warn",
+      align: "end",
+      cell: (row) =>
+        // No-break spaces: the three counts always read as one value.
+        `${String(row.counts.fail)} / ${String(row.counts.error)} / ${String(row.counts.warn)}`.replaceAll(
+          " ",
+          "\u00a0",
+        ),
+    },
+    {
+      id: "rules",
+      header: "Failing rules",
+      cell: (row) => <FailingRules rules={row.failing_rules} />,
+    },
+  ];
+}
+
 export function DryRunResults({
   request,
 }: Readonly<{ request: DryRunRequest }>) {
@@ -75,70 +145,7 @@ export function DryRunResults({
   const total = pages[0]?.total_in_scope ?? 0;
   const rows = filterDryRun(items, filters);
 
-  const columns: Column<DryRunItem>[] = [
-    {
-      id: "contract",
-      header: "Contract and outcome",
-      rowHeader: true,
-      sortValue: (row) => row.name ?? row.odcs_id,
-      // The outcome badge sits under the name, so the table fits a desktop width.
-      cell: (row) => (
-        <div className={styles.cellStack}>
-          <Link
-            to="/contracts/$contractId"
-            params={{ contractId: row.contract_id }}
-            className={styles.rowLink}
-          >
-            {row.name ?? row.odcs_id}
-          </Link>
-          {row.status === "unparseable" ? (
-            <Badge intent="warning">Unparseable</Badge>
-          ) : row.would_block ? (
-            <Badge intent="danger">Would block</Badge>
-          ) : row.failing_rules.length > 0 ? (
-            <Badge intent="warning">Warnings</Badge>
-          ) : (
-            <Badge intent="success">Passes</Badge>
-          )}
-        </div>
-      ),
-    },
-    {
-      id: "odcs",
-      header: "ODCS id",
-      cell: (row) => <Identifier value={row.odcs_id} max="12rem" />,
-    },
-    {
-      id: "folder",
-      header: "Folder",
-      cell: (row) => (
-        <span className={styles.ident}>
-          <Breakable text={pathOf(row.folder_id)} />
-        </span>
-      ),
-    },
-    {
-      id: "semver",
-      header: "Latest",
-      cell: (row) => row.latest_semver ?? "Not published",
-    },
-    {
-      id: "counts",
-      header: "Fail / error / warn",
-      align: "end",
-      cell: (row) =>
-        // No-break spaces: the three counts always read as one value.
-        `${String(row.counts.fail)} / ${String(row.counts.error)} / ${String(row.counts.warn)}`.replace(
-          / /g,
-          "\u00a0",
-        ),
-    },
-    {
-      id: "rules",
-      header: "Failing rules",
-      cell: (row) => <FailingRules rules={row.failing_rules} />,
-    },
-  ];
+  const columns = dryRunColumns(pathOf);
 
   return (
     <div className={styles.stack}>

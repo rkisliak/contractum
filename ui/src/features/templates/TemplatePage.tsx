@@ -250,16 +250,16 @@ function TemplateDraft({ template }: Readonly<{ template: Template }>) {
   );
 }
 
-function TemplateVersions({ template }: Readonly<{ template: Template }>) {
-  const caps = useCapabilities(template.folder_id);
-  const versions = useTemplateVersions(template.id);
-  const { deprecate } = useTemplateWrites();
-  const [viewing, setViewing] = useState<number | null>(null);
-  const [deprecating, setDeprecating] = useState<TemplateVersion | null>(null);
-  const document = useTemplateVersionDocument(template.id, viewing);
-  const canDeprecate = caps.can("template:deprecate");
-
-  const columns: Column<TemplateVersion>[] = [
+function versionColumns({
+  canDeprecate,
+  onView,
+  onDeprecate,
+}: {
+  canDeprecate: boolean;
+  onView: (versionNo: number) => void;
+  onDeprecate: (version: TemplateVersion) => void;
+}): Column<TemplateVersion>[] {
+  return [
     {
       id: "number",
       header: "Version",
@@ -305,7 +305,7 @@ function TemplateVersions({ template }: Readonly<{ template: Template }>) {
             size="small"
             icon={Eye}
             onClick={() => {
-              setViewing(row.version_no);
+              onView(row.version_no);
             }}
           >
             View version {row.version_no}
@@ -315,7 +315,7 @@ function TemplateVersions({ template }: Readonly<{ template: Template }>) {
               variant="ghost"
               size="small"
               onClick={() => {
-                setDeprecating(row);
+                onDeprecate(row);
               }}
             >
               Deprecate version {row.version_no}
@@ -325,6 +325,22 @@ function TemplateVersions({ template }: Readonly<{ template: Template }>) {
       ),
     },
   ];
+}
+
+function TemplateVersions({ template }: Readonly<{ template: Template }>) {
+  const caps = useCapabilities(template.folder_id);
+  const versions = useTemplateVersions(template.id);
+  const { deprecate } = useTemplateWrites();
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [deprecating, setDeprecating] = useState<TemplateVersion | null>(null);
+  const document = useTemplateVersionDocument(template.id, viewing);
+  const canDeprecate = caps.can("template:deprecate");
+
+  const columns = versionColumns({
+    canDeprecate,
+    onView: setViewing,
+    onDeprecate: setDeprecating,
+  });
 
   if (versions.isError)
     return (
@@ -335,6 +351,13 @@ function TemplateVersions({ template }: Readonly<{ template: Template }>) {
     );
   if (versions.data === undefined)
     return <Skeleton label="versions" rows={3} />;
+  function documentBody() {
+    if (document.isError)
+      return <ProblemAlert problem={problemOf(document.error)} />;
+    if (document.data === undefined)
+      return <Skeleton label="document" rows={6} />;
+    return <pre className={styles.code}>{document.data}</pre>;
+  }
   return (
     <>
       {versions.data.length === 0 ? (
@@ -361,13 +384,7 @@ function TemplateVersions({ template }: Readonly<{ template: Template }>) {
         title={`Version ${String(viewing ?? "")} of ${template.name}`}
         description="Read-only. Published versions never change."
       >
-        {document.isError ? (
-          <ProblemAlert problem={problemOf(document.error)} />
-        ) : document.data === undefined ? (
-          <Skeleton label="document" rows={6} />
-        ) : (
-          <pre className={styles.code}>{document.data}</pre>
-        )}
+        {documentBody()}
       </Dialog>
       <ConfirmDialog
         open={deprecating !== null}

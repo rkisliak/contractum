@@ -58,11 +58,8 @@ export function CardsPage({
   const change = (next: Partial<CardIndexFilters>) => {
     onSearchChange(toCardsSearch({ ...filters, ...next }));
   };
-  const scopeLabel = scope
-    ? folderLabel(scope, byId)
-    : search.folder
-      ? "this folder"
-      : "all folders";
+  const unnamedScope = search.folder ? "this folder" : "all folders";
+  const scopeLabel = scope ? folderLabel(scope, byId) : unnamedScope;
 
   return (
     <div className={styles.stack}>

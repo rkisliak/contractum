@@ -49,6 +49,31 @@ function supplementFor(problem: Problem): string | null {
   return problem.status === 503 ? "Try again in a moment." : null;
 }
 
+function titleFor(problem: Problem, fixed: string | null): string {
+  return fixed ?? (problem.kind === "problem" ? problem.title : "");
+}
+
+function detailFor(
+  problem: Problem,
+  fixed: string | null,
+  context: ProblemContext | undefined,
+) {
+  if (problem.kind !== "problem") return supplementFor(problem);
+  // The API's detail is kept next to a fixed headline only for a 403 action (it can name the
+  // missing permission); for the throttle, 503 and sign-in copy it would repeat it.
+  if (fixed === null || (problem.status === 403 && context === "action")) {
+    return problem.detail;
+  }
+  return supplementFor(problem);
+}
+
+function toggleLabel(expanded: boolean, hidden: number): string {
+  if (expanded) return "Show fewer errors";
+  return hidden === 1
+    ? "Show 1 more error"
+    : `Show ${String(hidden)} more errors`;
+}
+
 export function ProblemAlert({
   problem,
   context,
@@ -61,15 +86,8 @@ export function ProblemAlert({
   // the same everywhere apply (network, 503, 429); signin 401 and action 403 need a context.
   const fixed = copyFor(problem, context ?? "page");
 
-  const title = fixed ?? (problem.kind === "problem" ? problem.title : "");
-  const detail =
-    problem.kind === "problem"
-      ? // The API's detail is kept next to a fixed headline only for a 403 action (it can name
-        // the missing permission); for the throttle, 503 and sign-in copy it would repeat it.
-        fixed === null || (problem.status === 403 && context === "action")
-        ? problem.detail
-        : (supplementFor(problem) ?? null)
-      : supplementFor(problem);
+  const title = titleFor(problem, fixed);
+  const detail = detailFor(problem, fixed, context);
   const errors = problem.kind === "problem" ? problem.errors : [];
   const slug = problem.kind === "problem" ? problem.slug : null;
   const requestId = problem.requestId;
@@ -113,34 +131,37 @@ export function ProblemAlert({
                 setExpanded((value) => !value);
               }}
             >
-              {expanded
-                ? "Show fewer errors"
-                : hidden === 1
-                  ? "Show 1 more error"
-                  : `Show ${String(hidden)} more errors`}
+              {toggleLabel(expanded, hidden)}
             </Button>
           ) : null}
         </>
       ) : null}
-      {slug || requestId ? (
-        serverFault ? (
-          <Meta slug={slug} requestId={requestId} />
-        ) : (
-          <details className={styles.details}>
-            <summary className={styles.detailsSummary}>
-              <span>Technical details</span>
-              <ChevronDown
-                size={14}
-                strokeWidth={2}
-                aria-hidden="true"
-                className={styles.chevron}
-              />
-            </summary>
-            <Meta slug={slug} requestId={requestId} />
-          </details>
-        )
-      ) : null}
+      {supportDetails(slug, requestId, serverFault)}
     </Alert>
+  );
+}
+
+/** The slug and Request ID: shown for a server fault, otherwise behind "Technical details". */
+function supportDetails(
+  slug: string | null,
+  requestId: string | null | undefined,
+  serverFault: boolean,
+) {
+  if (!slug && !requestId) return null;
+  if (serverFault) return <Meta slug={slug} requestId={requestId} />;
+  return (
+    <details className={styles.details}>
+      <summary className={styles.detailsSummary}>
+        <span>Technical details</span>
+        <ChevronDown
+          size={14}
+          strokeWidth={2}
+          aria-hidden="true"
+          className={styles.chevron}
+        />
+      </summary>
+      <Meta slug={slug} requestId={requestId} />
+    </details>
   );
 }
 

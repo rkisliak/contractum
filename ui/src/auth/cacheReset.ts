@@ -21,9 +21,11 @@ export function principalOf(token: string): string | null {
     const segments = token.split(".");
     const payload = segments[1];
     if (segments.length !== 3 || !payload) return null;
-    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const base64 = payload.replaceAll("-", "+").replaceAll("_", "/");
     const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
-    const bytes = Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+    const bytes = Uint8Array.from(atob(padded), (char) =>
+      Number(char.codePointAt(0)),
+    );
     const claims: unknown = JSON.parse(decoder.decode(bytes));
     if (typeof claims !== "object" || claims === null) return null;
     const { iss, sub } = claims as { iss?: unknown; sub?: unknown };

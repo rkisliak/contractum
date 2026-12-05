@@ -28,6 +28,9 @@
   color: var(--color-body);
   text-decoration: none;
   transition: color var(--motion-hover) var(--motion-ease);
+  /* A crumb link is a block (it must truncate, below), so it keeps the 24px minimum target size. */
+  min-block-size: 1.5rem;
+  line-height: 1.5rem;
 }
 
 /* One line per crumb: a long name ends in an ellipsis and carries its full text as the title
@@ -41,12 +44,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* A crumb link is a block here (it must truncate), so it keeps the 24px minimum target size. */
-.link {
-  min-block-size: 1.5rem;
-  line-height: 1.5rem;
 }
 
 .link:hover {

@@ -6,6 +6,11 @@ import styles from "./form.module.css";
 
 export type ControlSize = "default" | "small";
 
+function shellSize(multiline: boolean, controlSize: ControlSize) {
+  if (multiline) return styles.shellMultiline;
+  return controlSize === "small" ? styles.shellSmall : styles.shellDefault;
+}
+
 /** Shell that owns the border, fill and focus ring; the input and a trailing control sit inside. */
 export function FieldShell({
   controlSize = "default",
@@ -28,11 +33,7 @@ export function FieldShell({
       data-control={multiline ? "multiline" : "single"}
       className={cx(
         styles.shell,
-        multiline
-          ? styles.shellMultiline
-          : controlSize === "small"
-            ? styles.shellSmall
-            : styles.shellDefault,
+        shellSize(multiline, controlSize),
         invalid && styles.shellInvalid,
         disabled && styles.shellDisabled,
         readOnly && !disabled && styles.shellReadOnly,

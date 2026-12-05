@@ -16,26 +16,40 @@ type Batch = { waiting: Map<string, Waiter[]>; scheduled: boolean };
 
 const batches = new WeakMap<ApiClient, Batch>();
 
+async function nameChunk(
+  api: ApiClient,
+  chunk: [string, Waiter[]][],
+): Promise<void> {
+  try {
+    const { data } = await api.POST("/api/v1/identity/principals/names", {
+      body: { ids: chunk.map(([id]) => id) },
+    });
+    const names = new Map(
+      (data?.items ?? []).map((item) => [item.id, item.display_name]),
+    );
+    for (const [id, waiters] of chunk)
+      for (const waiter of waiters) waiter.resolve(names.get(id) ?? null);
+  } catch (error) {
+    for (const [, waiters] of chunk)
+      for (const waiter of waiters) waiter.reject(error);
+  }
+}
+
+/** One request per `MAX_IDS` ids, one after the other; each settles its own waiters. */
+async function nameInChunks(
+  api: ApiClient,
+  entries: [string, Waiter[]][],
+): Promise<void> {
+  if (entries.length === 0) return;
+  await nameChunk(api, entries.slice(0, MAX_IDS));
+  await nameInChunks(api, entries.slice(MAX_IDS));
+}
+
 async function flush(api: ApiClient, batch: Batch): Promise<void> {
   const entries = [...batch.waiting.entries()];
   batch.waiting = new Map();
   batch.scheduled = false;
-  for (let start = 0; start < entries.length; start += MAX_IDS) {
-    const chunk = entries.slice(start, start + MAX_IDS);
-    try {
-      const { data } = await api.POST("/api/v1/identity/principals/names", {
-        body: { ids: chunk.map(([id]) => id) },
-      });
-      const names = new Map(
-        (data?.items ?? []).map((item) => [item.id, item.display_name]),
-      );
-      for (const [id, waiters] of chunk)
-        for (const waiter of waiters) waiter.resolve(names.get(id) ?? null);
-    } catch (error) {
-      for (const [, waiters] of chunk)
-        for (const waiter of waiters) waiter.reject(error);
-    }
-  }
+  await nameInChunks(api, entries);
 }
 
 function loadName(api: ApiClient, id: string): Promise<string | null> {

@@ -21,26 +21,16 @@ import { formFromRule } from "./ruleValues";
 import styles from "@/features/governance/gov.module.css";
 import { PrincipalName } from "@/components/PrincipalName";
 
-export function RuleSetVersions({
-  ruleSetId,
-  name,
-  versions,
-  via,
+function versionColumns({
   canDeprecate,
-}: Readonly<{
-  ruleSetId: string;
-  name: string;
-  versions: RuleSetVersionSummary[];
-  /** Folder of the read-only available view, or null for the owner routes. */
-  via: string | null;
+  onView,
+  onDeprecate,
+}: {
   canDeprecate: boolean;
-}>) {
-  const writes = useRuleSetWrites(ruleSetId);
-  const [viewing, setViewing] = useState<number | null>(null);
-  const [deprecating, setDeprecating] = useState<number | null>(null);
-  const detail = useRuleSetVersion(ruleSetId, viewing, via);
-
-  const columns: Column<RuleSetVersionSummary>[] = [
+  onView: (versionNo: number) => void;
+  onDeprecate: (versionNo: number) => void;
+}): Column<RuleSetVersionSummary>[] {
+  return [
     {
       id: "number",
       header: "Version",
@@ -100,7 +90,7 @@ export function RuleSetVersions({
             icon={Eye}
             aria-label={`View rules of version ${String(row.version_no)}`}
             onClick={() => {
-              setViewing(row.version_no);
+              onView(row.version_no);
             }}
           >
             View rules
@@ -111,7 +101,7 @@ export function RuleSetVersions({
               size="small"
               aria-label={`Deprecate version ${String(row.version_no)}`}
               onClick={() => {
-                setDeprecating(row.version_no);
+                onDeprecate(row.version_no);
               }}
             >
               Deprecate
@@ -121,6 +111,61 @@ export function RuleSetVersions({
       ),
     },
   ];
+}
+
+export function RuleSetVersions({
+  ruleSetId,
+  name,
+  versions,
+  via,
+  canDeprecate,
+}: Readonly<{
+  ruleSetId: string;
+  name: string;
+  versions: RuleSetVersionSummary[];
+  /** Folder of the read-only available view, or null for the owner routes. */
+  via: string | null;
+  canDeprecate: boolean;
+}>) {
+  const writes = useRuleSetWrites(ruleSetId);
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [deprecating, setDeprecating] = useState<number | null>(null);
+  const detail = useRuleSetVersion(ruleSetId, viewing, via);
+
+  const columns = versionColumns({
+    canDeprecate,
+    onView: setViewing,
+    onDeprecate: setDeprecating,
+  });
+
+  function versionBody() {
+    if (detail.isError)
+      return <ProblemAlert problem={problemOf(detail.error)} />;
+    if (detail.data === undefined) return <Skeleton label="version" rows={6} />;
+    const version = detail.data;
+    return (
+      <div className={styles.stack}>
+        <p className={styles.muted}>
+          Rule language <code>{version.dsl_version}</code>
+        </p>
+        {version.rules.map((rule) => (
+          <section
+            key={rule.key}
+            className={styles.section}
+            aria-label={`Rule ${rule.key}`}
+          >
+            <h3 className={styles.sectionHeading}>{rule.key}</h3>
+            <RuleForm
+              values={formFromRule(rule)}
+              readOnly
+              keyLocked
+              idPrefix={`v${String(version.version_no)}-${rule.key}`}
+            />
+          </section>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -148,32 +193,7 @@ export function RuleSetVersions({
         title={`Version ${String(viewing ?? "")} of ${name}`}
         description="Read-only. Published versions never change."
       >
-        {detail.isError ? (
-          <ProblemAlert problem={problemOf(detail.error)} />
-        ) : detail.data === undefined ? (
-          <Skeleton label="version" rows={6} />
-        ) : (
-          <div className={styles.stack}>
-            <p className={styles.muted}>
-              Rule language <code>{detail.data.dsl_version}</code>
-            </p>
-            {detail.data.rules.map((rule) => (
-              <section
-                key={rule.key}
-                className={styles.section}
-                aria-label={`Rule ${rule.key}`}
-              >
-                <h3 className={styles.sectionHeading}>{rule.key}</h3>
-                <RuleForm
-                  values={formFromRule(rule)}
-                  readOnly
-                  keyLocked
-                  idPrefix={`v${String(detail.data.version_no)}-${rule.key}`}
-                />
-              </section>
-            ))}
-          </div>
-        )}
+        {versionBody()}
       </Dialog>
       <ConfirmDialog
         open={deprecating !== null}

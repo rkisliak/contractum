@@ -9,6 +9,7 @@
 // either, so the owner request is skipped instead of probing a 404.
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import type { ResolvedEntry, RuleSetVersionSummary } from "@/api/types";
 import { Alert } from "@/components/Alert";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
@@ -43,20 +44,10 @@ import styles from "@/features/governance/gov.module.css";
 
 export type RuleSetTab = "draft" | "versions" | "rollout" | "impact";
 
-export function RuleSetPage({
-  ruleSetId,
-  via,
-  tab,
-  onTabChange,
-}: Readonly<{
-  ruleSetId: string;
-  via: string | undefined;
-  tab: RuleSetTab | undefined;
-  onTabChange: (tab: RuleSetTab) => void;
-}>) {
+/** What the page reads: the owner's draft when allowed, else the published view. */
+function useRuleSetSources(ruleSetId: string, via: string | undefined) {
   const root = useRootFolder();
   const foldersKnown = useFolderList().data !== undefined;
-  const pathOf = useFolderPathLabel();
   const viaCaps = useCapabilities(via ?? null);
   const skipOwner =
     via !== undefined && !viaCaps.isPending && !viaCaps.can("ruleset:read");
@@ -64,16 +55,48 @@ export function RuleSetPage({
     ruleSetId,
     via === undefined || (!viaCaps.isPending && !skipOwner),
   );
-  const [editorKey, setEditorKey] = useState(0);
   const owner = draft.data?.rule_set;
   const ownerMissing = skipOwner || (draft.isError && isNotFound(draft.error));
-  const viewFolder =
-    via ?? owner?.folder_id ?? (ownerMissing ? root?.id : undefined) ?? null;
+  const fallbackFolder = ownerMissing ? root?.id : undefined;
+  const viewFolder = via ?? owner?.folder_id ?? fallbackFolder ?? null;
   const published = owner ? owner.publish_counter > 0 : ownerMissing;
   const available = useAvailableRuleSet(viewFolder, ruleSetId, published);
   const versions = useRuleSetVersions(ruleSetId, owner !== undefined);
   const folderCaps = useCapabilities(owner?.folder_id ?? root?.id ?? null);
+  return {
+    root,
+    foldersKnown,
+    viaCaps,
+    skipOwner,
+    draft,
+    owner,
+    ownerMissing,
+    viewFolder,
+    available,
+    versions,
+    folderCaps,
+  };
+}
 
+type Sources = ReturnType<typeof useRuleSetSources>;
+
+/** What to show instead of the page: an error, "not found" or the skeleton; null when ready. */
+function pageState({
+  draft,
+  ownerMissing,
+  skipOwner,
+  available,
+  viewFolder,
+  foldersKnown,
+}: Pick<
+  Sources,
+  | "draft"
+  | "ownerMissing"
+  | "skipOwner"
+  | "available"
+  | "viewFolder"
+  | "foldersKnown"
+>) {
   if (draft.isError && !ownerMissing)
     return (
       <ProblemAlert
@@ -91,28 +114,46 @@ export function RuleSetPage({
     (ownerMissing && available.data === undefined)
   )
     return <Skeleton label="rule set" rows={5} />;
+  return null;
+}
 
-  const info = owner ?? available.data;
-  if (info === undefined) return <Skeleton label="rule set" rows={5} />;
-  const readOnly = owner === undefined;
-  const isPlatform = info.folder_id === null;
-  const folderLabel = isPlatform ? "every folder" : pathOf(info.folder_id);
-  const resolved = available.data?.resolved ?? [];
-  const paused = available.data?.paused ?? false;
-  const status = rolloutStatus(info.mandatory, resolved, paused);
-  const versionList = readOnly
-    ? (available.data?.versions ?? [])
-    : (versions.data ?? []);
-  const canEnforce =
-    folderCaps.can("ruleset:mandate") && (!readOnly || isPlatform);
-  const note = platformNote({
-    isPlatform,
-    resolved,
-    versions: versionList,
-    paused,
-    pausedAt: available.data?.paused_at,
-  });
+type Info = NonNullable<Sources["owner"] | Sources["available"]["data"]>;
 
+function ruleSetTabs({
+  ruleSetId,
+  info,
+  draft,
+  editorKey,
+  onEditorReset,
+  versions,
+  versionList,
+  viewFolder,
+  readOnly,
+  isPlatform,
+  folderLabel,
+  resolved,
+  paused,
+  canEnforce,
+  root,
+  folderCaps,
+  viaCaps,
+}: Pick<
+  Sources,
+  "draft" | "versions" | "viewFolder" | "root" | "folderCaps" | "viaCaps"
+> & {
+  ruleSetId: string;
+  info: Info;
+  editorKey: number;
+  onEditorReset: () => void;
+  versionList: RuleSetVersionSummary[];
+  readOnly: boolean;
+  isPlatform: boolean;
+  folderLabel: string;
+  resolved: ResolvedEntry[];
+  paused: boolean;
+  canEnforce: boolean;
+}) {
+  const dryRunCaps = readOnly ? viaCaps : folderCaps;
   const impactItem = {
     value: "impact",
     label: "Impact",
@@ -132,7 +173,7 @@ export function RuleSetPage({
       />
     ),
   };
-  const items = [
+  return [
     ...(readOnly || draft.data === undefined
       ? []
       : [
@@ -145,7 +186,7 @@ export function RuleSetPage({
                 draft={draft.data}
                 onRefetch={() => {
                   void draft.refetch().then(() => {
-                    setEditorKey((value) => value + 1);
+                    onEditorReset();
                   });
                 }}
               />
@@ -194,10 +235,90 @@ export function RuleSetPage({
         />
       ),
     },
-    ...(isPlatform || (readOnly ? viaCaps : folderCaps).can("ruleset:dry-run")
-      ? [impactItem]
-      : []),
+    ...(isPlatform || dryRunCaps.can("ruleset:dry-run") ? [impactItem] : []),
   ];
+}
+
+export function RuleSetPage({
+  ruleSetId,
+  via,
+  tab,
+  onTabChange,
+}: Readonly<{
+  ruleSetId: string;
+  via: string | undefined;
+  tab: RuleSetTab | undefined;
+  onTabChange: (tab: RuleSetTab) => void;
+}>) {
+  const {
+    root,
+    foldersKnown,
+    viaCaps,
+    skipOwner,
+    draft,
+    owner,
+    ownerMissing,
+    viewFolder,
+    available,
+    versions,
+    folderCaps,
+  } = useRuleSetSources(ruleSetId, via);
+  const pathOf = useFolderPathLabel();
+  const [editorKey, setEditorKey] = useState(0);
+
+  const sources = {
+    draft,
+    ownerMissing,
+    skipOwner,
+    available,
+    viewFolder,
+    foldersKnown,
+  };
+  const blocked = pageState(sources);
+  if (blocked !== null) return blocked;
+
+  const info = owner ?? available.data;
+  if (info === undefined) return <Skeleton label="rule set" rows={5} />;
+  const readOnly = owner === undefined;
+  const isPlatform = info.folder_id === null;
+  const folderLabel = isPlatform ? "every folder" : pathOf(info.folder_id);
+  const resolved = available.data?.resolved ?? [];
+  const paused = available.data?.paused ?? false;
+  const status = rolloutStatus(info.mandatory, resolved, paused);
+  const versionList = readOnly
+    ? (available.data?.versions ?? [])
+    : (versions.data ?? []);
+  const canEnforce =
+    folderCaps.can("ruleset:mandate") && (!readOnly || isPlatform);
+  const note = platformNote({
+    isPlatform,
+    resolved,
+    versions: versionList,
+    paused,
+    pausedAt: available.data?.paused_at,
+  });
+
+  const items = ruleSetTabs({
+    ruleSetId,
+    info,
+    draft,
+    editorKey,
+    onEditorReset: () => {
+      setEditorKey((value) => value + 1);
+    },
+    versions,
+    versionList,
+    viewFolder,
+    readOnly,
+    isPlatform,
+    folderLabel,
+    resolved,
+    paused,
+    canEnforce,
+    root,
+    folderCaps,
+    viaCaps,
+  });
   const current = items.some((item) => item.value === tab)
     ? tab
     : items[0]?.value;
@@ -251,6 +372,12 @@ export function RuleSetPage({
   );
 }
 
+/** The newest published version, else the draft when it may be run. */
+function initialVersion(newest: number | undefined, allowDraft: boolean) {
+  if (newest !== undefined) return String(newest);
+  return allowDraft ? "draft" : "";
+}
+
 function ImpactTab({
   ruleSetId,
   folderId,
@@ -263,9 +390,7 @@ function ImpactTab({
   allowDraft: boolean;
 }>) {
   const sorted = [...versions].sort((a, b) => b - a);
-  const [version, setVersion] = useState(
-    sorted[0] !== undefined ? String(sorted[0]) : allowDraft ? "draft" : "",
-  );
+  const [version, setVersion] = useState(initialVersion(sorted[0], allowDraft));
   const [request, setRequest] = useState<DryRunRequest | null>(null);
   const options = [
     ...sorted.map((n) => ({ value: String(n), label: `Version ${String(n)}` })),

@@ -132,7 +132,7 @@ export function describeProblem(problem: CheckProblem): string {
     const code = problem.error_code ? ` (${problem.error_code})` : "";
     return `${kind} fixture ${String(n)}: ${outcome}${code}`;
   }
-  const label = CODE_LABELS[problem.code] ?? problem.code.replace(/_/g, " ");
+  const label = CODE_LABELS[problem.code] ?? problem.code.replaceAll("_", " ");
   if (
     problem.fixture_kind &&
     problem.fixture_index !== null &&

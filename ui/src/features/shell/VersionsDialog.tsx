@@ -67,6 +67,50 @@ function formatBuilt(value: string | undefined): string {
       });
 }
 
+function versionCell(r: Row, uiVersion: string) {
+  if (r.state !== "ok") {
+    return (
+      <span className={styles.muted}>
+        {r.state === "loading" ? "Loading…" : "Unavailable"}
+      </span>
+    );
+  }
+  if (r.version === uiVersion) return r.version;
+  return (
+    <span className={styles.skew}>
+      {r.version}
+      <Badge intent="warning">Different version</Badge>
+    </span>
+  );
+}
+
+function versionColumns(uiVersion: string): Column<Row>[] {
+  return [
+    {
+      id: "component",
+      header: "Component",
+      rowHeader: true,
+      cell: (r) => r.label,
+    },
+    {
+      id: "version",
+      header: "Version",
+      cell: (r) => versionCell(r, uiVersion),
+    },
+    {
+      id: "commit",
+      header: "Commit",
+      cell: (r) =>
+        r.state === "ok" && r.commit ? <Identifier value={r.commit} /> : null,
+    },
+    {
+      id: "built",
+      header: "Built",
+      cell: (r) => (r.state === "ok" ? formatBuilt(r.builtAt) : null),
+    },
+  ];
+}
+
 export function VersionsDialog({
   open,
   onOpenChange,
@@ -121,44 +165,7 @@ export function VersionsDialog({
       };
     }),
   ];
-  const columns: Column<Row>[] = [
-    {
-      id: "component",
-      header: "Component",
-      rowHeader: true,
-      cell: (r) => r.label,
-    },
-    {
-      id: "version",
-      header: "Version",
-      cell: (r) =>
-        r.state === "ok" ? (
-          r.version !== uiBuild.version ? (
-            <span className={styles.skew}>
-              {r.version}
-              <Badge intent="warning">Different version</Badge>
-            </span>
-          ) : (
-            r.version
-          )
-        ) : (
-          <span className={styles.muted}>
-            {r.state === "loading" ? "Loading…" : "Unavailable"}
-          </span>
-        ),
-    },
-    {
-      id: "commit",
-      header: "Commit",
-      cell: (r) =>
-        r.state === "ok" && r.commit ? <Identifier value={r.commit} /> : null,
-    },
-    {
-      id: "built",
-      header: "Built",
-      cell: (r) => (r.state === "ok" ? formatBuilt(r.builtAt) : null),
-    },
-  ];
+  const columns = versionColumns(uiBuild.version);
   return (
     <Dialog
       open={open}

@@ -2,7 +2,7 @@
 // for/id, aria-describedby and aria-invalid. The control reads those wires from context so a
 // future select or textarea can reuse the same field frame.
 import { CircleAlert } from "lucide-react";
-import { createContext, use } from "react";
+import { createContext, use, useMemo } from "react";
 import type { ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import styles from "./form.module.css";
@@ -56,16 +56,18 @@ export function FormField({
   const describedBy =
     [helperId, errorId].filter(Boolean).join(" ") || undefined;
   const invalid = Boolean(error);
+  const wiring = useMemo<FieldWiring>(
+    () => ({
+      id,
+      "aria-describedby": describedBy,
+      "aria-invalid": invalid ? true : undefined,
+      invalid,
+    }),
+    [id, describedBy, invalid],
+  );
 
   return (
-    <FieldContext
-      value={{
-        id,
-        "aria-describedby": describedBy,
-        "aria-invalid": invalid ? true : undefined,
-        invalid,
-      }}
-    >
+    <FieldContext value={wiring}>
       <div className={styles.field} data-field="">
         <label
           htmlFor={id}

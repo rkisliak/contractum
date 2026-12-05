@@ -46,6 +46,13 @@ import { problemOf } from "@/lib/unexpected";
 import { principalTypeLabel } from "@/features/admin/principal";
 import styles from "./HomePage.module.css";
 
+/** Root first, then by readable path. */
+function rootFirst(a: AccessScope, b: AccessScope): number {
+  if (a.label === "Root" || b.label === "Root")
+    return Number(b.label === "Root") - Number(a.label === "Root");
+  return a.label.localeCompare(b.label);
+}
+
 export function HomePage() {
   const me = useMe();
   const access = useHeldAccess();
@@ -145,51 +152,7 @@ export function HomePage() {
           </Card>
         </div>
       </div>
-      <section aria-labelledby="quick-links" className={styles.quick}>
-        <h2 id="quick-links" className={styles.sectionTitle}>
-          Quick links
-        </h2>
-        <ul className={styles.links}>
-          <QuickLink
-            to="/folders"
-            icon={FolderTree}
-            label="Browse folders"
-            hint="Organizations, projects and teams you can see."
-          />
-          {held && holdsAny(held, "contract:create") ? (
-            <QuickLink
-              to="/folders"
-              icon={FileText}
-              label="New contract"
-              hint="Open a folder, then create a contract there."
-            />
-          ) : null}
-          {held && holdsAny(held, "glossary:read-approved", "glossary:read") ? (
-            <QuickLink
-              to="/glossary/terms"
-              icon={BookOpenText}
-              label={glossaryCopy.home.quickLink}
-              hint={glossaryCopy.home.quickHint}
-            />
-          ) : null}
-          {held && holdsAny(held, "ruleset:read", "ruleset:read-published") ? (
-            <QuickLink
-              to="/rule-sets"
-              icon={ListChecks}
-              label="Rule sets"
-              hint="The governance rules contracts must pass."
-            />
-          ) : null}
-          {held && holdsAny(held, "audit:query", "audit:read") ? (
-            <QuickLink
-              to="/audit"
-              icon={ScrollText}
-              label="Audit log"
-              hint="Every change and access, recorded."
-            />
-          ) : null}
-        </ul>
-      </section>
+      <QuickLinks held={held} />
     </>
   );
 }
@@ -232,15 +195,7 @@ function HomeAccess({
       ),
       permissions,
     }))
-    .sort((a, b) =>
-      a.label === "Root"
-        ? b.label === "Root"
-          ? 0
-          : -1
-        : b.label === "Root"
-          ? 1
-          : a.label.localeCompare(b.label),
-    );
+    .sort(rootFirst);
   return (
     <EffectiveAccess
       roles={roles}
@@ -251,6 +206,56 @@ function HomeAccess({
       fullAccess="Full access to everything."
       emptyRoles="You hold no folder role."
     />
+  );
+}
+
+function QuickLinks({ held }: Readonly<{ held: HeldAccessQuery["data"] }>) {
+  return (
+    <section aria-labelledby="quick-links" className={styles.quick}>
+      <h2 id="quick-links" className={styles.sectionTitle}>
+        Quick links
+      </h2>
+      <ul className={styles.links}>
+        <QuickLink
+          to="/folders"
+          icon={FolderTree}
+          label="Browse folders"
+          hint="Organizations, projects and teams you can see."
+        />
+        {held && holdsAny(held, "contract:create") ? (
+          <QuickLink
+            to="/folders"
+            icon={FileText}
+            label="New contract"
+            hint="Open a folder, then create a contract there."
+          />
+        ) : null}
+        {held && holdsAny(held, "glossary:read-approved", "glossary:read") ? (
+          <QuickLink
+            to="/glossary/terms"
+            icon={BookOpenText}
+            label={glossaryCopy.home.quickLink}
+            hint={glossaryCopy.home.quickHint}
+          />
+        ) : null}
+        {held && holdsAny(held, "ruleset:read", "ruleset:read-published") ? (
+          <QuickLink
+            to="/rule-sets"
+            icon={ListChecks}
+            label="Rule sets"
+            hint="The governance rules contracts must pass."
+          />
+        ) : null}
+        {held && holdsAny(held, "audit:query", "audit:read") ? (
+          <QuickLink
+            to="/audit"
+            icon={ScrollText}
+            label="Audit log"
+            hint="Every change and access, recorded."
+          />
+        ) : null}
+      </ul>
+    </section>
   );
 }
 

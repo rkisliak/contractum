@@ -16,7 +16,7 @@ export type RuntimeConfig = {
 };
 
 // The same pattern the nginx entrypoint enforces on DC_UI_VERSION before it writes the file.
-const VERSION_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,127}$/;
+const VERSION_PATTERN = /^\w[\w.+-]{0,127}$/;
 
 export class RuntimeConfigError extends Error {
   constructor(message: string, options?: ErrorOptions) {

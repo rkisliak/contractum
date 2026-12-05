@@ -44,15 +44,17 @@ export function networkProblem(): NetworkProblem {
   return { kind: "network", status: 0, requestId: null };
 }
 
+function errorMessage(problem: Problem): string {
+  if (problem.kind === "network") return "Network error";
+  const slug = problem.slug ? ` ${problem.slug}` : "";
+  return `API error ${String(problem.status)}${slug}`;
+}
+
 export class ApiError extends Error {
   readonly problem: Problem;
 
   constructor(problem: Problem) {
-    super(
-      problem.kind === "network"
-        ? "Network error"
-        : `API error ${String(problem.status)}${problem.slug ? ` ${problem.slug}` : ""}`,
-    );
+    super(errorMessage(problem));
     this.name = "ApiError";
     this.problem = problem;
   }

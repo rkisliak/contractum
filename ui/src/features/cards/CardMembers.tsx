@@ -136,22 +136,18 @@ function AddMemberDialog({
   );
 }
 
-export function CardMembers({
-  card,
-  canManage,
-}: Readonly<{
-  card: SubscriberCard;
-  canManage: boolean;
-}>) {
-  const { removeMember } = useCardWrites();
-  const nameOf = usePrincipalNames();
-  const memberName = (row: CardMember) =>
-    nameOf(row.member_id) ?? row.member_id;
-  const [adding, setAdding] = useState(false);
-  const [removing, setRemoving] = useState<CardMember | null>(null);
-  const writable = canManage && card.archived_at === null;
-
-  const columns: Column<CardMember>[] = [
+function memberColumns({
+  nameOf,
+  memberName,
+  writable,
+  onRemove,
+}: {
+  nameOf: ReturnType<typeof usePrincipalNames>;
+  memberName: (row: CardMember) => string;
+  writable: boolean;
+  onRemove: (row: CardMember) => void;
+}): Column<CardMember>[] {
+  return [
     {
       id: "id",
       header: "Member",
@@ -193,7 +189,7 @@ export function CardMembers({
             size="small"
             aria-label={`Remove member ${memberName(row)}`}
             onClick={() => {
-              setRemoving(row);
+              onRemove(row);
             }}
           >
             Remove
@@ -201,6 +197,29 @@ export function CardMembers({
         ) : null,
     },
   ];
+}
+
+export function CardMembers({
+  card,
+  canManage,
+}: Readonly<{
+  card: SubscriberCard;
+  canManage: boolean;
+}>) {
+  const { removeMember } = useCardWrites();
+  const nameOf = usePrincipalNames();
+  const memberName = (row: CardMember) =>
+    nameOf(row.member_id) ?? row.member_id;
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<CardMember | null>(null);
+  const writable = canManage && card.archived_at === null;
+
+  const columns = memberColumns({
+    nameOf,
+    memberName,
+    writable,
+    onRemove: setRemoving,
+  });
 
   const addButton = writable ? (
     <Button

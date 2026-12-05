@@ -38,11 +38,24 @@
   color: var(--color-body);
 }
 
+/* A live status line (an <output>) that stands on its own line. */
+.mutedBlock {
+  display: block;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-4);
+}
+
+/* The toolbar as a fieldset (a named group): its own box styles are reset. */
+.toolbarGroup {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .toolbarField {

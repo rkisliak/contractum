@@ -54,6 +54,138 @@ function rowsOf(card?: SubscriberCard): ContactRow[] {
   }));
 }
 
+function folderError(
+  choosing: boolean,
+  chosenFolder: string,
+  cannotCreate: boolean,
+): string | undefined {
+  if (choosing && chosenFolder === "")
+    return "Choose the folder the card belongs to.";
+  return cannotCreate ? CANNOT_CREATE : undefined;
+}
+
+/** The field errors of a submit, by field; empty when the form can be sent. */
+function formErrors({
+  folderError: folder,
+  name,
+  nameError,
+  description,
+  webhookUrlMissing,
+  contacts,
+}: {
+  folderError: string | undefined;
+  name: string;
+  nameError: string | undefined;
+  description: string;
+  webhookUrlMissing: boolean;
+  contacts: ContactRow[];
+}): Record<string, string> {
+  const found: Record<string, string> = {};
+  if (folder !== undefined) found.folder = folder;
+  if (name.trim() === "") found.name = "Enter a name for the card.";
+  else if (nameError !== undefined) found.name = nameError;
+  if (description.trim() === "")
+    found.description = "Describe who this card represents.";
+  if (webhookUrlMissing)
+    found.webhookUrl = "Enter the webhook URL, or turn webhook delivery off.";
+  contacts.forEach((row) => {
+    if (row.value.trim() === "")
+      found[`contact-${String(row.key)}`] =
+        "Enter a value or remove this contact.";
+  });
+  return found;
+}
+
+function dialogDescription(
+  editing: boolean,
+  choosing: boolean,
+  folderName: string | undefined,
+): string {
+  if (editing)
+    return "Change how this card is described and how it is notified.";
+  return choosing
+    ? "Choose the folder the card belongs to. Subscribe it to contract versions next."
+    : `The card is created in ${folderName ?? "this folder"}. Subscribe it to contract versions next.`;
+}
+
+function DeliveryFields({
+  editing,
+  emailEnabled,
+  onEmailEnabled,
+  webhookEnabled,
+  onWebhookEnabled,
+  webhookUrl,
+  onWebhookUrl,
+  webhookUrlError,
+  hostRefused,
+  canOpenSettings,
+}: Readonly<{
+  editing: boolean;
+  emailEnabled: boolean;
+  onEmailEnabled: (value: boolean) => void;
+  webhookEnabled: boolean;
+  onWebhookEnabled: (value: boolean) => void;
+  webhookUrl: string;
+  onWebhookUrl: (value: string) => void;
+  webhookUrlError: string | undefined;
+  hostRefused: boolean;
+  canOpenSettings: boolean;
+}>) {
+  return (
+    <fieldset className={styles.fieldset}>
+      <legend className={styles.legend}>Delivery</legend>
+      <Checkbox
+        id="card-email-enabled"
+        label="Email notices to the email contacts"
+        checked={emailEnabled}
+        onChange={(event) => {
+          onEmailEnabled(event.target.checked);
+        }}
+      />
+      {editing ? (
+        <>
+          <Checkbox
+            id="card-webhook-enabled"
+            label="Deliver notices to a webhook"
+            checked={webhookEnabled}
+            onChange={(event) => {
+              onWebhookEnabled(event.target.checked);
+            }}
+          />
+          <TextField
+            id="card-webhook-url"
+            label="Webhook URL"
+            optional={!webhookEnabled}
+            type="url"
+            autoComplete="off"
+            helper="HTTPS endpoint that receives signed notice deliveries."
+            value={webhookUrl}
+            error={webhookUrlError}
+            onChange={(event) => {
+              onWebhookUrl(event.target.value);
+            }}
+          />
+          {hostRefused ? (
+            <p className={styles.muted}>
+              {canOpenSettings ? (
+                <TextLink to="/admin/settings?tab=notifications">
+                  Add it in Settings
+                </TextLink>
+              ) : (
+                "Ask a Global admin to add it in Administration > Settings > Notifications."
+              )}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className={styles.muted}>
+          A webhook can be configured on the card after it is created.
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
 export function CardFormDialog({
   open,
   onOpenChange,
@@ -151,20 +283,13 @@ export function CardFormDialog({
 
   function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const found: Record<string, string> = {};
-    if (choosing && chosenFolder === "")
-      found.folder = "Choose the folder the card belongs to.";
-    else if (cannotCreate) found.folder = CANNOT_CREATE;
-    if (name.trim() === "") found.name = "Enter a name for the card.";
-    else if (nameError !== undefined) found.name = nameError;
-    if (description.trim() === "")
-      found.description = "Describe who this card represents.";
-    if (editing && webhookEnabled && webhookUrl.trim() === "")
-      found.webhookUrl = "Enter the webhook URL, or turn webhook delivery off.";
-    contacts.forEach((row) => {
-      if (row.value.trim() === "")
-        found[`contact-${String(row.key)}`] =
-          "Enter a value or remove this contact.";
+    const found = formErrors({
+      folderError: folderError(choosing, chosenFolder, cannotCreate),
+      name,
+      nameError,
+      description,
+      webhookUrlMissing: editing && webhookEnabled && webhookUrl.trim() === "",
+      contacts,
     });
     setErrors(found);
     setProblem(null);
@@ -237,13 +362,7 @@ export function CardFormDialog({
         onOpenChange(next);
       }}
       title={title}
-      description={
-        editing
-          ? "Change how this card is described and how it is notified."
-          : choosing
-            ? "Choose the folder the card belongs to. Subscribe it to contract versions next."
-            : `The card is created in ${folderName ?? "this folder"}. Subscribe it to contract versions next.`
-      }
+      description={dialogDescription(editing, choosing, folderName)}
       footer={
         <>
           <Button variant="secondary" size="small" onClick={close}>
@@ -383,57 +502,18 @@ export function CardFormDialog({
             </div>
           ) : null}
         </fieldset>
-        <fieldset className={styles.fieldset}>
-          <legend className={styles.legend}>Delivery</legend>
-          <Checkbox
-            id="card-email-enabled"
-            label="Email notices to the email contacts"
-            checked={emailEnabled}
-            onChange={(event) => {
-              setEmailEnabled(event.target.checked);
-            }}
-          />
-          {editing ? (
-            <>
-              <Checkbox
-                id="card-webhook-enabled"
-                label="Deliver notices to a webhook"
-                checked={webhookEnabled}
-                onChange={(event) => {
-                  setWebhookEnabled(event.target.checked);
-                }}
-              />
-              <TextField
-                id="card-webhook-url"
-                label="Webhook URL"
-                optional={!webhookEnabled}
-                type="url"
-                autoComplete="off"
-                helper="HTTPS endpoint that receives signed notice deliveries."
-                value={webhookUrl}
-                error={errors.webhookUrl}
-                onChange={(event) => {
-                  setWebhookUrl(event.target.value);
-                }}
-              />
-              {hostRefused ? (
-                <p className={styles.muted}>
-                  {canOpenSettings ? (
-                    <TextLink to="/admin/settings?tab=notifications">
-                      Add it in Settings
-                    </TextLink>
-                  ) : (
-                    "Ask a Global admin to add it in Administration > Settings > Notifications."
-                  )}
-                </p>
-              ) : null}
-            </>
-          ) : (
-            <p className={styles.muted}>
-              A webhook can be configured on the card after it is created.
-            </p>
-          )}
-        </fieldset>
+        <DeliveryFields
+          editing={editing}
+          emailEnabled={emailEnabled}
+          onEmailEnabled={setEmailEnabled}
+          webhookEnabled={webhookEnabled}
+          onWebhookEnabled={setWebhookEnabled}
+          webhookUrl={webhookUrl}
+          onWebhookUrl={setWebhookUrl}
+          webhookUrlError={errors.webhookUrl}
+          hostRefused={hostRefused}
+          canOpenSettings={canOpenSettings}
+        />
       </form>
     </Dialog>
   );

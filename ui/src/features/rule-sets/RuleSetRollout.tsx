@@ -20,6 +20,99 @@ import styles from "@/features/governance/gov.module.css";
 
 type Row = RuleSetVersionSummary & { resolved: ResolvedEntry | undefined };
 
+function modeBadge(row: Row) {
+  if (row.resolved === undefined) {
+    return (
+      <Badge intent="neutral">
+        {row.deprecated_at !== null ? "Deprecated" : "Not applied"}
+      </Badge>
+    );
+  }
+  if (row.resolved.paused) return <Badge intent="warning">Paused</Badge>;
+  return row.resolved.mode === "enforce" ? (
+    <Badge intent="danger">Enforced</Badge>
+  ) : (
+    <Badge intent="warning">Warning</Badge>
+  );
+}
+
+function rolloutColumns({
+  canEnforce,
+  canReschedule,
+  onEnforce,
+  onReschedule,
+}: {
+  canEnforce: boolean;
+  canReschedule: boolean;
+  onEnforce: (versionNo: number) => void;
+  onReschedule: (versionNo: number, enforceAt: string | null) => void;
+}): Column<Row>[] {
+  return [
+    {
+      id: "version",
+      header: "Version",
+      rowHeader: true,
+      cell: (row) => `Version ${String(row.version_no)}`,
+    },
+    {
+      id: "mode",
+      header: "Mode",
+      cell: modeBadge,
+    },
+    {
+      id: "enforce",
+      header: "Blocks publishes from",
+      cell: (row) => {
+        const at = row.resolved?.enforce_at ?? row.enforce_at;
+        if (at === null) return "Not scheduled";
+        if (row.resolved?.paused)
+          return `${formatUtcDate(at)} UTC once resumed`;
+        return `${formatUtcDate(at)} UTC (${relativeDays(at)})`;
+      },
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      cell: (row) => {
+        const entry = row.resolved;
+        const enforce = canEnforce && entry?.mode === "warn" && !entry.paused;
+        const change = canReschedule && entry !== undefined;
+        if (!enforce && !change) return null;
+        return (
+          <span className={styles.actions}>
+            {enforce ? (
+              <Button
+                variant="secondary"
+                size="small"
+                onClick={() => {
+                  onEnforce(row.version_no);
+                }}
+              >
+                Enforce version {row.version_no} now
+              </Button>
+            ) : null}
+            {change ? (
+              <Button
+                variant="secondary"
+                size="small"
+                onClick={() => {
+                  onReschedule(
+                    row.version_no,
+                    entry.enforce_at ?? row.enforce_at,
+                  );
+                }}
+              >
+                Change date…{" "}
+                <VisuallyHidden>version {row.version_no}</VisuallyHidden>
+              </Button>
+            ) : null}
+          </span>
+        );
+      },
+    },
+  ];
+}
+
 export function RuleSetRollout({
   ruleSetId,
   name,
@@ -67,81 +160,16 @@ export function RuleSetRollout({
       resolved: byVersion.get(version.version_no),
     }));
 
-  const columns: Column<Row>[] = [
-    {
-      id: "version",
-      header: "Version",
-      rowHeader: true,
-      cell: (row) => `Version ${String(row.version_no)}`,
+  const columns = rolloutColumns({
+    canEnforce,
+    canReschedule,
+    onEnforce: setEnforcing,
+    onReschedule: (versionNo, at) => {
+      setDate(at === null ? "" : at.slice(0, 10));
+      setDateError(undefined);
+      setRescheduling(versionNo);
     },
-    {
-      id: "mode",
-      header: "Mode",
-      cell: (row) =>
-        row.resolved === undefined ? (
-          <Badge intent="neutral">
-            {row.deprecated_at !== null ? "Deprecated" : "Not applied"}
-          </Badge>
-        ) : row.resolved.paused ? (
-          <Badge intent="warning">Paused</Badge>
-        ) : row.resolved.mode === "enforce" ? (
-          <Badge intent="danger">Enforced</Badge>
-        ) : (
-          <Badge intent="warning">Warning</Badge>
-        ),
-    },
-    {
-      id: "enforce",
-      header: "Blocks publishes from",
-      cell: (row) => {
-        const at = row.resolved?.enforce_at ?? row.enforce_at;
-        if (at === null) return "Not scheduled";
-        if (row.resolved?.paused)
-          return `${formatUtcDate(at)} UTC once resumed`;
-        return `${formatUtcDate(at)} UTC (${relativeDays(at)})`;
-      },
-    },
-    {
-      id: "actions",
-      header: "Actions",
-      cell: (row) => {
-        const entry = row.resolved;
-        const enforce = canEnforce && entry?.mode === "warn" && !entry.paused;
-        const change = canReschedule && entry !== undefined;
-        if (!enforce && !change) return null;
-        return (
-          <span className={styles.actions}>
-            {enforce ? (
-              <Button
-                variant="secondary"
-                size="small"
-                onClick={() => {
-                  setEnforcing(row.version_no);
-                }}
-              >
-                Enforce version {row.version_no} now
-              </Button>
-            ) : null}
-            {change ? (
-              <Button
-                variant="secondary"
-                size="small"
-                onClick={() => {
-                  const at = entry.enforce_at ?? row.enforce_at;
-                  setDate(at === null ? "" : at.slice(0, 10));
-                  setDateError(undefined);
-                  setRescheduling(row.version_no);
-                }}
-              >
-                Change date…{" "}
-                <VisuallyHidden>version {row.version_no}</VisuallyHidden>
-              </Button>
-            ) : null}
-          </span>
-        );
-      },
-    },
-  ];
+  });
 
   const pauseCopy = paused
     ? {

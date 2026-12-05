@@ -26,6 +26,7 @@
 }
 
 .item {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 2.5rem;
@@ -44,10 +45,6 @@
 .item:hover {
   background: var(--color-rail-hover);
   color: var(--color-white);
-}
-
-.item {
-  position: relative;
 }
 
 /* A light bar at the rail edge: the brand tile alone is 2.2:1 against the rail. */

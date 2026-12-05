@@ -5,6 +5,9 @@
  */
 .group {
   display: inline-flex;
+  margin: 0;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-control);
   box-shadow: var(--shadow-xs);
 }

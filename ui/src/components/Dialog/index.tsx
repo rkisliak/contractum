@@ -65,6 +65,27 @@ export type DialogProps = {
   initialFocus?: RefObject<HTMLElement | null>;
 };
 
+function closeControl(label: string | undefined, icon: LucideIcon) {
+  const named = label !== undefined && label !== "";
+  const name = named ? label : "Close dialog";
+  const button = (
+    <RadixDialog.Close asChild>
+      <IconButton
+        icon={icon}
+        size={24}
+        aria-label={name}
+        className={styles.close}
+      />
+    </RadixDialog.Close>
+  );
+  if (!named) return button;
+  return (
+    <Tooltip content={name} side="bottom" align="end">
+      {button}
+    </Tooltip>
+  );
+}
+
 export function Dialog({
   open,
   onOpenChange,
@@ -123,29 +144,7 @@ export function Dialog({
               <RadixDialog.Title className={styles.title}>
                 {title}
               </RadixDialog.Title>
-              {dismissible ? (
-                closeLabel ? (
-                  <Tooltip content={closeLabel} side="bottom" align="end">
-                    <RadixDialog.Close asChild>
-                      <IconButton
-                        icon={closeIcon}
-                        size={24}
-                        aria-label={closeLabel}
-                        className={styles.close}
-                      />
-                    </RadixDialog.Close>
-                  </Tooltip>
-                ) : (
-                  <RadixDialog.Close asChild>
-                    <IconButton
-                      icon={closeIcon}
-                      size={24}
-                      aria-label="Close dialog"
-                      className={styles.close}
-                    />
-                  </RadixDialog.Close>
-                )
-              ) : null}
+              {dismissible ? closeControl(closeLabel, closeIcon) : null}
             </div>
             <div className={styles.body}>
               {description ? (

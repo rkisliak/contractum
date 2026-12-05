@@ -127,7 +127,7 @@ export function DataTable<T>({
     const body = bodyRef.current;
     if (!body) return;
     const mark = () => {
-      const cells = [...body.querySelectorAll("td, th")];
+      const cells = [...body.querySelectorAll<HTMLElement>("td, th")];
       // Read first, write after: one layout for every measurement.
       const long = cells.map((cell) => {
         const text = cell.textContent;
@@ -144,7 +144,7 @@ export function DataTable<T>({
       cells.forEach((cell, index) => {
         // A cell once marked stays marked while it exists: wrapping makes it narrower, and
         // un-marking it would make it wide again.
-        if (long[index] === true) cell.setAttribute("data-longword", "");
+        if (long[index] === true) cell.dataset.longword = "";
       });
     };
     mark();
@@ -189,9 +189,8 @@ export function DataTable<T>({
 
   return (
     <div className={styles.wrapper}>
-      <div
+      <section
         className={styles.scroll}
-        role="region"
         aria-labelledby={captionId}
         // A scrollable region must be reachable by keyboard (WCAG 2.1.1).
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
@@ -270,7 +269,7 @@ export function DataTable<T>({
             ))}
           </tbody>
         </table>
-      </div>
+      </section>
       {loadMore?.error ? (
         <ProblemAlert
           problem={problemOf(loadMore.error)}
@@ -305,17 +304,14 @@ export function DataTable<T>({
   );
 }
 
+const SORT_ICONS = { ascending: ArrowUp, descending: ArrowDown } as const;
+
 function SortIcon({
   state,
 }: Readonly<{
   state: "ascending" | "descending" | undefined;
 }>) {
-  const Icon =
-    state === "ascending"
-      ? ArrowUp
-      : state === "descending"
-        ? ArrowDown
-        : ArrowUpDown;
+  const Icon = state === undefined ? ArrowUpDown : SORT_ICONS[state];
   return <Icon size={16} strokeWidth={2} aria-hidden="true" />;
 }
 

@@ -64,7 +64,7 @@ const HOME: Crumb = { label: "Home", to: "/" };
 export function frameCrumbs(items: Crumb[], current: string): Crumb[] {
   const trail = [...items];
   if (trail[0]?.to !== "/") trail.unshift(HOME);
-  const last = trail[trail.length - 1];
+  const last = trail.at(-1);
   if (trail.length === 1 && current === HOME.label) return [{ label: "Home" }];
   if (last?.label !== current) trail.push({ label: current });
   return trail;

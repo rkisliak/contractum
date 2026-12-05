@@ -29,6 +29,12 @@ export function FolderTemplates({ folder }: Readonly<{ folder: Folder }>) {
   const canStartContracts = caps.can("contract:create");
   if (!caps.isPending && !canRead && !canStartContracts)
     return <NotAvailable what="Templates at this folder" />;
+  function available() {
+    if (caps.isPending)
+      return <Skeleton label="available templates" rows={2} />;
+    if (canStartContracts) return <AvailableTemplates folder={folder} />;
+    return <NotAvailable level={3} what="Starting contracts from templates" />;
+  }
   return (
     <div className={styles.stack}>
       {canRead ? (
@@ -61,13 +67,7 @@ export function FolderTemplates({ folder }: Readonly<{ folder: Folder }>) {
         <h2 id="templates-available" className={styles.sectionHeading}>
           Available here
         </h2>
-        {caps.isPending ? (
-          <Skeleton label="available templates" rows={2} />
-        ) : canStartContracts ? (
-          <AvailableTemplates folder={folder} />
-        ) : (
-          <NotAvailable level={3} what="Starting contracts from templates" />
-        )}
+        {available()}
       </section>
       <CreateTemplateDialog
         open={creating}
@@ -78,19 +78,16 @@ export function FolderTemplates({ folder }: Readonly<{ folder: Folder }>) {
   );
 }
 
-function AvailableTemplates({ folder }: Readonly<{ folder: Folder }>) {
-  const caps = useCapabilities(folder.id);
-  // Contracts live in folders of any kind; the API re-checks the permission.
-  const canStart = !folder.archived && caps.can("contract:create");
-  const fetchPage = useAvailableTemplatePage();
-  const visibleFolders = new Set(
-    (useFolderList().data?.folders ?? []).map((f) => f.id),
-  );
-  const list = useCursorList<AvailableTemplate>({
-    queryKey: templateKeys.available(folder.id),
-    fetchPage: (cursor) => fetchPage(folder.id, cursor),
-  });
-  const columns: Column<AvailableTemplate>[] = [
+function availableColumns({
+  folderId,
+  visibleFolders,
+  canStart,
+}: {
+  folderId: string;
+  visibleFolders: ReadonlySet<string>;
+  canStart: boolean;
+}): Column<AvailableTemplate>[] {
+  return [
     {
       id: "name",
       header: "Name",
@@ -133,7 +130,7 @@ function AvailableTemplates({ folder }: Readonly<{ folder: Folder }>) {
             cell: (row: AvailableTemplate) => (
               <Link
                 to="/contracts/new"
-                search={{ folder: folder.id, template: row.template_id }}
+                search={{ folder: folderId, template: row.template_id }}
                 className={styles.rowLink}
                 aria-label={`Use in new contract: ${row.name}`}
               >
@@ -144,6 +141,25 @@ function AvailableTemplates({ folder }: Readonly<{ folder: Folder }>) {
         ]
       : []),
   ];
+}
+
+function AvailableTemplates({ folder }: Readonly<{ folder: Folder }>) {
+  const caps = useCapabilities(folder.id);
+  // Contracts live in folders of any kind; the API re-checks the permission.
+  const canStart = !folder.archived && caps.can("contract:create");
+  const fetchPage = useAvailableTemplatePage();
+  const visibleFolders = new Set(
+    (useFolderList().data?.folders ?? []).map((f) => f.id),
+  );
+  const list = useCursorList<AvailableTemplate>({
+    queryKey: templateKeys.available(folder.id),
+    fetchPage: (cursor) => fetchPage(folder.id, cursor),
+  });
+  const columns = availableColumns({
+    folderId: folder.id,
+    visibleFolders,
+    canStart,
+  });
   if (list.error)
     return (
       <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />

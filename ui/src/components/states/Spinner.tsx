@@ -33,11 +33,7 @@ export type SpinnerProps = {
 export function Spinner({ label = "Loading…" }: Readonly<SpinnerProps>) {
   const reduced = useSyncExternalStore(subscribe, getSnapshot, () => false);
   if (reduced) {
-    return (
-      <span role="status" className={styles.spinnerLabel}>
-        {label}
-      </span>
-    );
+    return <output className={styles.spinnerLabel}>{label}</output>;
   }
   return (
     <span className={styles.spinner}>

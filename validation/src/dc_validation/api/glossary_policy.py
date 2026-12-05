@@ -198,7 +198,6 @@ _RESPONSES: dict[int | str, dict[str, object]] = {
 @router.get(
     "/folders/{folder_id}/glossary-policy",
     summary="Get a folder's glossary binding switch",
-    response_model=GlossaryPolicyOut,
     dependencies=[require("glossary:read-approved", target=_path_folder_id)],
     responses=_RESPONSES,
 )
@@ -220,7 +219,6 @@ async def get_glossary_policy(
 @router.put(
     "/folders/{folder_id}/glossary-policy",
     summary="Set a folder's glossary binding switch",
-    response_model=GlossaryPolicyOut,
     dependencies=[require("glossary:mandate", target=_path_folder_id)],
     responses={
         **_RESPONSES,

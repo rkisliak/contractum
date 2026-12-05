@@ -134,7 +134,6 @@ async def _grant_target(
     "/folders/{folder_id}/grants",
     summary="Grant a role at a folder",
     status_code=201,
-    response_model=IdentityGrantOut,
     dependencies=[require("grant:manage", target=_path_folder_id)],
     responses={
         401: {"description": "No valid token"},
@@ -186,7 +185,6 @@ async def create_grant_route(
 @router.get(
     "/folders/{folder_id}/grants",
     summary="List the role grants at a folder",
-    response_model=IdentityGrantListOut,
     dependencies=[require("grant:read", target=_path_folder_id)],
     responses={
         401: {"description": "No valid token"},
@@ -214,7 +212,6 @@ async def list_grants(
 @router.get(
     "/grants/{grant_id}",
     summary="Get a role grant",
-    response_model=IdentityGrantOut,
     dependencies=[require("grant:read", target=_grant_target)],
     responses={
         401: {"description": "No valid token"},

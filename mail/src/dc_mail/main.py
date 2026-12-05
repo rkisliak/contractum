@@ -245,7 +245,6 @@ async def _read_body_capped(request: Request, max_bytes: int) -> bytes:
     "/send",
     summary="Send an email (internal)",
     dependencies=[require("mail:send")],
-    response_model=MailSendOut,
     responses={
         401: {"description": "No valid credential"},
         403: {"description": "The caller does not hold mail:send"},

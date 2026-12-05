@@ -129,7 +129,6 @@ def _sealer(request: Request) -> SecretSealer:
 
 @router.put(
     "",
-    response_model=IdentitySettingsSectionOut,
     dependencies=[require("settings:write")],
     summary="Save the outgoing mail setup",
     responses={
@@ -186,7 +185,6 @@ async def put_mail(
 
 @router.delete(
     "",
-    response_model=IdentitySettingsSectionOut,
     dependencies=[require("settings:write")],
     summary="Clear the outgoing mail setup and its secrets",
     responses={
@@ -211,7 +209,6 @@ async def delete_mail(
 
 @router.post(
     "/test",
-    response_model=IdentityMailTestOut,
     dependencies=[require("settings:write")],
     summary="Send a test email to your own address",
     responses={
@@ -264,7 +261,6 @@ _STEP_UP_ERRORS: dict[int | str, dict[str, Any]] = {
 
 @router.post(
     "/step-up/start",
-    response_model=IdentityMailStepUpStartOut,
     dependencies=[require("settings:write")],
     summary="Start a Microsoft re-authentication for a mail change",
     responses=_STEP_UP_ERRORS,
@@ -282,7 +278,6 @@ async def post_step_up_start(
 
 @router.post(
     "/step-up",
-    response_model=IdentityMailStepUpOut,
     dependencies=[require("settings:write")],
     summary="Turn a fresh Microsoft sign-in into a single-use grant for a mail change",
     responses={

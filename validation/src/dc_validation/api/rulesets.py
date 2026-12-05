@@ -452,7 +452,6 @@ _WRITE_RESPONSES: dict[int | str, dict[str, object]] = {
     "/folders/{folder_id}/rule-sets",
     summary="Create a rule set",
     status_code=201,
-    response_model=RuleSetOut,
     dependencies=[require("ruleset:create", target=_path_folder_id)],
     responses={
         **_WRITE_RESPONSES,
@@ -485,7 +484,6 @@ async def create_rule_set_route(
 @router.get(
     "/rule-sets/{rule_set_id}",
     summary="Get a rule set and its draft",
-    response_model=RuleSetDraftOut,
     dependencies=[require("ruleset:read", target=rule_set_folder)],
     responses={404: {"description": "Rule set not found, or not visible to the caller"}},
 )
@@ -503,7 +501,6 @@ async def get_rule_set(
 @router.put(
     "/rule-sets/{rule_set_id}/draft",
     summary="Replace the draft of a rule set",
-    response_model=RuleSetDraftOut,
     dependencies=[require("ruleset:update", target=rule_set_folder)],
     openapi_extra=_DRAFT_BODY,
     responses={
@@ -547,7 +544,6 @@ async def update_rule_set_draft(
 @router.put(
     "/rule-sets/{rule_set_id}/draft/rules/{rule_key}",
     summary="Create or replace one rule in a draft",
-    response_model=RuleSetDraftOut,
     dependencies=[require("ruleset:update", target=rule_set_folder)],
     openapi_extra=_RULE_BODY,
     responses={
@@ -590,7 +586,6 @@ async def put_draft_rule(
 @router.delete(
     "/rule-sets/{rule_set_id}/draft/rules/{rule_key}",
     summary="Remove one rule from a draft",
-    response_model=RuleSetDraftOut,
     dependencies=[require("ruleset:update", target=rule_set_folder)],
     responses={
         **_WRITE_RESPONSES,
@@ -622,7 +617,6 @@ async def delete_draft_rule(
 @router.post(
     "/rule-sets/{rule_set_id}/draft/check",
     summary="Check the draft of a rule set",
-    response_model=RuleSetDraftOut,
     dependencies=[require("ruleset:read", target=rule_set_folder)],
     responses={
         404: {"description": "Rule set not found, or not visible to the caller"},
@@ -651,7 +645,6 @@ async def check_rule_set_draft(
     "/rule-sets/{rule_set_id}/publish",
     summary="Publish a rule set draft as a new version",
     status_code=201,
-    response_model=RuleSetVersionOut,
     dependencies=[require("ruleset:publish", target=rule_set_folder)],
     responses={
         200: {
@@ -704,7 +697,6 @@ async def publish_rule_set_route(
 @router.get(
     "/rule-sets/{rule_set_id}/versions/{version_no}",
     summary="Get a rule set version",
-    response_model=RuleSetVersionOut,
     dependencies=[require("ruleset:read", target=rule_set_folder)],
     responses={404: {"description": "Rule set or version not found, or not visible"}},
 )
@@ -729,7 +721,6 @@ async def get_rule_set_version(
 @router.get(
     "/folders/{folder_id}/rule-sets",
     summary="List the rule sets held at a folder",
-    response_model=RuleSetListOut,
     dependencies=[require("ruleset:read", target=_path_folder_id)],
     responses={
         403: {"description": "The caller can read the folder but may not author rule sets in it"},
@@ -748,7 +739,6 @@ async def list_folder_rule_sets(
 @router.get(
     "/rule-sets/{rule_set_id}/versions",
     summary="List the published versions of a rule set",
-    response_model=RuleSetVersionListOut,
     dependencies=[require("ruleset:read", target=rule_set_folder)],
     responses={404: {"description": "Rule set not found, or not visible to the caller"}},
 )
@@ -763,7 +753,6 @@ async def list_rule_set_versions(
 @router.post(
     "/rule-sets/{rule_set_id}/versions/{version_no}/deprecate",
     summary="Deprecate a rule set version",
-    response_model=RuleSetVersionOut,
     dependencies=[require("ruleset:deprecate", target=rule_set_folder)],
     responses={
         **_WRITE_RESPONSES,
@@ -813,7 +802,6 @@ async def delete_rule_set_route(
 @router.put(
     "/rule-sets/{rule_set_id}/mandatory",
     summary="Make a rule set mandatory or optional",
-    response_model=RuleSetOut,
     dependencies=[require("ruleset:mandate", target=rule_set_folder)],
     responses={
         **_WRITE_RESPONSES,
@@ -846,7 +834,6 @@ async def set_rule_set_mandatory(
 @router.post(
     "/rule-sets/{rule_set_id}/versions/{version_no}/enforce-now",
     summary="Enforce a rule set version now",
-    response_model=RuleSetVersionOut,
     dependencies=[require("ruleset:mandate", target=rule_set_folder)],
     responses={
         **_WRITE_RESPONSES,
@@ -874,7 +861,6 @@ async def enforce_rule_set_version_now(
 @router.post(
     "/folders/{folder_id}/platform-rule-sets/{rule_set_id}/versions/{version_no}/enforce-now",
     summary="Enforce a platform rule set version now",
-    response_model=RuleSetVersionOut,
     dependencies=[require("ruleset:mandate", target=_path_folder_id)],
     responses={
         **_WRITE_RESPONSES,
@@ -922,7 +908,6 @@ async def enforce_platform_rule_set_version_now(
 @router.put(
     "/rule-sets/{rule_set_id}/versions/{version_no}/enforce-at",
     summary="Change when a rule set version is enforced",
-    response_model=RuleSetVersionOut,
     dependencies=[require("ruleset:mandate", target=rule_set_folder)],
     responses={
         **_WRITE_RESPONSES,
@@ -959,7 +944,6 @@ async def reschedule_rule_set_version(
 @router.put(
     "/folders/{folder_id}/platform-rule-sets/{rule_set_id}/versions/{version_no}/enforce-at",
     summary="Change when a platform rule set version is enforced",
-    response_model=RuleSetVersionOut,
     dependencies=[require("ruleset:mandate", target=_path_folder_id)],
     responses={
         **_WRITE_RESPONSES,
@@ -1008,7 +992,6 @@ async def reschedule_platform_rule_set_version(
 @router.put(
     "/folders/{folder_id}/platform-rule-sets/{rule_set_id}/paused",
     summary="Pause or resume a platform rule set",
-    response_model=RuleSetOut,
     dependencies=[require("ruleset:mandate", target=_path_folder_id)],
     responses={
         **_WRITE_RESPONSES,
@@ -1064,7 +1047,6 @@ _AVAILABLE_RESPONSES: dict[int | str, dict[str, object]] = {
 @router.get(
     "/folders/{folder_id}/available-rule-sets",
     summary="List the rule sets that apply at a folder",
-    response_model=AvailableRuleSetListOut,
     dependencies=[require("ruleset:read-published", target=_path_folder_id)],
     responses=_AVAILABLE_RESPONSES,
 )
@@ -1087,7 +1069,6 @@ async def list_available_rule_sets(
 @router.get(
     "/folders/{folder_id}/available-rule-sets/{rule_set_id}",
     summary="Get a rule set that applies at a folder",
-    response_model=AvailableRuleSetOut,
     dependencies=[require("ruleset:read-published", target=_path_folder_id)],
     responses=_AVAILABLE_RESPONSES,
 )
@@ -1106,7 +1087,6 @@ async def get_available_rule_set(
 @router.get(
     "/folders/{folder_id}/available-rule-sets/{rule_set_id}/versions/{version_no}",
     summary="Get a version of a rule set that applies at a folder",
-    response_model=RuleSetVersionOut,
     dependencies=[require("ruleset:read-published", target=_path_folder_id)],
     responses=_AVAILABLE_RESPONSES,
 )

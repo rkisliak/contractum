@@ -117,7 +117,6 @@ def _shape_problem(exc: ValidationError) -> ProblemError:
 @internal_router.post(
     "/folders/{folder_id}/runs",
     summary="Validate a document at a folder (internal)",
-    response_model=ValidationRunOut,
     dependencies=[require("contract:validate", target=_path_folder_id)],
 )
 async def run_validation(
@@ -154,7 +153,6 @@ async def run_validation(
 @internal_router.get(
     "/runs/{run_id}",
     summary="Get a stored publish run (internal)",
-    response_model=ValidationRunReadOut,
     dependencies=[require("contract:read-published", target=run_folder)],
 )
 async def read_run(
@@ -288,7 +286,6 @@ class ValidationOnDemandOut(BaseModel):
 @router.post(
     "/folders/{folder_id}/validate",
     summary="Validate an uploaded contract without saving it",
-    response_model=ValidationOnDemandOut,
     dependencies=[require("contract:validate", target=_path_folder_id)],
     openapi_extra={
         "requestBody": {

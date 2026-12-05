@@ -71,7 +71,6 @@ def _body_cap(settings: ValidationSettings) -> int:
 @internal_router.post(
     "/rule-sets/{rule_set_id}/dry-run",
     summary="Dry-run a rule set version against documents (internal)",
-    response_model=ValidationDryRunOut,
     dependencies=[require("ruleset:dry-run", target=rule_set_folder)],
 )
 async def rule_set_dry_run(
@@ -115,7 +114,6 @@ async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
 @internal_router.post(
     "/folders/{folder_id}/drift",
     summary="Classify documents as drifted, at risk or compliant (internal)",
-    response_model=ValidationDriftOut,
     dependencies=[require("governance:drift-read", target=_path_folder_id)],
 )
 async def folder_drift(

@@ -113,7 +113,6 @@ async def local_user_id(request: Request, principal: Principal) -> uuid.UUID | N
 
 @me_router.get(
     "",
-    response_model=IdentitySessionListOut,
     summary="List your active sessions",
 )
 async def list_my_sessions(
@@ -181,7 +180,6 @@ async def revoke_my_session(
 
 @me_router.post(
     "/revoke-others",
-    response_model=IdentitySessionsRevokedOut,
     summary="Sign out every session except the current one",
     responses={
         409: {
@@ -231,7 +229,6 @@ async def _local_user(session: AsyncSession, user_id: uuid.UUID) -> User:
 @users_router.get(
     "/{user_id}/sessions",
     dependencies=[require("user:read")],
-    response_model=IdentitySessionListOut,
     summary="List a local user's active sessions",
     responses={404: {"description": "No such local user"}},
 )
@@ -281,7 +278,6 @@ async def revoke_user_session(
 @users_router.post(
     "/{user_id}/sessions/revoke-all",
     dependencies=[require("user:deactivate")],
-    response_model=IdentitySessionsRevokedOut,
     summary="Sign out every session of a local user",
     responses={404: {"description": "No such local user"}},
 )

@@ -221,10 +221,7 @@ describe("Combobox", () => {
     const input = screen.getByRole("combobox", { name: "Search things" });
     await actor.type(input, "zz");
     expect(screen.getByText("No things match.")).toBeVisible();
-    expect(screen.getByText("No things match.")).toHaveAttribute(
-      "role",
-      "status",
-    );
+    expect(screen.getByText("No things match.")).toHaveRole("status");
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(input).toHaveAttribute("aria-expanded", "false");
   });

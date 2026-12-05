@@ -529,9 +529,9 @@ describe("rowErrorsOf", () => {
       { row: 1, field: "name", problem: "Bad." },
       { row: 2, field: null, problem: "Whole." },
     ]);
-    expect(rowErrorsOf({ kind: "network", status: 0, requestId: null })).toBe(
-      null,
-    );
+    expect(
+      rowErrorsOf({ kind: "network", status: 0, requestId: null }),
+    ).toBeNull();
   });
 });
 

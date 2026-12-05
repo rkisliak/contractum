@@ -21,7 +21,7 @@ const MARKER = {
 function faithful(original: string, edit: TextEdit | { reason: string }) {
   if (isEditRefusal(edit as TextEdit)) throw new Error("refused");
   const found = edit as TextEdit;
-  expect(found.length).toBe(0);
+  expect(found).toHaveLength(0);
   const next = applyTextEdit(original, found);
   expect(
     next.slice(0, found.offset) + next.slice(found.offset + found.text.length),

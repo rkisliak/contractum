@@ -92,8 +92,8 @@ afterEach(() => {
 describe("the access token", () => {
   it("never touches Web Storage or cookies", () => {
     tokenStore.set("secret-token", 60);
-    expect(window.localStorage.length).toBe(0);
-    expect(window.sessionStorage.length).toBe(0);
+    expect(window.localStorage).toHaveLength(0);
+    expect(window.sessionStorage).toHaveLength(0);
     expect(document.cookie).toBe("");
   });
 });

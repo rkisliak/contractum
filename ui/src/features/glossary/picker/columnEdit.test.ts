@@ -21,7 +21,7 @@ function expectEdit(value: TextEdit | EditRefusal): TextEdit {
 
 /** The edit is a pure insertion: cutting the inserted text out gives the original. */
 function expectByteFaithful(original: string, edit: TextEdit): string {
-  expect(edit.length).toBe(0);
+  expect(edit).toHaveLength(0);
   const next = applyTextEdit(original, edit);
   expect(
     next.slice(0, edit.offset) + next.slice(edit.offset + edit.text.length),

@@ -178,7 +178,7 @@ describe("Candidate actions", () => {
     const { calls } = renderPage(candidate());
     await heading();
     const card = screen.getByRole("region", { name: "Meaning" });
-    expect(within(card).getAllByText("Not set").length).toBe(3);
+    expect(within(card).getAllByText("Not set")).toHaveLength(3);
     await userEvent.click(
       within(card).getByRole("button", { name: "Fix meaning" }),
     );

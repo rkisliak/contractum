@@ -39,6 +39,7 @@ test("create, validate, publish and delete a contract", async ({ page }) => {
   const folder = page.getByLabel("Folder", { exact: true });
   const options = await folder.locator("option").allTextContents();
   const ledger = options.find((option) => option.endsWith("/ledger"));
+  // Runtime skip: without the demo seed there is no team to create the contract in.
   test.skip(ledger === undefined, "the demo Ledger team is missing");
   await folder.selectOption({ label: ledger ?? "" });
   const name = `E2E orders ${Date.now().toString(36)}`;

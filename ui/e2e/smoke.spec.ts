@@ -176,6 +176,7 @@ test("/signin has the brand panel, one h1 and no serious accessibility violation
 });
 
 test("the bootstrap rotation landed the admin signed in", async ({ page }) => {
+  // Runtime skip: only a cold stack still has the one-time bootstrap password to rotate.
   test.skip(
     process.env.DC_UI_E2E_ROTATED !== "1",
     "bootstrap already consumed on this warm stack; runs in the cold gate",

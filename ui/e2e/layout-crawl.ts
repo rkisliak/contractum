@@ -66,6 +66,45 @@ export const slug = (s: string) =>
     .replace(/^-|-$/g, "")
     .slice(0, 90) || "home";
 
+/**
+ * Resolves once the DOM has not changed for `quietMs`, so never sooner than that. A page that
+ * keeps changing is given up on after a further five seconds. A navigation restarts the watch on
+ * the new document.
+ */
+export async function domQuiet(page: Page, quietMs: number): Promise<void> {
+  const watch = () =>
+    page.evaluate(
+      ({ quiet, limit }) =>
+        new Promise<void>((resolve) => {
+          const done = () => {
+            observer.disconnect();
+            window.clearTimeout(quietTimer);
+            window.clearTimeout(limitTimer);
+            resolve();
+          };
+          const observer = new MutationObserver(() => {
+            window.clearTimeout(quietTimer);
+            quietTimer = window.setTimeout(done, quiet);
+          });
+          let quietTimer = window.setTimeout(done, quiet);
+          const limitTimer = window.setTimeout(done, limit);
+          observer.observe(document, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            characterData: true,
+          });
+        }),
+      { quiet: quietMs, limit: quietMs + 5_000 },
+    );
+  try {
+    await watch();
+  } catch {
+    await page.waitForLoadState();
+    await watch();
+  }
+}
+
 export async function settle(page: Page): Promise<void> {
   await page
     .waitForLoadState("networkidle", { timeout: 5_000 })
@@ -74,7 +113,7 @@ export async function settle(page: Page): Promise<void> {
     .toHaveCount(0, { timeout: 8_000 })
     .catch(() => undefined);
   // Monaco and lazy chunks lay out one frame after load.
-  await page.waitForTimeout(150);
+  await domQuiet(page, 150);
 }
 
 export async function audit(
@@ -112,7 +151,7 @@ export async function dismiss(page: Page): Promise<void> {
     const open = page.locator(OVERLAY).filter({ visible: true });
     if ((await open.count()) === 0) return;
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(100);
+    await domQuiet(page, 100);
   }
   const close = page.getByRole("button", { name: "Close dialog" });
   if (await close.isVisible().catch(() => false)) await close.click();
@@ -200,7 +239,7 @@ export async function crawl(
     if (await button.isDisabled().catch(() => true)) continue;
     const isMenu = (await button.getAttribute("aria-haspopup")) === "menu";
     await button.click();
-    await page.waitForTimeout(250);
+    await domQuiet(page, 250);
     const overlay = page.locator(OVERLAY).filter({ visible: true }).last();
     if (await overlay.isVisible().catch(() => false)) {
       const title = isMenu ? `menu ${name}` : await nameOfOverlay(overlay);
@@ -215,7 +254,7 @@ export async function crawl(
           if (!item || DENY.test(item)) continue;
           await button.click();
           await page.getByRole("menuitem", { name: item, exact: true }).click();
-          await page.waitForTimeout(250);
+          await domQuiet(page, 250);
           const dlg = page.locator(OVERLAY).filter({ visible: true }).last();
           if (await dlg.isVisible().catch(() => false)) {
             const t = await nameOfOverlay(dlg);

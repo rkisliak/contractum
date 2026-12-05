@@ -23,6 +23,7 @@ import {
   audit,
   crawl,
   dismiss,
+  domQuiet,
   nameOfOverlay,
   newContext,
   settle,
@@ -208,7 +209,7 @@ async function typeIntoCombobox(
     ));
   if ((await box.evaluate((el) => el.tagName)) === "SELECT") return null;
   await box.fill(text);
-  await page.waitForTimeout(600);
+  await domQuiet(page, 600);
   const listbox = page.getByRole("listbox").filter({ visible: true }).first();
   if (!(await listbox.isVisible().catch(() => false))) {
     await box.fill("");
@@ -372,7 +373,7 @@ async function explicitStates(
       const box = dialog.getByRole("combobox", { name: label });
       await typeIntoCombobox(ctx, page, width, item, box, term);
       await box.fill("volume");
-      await page.waitForTimeout(700);
+      await domQuiet(page, 700);
       await a(`${item} dialog searched`);
       await dismiss(page);
     });
@@ -472,7 +473,7 @@ async function explicitStates(
       const del = page.getByRole("menuitem", { name: /^Delete folder/ });
       if (await del.isVisible().catch(() => false)) {
         await del.hover();
-        await page.waitForTimeout(500);
+        await domQuiet(page, 500);
         await a("delete folder blockers tooltip");
         if (!(await del.isDisabled().catch(() => true))) {
           await del.click();
@@ -534,7 +535,7 @@ async function explicitStates(
     "the mandatory confirm of the 20-version rule set",
     async () => {
       await goto(`/rule-sets/${volume.ruleSet20.id}?tab=rollout`);
-      await page.locator("#rule-set-mandatory").click({ force: true });
+      await page.locator("#rule-set-mandatory").click();
       const dlg = page
         .locator("[role=dialog], [role=alertdialog]")
         .filter({ visible: true })

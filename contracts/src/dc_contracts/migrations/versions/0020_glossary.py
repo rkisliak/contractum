@@ -33,6 +33,9 @@ from alembic import op
 from dc_core.migrations import audit_columns
 from sqlalchemy.dialects import postgresql
 
+_TERM_ID = "glossary_term.id"
+_TERM_VERSION_ID = "glossary_term_version.id"
+
 revision: str = "0020_glossary"
 down_revision: str | None = "0019_contract_folder_id_index"
 branch_labels: str | Sequence[str] | None = None
@@ -129,7 +132,7 @@ def upgrade() -> None:
         sa.Column("deprecated_by", sa.Text, nullable=True),
         sa.Column("replaced_by_term_id", _UUID, nullable=True),
         *audit_columns(),
-        sa.ForeignKeyConstraint(["replaced_by_term_id"], ["glossary_term.id"]),
+        sa.ForeignKeyConstraint(["replaced_by_term_id"], [_TERM_ID]),
         sa.CheckConstraint(
             "state IN ('proposed', 'approved', 'deprecated', 'rejected', 'withdrawn')",
             name="state_known",
@@ -190,8 +193,8 @@ def upgrade() -> None:
             nullable=False,
         ),
         *audit_columns(),
-        sa.ForeignKeyConstraint(["term_id"], ["glossary_term.id"]),
-        sa.ForeignKeyConstraint(["base_version_id"], ["glossary_term_version.id"]),
+        sa.ForeignKeyConstraint(["term_id"], [_TERM_ID]),
+        sa.ForeignKeyConstraint(["base_version_id"], [_TERM_VERSION_ID]),
         sa.CheckConstraint(
             "state IN ('proposed', 'approved', 'superseded', 'rejected', 'withdrawn')",
             name="state_known",
@@ -265,8 +268,8 @@ def upgrade() -> None:
         sa.Column("key", sa.Text, nullable=False),
         sa.Column("display", sa.Text, nullable=False),
         *audit_columns(),
-        sa.ForeignKeyConstraint(["term_id"], ["glossary_term.id"]),
-        sa.ForeignKeyConstraint(["version_id"], ["glossary_term_version.id"]),
+        sa.ForeignKeyConstraint(["term_id"], [_TERM_ID]),
+        sa.ForeignKeyConstraint(["version_id"], [_TERM_VERSION_ID]),
         sa.CheckConstraint("kind IN ('name', 'synonym', 'abbreviation')", name="kind_known"),
     )
     op.create_index(
@@ -302,7 +305,7 @@ def upgrade() -> None:
         ),
         *audit_columns(),
         sa.PrimaryKeyConstraint("principal_id", "version_id"),
-        sa.ForeignKeyConstraint(["version_id"], ["glossary_term_version.id"]),
+        sa.ForeignKeyConstraint(["version_id"], [_TERM_VERSION_ID]),
     )
 
     op.execute(_VERSION_REJECT_CHANGE)

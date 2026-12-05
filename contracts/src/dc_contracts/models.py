@@ -42,6 +42,11 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+_VERSION_ID = "contract_version.id"
+_CARD_ID = "subscriber_card.id"
+_NOT_ENDED = "ended_at IS NULL"
+_CONTRACT_ID = "contract.id"
+
 # D-09: the ODCS id is unique within the Organization (tenant boundary). The name is explicit so
 # the API can map the IntegrityError by constraint name (the naming convention would produce
 # ``uq_contract_organization_id`` and hide the second column).
@@ -93,7 +98,7 @@ class Contract(ContractsBase, AuditColumnsMixin):
             "(origin_contract_id IS NULL) = (origin_version_id IS NULL)", name="version_origin_pair"
         ),
         ForeignKeyConstraint(
-            ["origin_contract_id"], ["contract.id"], name="fk_contract_origin_contract"
+            ["origin_contract_id"], [_CONTRACT_ID], name="fk_contract_origin_contract"
         ),
         CheckConstraint("version_counter >= 1", name="version_counter_positive"),
         # Soft delete (D-55): both columns are set or both null; the row and its versions stay.
@@ -110,7 +115,7 @@ class Contract(ContractsBase, AuditColumnsMixin):
         # null pointer skips the check. ``use_alter`` because contract_version references contract.
         ForeignKeyConstraint(
             ["id", "latest_version_id"],
-            ["contract_version.contract_id", "contract_version.id"],
+            ["contract_version.contract_id", _VERSION_ID],
             name="fk_contract_latest_version",
             use_alter=True,
         ),
@@ -246,7 +251,7 @@ class ContractVersion(ContractsBase, AuditColumnsMixin):
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     contract_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("contract.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_CONTRACT_ID), nullable=False
     )
     version_no: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
     state: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'draft'"))
@@ -320,10 +325,10 @@ class ContractReference(ContractsBase, AuditColumnsMixin):
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     source_version_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("contract_version.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_VERSION_ID), nullable=False
     )
     source_contract_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("contract.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_CONTRACT_ID), nullable=False
     )
     # The referrer's Organization, used to prefer a same-Organization namesake for ODCS-id links.
     organization_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
@@ -360,10 +365,10 @@ class ContractTermBinding(ContractsBase, AuditColumnsMixin):
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     contract_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("contract.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_CONTRACT_ID), nullable=False
     )
     version_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("contract_version.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_VERSION_ID), nullable=False
     )
     folder_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
     ancestor_ids: Mapped[list[uuid.UUID]] = mapped_column(
@@ -574,7 +579,7 @@ class ContractRuleSetAttachment(ContractsBase, AuditColumnsMixin):
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     contract_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("contract.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_CONTRACT_ID), nullable=False
     )
     rule_set_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
     rule_set_name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -600,7 +605,7 @@ class CardMember(ContractsBase, AuditColumnsMixin):
     )
 
     card_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("subscriber_card.id"), primary_key=True
+        PG_UUID(as_uuid=True), ForeignKey(_CARD_ID), primary_key=True
     )
     member_type: Mapped[str] = mapped_column(Text, primary_key=True)
     member_id: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -644,30 +649,30 @@ class CardSubscription(ContractsBase, AuditColumnsMixin):
             "card_id",
             "version_id",
             unique=True,
-            postgresql_where=text("ended_at IS NULL"),
+            postgresql_where=text(_NOT_ENDED),
         ),
         Index(
             "ix_card_subscription_active_contract",
             "contract_id",
-            postgresql_where=text("ended_at IS NULL"),
+            postgresql_where=text(_NOT_ENDED),
         ),
         Index(
             "ix_card_subscription_active_version",
             "version_id",
-            postgresql_where=text("ended_at IS NULL"),
+            postgresql_where=text(_NOT_ENDED),
         ),
         Index("ix_card_subscription_card", "card_id", "id"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     card_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("subscriber_card.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_CARD_ID), nullable=False
     )
     contract_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("contract.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_CONTRACT_ID), nullable=False
     )
     version_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("contract_version.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_VERSION_ID), nullable=False
     )
     mode: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'pinned'"))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -717,7 +722,7 @@ class CardNotice(ContractsBase):
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     card_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("subscriber_card.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_CARD_ID), nullable=False
     )
     event_type: Mapped[str] = mapped_column(Text, nullable=False)
     contract_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
@@ -789,7 +794,7 @@ class CardWebhookSecret(ContractsBase):
     )
 
     card_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("subscriber_card.id"), primary_key=True
+        PG_UUID(as_uuid=True), ForeignKey(_CARD_ID), primary_key=True
     )
     secret_enc: Mapped[str] = mapped_column(Text, nullable=False)
     previous_enc: Mapped[str | None] = mapped_column(Text, nullable=True)

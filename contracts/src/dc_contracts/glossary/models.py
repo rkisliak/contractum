@@ -41,6 +41,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from dc_contracts.models import ContractsBase
 
+_TERM_VERSION_ID = "glossary_term_version.id"
+_TERM_ID = "glossary_term.id"
+
 # Index and constraint names the API maps an IntegrityError by; the backstops behind the term lock.
 UNIQUE_VERSION_NUMBER_INDEX = "uq_glossary_term_version_number"
 UNIQUE_PENDING_PROPOSAL_INDEX = "uq_glossary_term_version_pending"
@@ -134,12 +137,12 @@ class GlossaryTerm(ContractsBase, AuditColumnsMixin):
     state: Mapped[str] = mapped_column(Text, nullable=False)
     current_version_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("glossary_term_version.id", ondelete="SET NULL", use_alter=True),
+        ForeignKey(_TERM_VERSION_ID, ondelete="SET NULL", use_alter=True),
         nullable=True,
     )
     latest_version_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("glossary_term_version.id", ondelete="SET NULL", use_alter=True),
+        ForeignKey(_TERM_VERSION_ID, ondelete="SET NULL", use_alter=True),
         nullable=True,
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -155,7 +158,7 @@ class GlossaryTerm(ContractsBase, AuditColumnsMixin):
     deprecated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deprecated_by: Mapped[str | None] = mapped_column(Text, nullable=True)
     replaced_by_term_id: Mapped[uuid.UUID | None] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("glossary_term.id"), nullable=True
+        PG_UUID(as_uuid=True), ForeignKey(_TERM_ID), nullable=True
     )
 
 
@@ -221,7 +224,7 @@ class GlossaryTermVersion(ContractsBase, AuditColumnsMixin):
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     term_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("glossary_term.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_TERM_ID), nullable=False
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
     meaning: Mapped[str] = mapped_column(Text, nullable=False)
@@ -242,7 +245,7 @@ class GlossaryTermVersion(ContractsBase, AuditColumnsMixin):
     minor: Mapped[int] = mapped_column(Integer, nullable=False)
     state: Mapped[str] = mapped_column(Text, nullable=False)
     base_version_id: Mapped[uuid.UUID | None] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("glossary_term_version.id"), nullable=True
+        PG_UUID(as_uuid=True), ForeignKey(_TERM_VERSION_ID), nullable=True
     )
     content_sha256: Mapped[str] = mapped_column(Text, nullable=False)
     change_type: Mapped[str] = mapped_column(Text, nullable=False)
@@ -294,10 +297,10 @@ class GlossaryTermKey(ContractsBase, AuditColumnsMixin):
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     term_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("glossary_term.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_TERM_ID), nullable=False
     )
     version_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("glossary_term_version.id"), nullable=False
+        PG_UUID(as_uuid=True), ForeignKey(_TERM_VERSION_ID), nullable=False
     )
     # The term's Organization (None at ROOT), copied so search never joins the term.
     organization_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
@@ -336,7 +339,7 @@ class GlossaryNoticeDismissal(ContractsBase, AuditColumnsMixin):
 
     principal_id: Mapped[str] = mapped_column(Text, primary_key=True)
     version_id: Mapped[uuid.UUID] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("glossary_term_version.id"), primary_key=True
+        PG_UUID(as_uuid=True), ForeignKey(_TERM_VERSION_ID), primary_key=True
     )
     dismissed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -392,7 +395,7 @@ class GlossaryCandidate(ContractsBase, AuditColumnsMixin):
         PG_UUID(as_uuid=True), ForeignKey("glossary_candidate.id"), nullable=True
     )
     term_id: Mapped[uuid.UUID | None] = mapped_column(
-        PG_UUID(as_uuid=True), ForeignKey("glossary_term.id"), nullable=True
+        PG_UUID(as_uuid=True), ForeignKey(_TERM_ID), nullable=True
     )
     meaning_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     meaning_definition: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -93,7 +93,7 @@ export function DataTable<T>({
   getRowId,
   loadMore,
   compact: compactProp = false,
-}: DataTableProps<T>) {
+}: Readonly<DataTableProps<T>>) {
   // Six or more columns use the compact cell padding so a full table fits a desktop content width.
   const compact = compactProp || columns.length >= 6;
   const captionId = useId();
@@ -307,9 +307,9 @@ export function DataTable<T>({
 
 function SortIcon({
   state,
-}: {
+}: Readonly<{
   state: "ascending" | "descending" | undefined;
-}) {
+}>) {
   const Icon =
     state === "ascending"
       ? ArrowUp
@@ -333,13 +333,13 @@ function Cell({
   end,
   nowrap,
   hidden,
-}: {
+}: Readonly<{
   content: ReactNode;
   end: boolean;
   nowrap: boolean | undefined;
   /** The responsive hide class of the column, if any. */
   hidden: string | undefined;
-}) {
+}>) {
   return (
     <td
       className={cx(

@@ -135,10 +135,10 @@ function isConflict(error: unknown): boolean {
 export function DraftEditor({
   contractId,
   draftId,
-}: {
+}: Readonly<{
   contractId: string;
   draftId: string;
-}) {
+}>) {
   const api = useApi();
   const navigate = useNavigate();
   const queryClient = useQueryClient();

@@ -54,7 +54,7 @@ export function ConfirmDialog({
   verb,
   busyLabel = "Working…",
   onConfirm,
-}: ConfirmDialogProps) {
+}: Readonly<ConfirmDialogProps>) {
   const fieldId = useId();
   const opener = useRef<HTMLElement | null>(null);
   const [pending, setPending] = useState(false);

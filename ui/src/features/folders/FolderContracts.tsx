@@ -30,11 +30,11 @@ export function FolderContracts({
   folder,
   search,
   onSearchChange,
-}: {
+}: Readonly<{
   folder: Folder;
   search: FolderContractsSearch;
   onSearchChange: (next: FolderContractsSearch) => void;
-}) {
+}>) {
   const { api } = useRouteContext({ from: "__root__" });
   const navigate = useNavigate();
   const caps = useCapabilities(folder.id);

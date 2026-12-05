@@ -27,14 +27,14 @@ export function RuleSetVersions({
   versions,
   via,
   canDeprecate,
-}: {
+}: Readonly<{
   ruleSetId: string;
   name: string;
   versions: RuleSetVersionSummary[];
   /** Folder of the read-only available view, or null for the owner routes. */
   via: string | null;
   canDeprecate: boolean;
-}) {
+}>) {
   const writes = useRuleSetWrites(ruleSetId);
   const [viewing, setViewing] = useState<number | null>(null);
   const [deprecating, setDeprecating] = useState<number | null>(null);

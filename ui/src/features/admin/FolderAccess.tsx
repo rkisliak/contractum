@@ -68,7 +68,10 @@ function useGranteeName(
   return known ?? remote;
 }
 
-function GranteeName({ known, id }: { known: string | undefined; id: string }) {
+function GranteeName({
+  known,
+  id,
+}: Readonly<{ known: string | undefined; id: string }>) {
   return <>{useGranteeName(known, id) ?? "Unknown principal"}</>;
 }
 
@@ -76,11 +79,11 @@ function RevokeGrantButton({
   row,
   known,
   onClick,
-}: {
+}: Readonly<{
   row: Grant;
   known: string | undefined;
   onClick: () => void;
-}) {
+}>) {
   const name = useGranteeName(known, row.principal_id) ?? row.principal_id;
   return (
     <Button
@@ -94,7 +97,7 @@ function RevokeGrantButton({
   );
 }
 
-export function FolderAccess({ folder }: { folder: Folder }) {
+export function FolderAccess({ folder }: Readonly<{ folder: Folder }>) {
   const api = useApi();
   const caps = useCapabilities(folder.id);
   const nameOf = usePrincipalNames();
@@ -281,12 +284,12 @@ export function GrantDialog({
   onOpenChange,
   folder,
   grantableRoles,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   folder: Folder;
   grantableRoles: string[];
-}) {
+}>) {
   const api = useApi();
   const refresh = useAccessSettle(folder.id);
   const [picked, setPicked] = useState<PickedPrincipal | null>(null);
@@ -457,7 +460,7 @@ export function GrantDialog({
   );
 }
 
-function BlockInheritance({ folder }: { folder: Folder }) {
+function BlockInheritance({ folder }: Readonly<{ folder: Folder }>) {
   const api = useApi();
   const navigate = useNavigate();
   const refresh = useAccessSettle(folder.id);
@@ -551,7 +554,7 @@ function BlockInheritance({ folder }: { folder: Folder }) {
   );
 }
 
-function EffectiveAccessPanel({ folder }: { folder: Folder }) {
+function EffectiveAccessPanel({ folder }: Readonly<{ folder: Folder }>) {
   const api = useApi();
   const me = useMe();
   const list = useFolderList(true);

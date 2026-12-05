@@ -199,7 +199,10 @@ export function HomePage() {
  * caller can do in at least one folder, from the capabilities at each folder holding a grant
  * (shared cache keys with the folder pages) plus the global permissions.
  */
-function HomeAccess({ me, access }: { me: Me; access: HeldAccessQuery }) {
+function HomeAccess({
+  me,
+  access,
+}: Readonly<{ me: Me; access: HeldAccessQuery }>) {
   const folders = useFolderList();
   if (access.error) {
     return (
@@ -256,12 +259,12 @@ function QuickLink({
   icon: Icon,
   label,
   hint,
-}: {
+}: Readonly<{
   to: string;
   icon: LucideIcon;
   label: string;
   hint: string;
-}) {
+}>) {
   return (
     <li>
       <Link to={to} className={styles.link}>

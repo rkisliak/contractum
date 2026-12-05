@@ -45,11 +45,11 @@ function DetailFrame<T>({
   query,
   tab,
   render,
-}: {
+}: Readonly<{
   query: ReturnType<typeof useDetail<T>>;
   tab: keyof typeof BACK;
   render: (data: T) => ReactNode;
-}) {
+}>) {
   if (query.isError)
     return isNotFound(query.error) ? (
       <NotFound back={BACK[tab]} />
@@ -74,7 +74,9 @@ const BACK = {
   },
 } as const;
 
-export function EntraUserDetailPage({ entraUserId }: { entraUserId: string }) {
+export function EntraUserDetailPage({
+  entraUserId,
+}: Readonly<{ entraUserId: string }>) {
   const api = useApi();
   const settle = useSettle();
   const [dialog, setDialog] = useState<"deactivate" | "reactivate" | null>(
@@ -194,9 +196,9 @@ export function EntraUserDetailPage({ entraUserId }: { entraUserId: string }) {
 
 export function EntraGroupDetailPage({
   registrationId,
-}: {
+}: Readonly<{
   registrationId: string;
-}) {
+}>) {
   const api = useApi();
   const settle = useSettle();
   const navigate = useNavigate();
@@ -286,9 +288,9 @@ export function EntraGroupDetailPage({
 
 export function EntraServicePrincipalDetailPage({
   registrationId,
-}: {
+}: Readonly<{
   registrationId: string;
-}) {
+}>) {
   const api = useApi();
   const settle = useSettle();
   const lookup = useFolderLookup();

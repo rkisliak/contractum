@@ -29,7 +29,7 @@ export function Badge({
   icon: Icon,
   mono = false,
   children,
-}: BadgeProps) {
+}: Readonly<BadgeProps>) {
   return (
     <span
       data-badge=""

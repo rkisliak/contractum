@@ -41,7 +41,7 @@ const actionCopy = glossaryCopy.candidateActions;
 type CandidateDialog = "promote" | "merge" | "dismiss" | null;
 
 /** Why a closed candidate shows no actions, with a link to where it went when there is one. */
-function ClosedNote({ detail }: { detail: GlossaryCandidate }) {
+function ClosedNote({ detail }: Readonly<{ detail: GlossaryCandidate }>) {
   if (detail.state === "open") return null;
   return (
     <p className={styles.note}>
@@ -75,7 +75,7 @@ export function evidenceType(row: GlossaryCandidateEvidence): string {
   return row.logical_type ?? row.physical_type ?? copy.noType;
 }
 
-function SourceCell({ row }: { row: GlossaryCandidateEvidence }) {
+function SourceCell({ row }: Readonly<{ row: GlossaryCandidateEvidence }>) {
   if (row.source === "contract" && row.contract_id !== null)
     return (
       <Link
@@ -92,7 +92,9 @@ function SourceCell({ row }: { row: GlossaryCandidateEvidence }) {
   return row.source === "contract" ? copy.fromContract : copy.fromUpload;
 }
 
-export function CandidatePage({ candidateId }: { candidateId: string }) {
+export function CandidatePage({
+  candidateId,
+}: Readonly<{ candidateId: string }>) {
   const candidate = useCandidate(candidateId);
   const scopeOf = useScopeLabel();
   const navigate = useNavigate();

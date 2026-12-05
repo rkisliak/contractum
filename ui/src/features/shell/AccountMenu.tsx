@@ -18,13 +18,13 @@ export function AccountMenu({
   onSignOutFailed,
   onShowVersions,
   variant = "topbar",
-}: {
+}: Readonly<{
   onSignOutFailed: () => void;
   /** Opens the "Versions" dialog (also the rail's info button). */
   onShowVersions: () => void;
   /** "rail": the slate icon rail (menu to the right); "topbar": the compact top bar. */
   variant?: "rail" | "topbar";
-}) {
+}>) {
   const { session } = useRouteContext({ from: "__root__" });
   const me = useMe();
   const folders = useFolderList();

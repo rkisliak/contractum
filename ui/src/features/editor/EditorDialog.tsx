@@ -18,7 +18,9 @@ import {
 } from "./CodeEditor";
 import styles from "./CodeEditor.module.css";
 
-export function ExpandEditorButton({ onClick }: { onClick: () => void }) {
+export function ExpandEditorButton({
+  onClick,
+}: Readonly<{ onClick: () => void }>) {
   return (
     <Tooltip content="Expand editor" side="bottom" align="end">
       <IconButton
@@ -58,7 +60,7 @@ export function EditorDialog({
   editor,
   editorRef,
   around = (node) => node,
-}: EditorDialogProps) {
+}: Readonly<EditorDialogProps>) {
   return (
     <Dialog
       open={open}

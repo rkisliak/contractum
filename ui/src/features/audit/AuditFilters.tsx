@@ -61,11 +61,11 @@ export function AuditFilters({
   filters,
   myPrincipalId,
   onApply,
-}: {
+}: Readonly<{
   filters: Filters;
   myPrincipalId?: string;
   onApply: (filters: Filters) => void;
-}) {
+}>) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(filters));
   const appliedKey = JSON.stringify(filters);
   const [applied, setApplied] = useState(appliedKey);

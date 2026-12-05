@@ -36,14 +36,14 @@ export function VersionSelect({
   onChange,
   exclude,
   error,
-}: {
+}: Readonly<{
   id: string;
   contractId: string | null;
   value: string;
   onChange: (value: string) => void;
   exclude?: string;
   error?: string;
-}) {
+}>) {
   const versions = usePublishedVersions(contractId);
   if (contractId === null) return null;
   if (versions.isPending) return <Spinner label="Loading versions" />;
@@ -81,12 +81,12 @@ export function SubscribeDialog({
   onOpenChange,
   cardId,
   cardName,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   cardId: string;
   cardName: string;
-}) {
+}>) {
   const { subscribe } = useCardWrites();
   const [query, setQuery] = useState("");
   const [contract, setContract] = useState<ContractSummary | null>(null);
@@ -243,14 +243,14 @@ export function MoveDialog({
   subscriptionId,
   contractId,
   from,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   cardId: string;
   subscriptionId: string;
   contractId: string;
   from: string;
-}) {
+}>) {
   const { move } = useCardWrites();
   const [version, setVersion] = useState("");
   const [error, setError] = useState<string | undefined>();

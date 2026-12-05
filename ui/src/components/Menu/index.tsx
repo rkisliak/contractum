@@ -36,7 +36,7 @@ export function Menu({
   align = "end",
   side = "bottom",
   tooltip,
-}: {
+}: Readonly<{
   trigger: ReactElement;
   items: MenuItem[];
   /** Non-interactive header block (the account menu's name and IdP). */
@@ -45,7 +45,7 @@ export function Menu({
   side?: "top" | "right" | "bottom" | "left";
   /** A tooltip on the trigger (opens to the side the menu opens to). */
   tooltip?: string;
-}) {
+}>) {
   const container = useDialogContainer();
   const regular = items.filter((item) => !item.danger);
   const danger = items.filter((item) => item.danger);
@@ -86,7 +86,7 @@ export function Menu({
   );
 }
 
-function Item({ item }: { item: MenuItem }) {
+function Item({ item }: Readonly<{ item: MenuItem }>) {
   const reasonId = useId();
   const Icon = item.icon;
   const body = (

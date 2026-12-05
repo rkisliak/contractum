@@ -17,11 +17,11 @@ export function CreateTemplateDialog({
   open,
   onOpenChange,
   folderId,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   folderId?: string;
-}) {
+}>) {
   const navigate = useNavigate();
   const { create } = useTemplateWrites();
   const [name, setName] = useState("");

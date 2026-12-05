@@ -55,12 +55,12 @@ export function FoldersPage({
   onShowArchivedChange,
   showContracts,
   onShowContractsChange,
-}: {
+}: Readonly<{
   showArchived: boolean;
   onShowArchivedChange: (value: boolean) => void;
   showContracts: boolean;
   onShowContractsChange: (value: boolean) => void;
-}) {
+}>) {
   const list = useFolderList(showArchived);
   const root = list.data?.folders.find((folder) => folder.kind === "root");
   const caps = useCapabilities(root?.id ?? null);
@@ -262,7 +262,9 @@ const FOLDER_COLUMNS: TreeColumn[] = [
  * After a contract's name: its lifecycle badge(s), text plus icon from the one mapping (D-08), then
  * its version (D-10), so the row reads "Orders [Latest] 1.2.0" like the contract page header.
  */
-function ContractRowMeta({ contract }: { contract: ContractSummary }) {
+function ContractRowMeta({
+  contract,
+}: Readonly<{ contract: ContractSummary }>) {
   const slot = contractVersionSlot(contract);
   return (
     <>
@@ -282,10 +284,10 @@ function ContractRowMeta({ contract }: { contract: ContractSummary }) {
 function ContractRowActions({
   contract,
   tabbable,
-}: {
+}: Readonly<{
   contract: ContractSummary;
   tabbable: boolean;
-}) {
+}>) {
   const label = treeCopy.openContract(contractDisplayName(contract));
   return (
     <>
@@ -305,7 +307,7 @@ function ContractRowActions({
   );
 }
 
-function ContractCount({ node }: { node: FolderNode }) {
+function ContractCount({ node }: Readonly<{ node: FolderNode }>) {
   const contracts = useContractCount(node.folder.id);
   if (contracts.data === undefined) return null;
   return (
@@ -322,11 +324,11 @@ function FolderRowActions({
   node,
   tabbable,
   onCreate,
-}: {
+}: Readonly<{
   node: FolderNode;
   tabbable: boolean;
   onCreate: (target: CreateTarget) => void;
-}) {
+}>) {
   const { folder } = node;
   const childKind = childKindOf(folder.kind);
   const caps = useCapabilities(

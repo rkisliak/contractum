@@ -51,10 +51,10 @@ function storedBanner(values: Record<string, unknown>): StoredBanner | null {
 function BannerForm({
   section,
   onReload,
-}: {
+}: Readonly<{
   section: SettingsSection;
   onReload: () => void;
-}) {
+}>) {
   const save = useSaveSection();
   const stored = storedBanner(section.values);
   const [text, setText] = useState(stored?.text ?? "");
@@ -279,10 +279,10 @@ function retentionInitial(section: SettingsSection): {
 function RetentionForm({
   section,
   onReload,
-}: {
+}: Readonly<{
   section: SettingsSection;
   onReload: () => void;
-}) {
+}>) {
   const save = useSaveSection();
   const initial = retentionInitial(section);
   const [mode, setMode] = useState<RetentionMode>(initial.mode);
@@ -550,11 +550,11 @@ function About() {
 export function PlatformTab({
   section,
   onReload,
-}: {
+}: Readonly<{
   section: SettingsSection;
   choices?: unknown;
   onReload: () => void;
-}) {
+}>) {
   return (
     <div className={styles.stack}>
       <Card title="Announcement banner">

@@ -24,7 +24,9 @@ import { contractKeys, useApi, useContract } from "./api";
 import styles from "./Contracts.module.css";
 import { PrincipalName } from "@/components/PrincipalName";
 
-export function ContractRuleSets({ contractId }: { contractId: string }) {
+export function ContractRuleSets({
+  contractId,
+}: Readonly<{ contractId: string }>) {
   const api = useApi();
   const queryClient = useQueryClient();
   const contract = useContract(contractId);

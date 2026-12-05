@@ -29,7 +29,7 @@ function statusOf(member: EntraGroupMember): string {
   return member.account_enabled ? "Enabled" : "Disabled";
 }
 
-function NameCell({ member }: { member: EntraGroupMember }) {
+function NameCell({ member }: Readonly<{ member: EntraGroupMember }>) {
   if (member.registered && member.record_id) {
     return member.kind === "user" ? (
       <Link
@@ -82,9 +82,9 @@ const columns: Column<EntraGroupMember>[] = [
 
 export function EntraGroupMembers({
   registrationId,
-}: {
+}: Readonly<{
   registrationId: string;
-}) {
+}>) {
   const api = useApi();
   const query = useQuery({
     queryKey: [...idKeys.entraGroups, registrationId, "members"],

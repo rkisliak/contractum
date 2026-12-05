@@ -72,10 +72,10 @@ function entraRow(user: EntraUser): UserRow {
 export function UsersPage({
   search,
   onSearchChange,
-}: {
+}: Readonly<{
   search: SourceSearch;
   onSearchChange: (next: SourceSearch) => void;
-}) {
+}>) {
   const api = useApi();
   const me = useMe();
   const { config } = useRouteContext({ from: "__root__" });
@@ -263,10 +263,10 @@ type Fields = "username" | "displayName" | "email" | "password";
 function CreateUserDialog({
   open,
   onOpenChange,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+}>) {
   const api = useApi();
   const settle = useSettle();
   const navigate = useNavigate();

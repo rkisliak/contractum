@@ -47,10 +47,10 @@ function remember(key: string): void {
 export function AnnouncementView({
   banner,
   onDismiss,
-}: {
+}: Readonly<{
   banner: BannerLike;
   onDismiss?: () => void;
-}) {
+}>) {
   return (
     <Alert
       intent={banner.severity === "warning" ? "warning" : "info"}

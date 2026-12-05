@@ -31,7 +31,9 @@ export type DryRunRequest = {
   run: number;
 };
 
-export function DryRunResults({ request }: { request: DryRunRequest }) {
+export function DryRunResults({
+  request,
+}: Readonly<{ request: DryRunRequest }>) {
   const { api } = useRouteContext({ from: "__root__" });
   const pathOf = useFolderPathLabel();
   const [filters, setFilters] = useState<ImpactFilters>({});

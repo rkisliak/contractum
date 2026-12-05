@@ -4,7 +4,9 @@ import { Search } from "lucide-react";
 import { useId, useState, type SubmitEvent } from "react";
 import styles from "./Sidebar.module.css";
 
-export function GlobalSearch({ onSearch }: { onSearch?: () => void }) {
+export function GlobalSearch({
+  onSearch,
+}: Readonly<{ onSearch?: () => void }>) {
   const navigate = useNavigate();
   const id = useId();
   const [query, setQuery] = useState("");

@@ -26,7 +26,7 @@ function snapshotText(event: AuditEvent, key: string): string | null {
   return null;
 }
 
-export function RestoreContract({ event }: { event: AuditEvent }) {
+export function RestoreContract({ event }: Readonly<{ event: AuditEvent }>) {
   const { api } = useRouteContext({ from: "__root__" });
   const queryClient = useQueryClient();
   const folderId = snapshotText(event, "folder_id");

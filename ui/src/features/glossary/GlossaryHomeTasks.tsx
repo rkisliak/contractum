@@ -44,7 +44,7 @@ import styles from "./GlossaryHomeTasks.module.css";
 
 const copy = glossaryCopy.home;
 
-function NoticeText({ notice }: { notice: GlossaryNoticeItem }) {
+function NoticeText({ notice }: Readonly<{ notice: GlossaryNoticeItem }>) {
   const by = usePrincipalLabel(notice.decided_by);
   if (notice.outcome === "approved")
     return (
@@ -69,10 +69,10 @@ function NoticeText({ notice }: { notice: GlossaryNoticeItem }) {
 function UpdatesCard({
   items,
   more,
-}: {
+}: Readonly<{
   items: GlossaryNoticeItem[];
   more: boolean;
-}) {
+}>) {
   const dismiss = useDismissNotice();
   return (
     <Card
@@ -125,10 +125,10 @@ function UpdatesCard({
 function ReviewCard({
   items,
   pending,
-}: {
+}: Readonly<{
   items: GlossaryReviewQueueItem[];
   pending: number | undefined;
-}) {
+}>) {
   const scopeOf = useScopeLabel();
   const count = countLabel(pending ?? items.length) ?? String(items.length);
   return (
@@ -170,7 +170,7 @@ function ReviewCard({
   );
 }
 
-function OverdueCard({ items }: { items: GlossaryOverdueItem[] }) {
+function OverdueCard({ items }: Readonly<{ items: GlossaryOverdueItem[] }>) {
   const [confirming, setConfirming] = useState<GlossaryOverdueItem | null>(
     null,
   );
@@ -228,11 +228,11 @@ function FailedCard({
   title,
   error,
   onRetry,
-}: {
+}: Readonly<{
   title: string;
   error: unknown;
   onRetry: () => void;
-}) {
+}>) {
   return (
     <Card header="band" title={title}>
       <ProblemAlert problem={problemOf(error)} onRetry={onRetry} />

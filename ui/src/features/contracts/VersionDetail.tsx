@@ -44,11 +44,11 @@ function DocumentPanel({
   contractId,
   version,
   odcsId,
-}: {
+}: Readonly<{
   contractId: string;
   version: ContractVersion;
   odcsId: string;
-}) {
+}>) {
   const api = useApi();
   const [format, setFormat] = useState<DocFormat | "stored">("stored");
   const doc = useQuery({
@@ -102,10 +102,10 @@ function DocumentPanel({
 function ReportPanel({
   contractId,
   version,
-}: {
+}: Readonly<{
   contractId: string;
   version: ContractVersion;
-}) {
+}>) {
   const api = useApi();
   const editorRef = useRef<CodeEditorHandle | null>(null);
   const report = useQuery({
@@ -255,7 +255,7 @@ function ReportPanel({
   );
 }
 
-function MetadataPanel({ version }: { version: ContractVersion }) {
+function MetadataPanel({ version }: Readonly<{ version: ContractVersion }>) {
   return (
     <dl className={styles.facts}>
       <dt>Version id</dt>
@@ -319,10 +319,10 @@ function MetadataPanel({ version }: { version: ContractVersion }) {
 export function VersionDetail({
   contractId,
   versionRef,
-}: {
+}: Readonly<{
   contractId: string;
   versionRef: string;
-}) {
+}>) {
   const api = useApi();
   const contract = useContract(contractId);
   const caps = useCapabilities(contract.data?.folder_id ?? null);

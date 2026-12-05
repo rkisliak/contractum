@@ -15,10 +15,10 @@ export type DryRunSearch = {
 export function DryRunPage({
   search,
   onSearchChange,
-}: {
+}: Readonly<{
   search: DryRunSearch;
   onSearchChange: (next: DryRunSearch) => void;
-}) {
+}>) {
   const fromSearch: DryRunRequest | null =
     search.rule_set_id && search.version !== undefined
       ? {

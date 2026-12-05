@@ -13,12 +13,12 @@ export function TopBar({
   onOpenDrawer,
   onSignOutFailed,
   onShowVersions,
-}: {
+}: Readonly<{
   drawerOpen: boolean;
   onOpenDrawer: () => void;
   onSignOutFailed: () => void;
   onShowVersions: () => void;
-}) {
+}>) {
   return (
     <header className={styles.bar}>
       <IconButton

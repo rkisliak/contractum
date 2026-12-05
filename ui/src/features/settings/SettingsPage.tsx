@@ -68,10 +68,10 @@ const TAB_REGISTRY: {
 export function SettingsPage({
   tab,
   onTabChange,
-}: {
+}: Readonly<{
   tab: SettingsTabId | undefined;
   onTabChange: (tab: SettingsTabId) => void;
-}) {
+}>) {
   const me = useMe();
   const settings = useSettings();
   const exportFile = useExportSettings();

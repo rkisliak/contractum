@@ -116,7 +116,10 @@ function focusFirstControl(box: HTMLElement | null) {
   box?.querySelector<HTMLElement>("input, button")?.focus();
 }
 
-function Fact({ term, children }: { term: string; children: ReactNode }) {
+function Fact({
+  term,
+  children,
+}: Readonly<{ term: string; children: ReactNode }>) {
   return (
     <>
       <dt>{term}</dt>
@@ -129,10 +132,10 @@ function Fact({ term, children }: { term: string; children: ReactNode }) {
 function ResultFact({
   term,
   result,
-}: {
+}: Readonly<{
   term: string;
   result: MailState["last_test"];
-}) {
+}>) {
   if (result === null) {
     return (
       <Fact term={term}>
@@ -161,10 +164,10 @@ function ResultFact({
 function ActiveSetupCard({
   mail,
   onTest,
-}: {
+}: Readonly<{
   mail: MailState;
   onTest: () => void;
-}) {
+}>) {
   const source = SOURCE_BADGE[mail.source];
   const server = mail.active_server;
   // Under Helm the view-only card below carries the connection details, so the row is left out.
@@ -246,7 +249,7 @@ function SecretBadge({ has }: { has: boolean }) {
   );
 }
 
-function HelmCard({ mail }: { mail: MailState }) {
+function HelmCard({ mail }: Readonly<{ mail: MailState }>) {
   const helm = mail.helm_smtp;
   return (
     <Card title={mailCopy.helmCardTitle}>
@@ -273,11 +276,11 @@ function MailBody({
   section,
   mail,
   onReload,
-}: {
+}: Readonly<{
   section: SettingsSection;
   mail: MailState;
   onReload: () => void;
-}) {
+}>) {
   const me = useMe();
   const entra = me.data?.idp === "entra";
   const save = useSaveMail();
@@ -918,7 +921,7 @@ function MailBody({
   );
 }
 
-export function MailTab({ section, onReload }: MailTabProps) {
+export function MailTab({ section, onReload }: Readonly<MailTabProps>) {
   const mail = section.mail;
   if (mail === null || mail === undefined) {
     return (

@@ -16,7 +16,7 @@ import { CategoryBadge, ObjectCell, actorOf, formatInstant } from "./cells";
 import { RestoreContract } from "./RestoreContract";
 import styles from "./Audit.module.css";
 
-function ChangeList({ event }: { event: AuditEvent }) {
+function ChangeList({ event }: Readonly<{ event: AuditEvent }>) {
   const rows = describeChanges(event.changes, event.before);
   return (
     <section className={styles.section} aria-labelledby="audit-changes">
@@ -63,7 +63,7 @@ function ChangeList({ event }: { event: AuditEvent }) {
   );
 }
 
-function Snapshots({ event }: { event: AuditEvent }) {
+function Snapshots({ event }: Readonly<{ event: AuditEvent }>) {
   return (
     <section className={styles.section} aria-labelledby="audit-snapshots">
       <h3 id="audit-snapshots" className={styles.sectionTitle}>
@@ -104,7 +104,7 @@ function Snapshots({ event }: { event: AuditEvent }) {
   );
 }
 
-function Detail({ detail }: { detail: Record<string, unknown> }) {
+function Detail({ detail }: Readonly<{ detail: Record<string, unknown> }>) {
   return (
     <section className={styles.section} aria-labelledby="audit-detail">
       <h3 id="audit-detail" className={styles.sectionTitle}>
@@ -122,7 +122,7 @@ function Detail({ detail }: { detail: Record<string, unknown> }) {
   );
 }
 
-function EventBody({ event }: { event: AuditEvent }) {
+function EventBody({ event }: Readonly<{ event: AuditEvent }>) {
   const actor = actorOf(event);
   return (
     <div className={styles.detailStack}>
@@ -182,10 +182,10 @@ function EventBody({ event }: { event: AuditEvent }) {
 export function AuditEventDrawer({
   eventId,
   onClose,
-}: {
+}: Readonly<{
   eventId: string | undefined;
   onClose: () => void;
-}) {
+}>) {
   const { api } = useRouteContext({ from: "__root__" });
   const event = useQuery({
     queryKey: ["audit", "event", eventId],

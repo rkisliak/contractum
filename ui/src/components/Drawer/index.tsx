@@ -36,7 +36,7 @@ export function Drawer({
   hideTitle = false,
   padded,
   children,
-}: DrawerProps) {
+}: Readonly<DrawerProps>) {
   const pad = padded ?? side === "end";
   const [contentNode, setContentNode] = useState<HTMLDivElement | null>(null);
   return (

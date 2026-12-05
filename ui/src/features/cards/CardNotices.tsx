@@ -31,7 +31,7 @@ function messageOf(notice: CardNotice): string {
   return typeof semver === "string" ? `Version ${semver}` : "";
 }
 
-export function CardNotices({ card }: { card: SubscriberCard }) {
+export function CardNotices({ card }: Readonly<{ card: SubscriberCard }>) {
   const api = useApi();
   const list = useCursorList<CardNotice>({
     queryKey: cardKeys.notices(card.id),

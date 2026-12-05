@@ -47,7 +47,7 @@ export function FolderSelect({
   controlSize = "small",
   labelHidden = false,
   rootLabel,
-}: {
+}: Readonly<{
   id: string;
   label: string;
   value: string;
@@ -61,7 +61,7 @@ export function FolderSelect({
   labelHidden?: boolean;
   /** The ROOT option's label; default "Root (all organizations)" (the Glossary says "Company-wide"). */
   rootLabel?: string;
-}) {
+}>) {
   const list = useFolderList();
   const folders = (list.data?.folders ?? [])
     .filter((folder) => filter === undefined || filter(folder))

@@ -66,7 +66,7 @@ export function PickerTermDetail({
   cursorOffset,
   onEdit,
   onBack,
-}: {
+}: Readonly<{
   termId: string;
   text: string;
   language: DocumentLanguage;
@@ -76,7 +76,7 @@ export function PickerTermDetail({
   cursorOffset: () => number | null;
   onEdit: (change: PickerEdit) => void;
   onBack: () => void;
-}) {
+}>) {
   const ids = useId();
   const term = useTerm(termId);
   const version = term.data ? linkableVersion(term.data) : null;

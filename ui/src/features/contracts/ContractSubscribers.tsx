@@ -31,7 +31,9 @@ type Target = {
   semver: string;
 };
 
-export function ContractSubscribers({ contractId }: { contractId: string }) {
+export function ContractSubscribers({
+  contractId,
+}: Readonly<{ contractId: string }>) {
   const api = useApi();
   const queryClient = useQueryClient();
   const contract = useContract(contractId);

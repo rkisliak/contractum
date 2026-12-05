@@ -27,13 +27,13 @@ export function DismissCandidateDialog({
   onOpenChange,
   detail,
   onDismissed,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   detail: GlossaryCandidate;
   /** After the notice: back to the queue. */
   onDismissed: () => void;
-}) {
+}>) {
   const id = useId();
   const toast = useToast();
   const dismiss = useDismissCandidate(detail.id);

@@ -58,7 +58,7 @@ export function TermOverviewTab({ termId }: { termId: string }) {
   return term.data ? <TermOverview term={term.data} /> : null;
 }
 
-export function TermOverview({ term }: { term: GlossaryTerm }) {
+export function TermOverview({ term }: Readonly<{ term: GlossaryTerm }>) {
   const version = shownVersion(term);
   // No readable version (a withdrawn or rejected term for a reader): the header says it all.
   if (version === null) return null;
@@ -103,7 +103,7 @@ export function TermOverview({ term }: { term: GlossaryTerm }) {
   );
 }
 
-function MeaningCard({ version }: { version: GlossaryTermVersion }) {
+function MeaningCard({ version }: Readonly<{ version: GlossaryTermVersion }>) {
   return (
     <Card title={copy.meaningCard}>
       <div className={styles.cardStack}>
@@ -124,11 +124,11 @@ export function Values({
   label,
   values,
   mono = false,
-}: {
+}: Readonly<{
   label: string;
   values: readonly string[];
   mono?: boolean;
-}) {
+}>) {
   return (
     <div className={styles.values}>
       <h3 className={styles.subLabel}>{label}</h3>
@@ -140,10 +140,10 @@ export function Values({
 export function Chips({
   values,
   mono = false,
-}: {
+}: Readonly<{
   values: readonly string[];
   mono?: boolean;
-}) {
+}>) {
   return (
     <ul className={styles.chips}>
       {values.map((value, index) => (
@@ -158,7 +158,7 @@ export function Chips({
 }
 
 /** Facts as a description list, each label above its value. */
-export function Facts({ rows }: { rows: [string, ReactNode][] }) {
+export function Facts({ rows }: Readonly<{ rows: [string, ReactNode][] }>) {
   return (
     <dl className={styles.factList}>
       {rows.map(([label, value]) => (
@@ -171,7 +171,7 @@ export function Facts({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
-function SpecCard({ version }: { version: GlossaryTermVersion }) {
+function SpecCard({ version }: Readonly<{ version: GlossaryTermVersion }>) {
   const rows: [string, ReactNode][] = [
     [copy.logicalType, version.logical_type],
   ];
@@ -192,10 +192,10 @@ function SpecCard({ version }: { version: GlossaryTermVersion }) {
 function GovernanceCard({
   term,
   version,
-}: {
+}: Readonly<{
   term: GlossaryTerm;
   version: GlossaryTermVersion;
-}) {
+}>) {
   const scopeOf = useScopeLabel();
   const meaning =
     version.classification in CLASSIFICATION_MEANINGS

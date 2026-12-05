@@ -18,11 +18,11 @@ export function CardWebhook({
   card,
   canRotate,
   onEdit,
-}: {
+}: Readonly<{
   card: SubscriberCard;
   canRotate: boolean;
   onEdit?: () => void;
-}) {
+}>) {
   const { rotateSecret } = useCardWrites();
   const [confirming, setConfirming] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);

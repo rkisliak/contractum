@@ -308,7 +308,7 @@ export function PrincipalPicker({
   error,
   allowUsername = false,
   compact,
-}: {
+}: Readonly<{
   types: PrincipalType[];
   /** Granting at a folder: local groups come from that folder's grantable groups. */
   folderId?: string;
@@ -318,7 +318,7 @@ export function PrincipalPicker({
   /** Offer "Use local username" for a caller who cannot list users (the API accepts `username`). */
   allowUsername?: boolean;
   compact?: CompactPicker;
-}) {
+}>) {
   const ids = useId();
   const me = useMe();
   const api = useApi();

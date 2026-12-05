@@ -50,7 +50,7 @@ export function FindingsPanel({
   live = [],
   liveLocate,
   rowAction,
-}: {
+}: Readonly<{
   findings: UnifiedFinding[];
   locate?: (pointer: string) => TextRange | null;
   onReveal?: (range: TextRange) => void;
@@ -66,7 +66,7 @@ export function FindingsPanel({
   liveLocate?: (pointer: string) => TextRange | null;
   /** An extra control under a report row's message (the glossary opt-out); null for none. */
   rowAction?: (finding: UnifiedFinding) => ReactNode;
-}) {
+}>) {
   const groups: FindingGroup[] = ["blocking", "warning", "info"];
   const [showPrevious, setShowPrevious] = useState(false);
   const collapsed = stale !== undefined && !showPrevious;
@@ -184,13 +184,13 @@ function FindingGroupTable({
   count,
   stale = false,
   children,
-}: {
+}: Readonly<{
   group: FindingGroup;
   label: string;
   count: number;
   stale?: boolean;
   children: ReactNode;
-}) {
+}>) {
   return (
     <div data-group={group} className={stale ? styles.staleGroup : undefined}>
       <h3 className={styles.groupHeading}>
@@ -218,12 +218,12 @@ function FindingRow({
   locate,
   onReveal,
   action,
-}: {
+}: Readonly<{
   finding: UnifiedFinding;
   locate?: (pointer: string) => TextRange | null;
   onReveal?: (range: TextRange) => void;
   action?: ReactNode;
-}) {
+}>) {
   const range =
     finding.pointer !== null && locate ? locate(finding.pointer) : null;
   return (

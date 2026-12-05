@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/states";
 import { AccountTabs } from "@/features/admin/TokensPages";
 import { problemOf } from "@/lib/unexpected";
 
-export function AccountHeader({ title }: { title: string }) {
+export function AccountHeader({ title }: Readonly<{ title: string }>) {
   return (
     <>
       <PageHeader title={title} breadcrumbs={[{ label: "Account settings" }]} />
@@ -21,10 +21,10 @@ export function AccountHeader({ title }: { title: string }) {
 export function AccountPending({
   title,
   me,
-}: {
+}: Readonly<{
   title: string;
   me: ReturnType<typeof useMe>;
-}) {
+}>) {
   return (
     <>
       <AccountHeader title={title} />

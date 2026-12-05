@@ -74,10 +74,10 @@ export function promotionPrefill(detail: GlossaryCandidate): {
 function PromoteForm({
   detail,
   onCancel,
-}: {
+}: Readonly<{
   detail: GlossaryCandidate;
   onCancel: () => void;
-}) {
+}>) {
   const me = useMe();
   const held = useHeldAccess();
   const folders = useFolderList();
@@ -121,11 +121,11 @@ export function PromoteCandidateDialog({
   open,
   onOpenChange,
   detail,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   detail: GlossaryCandidate;
-}) {
+}>) {
   return (
     <Dialog
       open={open}

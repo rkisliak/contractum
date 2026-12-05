@@ -53,13 +53,13 @@ export function VersionActions({
   latest,
   canPublish,
   onNotice,
-}: {
+}: Readonly<{
   contract: ContractSummary;
   version: ContractVersion;
   latest: string | null;
   canPublish: boolean;
   onNotice: (message: string) => void;
-}) {
+}>) {
   const api = useApi();
   const navigate = useNavigate();
   const queryClient = useQueryClient();

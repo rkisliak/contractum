@@ -4,7 +4,10 @@
 import type { ReactNode } from "react";
 import styles from "./DataTable.module.css";
 
-export function WhenBy({ when, by }: { when: string; by: ReactNode }) {
+export function WhenBy({
+  when,
+  by,
+}: Readonly<{ when: string; by: ReactNode }>) {
   return (
     <span className={styles.whenBy}>
       <span className={styles.when}>{when}</span>

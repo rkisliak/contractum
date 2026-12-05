@@ -17,14 +17,14 @@ export function Tabs({
   value,
   defaultValue,
   onValueChange,
-}: {
+}: Readonly<{
   /** Accessible name of the tab list. */
   label: string;
   items: TabItem[];
   value?: string;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
-}) {
+}>) {
   return (
     <RadixTabs.Root
       className={styles.root}
@@ -67,10 +67,10 @@ export type TabNavItem = {
 export function TabNav({
   label,
   items,
-}: {
+}: Readonly<{
   label: string;
   items: TabNavItem[];
-}) {
+}>) {
   const list = useRef<HTMLUListElement>(null);
   const pathname = useRouterState({
     select: (state) => state.location.pathname,

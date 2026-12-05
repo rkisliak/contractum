@@ -21,7 +21,7 @@ import { CreateRuleSetDialog } from "./CreateRuleSetDialog";
 import { rolloutStatus, scopeLabel } from "./rollout";
 import styles from "@/features/governance/gov.module.css";
 
-export function RuleSetLists({ folder }: { folder: Folder }) {
+export function RuleSetLists({ folder }: Readonly<{ folder: Folder }>) {
   const caps = useCapabilities(folder.id);
   const [creating, setCreating] = useState(false);
   const canCreate = caps.can("ruleset:create") && !folder.archived;
@@ -71,10 +71,10 @@ export function RuleSetLists({ folder }: { folder: Folder }) {
 function DefinedHere({
   folder,
   canCreate,
-}: {
+}: Readonly<{
   folder: Folder;
   canCreate: boolean;
-}) {
+}>) {
   const list = useFolderRuleSets(folder.id);
   const columns: Column<RuleSet>[] = [
     {
@@ -153,7 +153,7 @@ function DefinedHere({
   );
 }
 
-function AvailableHere({ folder }: { folder: Folder }) {
+function AvailableHere({ folder }: Readonly<{ folder: Folder }>) {
   const list = useAvailableRuleSets(folder.id);
   const columns: Column<AvailableRuleSet>[] = [
     {

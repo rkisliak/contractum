@@ -93,10 +93,10 @@ function SourceBadge({
 export function AbbreviationsPage({
   search,
   onSearchChange,
-}: {
+}: Readonly<{
   search: AbbreviationSearch;
   onSearchChange: (next: AbbreviationSearch) => void;
-}) {
+}>) {
   const ids = useId();
   const folders = useFolderList();
   const held = useHeldAccess();

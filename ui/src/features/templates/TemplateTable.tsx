@@ -17,11 +17,11 @@ export function TemplateTable({
   folderId,
   caption,
   emptyBody,
-}: {
+}: Readonly<{
   folderId: string | null;
   caption: string;
   emptyBody: string;
-}) {
+}>) {
   const fetchPage = useTemplatePage();
   const list = useCursorList<Template>({
     queryKey: templateKeys.list(folderId),

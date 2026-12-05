@@ -28,7 +28,7 @@ import styles from "./glossary.module.css";
 const copy = glossaryCopy.review;
 
 /** The badge of the server's change verdict: breaking, minor or a new term. */
-export function ChangeBadge({ change }: { change: string }) {
+export function ChangeBadge({ change }: Readonly<{ change: string }>) {
   if (change === "breaking") return <StatusBadge status="change-breaking" />;
   if (change === "new") return <StatusBadge status="change-new" />;
   return <StatusBadge status="change-minor" />;
@@ -37,9 +37,9 @@ export function ChangeBadge({ change }: { change: string }) {
 /** The flags a proposal carries; nothing at all when it carries none. */
 export function ProposalFlags({
   flags,
-}: {
+}: Readonly<{
   flags: GlossaryReviewQueueItem["flags"];
-}) {
+}>) {
   if (!flags.own && !flags.classification_lowered) return null;
   return (
     <span className={styles.badgeRow}>
@@ -57,7 +57,7 @@ export function waitedFor(proposedAt: string, now: number = Date.now()) {
   return copy.waited(Number.isNaN(minutes) ? 0 : minutes);
 }
 
-function ProposalCell({ row }: { row: GlossaryReviewQueueItem }) {
+function ProposalCell({ row }: Readonly<{ row: GlossaryReviewQueueItem }>) {
   return (
     <div className={styles.termCell}>
       <Link

@@ -79,7 +79,7 @@ export function glossaryTabs(access: {
  * "Import terms" for callers who curate the glossary somewhere: a secondary button, and below
  * 768px an item of the "More actions" menu. Both open the one Import terms dialog.
  */
-export function ImportTermsAction({ folder }: { folder?: string }) {
+export function ImportTermsAction({ folder }: Readonly<{ folder?: string }>) {
   const [open, setOpen] = useState(false);
   const copy = glossaryCopy.importTerms;
   return (
@@ -123,7 +123,7 @@ export function ImportTermsAction({ folder }: { folder?: string }) {
 }
 
 /** "Import terms" as one button (the empty terms list), opening the same dialog. */
-export function ImportTermsButton({ folder }: { folder?: string }) {
+export function ImportTermsButton({ folder }: Readonly<{ folder?: string }>) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -152,7 +152,7 @@ export function GlossaryListHeader({
   description,
   proposeFolder,
   actions,
-}: {
+}: Readonly<{
   /** The browser tab title of a tab other than Terms ("My proposals"). */
   documentTitle?: string;
   /** The tab's description, under the tabs. */
@@ -164,7 +164,7 @@ export function GlossaryListHeader({
    * for none.
    */
   actions?: ReactNode;
-}) {
+}>) {
   const held = useHeldAccess();
   const propose =
     held.data !== undefined && holdsAny(held.data, "glossary:propose");
@@ -205,7 +205,7 @@ export function GlossaryListHeader({
 }
 
 /** "Propose term": opens the form, with a folder preselected when one is given. */
-export function ProposeTermLink({ folder }: { folder?: string }) {
+export function ProposeTermLink({ folder }: Readonly<{ folder?: string }>) {
   return (
     <ButtonLink
       variant="primary"
@@ -271,7 +271,7 @@ function FilterFields({
   onPick,
   fieldClass,
   ownerClass,
-}: {
+}: Readonly<{
   idPrefix: string;
   filters: Filters;
   onChange: (next: Partial<Filters>) => void;
@@ -281,7 +281,7 @@ function FilterFields({
   onPick: (value: PickedPrincipal | null) => void;
   fieldClass: string | undefined;
   ownerClass: string | undefined;
-}) {
+}>) {
   const ownerValue = useOwnerValue(filters.owner, picked);
   const offered: string[] = readsAll
     ? ["approved", "proposed", "deprecated", "rejected"]
@@ -387,10 +387,10 @@ function FilterFields({
 export function GlossaryPage({
   search,
   onSearchChange,
-}: {
+}: Readonly<{
   search: GlossarySearch;
   onSearchChange: (next: GlossarySearch) => void;
-}) {
+}>) {
   const ids = useId();
   const q = search.q ?? "";
   const [draft, setDraft] = useState(q);

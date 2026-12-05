@@ -16,12 +16,12 @@ export function CreateRuleSetDialog({
   onOpenChange,
   folderId,
   folderName,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   folderId: string;
   folderName: string;
-}) {
+}>) {
   const navigate = useNavigate();
   const create = useCreateRuleSet();
   const [name, setName] = useState("");

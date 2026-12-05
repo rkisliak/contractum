@@ -33,10 +33,10 @@ import styles from "./Audit.module.css";
 export function AuditPage({
   search,
   onSearchChange,
-}: {
+}: Readonly<{
   search: AuditSearch;
   onSearchChange: (next: AuditSearch) => void;
-}) {
+}>) {
   const { api } = useRouteContext({ from: "__root__" });
   const me = useMe();
   const { event, ...filters } = search;

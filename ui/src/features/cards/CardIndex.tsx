@@ -59,7 +59,7 @@ export function CardIndex({
   scopeLabel,
   scopeControls,
   idPrefix,
-}: {
+}: Readonly<{
   filters: CardIndexFilters;
   onFiltersChange: (next: Partial<CardIndexFilters>) => void;
   /** "all folders" or the scope folder's name, for the caption and empty state. */
@@ -67,7 +67,7 @@ export function CardIndex({
   /** Extra toolbar controls before the search box (the scope picker). */
   scopeControls?: ReactNode;
   idPrefix: string;
-}) {
+}>) {
   const api = useApi();
   const folderList = useFolderList(true);
   const all = folderList.data?.folders ?? [];

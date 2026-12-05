@@ -49,10 +49,10 @@ type GroupRow = {
 export function GroupsPage({
   search,
   onSearchChange,
-}: {
+}: Readonly<{
   search: SourceSearch;
   onSearchChange: (next: SourceSearch) => void;
-}) {
+}>) {
   const api = useApi();
   const settle = useSettle();
   const navigate = useNavigate();

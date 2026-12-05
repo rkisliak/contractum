@@ -70,7 +70,9 @@ export function unmetRule(
 }
 
 /** The rules a new password must meet, as a list under the field. */
-export function PasswordRulesList({ rules }: { rules: PasswordRules }) {
+export function PasswordRulesList({
+  rules,
+}: Readonly<{ rules: PasswordRules }>) {
   return (
     <ul className={styles.rules} aria-label="Password rules">
       {describeRules(rules).map((line) => (

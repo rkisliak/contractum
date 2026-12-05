@@ -17,10 +17,10 @@ import styles from "@/features/governance/gov.module.css";
 function ProblemList({
   problems,
   label,
-}: {
+}: Readonly<{
   problems: CheckProblem[];
   label: string;
-}) {
+}>) {
   if (problems.length === 0) return null;
   return (
     <ul className={styles.problemList} aria-label={label}>
@@ -50,12 +50,12 @@ function FixtureOutcome({
   text,
   problems,
   checked,
-}: {
+}: Readonly<{
   kind: "pass" | "fail";
   text: string;
   problems: CheckProblem[];
   checked: boolean;
-}) {
+}>) {
   if (!checked) return null;
   const count = fixtureCount(text);
   const failing = new Set(
@@ -90,7 +90,7 @@ export function RuleForm({
   readOnly = false,
   keyLocked = false,
   idPrefix = "rule",
-}: {
+}: Readonly<{
   values: RuleFormValues;
   onChange?: (values: RuleFormValues) => void;
   errors?: FormErrors;
@@ -99,7 +99,7 @@ export function RuleForm({
   readOnly?: boolean;
   keyLocked?: boolean;
   idPrefix?: string;
-}) {
+}>) {
   const set = <K extends keyof RuleFormValues>(
     key: K,
     value: RuleFormValues[K],

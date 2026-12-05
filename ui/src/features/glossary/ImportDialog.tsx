@@ -113,10 +113,10 @@ function distinctRows(items: readonly { row: number }[]): number {
 function ErrorsTable({
   errors,
   names,
-}: {
+}: Readonly<{
   errors: readonly GlossaryImportRowError[];
   names: ReadonlyMap<number, string>;
-}) {
+}>) {
   const columns: Column<GlossaryImportRowError>[] = [
     {
       id: "row",
@@ -167,10 +167,10 @@ function ErrorsTable({
 function WarningsTable({
   warnings,
   names,
-}: {
+}: Readonly<{
   warnings: readonly GlossaryImportWarning[];
   names: ReadonlyMap<number, string>;
-}) {
+}>) {
   const scopeOf = useScopeLabel();
   const columns: Column<GlossaryImportWarning>[] = [
     {
@@ -209,7 +209,9 @@ function WarningsTable({
 }
 
 /** The native file input inside the field frame (label, error, aria wiring). */
-function FileControl({ onFile }: { onFile: (file: File | null) => void }) {
+function FileControl({
+  onFile,
+}: Readonly<{ onFile: (file: File | null) => void }>) {
   const wiring = useFormFieldControl();
   return (
     <input
@@ -230,12 +232,12 @@ export function ImportDialog({
   open,
   onOpenChange,
   defaultFolder,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Preselected when the caller may import there (the terms list's Scope filter). */
   defaultFolder?: string;
-}) {
+}>) {
   const id = useId();
   const toast = useToast();
   const navigate = useNavigate();

@@ -27,7 +27,7 @@ export function CreateOwnedDialog({
   conflictMessage,
   create,
   onCreated,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   owners: { value: string; label: string }[];
@@ -44,7 +44,7 @@ export function CreateOwnedDialog({
   create: (body: CreateBody) => Promise<{ id: string }>;
   /** Called once after the dialog has been reset and closed: settle the list, open the record. */
   onCreated: (id: string) => void;
-}) {
+}>) {
   const [name, setName] = useState("");
   const [owner, setOwner] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});

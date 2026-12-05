@@ -112,10 +112,10 @@ const fitClass: Record<EditorFit, string | undefined> = {
 function EditorFrame({
   fit,
   children,
-}: {
+}: Readonly<{
   fit: EditorFit | undefined;
   children: ReactNode;
-}) {
+}>) {
   const ref = useRef<HTMLDivElement | null>(null);
   useViewportFill(ref, fit === "fill");
   return (
@@ -137,7 +137,7 @@ function PlainEditor({
   onSave,
   fit,
   ref,
-}: CodeEditorProps) {
+}: Readonly<CodeEditorProps>) {
   const area = useRef<HTMLTextAreaElement | null>(null);
   useImperativeHandle(ref, () => ({
     revealLine(line: number) {
@@ -185,7 +185,7 @@ function PlainEditor({
   );
 }
 
-export function CodeEditor(props: CodeEditorProps) {
+export function CodeEditor(props: Readonly<CodeEditorProps>) {
   if (plain) return <PlainEditor {...props} />;
   const height = props.fit ? "100%" : props.height;
   return (
@@ -197,7 +197,7 @@ export function CodeEditor(props: CodeEditorProps) {
   );
 }
 
-export function DiffView(props: DiffViewProps) {
+export function DiffView(props: Readonly<DiffViewProps>) {
   if (plain)
     return (
       <div className={styles.plainDiff} data-fit={props.fit}>

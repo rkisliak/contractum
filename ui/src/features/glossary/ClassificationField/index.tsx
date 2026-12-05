@@ -32,7 +32,7 @@ export function ChoiceFieldset({
   value,
   onChange,
   layout,
-}: {
+}: Readonly<{
   /** The group's id; option `i` gets `{id}-{value}`, so a summary link can focus the first one. */
   id: string;
   legend: string;
@@ -43,7 +43,7 @@ export function ChoiceFieldset({
   onChange: (value: string) => void;
   /** "levels": four classification cards; "pair": Yes and No; "split": two long labels. */
   layout: "levels" | "pair" | "split";
-}) {
+}>) {
   const helperId = helper ? `${id}-helper` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy =
@@ -112,13 +112,13 @@ export function ClassificationField({
   value,
   onChange,
   error,
-}: {
+}: Readonly<{
   id: string;
   /** Empty until the proposer chooses. */
   value: Classification | "";
   onChange: (value: Classification) => void;
   error?: string;
-}) {
+}>) {
   return (
     <ChoiceFieldset
       id={id}
@@ -145,12 +145,12 @@ export function PiiField({
   value,
   onChange,
   error,
-}: {
+}: Readonly<{
   id: string;
   value: PiiChoice;
   onChange: (value: "yes" | "no") => void;
   error?: string;
-}) {
+}>) {
   const copy = glossaryCopy.form;
   return (
     <ChoiceFieldset

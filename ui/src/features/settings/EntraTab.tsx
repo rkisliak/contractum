@@ -61,13 +61,13 @@ function DefaultNote({
   stored,
   onReset,
   busy,
-}: {
+}: Readonly<{
   label: string;
   value: string | null | undefined;
   stored: boolean;
   onReset: () => void;
   busy: boolean;
-}) {
+}>) {
   return (
     <div className={styles.fieldMeta}>
       <span>
@@ -92,11 +92,11 @@ function EntraForm({
   section,
   choices,
   onReload,
-}: {
+}: Readonly<{
   section: SettingsSection;
   choices: SettingsOut["choices"];
   onReload: () => void;
-}) {
+}>) {
   const save = useSaveSection();
   const stored = section.values;
   const [tenant, setTenant] = useState(
@@ -390,11 +390,11 @@ export function EntraTab({
   section,
   choices,
   onReload,
-}: {
+}: Readonly<{
   section: SettingsSection;
   choices: SettingsOut["choices"];
   onReload: () => void;
-}) {
+}>) {
   return (
     <div className={styles.stack}>
       <Card title="Defaults">

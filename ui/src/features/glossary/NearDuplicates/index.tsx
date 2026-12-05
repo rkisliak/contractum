@@ -34,11 +34,11 @@ export function similarReason(
 export function NearDuplicates({
   items,
   bare = false,
-}: {
+}: Readonly<{
   items: readonly GlossarySimilarItem[];
   /** The rows alone, for a card that has its own title. */
   bare?: boolean;
-}) {
+}>) {
   const scopeOf = useScopeLabel();
   if (items.length === 0) return null;
   const rows = (

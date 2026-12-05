@@ -78,7 +78,7 @@ export function Dialog({
   closeIcon = X,
   closeLabel,
   initialFocus,
-}: DialogProps) {
+}: Readonly<DialogProps>) {
   const [contentNode, setContentNode] = useState<HTMLDivElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
 

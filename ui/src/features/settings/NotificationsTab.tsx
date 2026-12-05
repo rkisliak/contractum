@@ -303,7 +303,7 @@ function mapErrors(problem: Problem): {
   return { fields, event, rest };
 }
 
-function PlaceholderList({ names }: { names: string[] }) {
+function PlaceholderList({ names }: Readonly<{ names: string[] }>) {
   return (
     <ul className={styles.placeholders} aria-label="Placeholders you can use">
       {names.map((name) => (
@@ -318,10 +318,10 @@ function PlaceholderList({ names }: { names: string[] }) {
 function NotificationsForm({
   section,
   onReload,
-}: {
+}: Readonly<{
   section: SettingsSection;
   onReload: () => void;
-}) {
+}>) {
   const save = useSaveSection();
   const preview = usePreviewTemplate();
   // The same cached read the page made: no extra request. Under Microsoft Graph the mailbox on
@@ -807,10 +807,10 @@ function NotificationsForm({
 export function NotificationsTab({
   section,
   onReload,
-}: {
+}: Readonly<{
   section: SettingsSection;
   choices?: unknown;
   onReload: () => void;
-}) {
+}>) {
   return <NotificationsForm section={section} onReload={onReload} />;
 }

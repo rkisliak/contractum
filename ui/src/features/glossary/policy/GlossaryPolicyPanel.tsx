@@ -49,7 +49,7 @@ export function inheritedFloor(
 }
 
 /** "Set at <folder>": this folder, or the named folder above it. */
-function SourceFolder({ id, self }: { id: string; self: string }) {
+function SourceFolder({ id, self }: Readonly<{ id: string; self: string }>) {
   const folder = useFolder(id);
   const name =
     id === self
@@ -58,7 +58,7 @@ function SourceFolder({ id, self }: { id: string; self: string }) {
   return <span className={styles.source}>{copy.inheritedFrom(name)}</span>;
 }
 
-function LevelStatus({ level }: { level: GlossaryPolicyLevel }) {
+function LevelStatus({ level }: Readonly<{ level: GlossaryPolicyLevel }>) {
   if (level.enforced) return <Badge intent="danger">{copy.enforced}</Badge>;
   return (
     <Badge intent="warning">
@@ -73,11 +73,11 @@ function LevelLine({
   mode,
   level,
   folderId,
-}: {
+}: Readonly<{
   mode: "matching" | "every";
   level: GlossaryPolicyLevel;
   folderId: string;
-}) {
+}>) {
   return (
     <span className={styles.level}>
       <span>{copy.level(mode)}</span>
@@ -92,10 +92,10 @@ function LevelLine({
 function LevelForm({
   policy,
   folderId,
-}: {
+}: Readonly<{
   policy: GlossaryPolicy;
   folderId: string;
-}) {
+}>) {
   const id = useId();
   const toast = useToast();
   const set = useSetGlossaryPolicy(folderId);
@@ -162,7 +162,7 @@ function LevelForm({
   );
 }
 
-export function GlossaryPolicyPanel({ folder }: { folder: Folder }) {
+export function GlossaryPolicyPanel({ folder }: Readonly<{ folder: Folder }>) {
   const caps = useCapabilities(folder.id);
   const allowed = caps.can("glossary:read-approved");
   const policy = useGlossaryPolicy(folder.id, allowed);

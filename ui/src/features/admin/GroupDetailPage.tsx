@@ -35,7 +35,7 @@ import {
 import styles from "./admin.module.css";
 import { PrincipalName } from "@/components/PrincipalName";
 
-export function GroupDetailPage({ groupId }: { groupId: string }) {
+export function GroupDetailPage({ groupId }: Readonly<{ groupId: string }>) {
   const api = useApi();
   const settle = useSettle();
   const navigate = useNavigate();
@@ -292,11 +292,11 @@ function RenameGroupDialog({
   open,
   onOpenChange,
   group,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   group: LocalGroup;
-}) {
+}>) {
   const api = useApi();
   const settle = useSettle();
   const [name, setName] = useState(group.name);
@@ -404,11 +404,11 @@ function AddMemberDialog({
   open,
   onOpenChange,
   group,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   group: LocalGroup;
-}) {
+}>) {
   const api = useApi();
   const settle = useSettle();
   const [picked, setPicked] = useState<PickedPrincipal | null>(null);

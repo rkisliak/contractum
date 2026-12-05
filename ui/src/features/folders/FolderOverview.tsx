@@ -33,7 +33,7 @@ export function formatDateTime(value: string | null): string {
     .join("");
 }
 
-export function FolderOverview({ folder }: { folder: Folder }) {
+export function FolderOverview({ folder }: Readonly<{ folder: Folder }>) {
   return (
     <div className={styles.cards}>
       <Card title="Details">

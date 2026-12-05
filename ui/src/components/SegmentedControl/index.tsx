@@ -12,13 +12,13 @@ export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
-}: {
+}: Readonly<{
   /** The accessible name of the group, for example "Source". */
   label: string;
   options: SegmentedOption<T>[];
   value: T;
   onChange: (value: T) => void;
-}) {
+}>) {
   return (
     <div role="group" aria-label={label} className={styles.group}>
       {options.map((option) => (

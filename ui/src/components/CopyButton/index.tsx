@@ -29,7 +29,7 @@ export function CopyButton({
   announcement = copiedLabel,
   variant = "ghost",
   onError,
-}: CopyButtonProps) {
+}: Readonly<CopyButtonProps>) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 

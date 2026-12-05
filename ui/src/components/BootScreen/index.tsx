@@ -9,7 +9,10 @@ type BootScreenProps = {
   onRetry?: () => void;
 };
 
-export function BootScreen({ state = "loading", onRetry }: BootScreenProps) {
+export function BootScreen({
+  state = "loading",
+  onRetry,
+}: Readonly<BootScreenProps>) {
   if (state === "failed") {
     return (
       <main className={styles.screen}>

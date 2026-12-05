@@ -39,10 +39,10 @@ const columns: Column<SettingsChange>[] = [
 export function ImportSettingsDialog({
   open,
   onOpenChange,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+}>) {
   const run = useImportSettings();
   const toast = useToast();
   const [text, setText] = useState<string | null>(null);

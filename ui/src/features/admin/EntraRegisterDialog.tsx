@@ -31,7 +31,7 @@ export const ENTRA_UNREACHABLE =
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** A problem as the Entra screens show it: a 503 gets the fixed directory copy. */
-export function EntraProblem({ problem }: { problem: Problem }) {
+export function EntraProblem({ problem }: Readonly<{ problem: Problem }>) {
   if (problem.kind === "problem" && problem.status === 503)
     return <Alert intent="warning">{ENTRA_UNREACHABLE}</Alert>;
   return <ProblemAlert problem={problem} context="action" />;
@@ -52,11 +52,11 @@ export function EntraRegisterDialog({
   kind,
   open,
   onOpenChange,
-}: {
+}: Readonly<{
   kind: RegisterKind;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+}>) {
   const api = useApi();
   const me = useMe();
   const settle = useSettle();

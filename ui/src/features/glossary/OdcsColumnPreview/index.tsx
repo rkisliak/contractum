@@ -38,11 +38,11 @@ export function yamlLines(yaml: string): { indent: number; text: string }[] {
 export function OdcsColumnPreview({
   term,
   helper,
-}: {
+}: Readonly<{
   term: OdcsTermSource;
   /** A line under the YAML (the form explains when the column is inserted). */
   helper?: string;
-}) {
+}>) {
   const [apiVersion, setApiVersion] = useState<OdcsApiVersion>(
     DEFAULT_ODCS_API_VERSION,
   );

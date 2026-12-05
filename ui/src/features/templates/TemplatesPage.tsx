@@ -13,10 +13,10 @@ import styles from "@/features/governance/gov.module.css";
 export function TemplatesPage({
   folderId,
   onFolderChange,
-}: {
+}: Readonly<{
   folderId: string | undefined;
   onFolderChange: (folderId: string | undefined) => void;
-}) {
+}>) {
   const root = useRootFolder();
   const caps = useCapabilities(folderId ?? root?.id ?? null);
   const [creating, setCreating] = useState(false);

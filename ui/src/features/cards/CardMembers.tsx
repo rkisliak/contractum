@@ -38,11 +38,11 @@ function AddMemberDialog({
   open,
   onOpenChange,
   cardId,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   cardId: string;
-}) {
+}>) {
   const { addMember } = useCardWrites();
   const [picked, setPicked] = useState<PickedPrincipal | null>(null);
   const [error, setError] = useState<string | undefined>();
@@ -139,10 +139,10 @@ function AddMemberDialog({
 export function CardMembers({
   card,
   canManage,
-}: {
+}: Readonly<{
   card: SubscriberCard;
   canManage: boolean;
-}) {
+}>) {
   const { removeMember } = useCardWrites();
   const nameOf = usePrincipalNames();
   const memberName = (row: CardMember) =>

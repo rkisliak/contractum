@@ -4,7 +4,7 @@
 // The parts stay sibling text nodes around <wbr>, so the element's text is the whole value.
 import { Fragment } from "react";
 
-export function Breakable({ text }: { text: string }) {
+export function Breakable({ text }: Readonly<{ text: string }>) {
   const parts = text.split(/(?<=[._:/])/);
   return (
     <>

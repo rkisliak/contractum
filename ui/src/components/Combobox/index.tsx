@@ -125,7 +125,7 @@ function ComboboxControl({
   clearLabel,
   listLabel,
   label,
-}: Omit<ComboboxProps, "id" | "helper" | "error" | "optional">) {
+}: Readonly<Omit<ComboboxProps, "id" | "helper" | "error" | "optional">>) {
   const wiring = useFormFieldControl();
   const listId = useId();
   const optionPrefix = useId();
@@ -407,7 +407,7 @@ export function Combobox({
   error,
   optional,
   ...rest
-}: ComboboxProps) {
+}: Readonly<ComboboxProps>) {
   return (
     <FormField
       id={id}

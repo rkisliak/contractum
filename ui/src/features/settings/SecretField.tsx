@@ -50,7 +50,7 @@ export function SecretField({
   value,
   onChange,
   error,
-}: SecretFieldProps) {
+}: Readonly<SecretFieldProps>) {
   const id = useId();
   const copy = mailCopy.secret[slot];
   const [replacing, setReplacing] = useState(false);

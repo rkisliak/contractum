@@ -30,7 +30,7 @@ export function updateLine(update: GlossaryUpdate): string {
   return copy.newerMajor(name, update.pinned_major, update.current_major);
 }
 
-function UpdateList({ updates }: { updates: GlossaryUpdate[] }) {
+function UpdateList({ updates }: Readonly<{ updates: GlossaryUpdate[] }>) {
   return (
     <ul className={chips.updates}>
       {updates.map((update) => (
@@ -56,10 +56,10 @@ function UpdateList({ updates }: { updates: GlossaryUpdate[] }) {
 export function GlossaryUpdatesNotice({
   contractId,
   folderId,
-}: {
+}: Readonly<{
   contractId: string;
   folderId: string;
-}) {
+}>) {
   const caps = useCapabilities(folderId);
   const allowed = !caps.isPending && caps.can("contract:update");
   const updates = useContractGlossaryUpdates(contractId, allowed);
@@ -76,9 +76,9 @@ export function GlossaryUpdatesNotice({
 /** Home's card: rendered by the caller only when a contract in its edit scope has an update. */
 export function GlossaryUpdatesCard({
   list,
-}: {
+}: Readonly<{
   list: ReturnType<typeof useHomeGlossaryUpdates>;
-}) {
+}>) {
   if (list.error)
     return (
       <Card header="band" title={copy.title}>

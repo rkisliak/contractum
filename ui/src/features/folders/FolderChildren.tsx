@@ -14,7 +14,7 @@ import { folderName } from "./tree";
 import { formatDateTime } from "./FolderOverview";
 import styles from "./FolderPages.module.css";
 
-export function FolderChildren({ folder }: { folder: Folder }) {
+export function FolderChildren({ folder }: Readonly<{ folder: Folder }>) {
   const list = useFolderList(true);
   const childKind = childKindOf(folder.kind);
 

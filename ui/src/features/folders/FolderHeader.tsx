@@ -42,7 +42,7 @@ import { FOLDER_TABS, tabVisible } from "./tabs";
 import { ancestorIds, folderName } from "./tree";
 import styles from "./FolderPages.module.css";
 
-export function FolderHeader({ folder }: { folder: Folder }) {
+export function FolderHeader({ folder }: Readonly<{ folder: Folder }>) {
   const caps = useCapabilities(folder.id);
   const list = useFolderList(true);
   const { archive, unarchive, remove, settle } = useFolderWrites();
@@ -286,7 +286,7 @@ export function FolderHeader({ folder }: { folder: Folder }) {
  * The compact "Switch folder" picker in the folder page header: jumps to another folder and keeps
  * the current tab when the target folder has it (Overview otherwise).
  */
-function FolderSwitcher({ folder }: { folder: Folder }) {
+function FolderSwitcher({ folder }: Readonly<{ folder: Folder }>) {
   const navigate = useNavigate();
   const list = useFolderList();
   const pathname = useRouterState({

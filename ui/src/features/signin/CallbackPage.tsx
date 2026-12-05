@@ -82,7 +82,7 @@ function completeStepUpOnce(config: RuntimeConfig) {
   return stepUpCompletion;
 }
 
-export function CallbackPage({ search }: { search: CallbackSearch }) {
+export function CallbackPage({ search }: Readonly<{ search: CallbackSearch }>) {
   const { config, session, api } = useRouteContext({ from: "__root__" });
   const router = useRouter();
   const queryClient = useQueryClient();

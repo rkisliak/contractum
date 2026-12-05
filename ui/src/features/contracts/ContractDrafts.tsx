@@ -40,12 +40,12 @@ export function NewDraftDialog({
   open,
   onOpenChange,
   initialSource,
-}: {
+}: Readonly<{
   contractId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialSource?: string;
-}) {
+}>) {
   const api = useApi();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -159,7 +159,9 @@ export function NewDraftDialog({
   );
 }
 
-export function ContractDrafts({ contractId }: { contractId: string }) {
+export function ContractDrafts({
+  contractId,
+}: Readonly<{ contractId: string }>) {
   const api = useApi();
   const queryClient = useQueryClient();
   const contract = useContract(contractId);

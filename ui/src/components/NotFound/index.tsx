@@ -10,7 +10,7 @@ export function NotFound({
   unknownUrl = false,
   back,
   nested = false,
-}: {
+}: Readonly<{
   /** Inside a page that already has its frame (a tab or a drawer): an h2, no second header. */
   nested?: boolean;
   /** An unknown URL rather than a missing item. */
@@ -20,7 +20,7 @@ export function NotFound({
    * capital first letter ("the glossary" would read "The glossary", so it passes "Glossary").
    */
   back?: { label: string; to: string; crumb?: string };
-}) {
+}>) {
   const navigate = useNavigate();
   const block = useRef<HTMLElement>(null);
   useEffect(() => {

@@ -141,8 +141,9 @@ def test_physical_name_names_the_field() -> None:
 
 
 def test_a_property_without_a_mappable_type_is_a_usage_error() -> None:
+    contract = _contract({"name": "mystery"})
     with pytest.raises(UsageError) as raised:
-        contract_to_arrow_schema(_contract({"name": "mystery"}))
+        contract_to_arrow_schema(contract)
 
     assert "mystery" in str(raised.value)
 

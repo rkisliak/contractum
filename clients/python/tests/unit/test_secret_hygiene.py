@@ -70,13 +70,10 @@ def _failures(token: str) -> list[str]:
     texts: list[str] = []
 
     def collect(action: Callable[[], Any]) -> None:
-        try:
+        with pytest.raises(ContractumError) as caught:
             action()
-        except ContractumError as exc:
-            texts.append("".join(traceback.format_exception(exc)))
-            texts.append(repr(exc))
-        else:
-            pytest.fail("the call was expected to fail")
+        texts.append("".join(traceback.format_exception(caught.value)))
+        texts.append(repr(caught.value))
 
     with respx.mock(base_url=OTHER, assert_all_called=False) as other:
         other.get("/api/v1/identity/me").respond(401, json={"status": 401}, headers=PROBLEM)

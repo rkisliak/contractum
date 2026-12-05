@@ -75,20 +75,23 @@ def test_a_fraction_that_rounds_to_every_row_is_not_a_sample() -> None:
     "sample", [0, -1, 0.0, -0.5, 1.0000001, 1.5, float("nan"), float("inf"), True, "5", [1]]
 )
 def test_invalid_sample_values_are_usage_errors(sample: Any) -> None:
+    table = _table(10)
     with pytest.raises(UsageError, match="--sample"):
-        apply_sampling(_table(10), sample=sample)
+        apply_sampling(table, sample=sample)
 
 
 @pytest.mark.parametrize("limit", [0, -3, True, 1.5, "5"])
 def test_invalid_limits_are_usage_errors(limit: Any) -> None:
+    table = _table(10)
     with pytest.raises(UsageError, match="--limit"):
-        apply_sampling(_table(10), limit=limit)
+        apply_sampling(table, limit=limit)
 
 
 @pytest.mark.parametrize("seed", [-1, True, 1.5])
 def test_invalid_seeds_are_usage_errors(seed: Any) -> None:
+    table = _table(10)
     with pytest.raises(UsageError, match="--seed"):
-        apply_sampling(_table(10), sample=2, seed=seed)
+        apply_sampling(table, sample=2, seed=seed)
 
 
 def test_the_same_seed_selects_the_same_rows_and_another_seed_other_rows() -> None:

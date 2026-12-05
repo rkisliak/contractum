@@ -309,13 +309,16 @@ def test_checks_keep_the_contract_order_whatever_the_catalog_order() -> None:
 def test_random_sampling_of_a_live_source_is_a_usage_error() -> None:
     source = _ValueSource([1, 2, 3])
 
+    contract = _live_contract()
+    options = TestOptions(sample=0.5)
     with pytest.raises(UsageError, match="random sampling .* is not available for live sources"):
-        run_test(_live_contract(), source, options=TestOptions(sample=0.5))
+        run_test(contract, source, options=options)
 
 
 def test_format_with_a_live_source_is_a_usage_error() -> None:
+    source = _FakeSource()
     with pytest.raises(UsageError, match="--format applies to files"):
-        load_dataset(_FakeSource(), format="csv")
+        load_dataset(source, format="csv")
 
 
 @pytest.mark.parametrize("table", ["", "   "])
@@ -367,8 +370,10 @@ def test_a_live_bound_out_of_range_is_refused_before_any_catalog_read(
 
     with pytest.raises(UsageError, match=option):
         load_dataset(source, object_name="orders", limit=limit, timeout=timeout)
+    contract = _live_contract()
+    options = TestOptions(limit=limit, timeout=timeout)
     with pytest.raises(UsageError, match=option):
-        run_test(_live_contract(), source, options=TestOptions(limit=limit, timeout=timeout))
+        run_test(contract, source, options=options)
 
     assert source.resolved == []
 
@@ -380,8 +385,10 @@ def test_a_timeout_for_a_file_or_a_frame_is_a_usage_error(tmp_path: Any) -> None
 
     with pytest.raises(UsageError, match="--timeout applies to a live source"):
         load_dataset(str(path), timeout=5)
+    contract = _live_contract()
+    options = TestOptions(timeout=5)
     with pytest.raises(UsageError, match="--timeout applies to a live source"):
-        run_test(_live_contract(), table, options=TestOptions(timeout=5))
+        run_test(contract, table, options=options)
 
 
 def test_a_file_limit_keeps_no_ceiling(tmp_path: Any) -> None:

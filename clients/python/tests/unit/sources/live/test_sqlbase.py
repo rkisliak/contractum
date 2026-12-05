@@ -221,8 +221,11 @@ def test_record_batches_and_an_empty_read_are_accepted() -> None:
 def test_a_batch_that_does_not_match_the_catalog_columns_is_a_data_load_error() -> None:
     other = pa.table({"id": pa.array(["x"], pa.string())})
 
+    batches = _batches(other)
+    schema = _SCHEMA.remove(1)
+    limits = SampleLimits(5, 60)
     with pytest.raises(DataLoadError, match="do not match the catalog columns"):
-        bounded_read(_batches(other), _SCHEMA.remove(1), SampleLimits(5, 60), lambda: None)
+        bounded_read(batches, schema, limits, lambda: None)
 
 
 def test_the_deadline_after_three_rows_cancels_once_and_keeps_the_rows() -> None:
@@ -385,8 +388,9 @@ def test_a_server_side_cancel_names_the_statement_timeout(monkeypatch: pytest.Mo
 
     monkeypatch.setattr(adapter, "resolve_rows", cancelled)
 
+    source = _source(adapter)
     with pytest.raises(SourceError, match="stopped a statement after 600 seconds") as raised:
-        _source(adapter).resolve(["orders"])
+        source.resolve(["orders"])
     assert raised.value.code == "timeout"
 
 
@@ -510,8 +514,9 @@ def test_a_slow_name_lookup_is_cut_by_the_client_deadline(monkeypatch: pytest.Mo
     monkeypatch.setattr(adapter, "resolve_rows", slow)
     started = time.monotonic()
 
+    source = _source(adapter)
     with pytest.raises(SourceError, match="did not answer within 1 seconds") as raised:
-        _source(adapter).resolve(["orders"], timeout=1)
+        source.resolve(["orders"], timeout=1)
 
     assert time.monotonic() - started < 4
     assert raised.value.code == "timeout"
@@ -549,8 +554,9 @@ def test_a_lookup_that_answers_only_after_the_deadline_still_times_out(
 
     monkeypatch.setattr(adapter, "resolve_rows", deaf)
 
+    source = _source(adapter)
     with pytest.raises(SourceError, match="did not answer within 1 seconds") as raised:
-        _source(adapter).resolve(["orders"], timeout=1)
+        source.resolve(["orders"], timeout=1)
 
     assert raised.value.code == "timeout"
     assert adapter.calls == ["connect", "limit 1", "cancel"]
@@ -570,8 +576,9 @@ def test_catalog_lookups_take_the_default_timeout_and_stop_no_fast_answer() -> N
 def test_the_catalog_timeout_is_checked_before_connecting(timeout: int) -> None:
     adapter = _FakeAdapter()
 
+    source = _source(adapter)
     with pytest.raises(UsageError, match="--timeout"):
-        _source(adapter).resolve(["orders"], timeout=timeout)
+        source.resolve(["orders"], timeout=timeout)
 
     assert adapter.calls == []
 
@@ -588,8 +595,9 @@ def test_a_live_source_without_any_table_name_is_refused_before_connecting() -> 
 
 
 def test_the_probe_timeout_is_checked() -> None:
+    source = _source(_FakeAdapter())
     with pytest.raises(UsageError, match="--timeout"):
-        _source(_FakeAdapter()).probe(timeout=601)
+        source.probe(timeout=601)
 
 
 def test_a_driver_error_during_the_read_is_a_redacted_refused_read(
@@ -605,8 +613,10 @@ def test_a_driver_error_during_the_read_is_a_redacted_refused_read(
     monkeypatch.setattr(adapter, "sample", broken)
     source = _source(adapter)
 
+    ref = source.resolve(["orders"])
+    limits = SampleLimits(5, 60)
     with pytest.raises(SourceError) as raised:
-        source.read(source.resolve(["orders"]), ["id"], SampleLimits(5, 60))
+        source.read(ref, ["id"], limits)
 
     assert raised.value.code == "refused-statement"
     assert "FakeSQL refused a catalog or sample read: RuntimeError" in str(raised.value)
@@ -615,8 +625,9 @@ def test_a_driver_error_during_the_read_is_a_redacted_refused_read(
 
 
 def test_a_table_that_was_not_resolved_is_a_usage_error() -> None:
+    source = _source(_FakeAdapter())
     with pytest.raises(UsageError, match="was not resolved by this source"):
-        _source(_FakeAdapter()).schema(_REF)
+        source.schema(_REF)
 
 
 def test_the_probe_names_a_host_without_a_port() -> None:

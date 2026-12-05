@@ -204,8 +204,9 @@ def test_a_bad_url_is_a_usage_error(text: str, message: str) -> None:
 def test_a_secret_in_the_url_is_refused_without_repeating_it(
     template: str, variable: str, canary_token: str, assert_no_secret: Callable[..., None]
 ) -> None:
+    url = template.format(secret=canary_token)
     with pytest.raises(UsageError) as raised:
-        parse_source(template.format(secret=canary_token))
+        parse_source(url)
 
     assert variable in (raised.value.hint or "")
     assert "OS keyring (service contractum-source)" in (raised.value.hint or "")

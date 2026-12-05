@@ -120,11 +120,12 @@ def test_a_failure_that_exists_in_both_versions_is_not_a_regression_but_still_ex
 def test_two_exact_versions_can_be_compared_and_a_deprecated_one_warns(
     client: Client, tmp_path: Path
 ) -> None:
+    data = _data(tmp_path)
     with orders_server(), pytest.warns(ContractDeprecationWarning, match="deprecated"):
         result = compare(
             client,
             "payments.orders",
-            _data(tmp_path),
+            data,
             from_version="1.0.0",
             to_version="1.1.0",
         )
@@ -148,8 +149,9 @@ def test_a_missing_preview_is_reported_by_name(client: Client, tmp_path: Path) -
         "payments.orders", [FakeVersion("1.1.0", contract_bytes("1.1.0"), status="latest")]
     )
 
+    data = _data(tmp_path)
     with server, pytest.raises(NotFoundError, match="no Preview exists"):
-        compare(client, "payments.orders", _data(tmp_path))
+        compare(client, "payments.orders", data)
 
 
 @pytest.mark.parametrize("status", [403, 404])
@@ -175,8 +177,9 @@ def test_any_other_diff_error_fails_the_comparison(
     server = orders_server()
     server.diff_status = 500
 
+    data = _data(tmp_path)
     with server, pytest.raises(ServerError):
-        compare(client, "payments.orders", _data(tmp_path))
+        compare(client, "payments.orders", data)
 
 
 def test_comparing_a_version_with_itself_skips_the_diff(client: Client, tmp_path: Path) -> None:
@@ -226,8 +229,9 @@ def _version(contract_id: str | None, semver: str | None) -> ContractVersion:
 def test_two_different_contracts_are_refused(tmp_path: Path) -> None:
     stub = _Stub(_version(CID, "1.0.0"), _version("other", "2.0.0"))
 
+    data = _data(tmp_path)
     with pytest.raises(UsageError, match="two different contracts"):
-        compare(stub, "payments.orders", _data(tmp_path))  # type: ignore[arg-type]
+        compare(stub, "payments.orders", data)  # type: ignore[arg-type]
 
 
 def test_a_version_without_id_or_semver_is_compared_without_a_diff(tmp_path: Path) -> None:

@@ -81,8 +81,9 @@ def test_a_remote_host_gets_verified_tls_unless_it_asks_for_require_or_verify_ca
 
 @pytest.mark.parametrize("sslmode", ["disable", "allow", "prefer"])
 def test_a_weak_sslmode_for_a_remote_host_is_a_usage_error(sslmode: str) -> None:
+    spec = _spec("db.example", sslmode)
     with pytest.raises(UsageError, match=f"sslmode={sslmode} does not protect") as raised:
-        pg.tls_kwargs(_spec("db.example", sslmode))
+        pg.tls_kwargs(spec)
 
     assert "verify-full" in (raised.value.hint or "")
 
@@ -234,8 +235,9 @@ def test_a_set_pgservice_is_refused_before_connecting(
 ) -> None:
     monkeypatch.setenv("PGSERVICE", "prod")
 
+    spec = _spec("db.example")
     with pytest.raises(ConfigError, match="PGSERVICE is set"):
-        pg.PostgresSource(_spec("db.example"))
+        pg.PostgresSource(spec)
 
     assert recorded == []
 
@@ -249,8 +251,9 @@ def test_an_old_libpq_cannot_use_the_system_trust_store(
 ) -> None:
     monkeypatch.setattr(psycopg.pq, "version", lambda: 150_004)
 
+    spec = _spec("db.example")
     with pytest.raises(UsageError, match="older than version 16") as raised:
-        pg.PostgresSource(_spec("db.example"))
+        pg.PostgresSource(spec)
     pg.PostgresSource(_spec("db.example", sslrootcert="/ca.pem"))
 
     assert "sslrootcert" in (raised.value.hint or "")
@@ -313,8 +316,9 @@ def test_without_the_driver_the_extra_is_named(monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setitem(sys.modules, "psycopg", None)
 
+    spec = _spec("127.0.0.1")
     with pytest.raises(ExtraNotInstalledError, match="postgres"):
-        pg.PostgresAdapter(_spec("127.0.0.1"))
+        pg.PostgresAdapter(spec)
 
 
 def test_a_value_the_catalog_type_cannot_hold_is_a_data_load_error() -> None:

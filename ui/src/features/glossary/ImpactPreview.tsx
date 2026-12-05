@@ -53,6 +53,48 @@ function ImpactList({
   );
 }
 
+function impactBody(impact: ReturnType<typeof useProposalImpact>) {
+  if (impact.error)
+    return (
+      <ProblemAlert
+        problem={problemOf(impact.error)}
+        onRetry={impact.refetch}
+      />
+    );
+  if (impact.isPending) return <Skeleton label={copy.loading} rows={2} />;
+  const bound = impact.rows.filter((row) => row.kind === "bound");
+  const matches = impact.rows.filter((row) => row.kind === "new_matches");
+  return (
+    <>
+      <ImpactList label={copy.bound} help={copy.boundHelp} rows={bound} />
+      <ImpactList
+        label={copy.newMatches}
+        help={copy.newMatchesHelp}
+        rows={matches}
+      />
+      {impact.rows.length === 0 && !impact.hasMore ? (
+        <p className={styles.empty}>{copy.empty}</p>
+      ) : null}
+      {impact.pageError ? (
+        <ProblemAlert problem={problemOf(impact.pageError)} />
+      ) : null}
+      {impact.hasMore ? (
+        <div>
+          <Button
+            variant="ghost"
+            size="small"
+            busy={impact.isLoadingMore}
+            busyLabel={copy.showingMore}
+            onClick={impact.loadMore}
+          >
+            {copy.showMore}
+          </Button>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function ImpactPreview({
   versionId,
   open,
@@ -61,47 +103,10 @@ export function ImpactPreview({
   open: boolean;
 }>) {
   const impact = useProposalImpact(versionId, open);
-  const bound = impact.rows.filter((row) => row.kind === "bound");
-  const matches = impact.rows.filter((row) => row.kind === "new_matches");
   return (
     <section className={styles.preview} aria-label={copy.heading}>
       <h3 className={styles.heading}>{copy.heading}</h3>
-      {impact.error ? (
-        <ProblemAlert
-          problem={problemOf(impact.error)}
-          onRetry={impact.refetch}
-        />
-      ) : impact.isPending ? (
-        <Skeleton label={copy.loading} rows={2} />
-      ) : (
-        <>
-          <ImpactList label={copy.bound} help={copy.boundHelp} rows={bound} />
-          <ImpactList
-            label={copy.newMatches}
-            help={copy.newMatchesHelp}
-            rows={matches}
-          />
-          {impact.rows.length === 0 && !impact.hasMore ? (
-            <p className={styles.empty}>{copy.empty}</p>
-          ) : null}
-          {impact.pageError ? (
-            <ProblemAlert problem={problemOf(impact.pageError)} />
-          ) : null}
-          {impact.hasMore ? (
-            <div>
-              <Button
-                variant="ghost"
-                size="small"
-                busy={impact.isLoadingMore}
-                busyLabel={copy.showingMore}
-                onClick={impact.loadMore}
-              >
-                {copy.showMore}
-              </Button>
-            </div>
-          ) : null}
-        </>
-      )}
+      {impactBody(impact)}
     </section>
   );
 }

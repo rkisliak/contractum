@@ -77,7 +77,12 @@
 }
 
 /* The candidate page's decisions: a row of small buttons that wraps on narrow screens. */
+/* Also a fieldset (the page header actions): its own box styles are reset. */
 .actions {
+  min-inline-size: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

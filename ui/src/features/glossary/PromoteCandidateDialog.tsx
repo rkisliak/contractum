@@ -92,13 +92,12 @@ function PromoteForm({
     foldersHolding(folders.data.folders, held.data, CURATE),
     detail.partition_folder_id,
   );
+  const onlyOption = options.length === 1 ? (options[0]?.id ?? "") : "";
   const preselected = options.some(
     (folder) => folder.id === detail.partition_folder_id,
   )
     ? detail.partition_folder_id
-    : options.length === 1
-      ? (options[0]?.id ?? "")
-      : "";
+    : onlyOption;
   const initial = {
     ...emptyValues(preselected, {
       type: "user",

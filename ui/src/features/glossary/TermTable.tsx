@@ -74,24 +74,10 @@ function TypeCell({ term }: Readonly<{ term: GlossaryTermListItem }>) {
   );
 }
 
-export function TermTable({
-  list,
-  filtered,
-  emptyBody,
-  emptyAction,
-  clearFilters,
-}: Readonly<{
-  list: ReturnType<typeof useTermList>;
-  /** Any filter is set: an empty answer means "no match", not "no terms". */
-  filtered: boolean;
-  /** The no-terms body for the caller (proposer or reader). */
-  emptyBody: string;
-  /** The no-terms action for a proposer ("Propose term"). */
-  emptyAction?: ReactNode;
-  clearFilters: ReactNode;
-}>) {
-  const scopeLabel = useScopeLabel();
-  const columns: Column<GlossaryTermListItem>[] = [
+function termColumns(
+  scopeLabel: ReturnType<typeof useScopeLabel>,
+): Column<GlossaryTermListItem>[] {
+  return [
     {
       id: "term",
       header: glossaryCopy.termColumn,
@@ -132,6 +118,26 @@ export function TermTable({
       },
     },
   ];
+}
+
+export function TermTable({
+  list,
+  filtered,
+  emptyBody,
+  emptyAction,
+  clearFilters,
+}: Readonly<{
+  list: ReturnType<typeof useTermList>;
+  /** Any filter is set: an empty answer means "no match", not "no terms". */
+  filtered: boolean;
+  /** The no-terms body for the caller (proposer or reader). */
+  emptyBody: string;
+  /** The no-terms action for a proposer ("Propose term"). */
+  emptyAction?: ReactNode;
+  clearFilters: ReactNode;
+}>) {
+  const scopeLabel = useScopeLabel();
+  const columns = termColumns(scopeLabel);
 
   if (list.error)
     return (

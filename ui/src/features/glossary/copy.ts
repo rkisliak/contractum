@@ -237,8 +237,11 @@ export const glossaryCopy = {
       similar_to: "Similar name",
     },
     /** The change hint: "Expected: breaking change, new version 3.0, because the logical type changed." */
-    changeHint: (change: string, version: string, reasons: string | null) =>
-      `Expected: ${change === "breaking" ? "breaking" : "minor"} change, new version ${version}${reasons === null ? "" : `, because ${reasons}`}.`,
+    changeHint: (change: string, version: string, reasons: string | null) => {
+      const kind = change === "breaking" ? "breaking" : "minor";
+      const because = reasons === null ? "" : `, because ${reasons}`;
+      return `Expected: ${kind} change, new version ${version}${because}.`;
+    },
     loweredHint: "Only a Global admin can approve a lower classification.",
   },
   candidates: {
@@ -431,12 +434,12 @@ export const glossaryCopy = {
       "You proposed this change, so another data steward must approve it.",
     downgradeTitle: "This lowers the classification",
     /** "From Confidential to Internal, and PII from yes to no." */
-    downgradeChange: (from: string | null, to: string | null, pii: boolean) =>
-      `${from !== null && to !== null ? `From ${from} to ${to}` : ""}${
-        pii
-          ? `${from !== null && to !== null ? ", and PII" : "PII"} from yes to no`
-          : ""
-      }.`,
+    downgradeChange: (from: string | null, to: string | null, pii: boolean) => {
+      const moved = from !== null && to !== null ? `From ${from} to ${to}` : "";
+      const subject = moved === "" ? "PII" : ", and PII";
+      const personal = pii ? `${subject} from yes to no` : "";
+      return `${moved}${personal}.`;
+    },
     downgradeRule:
       "Only a Global admin can approve this, and the approval is always flagged in the audit log.",
     downgradeBlocked: "Only a Global admin can approve a lower classification.",
@@ -455,8 +458,10 @@ export const glossaryCopy = {
     changeType: "Change type",
     minorOption: (version: string) => `Minor change (version ${version})`,
     breakingOption: (version: string) => `Breaking change (version ${version})`,
-    breakingNote: (reasons: string | null) =>
-      `The server classed this as breaking${reasons === null ? "" : ` because ${reasons}`}. You can raise a change to breaking, never lower it.`,
+    breakingNote: (reasons: string | null) => {
+      const because = reasons === null ? "" : ` because ${reasons}`;
+      return `The server classed this as breaking${because}. You can raise a change to breaking, never lower it.`;
+    },
     reviewBy: "Review by",
     reviewByHelper: "Default: 12 months from today.",
     reviewByRequired: "Choose the next review date.",
@@ -740,16 +745,16 @@ export const glossaryCopy = {
         proposed: boolean,
         others: number,
         more: boolean,
-      ) =>
-        `Column ${column} looks like the glossary term ${term}${
-          proposed ? " (proposed, not approved yet)" : ""
-        }: it equals the term's ${matchedOn}. Link the column if it means the same.${
-          others > 0 || more
-            ? ` ${more ? "More" : String(others)} other term${
-                others === 1 && !more ? "" : "s"
-              } match too.`
-            : ""
-        }`,
+      ) => {
+        const state = proposed ? " (proposed, not approved yet)" : "";
+        let rest = "";
+        if (others > 0 || more) {
+          const count = more ? "More" : String(others);
+          const plural = others === 1 && !more ? "" : "s";
+          rest = ` ${count} other term${plural} match too.`;
+        }
+        return `Column ${column} looks like the glossary term ${term}${state}: it equals the term's ${matchedOn}. Link the column if it means the same.${rest}`;
+      },
       drift: (
         column: string,
         field: string,

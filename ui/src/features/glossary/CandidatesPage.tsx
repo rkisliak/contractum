@@ -101,6 +101,37 @@ function CandidateCell({ row }: Readonly<{ row: GlossaryCandidateItem }>) {
   );
 }
 
+const COLUMNS: Column<GlossaryCandidateItem>[] = [
+  {
+    id: "candidate",
+    header: copy.candidate,
+    rowHeader: true,
+    cell: (row) => <CandidateCell row={row} />,
+  },
+  {
+    id: "type",
+    header: copy.inferredType,
+    hideBelow: 768,
+    cell: (row) => typeText(row.logical_type),
+  },
+  {
+    id: "keys",
+    header: copy.sampleKeys,
+    hideBelow: 768,
+    cell: (row) =>
+      row.sample_keys.length === 0 ? null : (
+        <Chips values={row.sample_keys.slice(0, SAMPLE_KEYS_SHOWN)} />
+      ),
+  },
+  {
+    id: "state",
+    header: copy.state,
+    hideBelow: 768,
+    nowrap: true,
+    cell: (row) => <CandidateStateBadge state={row.state} />,
+  },
+];
+
 export function CandidatesPage({
   search,
   onSearchChange,
@@ -136,37 +167,6 @@ export function CandidatesPage({
   function applySearch(value: string) {
     update({ q: value.trim() || undefined });
   }
-
-  const columns: Column<GlossaryCandidateItem>[] = [
-    {
-      id: "candidate",
-      header: copy.candidate,
-      rowHeader: true,
-      cell: (row) => <CandidateCell row={row} />,
-    },
-    {
-      id: "type",
-      header: copy.inferredType,
-      hideBelow: 768,
-      cell: (row) => typeText(row.logical_type),
-    },
-    {
-      id: "keys",
-      header: copy.sampleKeys,
-      hideBelow: 768,
-      cell: (row) =>
-        row.sample_keys.length === 0 ? null : (
-          <Chips values={row.sample_keys.slice(0, SAMPLE_KEYS_SHOWN)} />
-        ),
-    },
-    {
-      id: "state",
-      header: copy.state,
-      hideBelow: 768,
-      nowrap: true,
-      cell: (row) => <CandidateStateBadge state={row.state} />,
-    },
-  ];
 
   let body;
   if (list.error)
@@ -206,7 +206,7 @@ export function CandidatesPage({
       <DataTable
         caption={copy.caption}
         captionHidden
-        columns={columns}
+        columns={COLUMNS}
         rows={list.rows}
         getRowId={(row) => row.id}
         loadMore={{

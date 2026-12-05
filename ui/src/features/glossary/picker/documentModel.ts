@@ -162,7 +162,7 @@ function pointerOf(path: JsonPath): string {
   return path
     .map(
       (segment) =>
-        `/${String(segment).replace(/~/g, "~0").replace(/\//g, "~1")}`,
+        `/${String(segment).replaceAll("~", "~0").replaceAll("/", "~1")}`,
     )
     .join("");
 }

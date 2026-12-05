@@ -92,6 +92,42 @@ function SourceCell({ row }: Readonly<{ row: GlossaryCandidateEvidence }>) {
   return row.source === "contract" ? copy.fromContract : copy.fromUpload;
 }
 
+function evidenceColumns(
+  scopeOf: ReturnType<typeof useScopeLabel>,
+): Column<GlossaryCandidateEvidence>[] {
+  return [
+    {
+      id: "column",
+      header: copy.column,
+      rowHeader: true,
+      cell: (row) => (
+        <div className={styles.columnCell}>
+          <span className={styles.columnName}>{row.column_name}</span>
+          {row.description ? (
+            <p className={styles.description}>{row.description}</p>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      id: "type",
+      header: copy.type,
+      cell: (row) => <span className={styles.wrap}>{evidenceType(row)}</span>,
+    },
+    {
+      id: "source",
+      header: copy.source,
+      cell: (row) => <SourceCell row={row} />,
+    },
+    {
+      id: "folder",
+      header: copy.folder,
+      hideBelow: 768,
+      cell: (row) => <Breakable text={scopeOf(row.folder_id)} />,
+    },
+  ];
+}
+
 export function CandidatePage({
   candidateId,
 }: Readonly<{ candidateId: string }>) {
@@ -132,37 +168,7 @@ export function CandidatePage({
   if (detail.sample_keys.length > 0)
     facts.push([copy.keys, <Chips key="keys" values={detail.sample_keys} />]);
 
-  const columns: Column<GlossaryCandidateEvidence>[] = [
-    {
-      id: "column",
-      header: copy.column,
-      rowHeader: true,
-      cell: (row) => (
-        <div className={styles.columnCell}>
-          <span className={styles.columnName}>{row.column_name}</span>
-          {row.description ? (
-            <p className={styles.description}>{row.description}</p>
-          ) : null}
-        </div>
-      ),
-    },
-    {
-      id: "type",
-      header: copy.type,
-      cell: (row) => <span className={styles.wrap}>{evidenceType(row)}</span>,
-    },
-    {
-      id: "source",
-      header: copy.source,
-      cell: (row) => <SourceCell row={row} />,
-    },
-    {
-      id: "folder",
-      header: copy.folder,
-      hideBelow: 768,
-      cell: (row) => <Breakable text={scopeOf(row.folder_id)} />,
-    },
-  ];
+  const columns = evidenceColumns(scopeOf);
 
   return (
     <>
@@ -176,8 +182,7 @@ export function CandidatePage({
         badges={<CandidateStateBadge state={detail.state} />}
         actions={
           open ? (
-            <div
-              role="group"
+            <fieldset
               aria-label={actionCopy.actionsLabel}
               className={styles.actions}
             >
@@ -214,7 +219,7 @@ export function CandidatePage({
               >
                 {actionCopy.dismiss}
               </Button>
-            </div>
+            </fieldset>
           ) : null
         }
       />

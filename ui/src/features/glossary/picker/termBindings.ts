@@ -18,12 +18,12 @@ const UUID =
 
 // Anchored on the whole string (no `m` flag, so `$` is the end of the input only).
 const TERM_BINDING_URL = new RegExp(
-  "^(?:https?://[^/?#\\s]+)?" +
+  String.raw`^(?:https?://[^/?#\s]+)?` +
     // A constant with no regular expression syntax in it: "/" needs no escaping here.
     TERM_BINDING_PATH +
     "(" +
     UUID +
-    ")/versions/([1-9][0-9]{0,5})/?$",
+    String.raw`)/versions/([1-9]\d{0,5})/?$`,
 );
 
 /** The term and major a binding URL pins (term id lowercased), or null for any other link. */

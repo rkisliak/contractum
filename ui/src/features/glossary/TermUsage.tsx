@@ -32,6 +32,43 @@ function Older({ item }: Readonly<{ item: TermUsageItem }>) {
   );
 }
 
+const COLUMNS: Column<TermUsageItem>[] = [
+  {
+    id: "contract",
+    header: copy.contract,
+    rowHeader: true,
+    cell: (item) => (
+      <Link
+        to="/contracts/$contractId/versions/$ref"
+        params={{ contractId: item.contract_id, ref: item.newest.semver }}
+        className={styles.link}
+      >
+        {item.name ?? item.odcs_id}
+      </Link>
+    ),
+  },
+  {
+    id: "version",
+    header: copy.version,
+    nowrap: true,
+    cell: (item) => item.newest.semver,
+  },
+  {
+    id: "columns",
+    header: copy.columns,
+    cell: (item) =>
+      item.newest.columns
+        .map((column) => copy.column(column.column, column.major))
+        .join(", "),
+  },
+  {
+    id: "older",
+    header: copy.olderVersions,
+    hideBelow: 768,
+    cell: (item) => <Older item={item} />,
+  },
+];
+
 export function TermUsage({ termId }: Readonly<{ termId: string }>) {
   const usage = useTermUsage(termId);
   if (usage.error)
@@ -42,47 +79,11 @@ export function TermUsage({ termId }: Readonly<{ termId: string }>) {
   if (usage.rows.length === 0)
     return <EmptyState heading={copy.emptyHeading} body={copy.emptyBody} />;
 
-  const columns: Column<TermUsageItem>[] = [
-    {
-      id: "contract",
-      header: copy.contract,
-      rowHeader: true,
-      cell: (item) => (
-        <Link
-          to="/contracts/$contractId/versions/$ref"
-          params={{ contractId: item.contract_id, ref: item.newest.semver }}
-          className={styles.link}
-        >
-          {item.name ?? item.odcs_id}
-        </Link>
-      ),
-    },
-    {
-      id: "version",
-      header: copy.version,
-      nowrap: true,
-      cell: (item) => item.newest.semver,
-    },
-    {
-      id: "columns",
-      header: copy.columns,
-      cell: (item) =>
-        item.newest.columns
-          .map((column) => copy.column(column.column, column.major))
-          .join(", "),
-    },
-    {
-      id: "older",
-      header: copy.olderVersions,
-      hideBelow: 768,
-      cell: (item) => <Older item={item} />,
-    },
-  ];
   return (
     <DataTable
       caption={copy.caption}
       captionHidden
-      columns={columns}
+      columns={COLUMNS}
       rows={usage.rows}
       getRowId={(item) => item.contract_id}
       loadMore={{

@@ -68,6 +68,30 @@ function Details({ item }: Readonly<{ item: GlossaryTermHistoryItem }>) {
   );
 }
 
+const COLUMNS: Column<GlossaryTermHistoryItem>[] = [
+  {
+    id: "when",
+    header: copy.when,
+    cell: (item) => formatDateTime(item.occurred_at),
+  },
+  {
+    id: "who",
+    header: copy.who,
+    cell: (item) => <PrincipalName id={item.actor.id} />,
+  },
+  {
+    id: "action",
+    header: copy.action,
+    rowHeader: true,
+    cell: (item) => historyActionLabel(item.action),
+  },
+  {
+    id: "details",
+    header: copy.details,
+    cell: (item) => <Details item={item} />,
+  },
+];
+
 export function TermHistory({ termId }: Readonly<{ termId: string }>) {
   const term = useTerm(termId);
   const caps = useTermFolderCapabilities(term.data?.folder_id);
@@ -88,34 +112,11 @@ export function TermHistory({ termId }: Readonly<{ termId: string }>) {
   if (history.rows.length === 0)
     return <EmptyState heading={copy.emptyHeading} body={copy.emptyBody} />;
 
-  const columns: Column<GlossaryTermHistoryItem>[] = [
-    {
-      id: "when",
-      header: copy.when,
-      cell: (item) => formatDateTime(item.occurred_at),
-    },
-    {
-      id: "who",
-      header: copy.who,
-      cell: (item) => <PrincipalName id={item.actor.id} />,
-    },
-    {
-      id: "action",
-      header: copy.action,
-      rowHeader: true,
-      cell: (item) => historyActionLabel(item.action),
-    },
-    {
-      id: "details",
-      header: copy.details,
-      cell: (item) => <Details item={item} />,
-    },
-  ];
   return (
     <DataTable
       caption={copy.caption}
       captionHidden
-      columns={columns}
+      columns={COLUMNS}
       rows={history.rows}
       getRowId={(item) => item.id}
       loadMore={{

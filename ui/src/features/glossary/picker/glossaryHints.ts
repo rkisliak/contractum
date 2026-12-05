@@ -42,9 +42,9 @@ export type HintRequest = {
 function sendableName(name: string | null): name is string {
   if (name === null || name.length === 0) return false;
   if (name.length > MAX_MATCH_COLUMN_CHARS) return false;
-  for (let index = 0; index < name.length; index++) {
-    const code = name.charCodeAt(index);
-    if (code < 32 || code === 127) return false;
+  // The control characters: everything below the space, and DEL.
+  for (const char of name) {
+    if (char < " " || char === "\u007F") return false;
   }
   return true;
 }
@@ -63,35 +63,28 @@ export function hintRequest(
 ): HintRequest | null {
   const names = new Set<string>();
   const bindings = new Map<string, TermBindingRef>();
-  let columnsCapped = false;
-  let bindingsCapped = false;
   for (const column of model.columns) {
     if (column.bindings.length === 0) {
-      if (sendableName(column.name) && !names.has(column.name)) {
-        if (names.size < MAX_MATCH_COLUMNS) names.add(column.name);
-        else columnsCapped = true;
-      }
+      if (sendableName(column.name)) names.add(column.name);
       continue;
     }
-    for (const binding of column.bindings) {
-      const key = bindingKey(binding);
-      if (bindings.has(key)) continue;
-      if (bindings.size < MAX_TERM_BINDINGS) bindings.set(key, binding);
-      else bindingsCapped = true;
-    }
+    for (const binding of column.bindings)
+      bindings.set(bindingKey(binding), binding);
   }
   if (names.size === 0 && bindings.size === 0) return null;
   return {
     body: {
       folder_id: folderId,
-      columns: [...names],
-      bindings: [...bindings.values()].map((binding) => ({
-        term_id: binding.termId,
-        major: binding.major,
-      })),
+      columns: [...names].slice(0, MAX_MATCH_COLUMNS),
+      bindings: [...bindings.values()]
+        .slice(0, MAX_TERM_BINDINGS)
+        .map((binding) => ({
+          term_id: binding.termId,
+          major: binding.major,
+        })),
     },
-    columnsCapped,
-    bindingsCapped,
+    columnsCapped: names.size > MAX_MATCH_COLUMNS,
+    bindingsCapped: bindings.size > MAX_TERM_BINDINGS,
   };
 }
 
@@ -279,6 +272,37 @@ function driftFindings(
   return out;
 }
 
+/** The findings of one answered binding of a column; `id` is unique per column and binding. */
+function findingsOfBinding(
+  model: DocumentModel,
+  column: SchemaColumn,
+  spec: BindingSpec,
+  id: string,
+): UnifiedFinding[] {
+  const name = column.name ?? copy.unnamed;
+  const at = namePointer(column);
+  // Unknown, hidden and never-approved terms answer alike: no term detail (T-21-23).
+  if (spec.status === "not_available")
+    return [
+      finding(`unavailable-${id}`, "warning", copy.notAvailable(name), at),
+    ];
+  const term = spec.name ?? copy.unnamed;
+  if (spec.status === "outside_chain")
+    return [
+      finding(`outside-${id}`, "warning", copy.outsideChain(name, term), at),
+    ];
+  const state: UnifiedFinding[] = [];
+  if (spec.state === "proposed")
+    state.push(
+      finding(`proposed-${id}`, "warning", copy.proposed(name, term), at),
+    );
+  else if (spec.state === "deprecated")
+    state.push(
+      finding(`deprecated-${id}`, "warning", copy.deprecated(name, term), at),
+    );
+  return [...state, ...driftFindings(model, column, spec)];
+}
+
 /**
  * Per linked column: the binding-state warnings (Proposed, deprecated, not available, outside the
  * contract's folders) and the drift from the pinned term version (PICK-05, PICK-07). A binding
@@ -296,45 +320,11 @@ export function bindingFindings(
   );
   const out: UnifiedFinding[] = [];
   for (const column of model.columns) {
-    const name = column.name ?? copy.unnamed;
     for (const binding of column.bindings) {
       const spec = byKey.get(bindingKey(binding));
       if (!spec) continue;
       const id = `${column.pointer}-${bindingKey(binding)}`;
-      const at = namePointer(column);
-      if (spec.status === "not_available") {
-        // Unknown, hidden and never-approved terms answer alike: no term detail (T-21-23).
-        out.push(
-          finding(`unavailable-${id}`, "warning", copy.notAvailable(name), at),
-        );
-        continue;
-      }
-      const term = spec.name ?? copy.unnamed;
-      if (spec.status === "outside_chain") {
-        out.push(
-          finding(
-            `outside-${id}`,
-            "warning",
-            copy.outsideChain(name, term),
-            at,
-          ),
-        );
-        continue;
-      }
-      if (spec.state === "proposed")
-        out.push(
-          finding(`proposed-${id}`, "warning", copy.proposed(name, term), at),
-        );
-      else if (spec.state === "deprecated")
-        out.push(
-          finding(
-            `deprecated-${id}`,
-            "warning",
-            copy.deprecated(name, term),
-            at,
-          ),
-        );
-      out.push(...driftFindings(model, column, spec));
+      out.push(...findingsOfBinding(model, column, spec, id));
     }
   }
   return out;

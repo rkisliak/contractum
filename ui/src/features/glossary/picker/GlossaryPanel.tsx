@@ -123,7 +123,10 @@ export function GlossaryPanel({
   refresh,
   selectedTermId,
   onSelectedTermChange,
-}: GlossaryPanelProps & { cursor: number | null; refresh: () => void }) {
+}: Omit<GlossaryPanelProps, "onClose"> & {
+  cursor: number | null;
+  refresh: () => void;
+}) {
   const ids = useId();
   const [query, setQuery] = useState("");
   const [state, setState] = useState<PickerState>("approved");
@@ -271,9 +274,7 @@ export function GlossaryPanel({
           />
         </>
       ) : null}
-      <p className={styles.status} role="status">
-        {status}
-      </p>
+      <output className={styles.status}>{status}</output>
       {selected === null ? (
         <>
           <p className={styles.muted}>{copy.chooseHint}</p>

@@ -240,6 +240,64 @@ function FailedCard({
   );
 }
 
+// One slot per card: nothing, the failed card, or the card with something to show.
+function updatesSlot(
+  asked: boolean,
+  notices: ReturnType<typeof useNotices>,
+): ReactNode {
+  if (!asked) return null;
+  if (notices.error)
+    return (
+      <FailedCard
+        title={copy.updatesCard}
+        error={notices.error}
+        onRetry={() => void notices.refetch()}
+      />
+    );
+  if (!notices.data || notices.data.items.length === 0) return null;
+  return (
+    <UpdatesCard
+      items={notices.data.items}
+      more={notices.data.next_cursor !== null}
+    />
+  );
+}
+
+function reviewSlot(
+  asked: boolean,
+  queue: ReturnType<typeof useReviewQueue>,
+  pending: number | undefined,
+): ReactNode {
+  if (!asked) return null;
+  if (queue.error)
+    return (
+      <FailedCard
+        title={copy.reviewCard}
+        error={queue.error}
+        onRetry={queue.refetch}
+      />
+    );
+  if (queue.rows.length === 0) return null;
+  return <ReviewCard items={queue.rows} pending={pending} />;
+}
+
+function overdueSlot(
+  asked: boolean,
+  overdue: ReturnType<typeof useOverdueHome>,
+): ReactNode {
+  if (!asked) return null;
+  if (overdue.error)
+    return (
+      <FailedCard
+        title={copy.overdueCard}
+        error={overdue.error}
+        onRetry={() => void overdue.refetch()}
+      />
+    );
+  if (!overdue.data || overdue.data.items.length === 0) return null;
+  return <OverdueCard items={overdue.data.items} />;
+}
+
 export function GlossaryHomeTasks() {
   const held = useHeldAccess();
   const propose =
@@ -254,50 +312,9 @@ export function GlossaryHomeTasks() {
     held.data !== undefined && holdsAny(held.data, "contract:update");
   const moved = useHomeGlossaryUpdates(edit);
 
-  let updates: ReactNode = null;
-  if (propose && notices.error)
-    updates = (
-      <FailedCard
-        title={copy.updatesCard}
-        error={notices.error}
-        onRetry={() => void notices.refetch()}
-      />
-    );
-  else if (propose && notices.data && notices.data.items.length > 0)
-    updates = (
-      <UpdatesCard
-        items={notices.data.items}
-        more={notices.data.next_cursor !== null}
-      />
-    );
-
-  let review: ReactNode = null;
-  if (approve && queue.error)
-    review = (
-      <FailedCard
-        title={copy.reviewCard}
-        error={queue.error}
-        onRetry={queue.refetch}
-      />
-    );
-  else if (approve && queue.rows.length > 0)
-    review = <ReviewCard items={queue.rows} pending={summary.data} />;
-
-  let stale: ReactNode = null;
-  if ((propose || approve) && overdue.error)
-    stale = (
-      <FailedCard
-        title={copy.overdueCard}
-        error={overdue.error}
-        onRetry={() => void overdue.refetch()}
-      />
-    );
-  else if (
-    (propose || approve) &&
-    overdue.data &&
-    overdue.data.items.length > 0
-  )
-    stale = <OverdueCard items={overdue.data.items} />;
+  const updates = updatesSlot(propose, notices);
+  const review = reviewSlot(approve, queue, summary.data);
+  const stale = overdueSlot(propose || approve, overdue);
 
   // "Glossary updates" (contract editors): bound terms that moved on in contracts they may edit.
   const termUpdates: ReactNode =

@@ -17,6 +17,28 @@ function known(key: string): key is StatusBadgeKey {
   return key in statusBadges;
 }
 
+function StateBadge({ state }: Readonly<{ state: string }>) {
+  const key = `term-${state}`;
+  if (known(key)) return <StatusBadge status={key} />;
+  return (
+    <Badge intent="neutral" icon={CircleHelp}>
+      {termStateLabel(state)}
+    </Badge>
+  );
+}
+
+function ClassificationBadge({
+  classification,
+}: Readonly<{ classification: string }>) {
+  const key = `classification-${classification}`;
+  if (known(key)) return <StatusBadge status={key} />;
+  return (
+    <Badge intent="neutral" icon={CircleHelp}>
+      {classificationLabel(classification)}
+    </Badge>
+  );
+}
+
 export function TermBadges({
   state,
   version,
@@ -31,28 +53,16 @@ export function TermBadges({
   pii?: boolean;
   overdue?: boolean;
 }>) {
-  const stateKey = `term-${state ?? ""}`;
-  const classificationKey = `classification-${classification ?? ""}`;
   return (
     <span className={styles.badges}>
-      {state === undefined ? null : known(stateKey) ? (
-        <StatusBadge status={stateKey} />
-      ) : (
-        <Badge intent="neutral" icon={CircleHelp}>
-          {termStateLabel(state)}
-        </Badge>
-      )}
+      {state === undefined ? null : <StateBadge state={state} />}
       {version === undefined ? null : (
         <Badge intent="neutral" icon={Tag}>
           {glossaryCopy.version(version)}
         </Badge>
       )}
-      {classification === undefined ? null : known(classificationKey) ? (
-        <StatusBadge status={classificationKey} />
-      ) : (
-        <Badge intent="neutral" icon={CircleHelp}>
-          {classificationLabel(classification)}
-        </Badge>
+      {classification === undefined ? null : (
+        <ClassificationBadge classification={classification} />
       )}
       {pii ? <StatusBadge status="pii" /> : null}
       {overdue ? <StatusBadge status="review-overdue" /> : null}

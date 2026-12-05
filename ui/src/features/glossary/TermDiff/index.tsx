@@ -169,28 +169,20 @@ function Value({
   }
 }
 
-export function TermDiff({
+function diffColumns({
   from,
   to,
   fromLabel,
   toLabel,
-  relatedNames = new Map(),
-  captionHidden = false,
-}: Readonly<{
+  relatedNames,
+}: {
   from: DiffVersion;
   to: DiffVersion;
-  /** The column headings: the version numbers ("1.0", "Based on 1.0"). */
   fromLabel: string;
   toLabel: string;
-  /** Names of related terms the page already knows (id -> name). */
-  relatedNames?: ReadonlyMap<string, string>;
-  /** Keep the caption for screen readers only, under a card that already names the diff. */
-  captionHidden?: boolean;
-}>) {
-  const fields = changedFields(from, to);
-  if (fields.length === 0)
-    return <p className={styles.same}>{copy.noChanges}</p>;
-  const columns: Column<DiffField>[] = [
+  relatedNames: ReadonlyMap<string, string>;
+}): Column<DiffField>[] {
+  return [
     {
       id: "field",
       header: copy.field,
@@ -224,6 +216,36 @@ export function TermDiff({
       ),
     },
   ];
+}
+
+export function TermDiff({
+  from,
+  to,
+  fromLabel,
+  toLabel,
+  relatedNames = new Map(),
+  captionHidden = false,
+}: Readonly<{
+  from: DiffVersion;
+  to: DiffVersion;
+  /** The column headings: the version numbers ("1.0", "Based on 1.0"). */
+  fromLabel: string;
+  toLabel: string;
+  /** Names of related terms the page already knows (id -> name). */
+  relatedNames?: ReadonlyMap<string, string>;
+  /** Keep the caption for screen readers only, under a card that already names the diff. */
+  captionHidden?: boolean;
+}>) {
+  const fields = changedFields(from, to);
+  if (fields.length === 0)
+    return <p className={styles.same}>{copy.noChanges}</p>;
+  const columns = diffColumns({
+    from,
+    to,
+    fromLabel,
+    toLabel,
+    relatedNames,
+  });
   return (
     <div className={styles.diff}>
       <div className={styles.wide}>

@@ -90,6 +90,151 @@ function SourceBadge({
   );
 }
 
+function abbreviationColumns({
+  orgName,
+  curatedOrgId,
+  onRemove,
+}: {
+  orgName: (id: string | null) => string;
+  /** The Organization whose rows the caller may remove; null for a reader. */
+  curatedOrgId: string | null;
+  onRemove: (row: GlossaryAbbreviation) => void;
+}): Column<GlossaryAbbreviation>[] {
+  return [
+    {
+      id: "abbr",
+      header: copy.abbreviation,
+      rowHeader: true,
+      // Below 768px the word and the source follow under the abbreviation, so the row keeps its
+      // width for the text and the remove action stays on screen.
+      cell: (row) => (
+        <div className={styles.termCell}>
+          <span className={styles.abbr}>{row.abbr}</span>
+          <span className={cx(styles.phoneDetails, styles.badgeBox)}>
+            <span className={styles.phoneWord}>{row.expansion}</span>
+            <SourceBadge
+              row={row}
+              organization={orgName(row.organization_id)}
+            />
+          </span>
+        </div>
+      ),
+    },
+    {
+      id: "expansion",
+      header: copy.standsFor,
+      hideBelow: 768,
+      cell: (row) => row.expansion,
+    },
+    {
+      id: "source",
+      header: copy.source,
+      hideBelow: 768,
+      cell: (row) => (
+        <SourceBadge row={row} organization={orgName(row.organization_id)} />
+      ),
+    },
+    {
+      id: "addedBy",
+      header: copy.addedBy,
+      hideBelow: 768,
+      cell: (row) =>
+        row.source === "builtin" ? null : <PrincipalName id={row.added_by} />,
+    },
+    ...(curatedOrgId !== null
+      ? [
+          {
+            id: "actions",
+            header: copy.actions,
+            align: "end" as const,
+            nowrap: true,
+            cell: (row: GlossaryAbbreviation) =>
+              row.source === "organization" &&
+              row.organization_id === curatedOrgId ? (
+                <IconButton
+                  icon={Trash2}
+                  aria-label={copy.removeFor(row.abbr)}
+                  variant="ghost"
+                  size={32}
+                  onClick={() => {
+                    onRemove(row);
+                  }}
+                />
+              ) : null,
+          },
+        ]
+      : []),
+  ];
+}
+
+/** The failed, loading or empty state of the list, else its table. */
+function AbbreviationList({
+  folders,
+  held,
+  list,
+  ready,
+  columns,
+  searched,
+  onClearSearch,
+}: Readonly<{
+  folders: ReturnType<typeof useFolderList>;
+  held: ReturnType<typeof useHeldAccess>;
+  list: ReturnType<typeof useAbbreviations>;
+  ready: boolean;
+  columns: Column<GlossaryAbbreviation>[];
+  searched: boolean;
+  onClearSearch: () => void;
+}>) {
+  if (folders.error || held.error)
+    return (
+      <ProblemAlert
+        problem={problemOf(folders.error ?? held.error)}
+        onRetry={() => {
+          void folders.refetch();
+          held.refetch();
+        }}
+      />
+    );
+  if (list.error)
+    return (
+      <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
+    );
+  if (!ready || list.isPending)
+    return <Skeleton label={copy.loading} rows={6} />;
+  if (list.rows.length === 0)
+    return (
+      <EmptyState
+        icon={SearchX}
+        heading={copy.emptyHeading}
+        body={copy.emptyBody}
+        action={
+          searched ? (
+            <Button variant="secondary" size="small" onClick={onClearSearch}>
+              {copy.clearSearch}
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  return (
+    <DataTable
+      caption={copy.caption}
+      captionHidden
+      columns={columns}
+      rows={list.rows}
+      getRowId={(row) => row.id ?? `builtin:${row.abbr}`}
+      loadMore={{
+        hasMore: list.hasMore,
+        isLoadingMore: list.isLoadingMore,
+        onLoadMore: list.loadMore,
+        error: list.pageError,
+        label: copy.loadMore,
+        busyLabel: copy.loadingMore,
+      }}
+    />
+  );
+}
+
 export function AbbreviationsPage({
   search,
   onSearchChange,
@@ -151,129 +296,11 @@ export function AbbreviationsPage({
     organizations.find((org) => org.id === id)?.display_name ??
     copy.unknownOrganization;
 
-  const columns: Column<GlossaryAbbreviation>[] = [
-    {
-      id: "abbr",
-      header: copy.abbreviation,
-      rowHeader: true,
-      // Below 768px the word and the source follow under the abbreviation, so the row keeps its
-      // width for the text and the remove action stays on screen.
-      cell: (row) => (
-        <div className={styles.termCell}>
-          <span className={styles.abbr}>{row.abbr}</span>
-          <span className={cx(styles.phoneDetails, styles.badgeBox)}>
-            <span className={styles.phoneWord}>{row.expansion}</span>
-            <SourceBadge
-              row={row}
-              organization={orgName(row.organization_id)}
-            />
-          </span>
-        </div>
-      ),
-    },
-    {
-      id: "expansion",
-      header: copy.standsFor,
-      hideBelow: 768,
-      cell: (row) => row.expansion,
-    },
-    {
-      id: "source",
-      header: copy.source,
-      hideBelow: 768,
-      cell: (row) => (
-        <SourceBadge row={row} organization={orgName(row.organization_id)} />
-      ),
-    },
-    {
-      id: "addedBy",
-      header: copy.addedBy,
-      hideBelow: 768,
-      cell: (row) =>
-        row.source === "builtin" ? null : <PrincipalName id={row.added_by} />,
-    },
-    ...(canCurate
-      ? [
-          {
-            id: "actions",
-            header: copy.actions,
-            align: "end" as const,
-            nowrap: true,
-            cell: (row: GlossaryAbbreviation) =>
-              row.source === "organization" &&
-              row.organization_id === selected.id ? (
-                <IconButton
-                  icon={Trash2}
-                  aria-label={copy.removeFor(row.abbr)}
-                  variant="ghost"
-                  size={32}
-                  onClick={() => {
-                    setRemoving(row);
-                  }}
-                />
-              ) : null,
-          },
-        ]
-      : []),
-  ];
-
-  let body;
-  if (folders.error || held.error)
-    body = (
-      <ProblemAlert
-        problem={problemOf(folders.error ?? held.error)}
-        onRetry={() => {
-          void folders.refetch();
-          held.refetch();
-        }}
-      />
-    );
-  else if (list.error)
-    body = (
-      <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
-    );
-  else if (!ready || list.isPending)
-    body = <Skeleton label={copy.loading} rows={6} />;
-  else if (list.rows.length === 0)
-    body = (
-      <EmptyState
-        icon={SearchX}
-        heading={copy.emptyHeading}
-        body={copy.emptyBody}
-        action={
-          q === "" ? undefined : (
-            <Button
-              variant="secondary"
-              size="small"
-              onClick={() => {
-                setDraft("");
-                update({ q: undefined });
-              }}
-            >
-              {copy.clearSearch}
-            </Button>
-          )
-        }
-      />
-    );
-  else
-    body = (
-      <DataTable
-        caption={copy.caption}
-        captionHidden
-        columns={columns}
-        rows={list.rows}
-        getRowId={(row) => row.id ?? `builtin:${row.abbr}`}
-        loadMore={{
-          hasMore: list.hasMore,
-          isLoadingMore: list.isLoadingMore,
-          onLoadMore: list.loadMore,
-          error: list.pageError,
-          label: copy.loadMore,
-          busyLabel: copy.loadingMore,
-        }}
-      />
-    );
+  const columns = abbreviationColumns({
+    orgName,
+    curatedOrgId: canCurate ? selected.id : null,
+    onRemove: setRemoving,
+  });
 
   const description =
     organizations.length === 1 && selected !== null
@@ -348,7 +375,18 @@ export function AbbreviationsPage({
             />
           </div>
         </form>
-        {body}
+        <AbbreviationList
+          folders={folders}
+          held={held}
+          list={list}
+          ready={ready}
+          columns={columns}
+          searched={q !== ""}
+          onClearSearch={() => {
+            setDraft("");
+            update({ q: undefined });
+          }}
+        />
       </div>
       {selected !== null && canCurate ? (
         <AddAbbreviationDialog

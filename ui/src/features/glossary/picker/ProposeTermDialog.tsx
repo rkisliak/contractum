@@ -38,12 +38,11 @@ function ProposeForm({
   const me = useMe();
   if (me.data === undefined)
     return <Skeleton label={glossaryCopy.loadingTerm} rows={6} />;
+  const onlyOption = options.length === 1 ? (options[0]?.id ?? "") : "";
   const preselected =
     folderId !== null && options.some((option) => option.id === folderId)
       ? folderId
-      : options.length === 1
-        ? (options[0]?.id ?? "")
-        : "";
+      : onlyOption;
   const initial = {
     ...emptyValues(preselected, {
       type: "user",

@@ -63,7 +63,7 @@ internal_router = PolicyRouter(prefix="/internal/v1/validation")
 router = PolicyRouter(prefix="/api/v1/validation")
 
 _BINARY = {"schema": {"type": "string", "format": "binary"}}
-_DOCUMENT_MEDIA_TYPES = dict.fromkeys(sorted(ALLOWED_MEDIA_TYPES), _BINARY)
+_DOCUMENT_MEDIA_TYPES = {media: dict(_BINARY) for media in sorted(ALLOWED_MEDIA_TYPES)}
 
 # Compare an uploaded document with the previous one (D-148, Open Question 8): a JSON envelope with
 # both documents as text, because multipart needs python-multipart, which is not in the lock.

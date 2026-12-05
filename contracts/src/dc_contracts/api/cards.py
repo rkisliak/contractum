@@ -505,7 +505,6 @@ def _contacts_json(contacts: list[CardContactIn]) -> list[dict[str, Any]]:
     "/folders/{folder_id}/cards",
     summary="Create a subscriber card",
     status_code=201,
-    response_model=SubscriberCardOut,
     dependencies=[require("card:create", target=_path_folder_id)],
     responses={
         403: {"description": "The caller can read the folder but may not create cards in it"},
@@ -567,7 +566,6 @@ async def _readable_card(
 @router.get(
     "/cards/{card_id}",
     summary="Get a subscriber card",
-    response_model=SubscriberCardOut,
     dependencies=[require("card:read")],
     responses={
         404: {"description": "Card not found, or not visible to the caller (one response)"},
@@ -629,7 +627,6 @@ async def _managed_card(
 @router.patch(
     "/cards/{card_id}",
     summary="Edit a subscriber card",
-    response_model=SubscriberCardPatchOut,
     dependencies=[require("card:write")],
     responses={
         403: {
@@ -715,7 +712,6 @@ async def _require_interactive_secret_right(request: Request, principal: Princip
 @router.post(
     "/cards/{card_id}/webhook-secret",
     summary="Rotate the webhook signing secret of a card",
-    response_model=CardWebhookSecretOut,
     dependencies=[require("card:manage-secret")],
     responses={
         401: {"description": "Not authenticated"},
@@ -765,7 +761,6 @@ async def rotate_webhook_secret_route(
 @router.post(
     "/cards/{card_id}/archive",
     summary="Archive a subscriber card",
-    response_model=SubscriberCardOut,
     dependencies=[require("card:write")],
     responses={
         403: {
@@ -793,7 +788,6 @@ async def archive_card_route(
     "/cards/{card_id}/members",
     summary="Add a member to a subscriber card",
     status_code=201,
-    response_model=CardMemberOut,
     dependencies=[require("card:write")],
     responses={
         200: {"description": "The member was already linked (no change, no event)"},
@@ -921,7 +915,6 @@ async def _subscribing_card(
     "/cards/{card_id}/subscriptions",
     summary="Subscribe a card to a published contract version",
     status_code=201,
-    response_model=CardSubscriptionOut,
     dependencies=[require("card:write")],
     responses={
         200: {"description": "The card already pins this version (no change, no event)"},
@@ -983,7 +976,6 @@ async def subscribe_card_route(
 @router.post(
     "/cards/{card_id}/subscriptions/{subscription_id}/move",
     summary="Move a subscription to another version of the contract",
-    response_model=CardSubscriptionOut,
     dependencies=[require("card:write")],
     responses={
         403: {
@@ -1040,7 +1032,6 @@ async def move_subscription_route(
 @router.post(
     "/cards/{card_id}/subscriptions/{subscription_id}/unsubscribe",
     summary="End a subscription of a card",
-    response_model=CardSubscriptionOut,
     dependencies=[require("card:write")],
     responses={
         200: {"description": "The pin was ended, or had already ended (no change, no event)"},
@@ -1079,7 +1070,6 @@ async def unsubscribe_route(
 @router.get(
     "/cards/{card_id}/subscriptions",
     summary="List the current and ended subscriptions of a card",
-    response_model=CardSubscriptionListOut,
     dependencies=[require("card:read")],
     responses={
         404: {"description": "Card not found, or not visible to the caller (one response)"},
@@ -1110,7 +1100,6 @@ async def list_card_subscriptions_route(
 @router.get(
     "/cards/{card_id}/notices",
     summary="List the notices recorded for a card",
-    response_model=CardNoticeListOut,
     dependencies=[require("card:read")],
     responses={
         404: {"description": "Card not found, or not visible to the caller (one response)"},
@@ -1165,7 +1154,6 @@ async def list_card_notices_route(
 @router.get(
     "/folders/{folder_id}/cards",
     summary="List the subscriber cards in a folder",
-    response_model=SubscriberCardListOut,
     dependencies=[require("folder:read", target=_path_folder_id)],
     responses={
         404: {"description": "Folder not found, or not visible to the caller"},
@@ -1207,7 +1195,6 @@ async def list_cards_route(
 @router.get(
     "/cards",
     summary="List every subscriber card you can read",
-    response_model=SubscriberCardIndexOut,
     dependencies=[require("card:read")],
     responses={
         422: {"description": "Invalid limit, cursor or filter value"},

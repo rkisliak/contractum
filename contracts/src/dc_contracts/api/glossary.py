@@ -1107,7 +1107,6 @@ async def proposal_folder(
     "/folders/{folder_id}/terms",
     summary="Propose a glossary term",
     status_code=201,
-    response_model=GlossaryTermOut,
     dependencies=[require("glossary:propose", target=_path_folder_id)],
     responses={
         404: {"description": "Folder not found, or not visible to the caller"},
@@ -1158,7 +1157,6 @@ async def propose_glossary_term(
 @router.post(
     "/proposals/{version_id}/approve",
     summary="Approve a glossary term proposal",
-    response_model=GlossaryTermOut,
     dependencies=[require("glossary:approve", target=proposal_folder)],
     responses={
         403: {
@@ -1211,7 +1209,6 @@ async def approve_glossary_proposal(
 @router.post(
     "/proposals/{version_id}/reject",
     summary="Reject a glossary term proposal",
-    response_model=GlossaryTermOut,
     dependencies=[require("glossary:approve", target=proposal_folder)],
     responses={
         403: {
@@ -1249,7 +1246,6 @@ async def reject_glossary_proposal(
 @router.post(
     "/proposals/{version_id}/withdraw",
     summary="Withdraw your own glossary term proposal",
-    response_model=GlossaryTermOut,
     dependencies=[require("glossary:propose", target=proposal_folder)],
     responses={
         403: {
@@ -1279,7 +1275,6 @@ async def withdraw_glossary_proposal(
 @router.post(
     "/terms/{term_id}/deprecate",
     summary="Deprecate a glossary term",
-    response_model=GlossaryTermOut,
     dependencies=[require("glossary:deprecate", target=term_folder)],
     responses={
         403: {"description": "The caller may read the term's folder but not deprecate there"},
@@ -1335,7 +1330,6 @@ _CHANGE_RESPONSES: dict[int | str, dict[str, object]] = {
     "/terms/{term_id}/proposals",
     summary="Propose a change to a glossary term, or propose it again",
     status_code=201,
-    response_model=GlossaryTermOut,
     dependencies=[require("glossary:propose", target=term_folder)],
     responses={
         **_CHANGE_RESPONSES,
@@ -1401,7 +1395,6 @@ async def propose_glossary_change(
 @router.post(
     "/terms/{term_id}/change-check",
     summary="Check how the server would classify a glossary term change",
-    response_model=GlossaryChangeCheckOut,
     dependencies=[require("glossary:propose", target=term_folder)],
     responses=_CHANGE_RESPONSES,
 )
@@ -1456,7 +1449,6 @@ async def _visible_term(
 @router.get(
     "/terms",
     summary="List and search the glossary terms you can see",
-    response_model=GlossaryTermListOut,
     dependencies=[require("glossary:list")],
     responses={
         422: {"description": "Invalid query, filter, limit or cursor"},
@@ -1517,7 +1509,6 @@ async def list_glossary_terms(
 @router.get(
     "/similar",
     summary="Find glossary terms similar to a name",
-    response_model=GlossarySimilarOut,
     dependencies=[require("glossary:list")],
     responses={
         404: {"description": "Folder not found, or not visible to the caller"},
@@ -1555,7 +1546,6 @@ async def similar_glossary_terms(
 @router.post(
     "/term-matches",
     summary="Find glossary terms that match column names",
-    response_model=GlossaryTermMatchesOut,
     dependencies=[require("glossary:list")],
     responses={
         404: {"description": "Folder not found, or not visible to the caller"},
@@ -1654,7 +1644,6 @@ def _queue_item(item: queue.QueueItem) -> GlossaryReviewQueueItemOut:
 @router.get(
     "/review-queue",
     summary="List the glossary proposals you may decide",
-    response_model=GlossaryReviewQueueOut,
     dependencies=[require("glossary:list")],
     responses={
         422: {"description": "Invalid limit or cursor"},
@@ -1685,7 +1674,6 @@ async def list_glossary_review_queue(
 @router.get(
     "/review-queue/summary",
     summary="Count the glossary proposals you may decide, up to 100",
-    response_model=GlossaryReviewQueueSummaryOut,
     dependencies=[require("glossary:list")],
     responses={503: {"description": "Authorization is temporarily unavailable"}},
 )
@@ -1722,7 +1710,6 @@ def _decision_out(version: GlossaryTermVersion) -> GlossaryProposalDecisionOut |
 @router.get(
     "/proposals/{version_id}",
     summary="Get a glossary proposal for review",
-    response_model=GlossaryProposalDetailOut,
     dependencies=[require("glossary:list")],
     responses={
         404: {"description": "Proposal not found, or the caller may not read proposals there"},
@@ -1781,7 +1768,6 @@ _READ_RESPONSES: dict[int | str, dict[str, object]] = {
 @router.get(
     "/terms/{term_id}",
     summary="Get a glossary term",
-    response_model=GlossaryTermOut,
     dependencies=[require("glossary:list")],
     responses=_READ_RESPONSES,
 )
@@ -1804,7 +1790,6 @@ async def get_glossary_term(
 @router.get(
     "/terms/{term_id}/versions",
     summary="List the versions of a glossary term",
-    response_model=GlossaryTermVersionListOut,
     dependencies=[require("glossary:list")],
     responses={
         404: {"description": "Term not found, or not visible to the caller"},
@@ -1840,7 +1825,6 @@ async def list_glossary_term_versions(
 @router.get(
     "/terms/{term_id}/history",
     summary="List the changes of a glossary term",
-    response_model=GlossaryTermHistoryOut,
     dependencies=[require("glossary:list")],
     responses={
         404: {"description": "Term not found, or the caller may not read its proposals"},
@@ -1878,7 +1862,6 @@ async def list_glossary_term_history(
 @router.get(
     "/terms/{term_id}/versions/{ref}",
     summary="Get a glossary term version",
-    response_model=GlossaryTermVersionOut,
     dependencies=[require("glossary:list")],
     responses={
         404: {"description": "Term or version not found, or not visible to the caller"},
@@ -1926,7 +1909,6 @@ def _confirm_refused() -> ProblemError:
 @router.post(
     "/terms/{term_id}/confirm",
     summary="Confirm a glossary term is still valid",
-    response_model=GlossaryTermOut,
     dependencies=[require("glossary:write")],
     responses={
         403: {
@@ -1990,7 +1972,6 @@ async def confirm_glossary_term(
 @router.get(
     "/overdue",
     summary="List the glossary terms you own or steward that are overdue for review",
-    response_model=GlossaryOverdueOut,
     dependencies=[require("glossary:list")],
     responses={
         422: {"description": "Invalid limit or cursor"},
@@ -2049,7 +2030,6 @@ def _overdue_item(item: personal.OverdueItem) -> GlossaryOverdueItemOut:
 @router.get(
     "/my-proposals",
     summary="List your glossary proposals",
-    response_model=GlossaryMyProposalsOut,
     dependencies=[require("glossary:list")],
     responses={422: {"description": "Invalid limit or cursor"}},
 )
@@ -2093,7 +2073,6 @@ def _my_proposal_item(item: personal.ProposalItem) -> GlossaryMyProposalItemOut:
 @router.get(
     "/notices",
     summary="List the recent decisions on your glossary proposals",
-    response_model=GlossaryNoticesOut,
     dependencies=[require("glossary:list")],
     responses={422: {"description": "Invalid limit or cursor"}},
 )
@@ -2133,7 +2112,6 @@ def _notice_item(item: personal.NoticeItem) -> GlossaryNoticeItemOut:
 @router.post(
     "/notices/{version_id}/dismiss",
     summary="Dismiss a notice about your glossary proposal",
-    response_model=GlossaryNoticeDismissOut,
     dependencies=[require("glossary:write")],
     responses={
         403: {"description": "A read-only token"},
@@ -2192,7 +2170,6 @@ _IMPORT_BODY = {
     "/folders/{folder_id}/imports",
     summary="Import glossary terms from a CSV or JSON file",
     status_code=201,
-    response_model=GlossaryImportOut,
     dependencies=[require("glossary:curate", target=_path_folder_id)],
     openapi_extra=_IMPORT_BODY,
     responses={
@@ -2282,7 +2259,6 @@ def _abbreviation_out(row: AbbreviationRow) -> GlossaryAbbreviationOut:
 @router.get(
     "/abbreviations",
     summary="List the abbreviations search and matching expand",
-    response_model=GlossaryAbbreviationListOut,
     dependencies=[require("glossary:list")],
     responses={
         422: {"description": "Invalid query, limit or cursor"},
@@ -2337,7 +2313,6 @@ def _organization_facts(request: Request) -> FolderFacts:
     "/organizations/{organization_id}/abbreviations",
     summary="Add an abbreviation to an Organization's list",
     status_code=201,
-    response_model=GlossaryAbbreviationOut,
     dependencies=[require("glossary:curate", target=_path_organization_id)],
     responses={
         403: {"description": "The caller can read the folder but may not curate its glossary"},

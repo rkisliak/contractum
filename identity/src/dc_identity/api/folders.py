@@ -216,7 +216,6 @@ def _encode_cursor(value: uuid.UUID) -> str:
     "",
     summary="Create a folder",
     status_code=201,
-    response_model=IdentityFolderOut,
     dependencies=[require("folder:create", target=_create_parent_id)],
     responses={
         404: {"description": "Parent folder not found"},
@@ -243,7 +242,6 @@ async def create_folder_route(
 @router.get(
     "",
     summary="List the folders you can see",
-    response_model=IdentityFolderListOut,
     dependencies=[require("folder:list")],
     responses={422: {"description": "Invalid path or cursor"}},
 )
@@ -294,7 +292,6 @@ async def list_folders(
 @router.get(
     "/{folder_id}",
     summary="Get a folder",
-    response_model=IdentityFolderOut,
     dependencies=[require("folder:read", target=_path_folder_id)],
     responses={404: {"description": "Folder not found"}},
 )
@@ -311,7 +308,6 @@ async def get_folder(
 @router.patch(
     "/{folder_id}",
     summary="Rename a folder",
-    response_model=IdentityFolderOut,
     dependencies=[require("folder:update", target=_path_folder_id)],
     responses={
         404: {"description": "Folder not found"},
@@ -331,7 +327,6 @@ async def rename_folder_route(
 @router.post(
     "/{folder_id}/archive",
     summary="Archive a folder",
-    response_model=IdentityFolderOut,
     dependencies=[require("folder:archive", target=_path_folder_id)],
     responses={
         404: {"description": "Folder not found"},
@@ -347,7 +342,6 @@ async def archive_folder(folder_id: uuid.UUID, uow: UnitOfWorkDep) -> IdentityFo
 @router.post(
     "/{folder_id}/unarchive",
     summary="Unarchive a folder",
-    response_model=IdentityFolderOut,
     dependencies=[require("folder:unarchive", target=_path_folder_id)],
     responses={
         404: {"description": "Folder not found"},
@@ -383,7 +377,6 @@ def _is_root(request: Request) -> bool:
 @router.get(
     "/{folder_id}/deletion-check",
     summary="Check what blocks deleting a folder",
-    response_model=IdentityFolderDeletionCheckOut,
     dependencies=[require("folder:delete", target=_path_folder_id)],
     responses={
         404: {"description": "Folder not found"},
@@ -450,7 +443,6 @@ async def delete_folder_route(
 @router.put(
     "/{folder_id}/block-inheritance",
     summary="Block or allow access inherited from parent folders",
-    response_model=IdentityFolderOut | IdentityBlockInheritanceOut,
     # Evaluated on the parent (D-29): a Team admin cannot flip the flag on their own team, and the
     # admin who can clear it is never locked out by it.
     dependencies=[require("folder:set-block", target=_path_folder_id)],
@@ -483,7 +475,6 @@ async def set_block_inheritance_route(
 @router.get(
     "/{folder_id}/effective-access",
     summary="Get your roles and permissions at a folder",
-    response_model=IdentityEffectiveAccessOut,
     dependencies=[require("folder:read", target=_path_folder_id)],
     responses={404: {"description": "Folder not found"}},
 )

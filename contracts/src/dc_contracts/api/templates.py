@@ -325,7 +325,6 @@ _WRITE_RESPONSES: dict[int | str, dict[str, object]] = {
     "/folders/{folder_id}/templates",
     summary="Create a template",
     status_code=201,
-    response_model=ContractTemplateWriteOut,
     dependencies=[require("template:create", target=_path_folder_id)],
     openapi_extra=_WRITE_BODY,
     responses={
@@ -372,7 +371,6 @@ NameOptionalQuery = Annotated[
 @router.get(
     "/templates",
     summary="List the templates you can see",
-    response_model=ContractTemplateListOut,
     dependencies=[require("template:list")],
     responses={422: {"description": "Invalid limit, cursor or filter value"}},
 )
@@ -432,7 +430,6 @@ async def list_templates(
 @router.get(
     "/templates/{template_id}",
     summary="Get a template",
-    response_model=ContractTemplateOut,
     dependencies=[require("template:read-published", target=template_folder)],
     responses={404: {"description": "Template not found, or not visible to the caller"}},
 )
@@ -479,7 +476,6 @@ async def get_template_draft_document(
 @router.put(
     "/templates/{template_id}/draft",
     summary="Replace the draft of a template",
-    response_model=ContractTemplateWriteOut,
     dependencies=[require("template:update", target=template_folder)],
     openapi_extra=_WRITE_BODY,
     responses=_WRITE_RESPONSES,
@@ -509,7 +505,6 @@ async def update_template_draft(
     "/templates/{template_id}/publish",
     summary="Publish a template draft as a new version",
     status_code=201,
-    response_model=ContractTemplatePublishOut,
     dependencies=[require("template:publish", target=template_folder)],
     responses={
         200: {
@@ -574,7 +569,6 @@ async def get_template_version_document(
 @router.get(
     "/folders/{folder_id}/available-templates",
     summary="List the templates available at a folder",
-    response_model=ContractAvailableTemplateListOut,
     dependencies=[require("contract:create", target=_path_folder_id)],
     responses={
         403: {"description": "The caller can read the folder but may not create contracts in it"},
@@ -666,7 +660,6 @@ __all__ = [
 @router.get(
     "/templates/{template_id}/versions",
     summary="List the versions of a template",
-    response_model=ContractTemplateVersionListOut,
     dependencies=[require("template:read-published", target=template_folder)],
     responses={404: {"description": "Template not found, or not visible to the caller"}},
 )
@@ -695,7 +688,6 @@ async def list_template_versions(
 @router.post(
     "/templates/{template_id}/versions/{version_no}/deprecate",
     summary="Deprecate a template version",
-    response_model=ContractTemplateVersionOut,
     dependencies=[require("template:deprecate", target=template_folder)],
     responses={
         404: {"description": "Template or version not found, or not visible to the caller"},

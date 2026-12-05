@@ -194,7 +194,6 @@ def _item(summary: candidates.CandidateSummary) -> GlossaryCandidateItemOut:
 @router.get(
     "/candidates",
     summary="List glossary candidates",
-    response_model=GlossaryCandidateListOut,
     dependencies=[require("glossary:list")],
     responses={
         422: {"description": "Invalid state, limit, query or cursor"},
@@ -232,7 +231,6 @@ async def list_glossary_candidates(
 @router.get(
     "/candidates/{candidate_id}",
     summary="Get a glossary candidate",
-    response_model=GlossaryCandidateOut,
     dependencies=[require("glossary:list")],
     responses={
         404: {"description": "Candidate not found, or not visible to the caller"},
@@ -294,7 +292,6 @@ _SOURCE_BODY = {
     "/folders/{folder_id}/candidate-sources",
     summary="Upload a column inventory as a glossary candidate source",
     status_code=201,
-    response_model=GlossaryCandidateSourceOut,
     dependencies=[require("glossary:curate", target=_path_folder_id)],
     openapi_extra=_SOURCE_BODY,
     responses={
@@ -442,7 +439,6 @@ _ACTION_RESPONSES: dict[int | str, dict[str, object]] = {
 @router.patch(
     "/candidates/{candidate_id}",
     summary="Fix the meaning of a glossary candidate",
-    response_model=GlossaryCandidateOut,
     dependencies=[require("glossary:curate", target=candidate_partition)],
     responses={**_ACTION_RESPONSES, 422: {"description": "A field is invalid"}},
 )
@@ -464,7 +460,6 @@ async def update_glossary_candidate(
 @router.post(
     "/candidates/{candidate_id}/merge",
     summary="Merge a glossary candidate into another",
-    response_model=GlossaryCandidateOut,
     dependencies=[require("glossary:curate", target=candidate_partition)],
     responses={
         **_ACTION_RESPONSES,
@@ -496,7 +491,6 @@ async def merge_glossary_candidate(
 @router.post(
     "/candidates/{candidate_id}/dismiss",
     summary="Dismiss a glossary candidate",
-    response_model=GlossaryCandidateOut,
     dependencies=[require("glossary:curate", target=candidate_partition)],
     responses={**_ACTION_RESPONSES, 422: {"description": "The reason is missing or too long"}},
 )
@@ -517,7 +511,6 @@ async def dismiss_glossary_candidate(
     "/candidates/{candidate_id}/promote",
     summary="Promote a glossary candidate to a proposed term",
     status_code=201,
-    response_model=GlossaryCandidatePromoteOut,
     dependencies=[require("glossary:curate", target=candidate_partition)],
     responses={
         403: {

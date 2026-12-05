@@ -196,7 +196,6 @@ async def _group_target(
     "/groups",
     summary="Create a group",
     status_code=201,
-    response_model=IdentityGroupOut,
     dependencies=[require("group:create", target=_create_owner_id)],
     responses={
         401: {"description": "No valid token"},
@@ -226,7 +225,6 @@ async def create_group_route(
     "/groups/{group_id}/members",
     summary="Add a member to a group",
     status_code=201,
-    response_model=IdentityGroupMemberOut,
     dependencies=[require("group:manage", target=_group_target)],
     responses={
         401: {"description": "No valid token"},
@@ -279,7 +277,6 @@ def _decode_member_cursor(cursor: str) -> tuple[str, str]:
 @router.get(
     "/groups",
     summary="List the groups you can see",
-    response_model=IdentityGroupListOut,
     dependencies=[require("group:list")],
     responses={
         401: {"description": "No valid token"},
@@ -314,7 +311,6 @@ async def list_groups(
 @router.get(
     "/groups/{group_id}",
     summary="Get a group",
-    response_model=IdentityGroupOut,
     dependencies=[require("group:read", target=_group_target)],
     responses={
         401: {"description": "No valid token"},
@@ -335,7 +331,6 @@ async def get_group(
 @router.patch(
     "/groups/{group_id}",
     summary="Rename a group",
-    response_model=IdentityGroupOut,
     dependencies=[require("group:manage", target=_group_target)],
     responses={
         401: {"description": "No valid token"},
@@ -378,7 +373,6 @@ async def delete_group_route(
 @router.get(
     "/groups/{group_id}/members",
     summary="List the members of a group",
-    response_model=IdentityGroupMemberListOut,
     dependencies=[require("group:read", target=_group_target)],
     responses={
         401: {"description": "No valid token"},
@@ -457,7 +451,6 @@ async def remove_member_route(
 @router.get(
     "/folders/{folder_id}/grantable-groups",
     summary="List the groups you may grant a role to at a folder",
-    response_model=IdentityGrantableGroupListOut,
     dependencies=[require("grant:manage", target=_path_folder_id)],
     responses={
         401: {"description": "No valid token"},

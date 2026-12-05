@@ -299,7 +299,6 @@ def _updates_item(item: ContractUpdates) -> ContractsGlossaryUpdatesItemOut:
 @glossary_router.get(
     "/terms/{term_id}/usage",
     summary="List the published contracts that bind a glossary term",
-    response_model=GlossaryTermUsagePageOut,
     dependencies=[require("glossary:list")],
     responses={
         404: {"description": "Term not found, or not visible to the caller"},
@@ -329,7 +328,6 @@ async def list_glossary_term_usage(
 @glossary_router.get(
     "/proposals/{version_id}/impact",
     summary="Preview which contracts a glossary proposal would affect",
-    response_model=GlossaryImpactPageOut,
     dependencies=[require("glossary:list")],
     responses={
         404: {"description": "Proposal not found, or the caller may not read proposals there"},
@@ -374,7 +372,6 @@ async def get_glossary_proposal_impact(
 @contracts_router.get(
     "/contracts/{contract_id}/versions/{ref}/meanings",
     summary="Get the meaning of every bound column of a published contract version",
-    response_model=ContractVersionMeaningsOut,
     dependencies=[require(READ_PUBLISHED, target=contract_folder)],
     responses={
         404: {
@@ -416,7 +413,6 @@ async def get_contract_version_meanings(
 @contracts_router.get(
     "/contracts/{contract_id}/glossary-updates",
     summary="List the bound glossary terms of a contract that moved on",
-    response_model=ContractGlossaryUpdatesOut,
     dependencies=[require(UPDATE, target=contract_folder)],
     responses={
         404: {"description": "Contract not found, or not visible to the caller"},
@@ -439,7 +435,6 @@ async def get_contract_glossary_updates(
 @contracts_router.get(
     "/glossary-updates",
     summary="List the contracts you may edit whose bound glossary terms moved on",
-    response_model=ContractsGlossaryUpdatesPageOut,
     dependencies=[require("contract:list")],
     responses={
         422: {"description": "Invalid cursor"},

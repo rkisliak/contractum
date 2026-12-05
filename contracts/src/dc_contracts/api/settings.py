@@ -145,7 +145,6 @@ async def _parse(request: Request) -> ContractsTestEmailIn:
 
 @router.post(
     "/test-email",
-    response_model=ContractsTestEmailOut,
     dependencies=[require("settings:write")],
     summary="Send a test email to an address you choose",
     openapi_extra={

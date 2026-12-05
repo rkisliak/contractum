@@ -394,7 +394,6 @@ def _group_by_version(rows: list[SubscriberRow]) -> list[ContractSubscriberVersi
 @router.get(
     "/contracts/{contract_id}/subscribers",
     summary="List the cards subscribed to each version of a contract",
-    response_model=ContractSubscribersOut,
     dependencies=[require("contract:read", target=contract_folder)],
     responses={
         401: {"description": "Missing or invalid credentials"},
@@ -433,7 +432,6 @@ async def list_contract_subscribers(
 @router.get(
     "/contracts/{contract_id}/versions",
     summary="List the versions of a contract",
-    response_model=ContractVersionListOut,
     dependencies=[require("contract:read-published", target=contract_folder)],
     responses={
         404: {
@@ -463,7 +461,6 @@ async def list_contract_versions(
 @router.get(
     "/contracts/{contract_id}/versions/{ref}/metadata",
     summary="Get the metadata of a contract version",
-    response_model=ContractVersionMetadataOut,
     dependencies=[require("contract:read-published", target=contract_folder)],
     responses={
         404: {
@@ -791,7 +788,6 @@ async def _metadata_after_write(
 @router.post(
     "/contracts/{contract_id}/versions/{ref}/promote",
     summary="Make a published version the Latest",
-    response_model=ContractVersionMetadataOut,
     dependencies=[require("contract:publish", target=contract_folder)],
     responses=_LIFECYCLE_RESPONSES,
 )
@@ -848,7 +844,6 @@ async def _record_blocked_unpublish(
 @router.post(
     "/contracts/{contract_id}/versions/{ref}/unpublish",
     summary="Unpublish a contract version",
-    response_model=ContractVersionMetadataOut,
     dependencies=[require("contract:publish", target=contract_folder)],
     responses={
         **_LIFECYCLE_RESPONSES,
@@ -889,7 +884,6 @@ async def unpublish_contract_version(
 @router.post(
     "/contracts/{contract_id}/versions/{ref}/republish",
     summary="Republish an unpublished contract version",
-    response_model=ContractVersionMetadataOut,
     dependencies=[require("contract:publish", target=contract_folder)],
     responses=_LIFECYCLE_RESPONSES,
 )
@@ -907,7 +901,6 @@ async def republish_contract_version(
 @router.post(
     "/contracts/{contract_id}/versions/{ref}/deprecate",
     summary="Deprecate a contract version with a sunset date",
-    response_model=ContractVersionMetadataOut,
     dependencies=[require("contract:publish", target=contract_folder)],
     responses={
         **_LIFECYCLE_RESPONSES,
@@ -941,7 +934,6 @@ async def deprecate_contract_version(
 @router.post(
     "/contracts/{contract_id}/subscriptions/{subscription_id}/remove",
     summary="End a card's subscription to a contract",
-    response_model=CardSubscriptionOut,
     dependencies=[require("contract:publish", target=contract_folder)],
     responses={
         200: {"description": "The pin was ended, or had already ended (no change, no event)"},

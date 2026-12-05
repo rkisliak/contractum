@@ -603,7 +603,6 @@ async def logout(
 @router.get(
     "/policy",
     dependencies=[public()],
-    response_model=IdentityAuthPolicyOut,
     summary="Sign-in methods and password rules (public)",
 )
 async def auth_policy(request: Request, response: Response) -> IdentityAuthPolicyOut:

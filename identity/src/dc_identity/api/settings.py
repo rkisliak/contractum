@@ -369,7 +369,6 @@ def _import_invalid(pointer: str, detail: str) -> ProblemError:
 
 @router.get(
     "",
-    response_model=IdentitySettingsOut,
     dependencies=[require("settings:read")],
     summary="List the settings sections",
     responses=_PRINCIPAL_ONLY,
@@ -390,7 +389,6 @@ async def list_settings(request: Request) -> IdentitySettingsOut:
 
 @router.get(
     "/public",
-    response_model=IdentitySettingsPublicOut,
     dependencies=[require("settings:read-public")],
     summary="Settings every signed-in user may see",
     responses={401: {"description": "No valid token"}},
@@ -469,7 +467,6 @@ async def export_settings(request: Request, response: Response) -> dict[str, Any
 
 @router.post(
     "/import",
-    response_model=IdentitySettingsImportOut,
     dependencies=[require("settings:write")],
     summary="Import settings (dry run by default)",
     openapi_extra={
@@ -614,7 +611,6 @@ async def _read_expiry(request: Request) -> IdentityEntraSecretExpiryOut:
 
 @router.get(
     "/entra/overview",
-    response_model=IdentityEntraOverviewOut,
     dependencies=[require("settings:read")],
     summary="Entra sign-in and Graph overview (view only)",
     responses=_PRINCIPAL_ONLY,
@@ -668,7 +664,6 @@ class TestRateLimiter:
 
 @router.post(
     "/entra/test",
-    response_model=IdentityEntraTestOut,
     dependencies=[require("settings:write")],
     summary="Test the Microsoft Graph connection",
     responses={
@@ -745,7 +740,6 @@ def _about_out(about: ServiceAboutOut) -> IdentityAboutServiceOut:
 
 @router.get(
     "/about",
-    response_model=IdentityAboutOut,
     dependencies=[require("settings:read")],
     summary="Version, build and migration state of every service",
     responses=_PRINCIPAL_ONLY,
@@ -863,7 +857,6 @@ def _template_problem(pointer: str, exc: TemplateError) -> ProblemError:
 
 @router.post(
     "/notifications/preview",
-    response_model=IdentityNotificationPreviewOut,
     dependencies=[require("settings:read")],
     summary="Preview an email template with sample values",
     responses={
@@ -900,7 +893,6 @@ async def preview_notification(
 
 @router.put(
     "/{section}",
-    response_model=IdentitySettingsSectionOut,
     dependencies=[require("settings:write")],
     summary="Replace one settings section",
     responses={
@@ -958,7 +950,6 @@ class IdentityRuntimeSettingsOut(BaseModel):
 
 @internal_router.get(
     "/runtime",
-    response_model=IdentityRuntimeSettingsOut,
     dependencies=[require("settings:read-runtime")],
     summary="Runtime settings sections (internal)",
 )
@@ -994,7 +985,6 @@ class IdentityWebhookHostSeedOut(BaseModel):
 
 @internal_router.post(
     "/webhook-hosts/seed",
-    response_model=IdentityWebhookHostSeedOut,
     dependencies=[require("settings:seed-webhook-hosts")],
     summary="Seed the webhook allow-list once (internal)",
     responses={403: {"description": "The caller may not seed the webhook allow-list"}},

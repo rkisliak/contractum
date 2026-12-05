@@ -122,7 +122,6 @@ async def _dry_run_target(
 @router.post(
     "/governance/rule-set-dry-runs",
     summary="Dry-run a rule set version against published contracts",
-    response_model=ContractsRuleSetDryRunOut,
     dependencies=[require("ruleset:dry-run", target=_dry_run_target)],
     openapi_extra={
         "requestBody": {
@@ -199,7 +198,6 @@ async def _query_folder_id(folder_id: Annotated[uuid.UUID, Query()]) -> uuid.UUI
 @router.get(
     "/governance/drift",
     summary="List the published contracts that no longer pass the rules in force",
-    response_model=ContractsDriftOut,
     dependencies=[require("governance:drift-read", target=_query_folder_id)],
     responses={
         401: {"description": "No valid token"},

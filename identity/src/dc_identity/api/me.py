@@ -337,7 +337,6 @@ async def _assignments(
 @router.get(
     "",
     summary="Get your identity, groups, roles and permissions",
-    response_model=IdentityMeOut,
     dependencies=[require("me:read")],
     responses={
         401: {"description": "Missing or invalid credentials"},
@@ -385,7 +384,6 @@ async def get_me(
 @router.patch(
     "",
     summary="Change your display name",
-    response_model=IdentityProfileOut,
     dependencies=[require("me:update")],
     responses={
         401: {"description": "Missing or invalid credentials"},
@@ -431,7 +429,6 @@ async def update_me(
 
 @router.put(
     "/email",
-    response_model=IdentityProfileOut,
     dependencies=[require("me:update")],
     summary="Set or clear your email address",
     responses={
@@ -502,7 +499,6 @@ async def _readable_folder(
 @router.get(
     "/capabilities",
     summary="Get what you may do at a folder or globally",
-    response_model=IdentityMeCapabilitiesOut,
     dependencies=[require("me:read")],
     responses={
         401: {"description": "Missing or invalid credentials"},

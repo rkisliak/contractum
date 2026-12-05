@@ -63,7 +63,6 @@ async def _scope(request: Request, principal: Principal) -> FolderScope:
 
 @router.get(
     "/events",
-    response_model=AuditEventPageOut,
     dependencies=[require("audit:list")],
     summary="Query audit events",
 )
@@ -133,7 +132,6 @@ def _not_found() -> ProblemError:
 
 @router.get(
     "/events/{event_id}",
-    response_model=AuditEventOut,
     dependencies=[require("audit:list")],
     summary="Get one audit event",
     responses={404: {"description": "Unknown event, or an event the caller may not see"}},

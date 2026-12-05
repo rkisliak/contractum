@@ -59,7 +59,6 @@ class IdentityPrincipalNamesOut(BaseModel):
 @router.post(
     "/names",
     dependencies=[require("principal:read-names")],
-    response_model=IdentityPrincipalNamesOut,
     status_code=200,
     summary="Look up the display names of principal IDs",
 )

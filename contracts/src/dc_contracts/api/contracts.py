@@ -405,7 +405,6 @@ async def contract_folder_any(
     "/folders/{folder_id}/contracts",
     summary="Create a contract from an ODCS document",
     status_code=201,
-    response_model=ContractCreatedOut,
     dependencies=[require("contract:create", target=_path_folder_id)],
     openapi_extra={"requestBody": {"required": True, "content": _DOCUMENT_MEDIA_TYPES}},
     responses={
@@ -545,7 +544,6 @@ def require_writable_folder(facts: FolderFacts) -> None:
     "/folders/{folder_id}/contracts/from-template",
     summary="Create a contract from a template version",
     status_code=201,
-    response_model=ContractCreatedOut,
     dependencies=[require("contract:create", target=_path_folder_id)],
     responses={
         403: {"description": "The caller can read the folder but may not create contracts in it"},
@@ -617,7 +615,6 @@ async def create_contract_from_template(
     "/folders/{folder_id}/contracts/starter",
     summary="Create a contract from a generated starter document",
     status_code=201,
-    response_model=ContractCreatedOut,
     dependencies=[require("contract:create", target=_path_folder_id)],
     responses={
         403: {"description": "The caller can read the folder but may not create contracts in it"},
@@ -691,7 +688,6 @@ async def _check_source(
     "/folders/{folder_id}/contracts/from-version",
     summary="Create a contract from a version or draft of another contract",
     status_code=201,
-    response_model=ContractCreatedOut,
     dependencies=[require("contract:create", target=_path_folder_id)],
     responses={
         403: {"description": "The caller can read the folder but may not create contracts in it"},
@@ -845,7 +841,6 @@ async def _load(session: AsyncSession, contract_id: uuid.UUID) -> tuple[Contract
 @router.get(
     "/contracts",
     summary="List and search contracts",
-    response_model=ContractListOut,
     dependencies=[require("contract:list")],
     responses={
         422: {"description": "Invalid limit, cursor or filter value"},
@@ -1013,7 +1008,6 @@ async def delete_contract_route(
 @router.post(
     "/contracts/{contract_id}/restore",
     summary="Restore a deleted contract",
-    response_model=ContractMetadataOut,
     dependencies=[require("contract:restore", target=contract_folder_any)],
     responses={
         404: {
@@ -1062,7 +1056,6 @@ async def restore_contract_route(
 @router.get(
     "/contracts/{contract_id}",
     summary="Get the metadata of a contract",
-    response_model=ContractMetadataOut,
     dependencies=[require("contract:view", target=contract_folder)],
     responses={
         404: {

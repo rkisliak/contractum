@@ -95,7 +95,6 @@ def _out(user: User) -> IdentityUserOut:
     "",
     summary="Create a local user",
     status_code=201,
-    response_model=IdentityUserOut,
     dependencies=[require("user:create")],
     responses={
         401: {"description": "No valid token"},
@@ -124,7 +123,6 @@ async def create_user_route(
 @router.get(
     "",
     summary="List the local users",
-    response_model=IdentityUserListOut,
     dependencies=[require("user:read")],
     responses={
         401: {"description": "No valid token"},
@@ -153,7 +151,6 @@ async def list_users(
 @router.get(
     "/{user_id}",
     summary="Get a local user",
-    response_model=IdentityUserOut,
     dependencies=[require("user:read")],
     responses={
         401: {"description": "No valid token"},
@@ -173,7 +170,6 @@ async def get_user(
 @router.patch(
     "/{user_id}",
     summary="Change a local user's display name",
-    response_model=IdentityUserOut,
     dependencies=[require("user:update")],
     responses={
         401: {"description": "No valid token"},
@@ -194,7 +190,6 @@ async def update_user_display_name(
 @router.post(
     "/{user_id}/deactivate",
     summary="Deactivate a local user",
-    response_model=IdentityUserOut,
     dependencies=[require("user:deactivate")],
     responses={
         401: {"description": "No valid token"},
@@ -217,7 +212,6 @@ async def deactivate_user(
 @router.post(
     "/{user_id}/reactivate",
     summary="Reactivate a local user",
-    response_model=IdentityUserOut,
     dependencies=[require("user:deactivate")],
     responses={
         401: {"description": "No valid token"},

@@ -47,7 +47,6 @@ async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
 @internal_router.get(
     "/folders/{folder_id}/usage",
     summary="Count the rule sets that block or go with a folder delete (internal)",
-    response_model=ValidationFolderUsageOut,
     dependencies=[require("folder:delete", target=_path_folder_id)],
 )
 async def validation_folder_usage(
@@ -59,7 +58,6 @@ async def validation_folder_usage(
 @internal_router.post(
     "/folders/{folder_id}/purge",
     summary="Purge the unused rule sets of a folder (internal)",
-    response_model=ValidationFolderPurgeOut,
     dependencies=[require("folder:delete", target=_path_folder_id)],
 )
 async def validation_folder_purge(

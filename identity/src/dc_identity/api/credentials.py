@@ -113,7 +113,6 @@ def _out(row: ApiCredential, status: str) -> IdentityPatOut:
     "/pats",
     summary="Create a personal access token",
     status_code=201,
-    response_model=IdentityPatCreatedOut,
     dependencies=[require("pat:manage")],
     responses={
         401: {"description": "No valid token"},
@@ -155,7 +154,6 @@ async def create_pat_route(
 @router.get(
     "/pats",
     summary="List your personal access tokens",
-    response_model=IdentityPatListOut,
     dependencies=[require("pat:list")],
     responses={
         401: {"description": "No valid token"},
@@ -206,7 +204,6 @@ async def revoke_pat_route(
 @router.get(
     "/admin/pats",
     summary="List the personal access tokens of every user",
-    response_model=IdentityAdminPatListOut,
     dependencies=[require("pat:read-all")],
     responses={
         401: {"description": "No valid token"},

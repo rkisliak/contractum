@@ -463,6 +463,18 @@ class CardNotifier:
     async def _close_lock(conn: AsyncConnection | None) -> None:
         await close_session_lock(conn, LOCK_KEY, "card_notifier_unlock_failed")
 
+    async def _live_lock(self, lock_conn: AsyncConnection | None) -> AsyncConnection | None:
+        """``lock_conn`` while it answers. A dead lock connection means the lock is gone: it is
+        closed and None is returned, so the loop reacquires."""
+        if lock_conn is None:
+            return None
+        try:
+            await lock_conn.execute(text("SELECT 1"))
+        except Exception:
+            await self._close_lock(lock_conn)
+            return None
+        return lock_conn
+
     async def run(self) -> None:
         """Delivery loop (cancellable). Only the replica holding the advisory lock delivers."""
         poll = self._settings.notify_poll_interval_s
@@ -471,13 +483,7 @@ class CardNotifier:
         try:
             while True:
                 try:
-                    if lock_conn is not None:
-                        # A dead lock connection means the lock is gone: reacquire.
-                        try:
-                            await lock_conn.execute(text("SELECT 1"))
-                        except Exception:
-                            await self._close_lock(lock_conn)
-                            lock_conn = None
+                    lock_conn = await self._live_lock(lock_conn)
                     if lock_conn is None:
                         lock_conn = await self._try_lock()
                         if lock_conn is None:

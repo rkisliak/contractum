@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any, Protocol
 
 import yaml
@@ -26,7 +27,7 @@ from dc_odcs import ContractRef, extract_contract_refs, load_json, load_yaml
 from dc_contracts.convert import _BOM, JSON_TYPE, YAML_FAMILY
 
 _JSON_WHITESPACE = " \t\n\r"
-_PLAIN_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
+_PLAIN_VERSION = re.compile(r"^\d+\.\d+\.\d+$", re.ASCII)
 _FIELD_REMEDY = {
     "version": "create the draft with bump none and edit the version yourself",
     "id": "download the document and create the contract from it with the full-document route",
@@ -36,6 +37,25 @@ _NO_FOLD = 10**9
 _YAML_TYPE = "application/yaml"
 _STARTER_API_VERSION = "v3.2.0"
 _STARTER_VERSION = "0.1.0"
+
+
+def _source_object(loader: Callable[[str], Any], text: str) -> dict[str, Any]:
+    """The document as a strictly parsed object; anything else cannot be edited in place."""
+    try:
+        source = loader(text)
+    except ValueError, yaml.YAMLError:
+        raise _not_editable("version") from None
+    if not isinstance(source, dict):
+        raise _not_editable("version")
+    return source
+
+
+def _require_encodable(values: Iterable[str]) -> None:
+    for value in values:
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            raise _invalid_value() from None
 
 
 class NotationAdapter(Protocol):
@@ -122,35 +142,41 @@ def _skip_json_space(text: str, index: int) -> int:
     return index
 
 
+def _json_members(text: str, index: int) -> Iterator[tuple[str, int, Any, int]]:
+    """Each member of the object from ``index``: its name, where its value starts, the value and
+    where the value ends. Raises ``ValueError`` or ``IndexError`` on a malformed object."""
+    decoder = json.JSONDecoder()
+    while True:
+        index = _skip_json_space(text, index)
+        if text[index] == "}":
+            return
+        if text[index] == ",":
+            index = _skip_json_space(text, index + 1)
+        if text[index] != '"':
+            raise ValueError("expected a member name")
+        # Decoding starts at a quote, so the member name is always a str.
+        key, index = decoder.raw_decode(text, index)
+        index = _skip_json_space(text, index)
+        if text[index] != ":":
+            raise ValueError("expected a colon")
+        index = _skip_json_space(text, index + 1)
+        value, end = decoder.raw_decode(text, index)
+        yield key, index, value, end
+        index = end
+
+
 def _json_spans(text: str, fields: list[str]) -> dict[str, tuple[int, int, str]]:
     """``field -> (start, end, '"')`` of each root-level string value, by walking the object."""
     index = _skip_json_space(text, 0)
     if index >= len(text) or text[index] != "{":
         raise _not_editable(fields[0])
-    index += 1
-    decoder = json.JSONDecoder()
     found: dict[str, tuple[int, int, str]] = {}
     try:
-        while True:
-            index = _skip_json_space(text, index)
-            if text[index] == "}":
-                break
-            if text[index] == ",":
-                index = _skip_json_space(text, index + 1)
-            if text[index] != '"':
-                raise ValueError("expected a member name")
-            # Decoding starts at a quote, so the member name is always a str.
-            key, index = decoder.raw_decode(text, index)
-            index = _skip_json_space(text, index)
-            if text[index] != ":":
-                raise ValueError("expected a colon")
-            index = _skip_json_space(text, index + 1)
-            value, end = decoder.raw_decode(text, index)
+        for key, start, value, end in _json_members(text, index + 1):
             if key in fields and key not in found:
-                if not isinstance(value, str) or text[index] != '"':
+                if not isinstance(value, str) or text[start] != '"':
                     raise _not_editable(key)
-                found[key] = (index, end, '"')
-            index = end
+                found[key] = (start, end, '"')
     except ValueError, IndexError:
         raise _not_editable(fields[0]) from None
     for field in fields:
@@ -245,12 +271,7 @@ class OdcsAdapter:
         if bom:
             text = text[1:]
         loader = load_json if is_json else load_yaml
-        try:
-            source = loader(text)
-        except ValueError, yaml.YAMLError:
-            raise _not_editable("version") from None
-        if not isinstance(source, dict):
-            raise _not_editable("version")
+        source = _source_object(loader, text)
 
         changes = {
             field: value
@@ -259,11 +280,7 @@ class OdcsAdapter:
         }
         if not changes:
             return raw
-        for value in changes.values():
-            try:
-                value.encode("utf-8")
-            except UnicodeEncodeError:
-                raise _invalid_value() from None
+        _require_encodable(changes.values())
 
         fields = list(changes)
         spans = (_json_spans if is_json else _yaml_spans)(text, fields)

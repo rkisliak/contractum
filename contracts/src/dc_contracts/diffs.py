@@ -14,7 +14,6 @@ classifier version.
 from __future__ import annotations
 
 import base64
-import binascii
 import hashlib
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
@@ -37,6 +36,8 @@ from dc_contracts.lifecycle import parts_of
 from dc_contracts.models import Contract
 from dc_contracts.versions import resolve_ref as resolve_version_ref
 from dc_contracts.versions import visible_states
+
+_READ = "contract:read"
 
 DEFAULT_DIFF_LIMIT = 500
 MAX_DIFF_LIMIT = 1_000
@@ -72,8 +73,11 @@ def _as_draft_id(ref: str) -> uuid.UUID | None:
 Refuse = Callable[[str], Awaitable[ProblemError]]
 
 
-async def _plain_refusal(permission: str) -> ProblemError:
-    return _not_found()
+async def _refusal(refuse: Refuse | None, permission: str) -> ProblemError:
+    """The caller's recorded refusal, or the plain 404 when the route gave none."""
+    if refuse is None:
+        return _not_found()
+    return await refuse(permission)
 
 
 async def resolve_ref(
@@ -81,7 +85,7 @@ async def resolve_ref(
     contract: Contract,
     ref: str,
     permissions: frozenset[str],
-    refuse: Refuse = _plain_refusal,
+    refuse: Refuse | None = None,
 ) -> DiffSide:
     """The visible version or readable draft ``ref`` names, or the uniform 404.
 
@@ -91,13 +95,13 @@ async def resolve_ref(
     the missing permission decides is the problem ``refuse(permission)`` returns; the route
     passes ``dc_auth.deps.recorded_refusal`` so the PDP records it as a denial (WR-01).
     """
-    can_read_drafts = "contract:read" in permissions
+    can_read_drafts = _READ in permissions
     if not can_read_drafts and contract.latest_version_id is None:
-        raise await refuse("contract:read")
+        raise await _refusal(refuse, _READ)
     draft_id = _as_draft_id(ref)
     if draft_id is not None:
         if not can_read_drafts:
-            raise await refuse("contract:read")
+            raise await _refusal(refuse, _READ)
         draft = await get_draft(session, contract.id, draft_id)
         if draft is None:
             raise _not_found()
@@ -113,7 +117,7 @@ async def resolve_ref(
     if version is None:
         raise _not_found()
     if version.state not in visible_states(permissions):
-        raise await refuse("contract:publish")
+        raise await _refusal(refuse, "contract:publish")
     return DiffSide(
         ref=ref,
         kind="version",
@@ -152,7 +156,7 @@ def decode_diff_cursor(raw: str) -> int:
         offset = int(text[1:])
         if encode_diff_cursor(offset) != raw:
             raise ValueError("not the canonical cursor")
-    except ValueError, binascii.Error, UnicodeError:
+    except ValueError:
         raise ProblemError(
             422,
             "validation-error",

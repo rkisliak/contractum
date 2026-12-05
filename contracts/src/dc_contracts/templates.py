@@ -36,6 +36,8 @@ from dc_contracts.ingest import parse_upload, structural_report
 from dc_contracts.models import Template, TemplateVersion
 from dc_contracts.settings import ContractsSettings
 
+_UNPROCESSABLE = "Unprocessable Content"
+
 # Top-level keys a create-from-template request may not replace (T-02-47): the version and kind of
 # the standard, and the contract id, which is always the caller's new ODCS id.
 FORBIDDEN_OVERRIDES: frozenset[str] = frozenset({"apiVersion", "kind", "id"})
@@ -352,7 +354,7 @@ async def resolve_version(
         raise ProblemError(
             422,
             "template-version-deprecated",
-            "Unprocessable Content",
+            _UNPROCESSABLE,
             "This template version is deprecated and cannot start new contracts.",
         )
     return version
@@ -373,7 +375,7 @@ def build_from_template(
         raise ProblemError(
             422,
             "template-override-not-allowed",
-            "Unprocessable Content",
+            _UNPROCESSABLE,
             f"These top-level fields cannot be overridden: {', '.join(forbidden)}.",
         )
     text = version.raw_document.decode("utf-8")
@@ -389,6 +391,6 @@ def build_from_template(
         raise ProblemError(
             422,
             "template-override-not-allowed",
-            "Unprocessable Content",
+            _UNPROCESSABLE,
             "An override value contains text that is not valid Unicode.",
         ) from exc

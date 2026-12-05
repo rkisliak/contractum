@@ -14,7 +14,6 @@ contracts the caller cannot see (research, Search section).
 from __future__ import annotations
 
 import base64
-import binascii
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -89,7 +88,7 @@ def decode_cursor(raw: str) -> uuid.UUID:
         value = uuid.UUID(text)
         if encode_cursor(value) != raw:  # also rejects stray characters and non-canonical forms
             raise ValueError("not the canonical cursor")
-    except ValueError, binascii.Error, UnicodeError:
+    except ValueError:
         raise _invalid("/query/cursor", "cursor is not valid") from None
     return value
 
@@ -134,7 +133,7 @@ def decode_name_cursor(raw: str) -> tuple[str, uuid.UUID]:
             raise ValueError("key out of bounds")
         if encode_name_cursor(key, value) != raw:
             raise ValueError("not the canonical cursor")
-    except ValueError, binascii.Error, UnicodeError:
+    except ValueError:
         raise _invalid("/query/cursor", "cursor is not valid") from None
     return key, value
 
@@ -213,6 +212,58 @@ def head_version_id() -> ColumnElement[uuid.UUID]:
     return func.coalesce(Contract.latest_version_id, newest)
 
 
+type _SearchSelect = Select[Contract, ContractVersion, bool, str]
+
+
+def _filtered(
+    stmt: _SearchSelect, filters: ContractSearchFilters, content_clause: ColumnElement[bool]
+) -> _SearchSelect:
+    """Add the caller's filters; the content-derived ones only match readable content."""
+    if filters.folder_id is not None:
+        if filters.include_subtree:
+            stmt = stmt.where(Contract.ancestor_ids.contains([filters.folder_id]))
+        else:
+            stmt = stmt.where(Contract.folder_id == filters.folder_id)
+    if filters.odcs_id is not None:
+        stmt = stmt.where(Contract.odcs_id == filters.odcs_id)
+    if filters.name is not None:
+        stmt = stmt.where(func.lower(ContractVersion.name) == func.lower(filters.name))
+    if filters.domain is not None:
+        stmt = stmt.where(
+            and_(content_clause, func.lower(ContractVersion.domain) == func.lower(filters.domain))
+        )
+    if filters.status is not None:
+        stmt = stmt.where(ContractVersion.status == filters.status)
+    if filters.tags:
+        stmt = stmt.where(and_(content_clause, ContractVersion.tags.contains(filters.tags)))
+    if filters.q:
+        pattern = f"%{like_escape(filters.q)}%"
+        stmt = stmt.where(
+            or_(
+                ContractVersion.name.ilike(pattern, escape="\\"),
+                Contract.odcs_id.ilike(pattern, escape="\\"),
+                and_(content_clause, ContractVersion.description_text.ilike(pattern, escape="\\")),
+            )
+        )
+    return stmt
+
+
+def _paged(stmt: _SearchSelect, filters: ContractSearchFilters) -> _SearchSelect:
+    """Keyset order and position. limit + 1: the extra row only says "there is a next page"; it
+    is never returned."""
+    if filters.sort == "name":
+        if filters.cursor is not None and filters.cursor_key is not None:
+            # Both halves come from the caller's cursor; the cursor's contract is never read.
+            stmt = stmt.where(
+                tuple_(name_sort_key(), Contract.id)
+                > tuple_(literal(filters.cursor_key), literal(filters.cursor))
+            )
+        return stmt.order_by(name_sort_key(), Contract.id).limit(filters.limit + 1)
+    if filters.cursor is not None:
+        stmt = stmt.where(Contract.id > filters.cursor)
+    return stmt.order_by(Contract.id).limit(filters.limit + 1)
+
+
 def build_search_query(
     filters: ContractSearchFilters,
     metadata_scope: FolderScope,
@@ -266,44 +317,8 @@ def build_search_query(
     )
     # A soft-deleted contract is on no list for anyone (D-55).
     stmt = stmt.where(visible, Contract.deleted_at.is_(None))
-    if filters.folder_id is not None:
-        if filters.include_subtree:
-            stmt = stmt.where(Contract.ancestor_ids.contains([filters.folder_id]))
-        else:
-            stmt = stmt.where(Contract.folder_id == filters.folder_id)
-    if filters.odcs_id is not None:
-        stmt = stmt.where(Contract.odcs_id == filters.odcs_id)
-    if filters.name is not None:
-        stmt = stmt.where(func.lower(ContractVersion.name) == func.lower(filters.name))
-    if filters.domain is not None:
-        stmt = stmt.where(
-            and_(content_clause, func.lower(ContractVersion.domain) == func.lower(filters.domain))
-        )
-    if filters.status is not None:
-        stmt = stmt.where(ContractVersion.status == filters.status)
-    if filters.tags:
-        stmt = stmt.where(and_(content_clause, ContractVersion.tags.contains(filters.tags)))
-    if filters.q:
-        pattern = f"%{like_escape(filters.q)}%"
-        stmt = stmt.where(
-            or_(
-                ContractVersion.name.ilike(pattern, escape="\\"),
-                Contract.odcs_id.ilike(pattern, escape="\\"),
-                and_(content_clause, ContractVersion.description_text.ilike(pattern, escape="\\")),
-            )
-        )
-    # limit + 1: the extra row only says "there is a next page"; it is never returned.
-    if filters.sort == "name":
-        if filters.cursor is not None and filters.cursor_key is not None:
-            # Both halves come from the caller's cursor; the cursor's contract is never read.
-            stmt = stmt.where(
-                tuple_(name_sort_key(), Contract.id)
-                > tuple_(literal(filters.cursor_key), literal(filters.cursor))
-            )
-        return stmt.order_by(name_sort_key(), Contract.id).limit(filters.limit + 1)
-    if filters.cursor is not None:
-        stmt = stmt.where(Contract.id > filters.cursor)
-    return stmt.order_by(Contract.id).limit(filters.limit + 1)
+    stmt = _filtered(stmt, filters, content_clause)
+    return _paged(stmt, filters)
 
 
 __all__ = [

@@ -137,25 +137,15 @@ def _named_targets(
     return named
 
 
-async def _facts_for(
-    session: AsyncSession,
-    links: tuple[tuple[str, str, str], ...],
-    organization_id: uuid.UUID,
-    metadata_scope: FolderScope,
-    published_scope: FolderScope,
-) -> dict[str, dict[str, Any]]:
-    """The facts of ``links`` from the database, as the given scopes see them (no identity call)."""
-    named = _named_targets(links, organization_id)
-    visible_by_uuid: dict[uuid.UUID, Contract] = {}
-    visible_by_odcs: dict[str, Contract] = {}
-    states: dict[uuid.UUID, list[tuple[Any, str]]] = defaultdict(list)
+def _readable_clauses(metadata_scope: FolderScope, published_scope: FolderScope) -> list[Any]:
+    """The SQL conditions under which the given scopes see a contract; empty means none."""
     metadata_clause = scope_clause(
         metadata_scope, folder_col=Contract.folder_id, ancestors_col=Contract.ancestor_ids
     )
     published_clause = scope_clause(
         published_scope, folder_col=Contract.folder_id, ancestors_col=Contract.ancestor_ids
     )
-    readable = []
+    readable: list[Any] = []
     if metadata_clause is not None:
         readable.append(metadata_clause)
     if published_clause is not None:
@@ -168,6 +158,61 @@ async def _facts_for(
                 ),
             )
         )
+    return readable
+
+
+async def _version_states(
+    session: AsyncSession, contract_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[tuple[Any, str]]]:
+    """The ``(semver parts, state)`` of every non-draft version, per contract."""
+    rows = (
+        await session.execute(
+            select(
+                ContractVersion.contract_id,
+                ContractVersion.state,
+                ContractVersion.semver,
+                ContractVersion.semver_major,
+                ContractVersion.semver_minor,
+                ContractVersion.semver_patch,
+                ContractVersion.semver_prerelease,
+            ).where(ContractVersion.contract_id.in_(contract_ids), ContractVersion.state != "draft")
+        )
+    ).all()
+    states: dict[uuid.UUID, list[tuple[Any, str]]] = defaultdict(list)
+    for row in rows:
+        states[row.contract_id].append((parts_of(row), row.state))
+    return states
+
+
+def _target_fact(versions: list[tuple[Any, str]], pinned: str | None) -> dict[str, Any]:
+    """The fact of a link whose target the caller sees."""
+    published = any(state == "published" for _, state in versions)
+    pinned_published: bool | None = None
+    if pinned is not None:
+        wanted = parse_semver(pinned)
+        pinned_published = wanted is not None and any(
+            state == "published" and compare_semver(parts, wanted) == 0 for parts, state in versions
+        )
+    return {
+        "state": "published" if published else "unpublished_or_draft_only",
+        "pinned_version": pinned,
+        "pinned_published": pinned_published,
+    }
+
+
+async def _facts_for(
+    session: AsyncSession,
+    links: tuple[tuple[str, str, str], ...],
+    organization_id: uuid.UUID,
+    metadata_scope: FolderScope,
+    published_scope: FolderScope,
+) -> dict[str, dict[str, Any]]:
+    """The facts of ``links`` from the database, as the given scopes see them (no identity call)."""
+    named = _named_targets(links, organization_id)
+    visible_by_uuid: dict[uuid.UUID, Contract] = {}
+    visible_by_odcs: dict[str, Contract] = {}
+    states: dict[uuid.UUID, list[tuple[Any, str]]] = {}
+    readable = _readable_clauses(metadata_scope, published_scope)
     if readable and named:
         contracts = (
             (
@@ -185,24 +230,7 @@ async def _facts_for(
             if found.organization_id == organization_id:
                 visible_by_odcs[found.odcs_id] = found
         if contracts:
-            rows = (
-                await session.execute(
-                    select(
-                        ContractVersion.contract_id,
-                        ContractVersion.state,
-                        ContractVersion.semver,
-                        ContractVersion.semver_major,
-                        ContractVersion.semver_minor,
-                        ContractVersion.semver_patch,
-                        ContractVersion.semver_prerelease,
-                    ).where(
-                        ContractVersion.contract_id.in_(sorted(visible_by_uuid)),
-                        ContractVersion.state != "draft",
-                    )
-                )
-            ).all()
-            for row in rows:
-                states[row.contract_id].append((parts_of(row), row.state))
+            states = await _version_states(session, sorted(visible_by_uuid))
 
     facts: dict[str, dict[str, Any]] = {}
     for raw, kind, value in links:
@@ -216,20 +244,7 @@ async def _facts_for(
             # Missing, soft-deleted and unreadable are one answer (no existence oracle, D-54).
             facts[raw] = {"state": _NOT_FOUND, "pinned_version": pinned, "pinned_published": None}
             continue
-        rows_of = states.get(target.id, [])
-        published = any(state == "published" for _, state in rows_of)
-        pinned_published: bool | None = None
-        if pinned is not None:
-            wanted = parse_semver(pinned)
-            pinned_published = wanted is not None and any(
-                state == "published" and compare_semver(parts, wanted) == 0
-                for parts, state in rows_of
-            )
-        facts[raw] = {
-            "state": "published" if published else "unpublished_or_draft_only",
-            "pinned_version": pinned,
-            "pinned_published": pinned_published,
-        }
+        facts[raw] = _target_fact(states.get(target.id, []), pinned)
     return facts
 
 

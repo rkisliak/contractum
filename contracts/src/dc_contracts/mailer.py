@@ -19,8 +19,8 @@ from __future__ import annotations
 import re
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Literal
 
 import httpx
 from dc_core.mail import (
@@ -123,50 +123,62 @@ def _change_line(change: Mapping[str, Any]) -> str:
     return "  " + sanitize_header_text(" ".join(parts), _CHANGE_LINE_LIMIT)
 
 
+@dataclass
+class _BreakingBlock:
+    """The change lines of a breaking notice, filled within the line and character budgets."""
+
+    lines: list[str] = field(default_factory=list)
+    used: int = 0
+    rendered: int = 0
+    overflow: int = 0
+
+    def emit(self, line: str) -> bool:
+        if self.used + len(line) + 1 > _BLOCK_CHAR_BUDGET:
+            return False
+        self.lines.append(line)
+        self.used += len(line) + 1
+        return True
+
+    def add(self, section: Mapping[str, Any]) -> None:
+        """One pinned version: its header, its change lines and what was left out."""
+        changes = [c for c in section.get("changes") or [] if isinstance(c, Mapping)]
+        total = max(_int(section.get("changes_total")), len(changes))
+        semver = sanitize_header_text(_pick(section, "semver") or "", _FIELD_SUBJECT_LIMIT)
+        count = _int(section.get("breaking_count"))
+        if not self.emit(f"Pinned version {semver or _UNKNOWN}: {count} breaking change(s)"):
+            self.overflow += total
+            return
+        hidden = total - self._add_changes(changes)
+        if hidden <= 0:
+            return
+        url = _pick(section, "diff_url") or ""
+        more = f"and {hidden} more"
+        if url.startswith("/api/"):
+            more += f", see {url}"
+        if not self.emit("  " + sanitize_header_text(more, _CHANGE_LINE_LIMIT)):
+            self.overflow += hidden
+
+    def _add_changes(self, changes: list[Mapping[str, Any]]) -> int:
+        shown = 0
+        for change in changes:
+            if self.rendered >= MAX_EMAIL_CHANGES or not self.emit(_change_line(change)):
+                break
+            self.rendered += 1
+            shown += 1
+        return shown
+
+
 def _breaking_block(payload: Mapping[str, Any]) -> list[str]:
     """One block per pinned version: at most ``MAX_EMAIL_CHANGES`` change lines in all, then
     ``and N more, see <diff URL>`` for what was left out of a version."""
     sections = payload.get("pinned_versions")
     if not isinstance(sections, list):
         return []
-    lines: list[str] = []
-    used = 0
-    rendered = 0
-    overflow = 0
-
-    def emit(line: str) -> bool:
-        nonlocal used
-        if used + len(line) + 1 > _BLOCK_CHAR_BUDGET:
-            return False
-        lines.append(line)
-        used += len(line) + 1
-        return True
-
+    block = _BreakingBlock()
     for section in sections:
-        if not isinstance(section, Mapping):
-            continue
-        changes = [c for c in section.get("changes") or [] if isinstance(c, Mapping)]
-        total = max(_int(section.get("changes_total")), len(changes))
-        semver = sanitize_header_text(_pick(section, "semver") or "", _FIELD_SUBJECT_LIMIT)
-        count = _int(section.get("breaking_count"))
-        header = f"Pinned version {semver or _UNKNOWN}: {count} breaking change(s)"
-        if not emit(header):
-            overflow += total
-            continue
-        shown = 0
-        for change in changes:
-            if rendered >= MAX_EMAIL_CHANGES or not emit(_change_line(change)):
-                break
-            rendered += 1
-            shown += 1
-        hidden = total - shown
-        if hidden > 0:
-            url = _pick(section, "diff_url") or ""
-            more = f"and {hidden} more"
-            if url.startswith("/api/"):
-                more += f", see {url}"
-            if not emit("  " + sanitize_header_text(more, _CHANGE_LINE_LIMIT)):
-                overflow += hidden
+        if isinstance(section, Mapping):
+            block.add(section)
+    lines, overflow = block.lines, block.overflow
     if overflow:
         lines.append(f"and {overflow} more breaking changes; compare the versions in the API")
     return lines
@@ -226,6 +238,80 @@ def _template(templates: Templates | None, event_type: str, key: str, default: s
     return value if isinstance(value, str) and value else default
 
 
+def _subject_fields(notice: NoticeLike, card_name: str) -> dict[str, str]:
+    """The sanitised values a subject or body template may use."""
+    payload = notice.payload
+    odcs = sanitize_header_text(
+        _pick(payload.get("contract"), "odcs_id") or "", ODCS_ID_SUBJECT_LIMIT
+    )
+    semver = sanitize_header_text(
+        _pick(payload.get("version"), "semver") or "", _FIELD_SUBJECT_LIMIT
+    )
+    previous = sanitize_header_text(
+        _pick(payload.get("previous_latest"), "semver") or "", _FIELD_SUBJECT_LIMIT
+    )
+    fields: dict[str, str] = {
+        "odcs": odcs or _UNKNOWN,
+        "semver": semver or _UNKNOWN,
+        "card": sanitize_header_text(card_name, ODCS_ID_SUBJECT_LIMIT) or _UNKNOWN,
+        "event": sanitize_header_text(notice.event_type, ODCS_ID_SUBJECT_LIMIT) or _UNKNOWN,
+        "previous_latest": previous or _UNKNOWN,
+    }
+    for key, _label in _EVENT_FIELDS:
+        raw = _scalar(payload.get(key))
+        fields[key] = sanitize_header_text(raw or "", _FIELD_SUBJECT_LIMIT) or _UNKNOWN
+    return fields
+
+
+def _render_or_default(
+    template: str, default: str, fields: dict[str, str], part: Literal["subject", "body"]
+) -> str:
+    """Render a stored template; one that does not render falls back to the default."""
+    try:
+        return render_template(template, fields, part)
+    except TemplateError:
+        return render_template(default, fields, part)
+
+
+def _body_line(label: str, raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    text = sanitize_header_text(raw, _BODY_VALUE_LIMIT)
+    return f"{label}: {text}" if text else None
+
+
+def _details(notice: NoticeLike, card_name: str) -> str:
+    """The labelled facts of a notice, one per line."""
+    payload = notice.payload
+    previous = payload.get("previous_latest")
+    lines: list[str | None] = [
+        _body_line("Card", card_name),
+        _body_line("Event", notice.event_type),
+        _body_line("Contract id", _pick(payload.get("contract"), "id")),
+        _body_line("ODCS id", _pick(payload.get("contract"), "odcs_id")),
+        _body_line("Version", _pick(payload.get("version"), "semver")),
+    ]
+    lines.extend(_body_line(label, _scalar(payload.get(key))) for key, label in _EVENT_FIELDS)
+    lines.extend(
+        (
+            _body_line("Previous Latest version", _pick(previous, "semver")),
+            _body_line("Notice id", str(notice.id)),
+            _body_line("Occurred at", notice.occurred_at.isoformat()),
+        )
+    )
+    return "\n".join(entry for entry in lines if entry)
+
+
+def _breaking_text(notice: NoticeLike) -> str:
+    """The breaking-change section of the body, empty for any other notice."""
+    if notice.event_type != _BREAKING:
+        return ""
+    block = _breaking_block(notice.payload)
+    if not block:
+        return ""
+    return "\n\nBreaking changes for the versions your card pins:\n" + "\n".join(block)
+
+
 def render_email(
     notice: NoticeLike, card_name: str, templates: Templates | None = None
 ) -> tuple[str, str]:
@@ -237,60 +323,19 @@ def render_email(
     """
     payload = notice.payload
     contract_id = _pick(payload.get("contract"), "id")
-    odcs_raw = _pick(payload.get("contract"), "odcs_id")
-    semver_raw = _pick(payload.get("version"), "semver")
 
-    odcs = sanitize_header_text(odcs_raw or "", ODCS_ID_SUBJECT_LIMIT) or _UNKNOWN
-    semver = sanitize_header_text(semver_raw or "", _FIELD_SUBJECT_LIMIT) or _UNKNOWN
-    previous = payload.get("previous_latest")
-    fields: dict[str, str] = {
-        "odcs": odcs,
-        "semver": semver,
-        "card": sanitize_header_text(card_name, ODCS_ID_SUBJECT_LIMIT) or _UNKNOWN,
-        "event": sanitize_header_text(notice.event_type, ODCS_ID_SUBJECT_LIMIT) or _UNKNOWN,
-        "previous_latest": sanitize_header_text(
-            _pick(previous, "semver") or "", _FIELD_SUBJECT_LIMIT
-        )
-        or _UNKNOWN,
-    }
-    for key, _label in _EVENT_FIELDS:
-        raw = _scalar(payload.get(key))
-        fields[key] = sanitize_header_text(raw or "", _FIELD_SUBJECT_LIMIT) or _UNKNOWN
+    fields = _subject_fields(notice, card_name)
     event_key = notice.event_type if notice.event_type in DEFAULT_EMAIL_SUBJECTS else _GENERIC_EVENT
     default_subject = DEFAULT_EMAIL_SUBJECTS[event_key]
     subject_template = _template(templates, notice.event_type, "subject", default_subject)
-    try:
-        subject = render_template(subject_template, fields, "subject")
-    except TemplateError:
-        subject = render_template(default_subject, fields, "subject")
+    subject = _render_or_default(subject_template, default_subject, fields, "subject")
     # Re-sanitised after substitution (one line, no controls), cut to the mail service's cap.
     subject = sanitize_header_text(subject, MAX_SUBJECT_CHARS) or sanitize_header_text(
         render_template(default_subject, fields, "subject"), MAX_SUBJECT_CHARS
     )
 
-    def line(label: str, raw: str | None) -> str | None:
-        if raw is None:
-            return None
-        text = sanitize_header_text(raw, _BODY_VALUE_LIMIT)
-        return f"{label}: {text}" if text else None
-
-    lines: list[str | None] = [
-        line("Card", card_name),
-        line("Event", notice.event_type),
-        line("Contract id", contract_id),
-        line("ODCS id", odcs_raw),
-        line("Version", semver_raw),
-    ]
-    lines.extend(line(label, _scalar(payload.get(key))) for key, label in _EVENT_FIELDS)
-    lines.append(line("Previous Latest version", _pick(previous, "semver")))
-    lines.append(line("Notice id", str(notice.id)))
-    lines.append(line("Occurred at", notice.occurred_at.isoformat()))
-    details = "\n".join(entry for entry in lines if entry)
-    breaking = ""
-    if notice.event_type == _BREAKING:
-        block = _breaking_block(payload)
-        if block:
-            breaking = "\n\nBreaking changes for the versions your card pins:\n" + "\n".join(block)
+    details = _details(notice, card_name)
+    breaking = _breaking_text(notice)
     affected = _affected_block(payload) if notice.event_type == _TERM_BREAKING else ""
     body_fields = {
         **fields,
@@ -304,10 +349,7 @@ def render_email(
         "occurred_at": notice.occurred_at.isoformat(),
     }
     body_template = _template(templates, notice.event_type, "body", DEFAULT_EMAIL_BODY)
-    try:
-        text = render_template(body_template, body_fields, "body")
-    except TemplateError:
-        text = render_template(DEFAULT_EMAIL_BODY, body_fields, "body")
+    text = _render_or_default(body_template, DEFAULT_EMAIL_BODY, body_fields, "body")
     return subject, text[:MAX_TEXT_CHARS]
 
 
@@ -383,13 +425,9 @@ async def send_email(
     The delivery worker presents the notifier's key; the Settings test email passes the caller's
     own ``bearer`` instead (a Global admin holds ``mail:send``).
     """
-    key = (
-        bearer
-        if bearer is not None
-        else (
-            settings.mail_api_key.get_secret_value() if settings.mail_api_key is not None else None
-        )
-    )
+    configured = settings.mail_api_key
+    own_key = configured.get_secret_value() if configured is not None else None
+    key = bearer if bearer is not None else own_key
     if not settings.mail_url or key is None:
         return EmailOutcome(False, 0, "mail-not-configured")
     try:

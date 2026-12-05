@@ -127,6 +127,36 @@ async def _membership_first(
     return "member"
 
 
+async def _is_member(
+    membership: Membership | None,
+    authorizer: Authorizer,
+    principal: Principal,
+    card: SubscriberCard,
+    session: AsyncSession,
+    *,
+    lookup: tuple[Literal["read", "subscribe", "manage"], bool, bool],
+) -> bool | None:
+    """Whether the caller is a member of the card, asking again when that is still needed.
+
+    ``lookup`` is ``(need, folder_read, manage)``. The grantees that could not be listed earlier
+    are asked for again, with the original failure rules, only when the folder decision does not
+    already give ``need``. ``None`` means that lookup failed for a caller who has not been shown
+    the card (the uniform 404); a folder reader gets ``AuthorizerUnavailable`` instead.
+    """
+    need, folder_read, manage = lookup
+    wanted = (need == "read" and not folder_read) or (need == "subscribe" and not manage)
+    if not (wanted and membership == "unknown" and isinstance(authorizer, GranteeAuthorizer)):
+        return membership == "member"
+    try:
+        grantees = await authorizer.grantees(principal)
+    except AuthorizerUnavailable as exc:
+        if not folder_read:
+            _log.warning("card_access_unresolved", card_id=str(card.id), error=type(exc).__name__)
+            return None
+        raise
+    return await card_has_member(session, card.id, grantees)
+
+
 async def card_capability(
     authorizer: Authorizer,
     principal: Principal,
@@ -174,20 +204,11 @@ async def card_capability(
     manage = folder_read and (
         "card:manage" in decision.permissions or card.created_by == principal.id
     )
-    is_member = membership == "member"
-    lookup = (need == "read" and not folder_read) or (need == "subscribe" and not manage)
-    if lookup and membership == "unknown" and isinstance(authorizer, GranteeAuthorizer):
-        # The grantees could not be listed above: ask again, with the original failure rules.
-        try:
-            grantees = await authorizer.grantees(principal)
-        except AuthorizerUnavailable as exc:
-            if not folder_read:
-                _log.warning(
-                    "card_access_unresolved", card_id=str(card.id), error=type(exc).__name__
-                )
-                return CardCapability(read=False, subscribe=False, manage=False, facts=None)
-            raise
-        is_member = await card_has_member(session, card.id, grantees)
+    is_member = await _is_member(
+        membership, authorizer, principal, card, session, lookup=(need, folder_read, manage)
+    )
+    if is_member is None:
+        return CardCapability(read=False, subscribe=False, manage=False, facts=None)
     return CardCapability(
         read=folder_read or is_member,
         subscribe=manage or is_member,
@@ -404,6 +425,61 @@ async def _checked_webhook_url(
         raise _invalid_webhook_url() from None
 
 
+async def _check_url_before_lock(
+    session: AsyncSession,
+    card_id: uuid.UUID,
+    new_url: str,
+    settings: ContractsSettings,
+    host_policy: WebhookHostPolicy | None,
+) -> bool:
+    """Check a changed webhook URL before the card row is locked; True when it was checked.
+
+    The DNS check needs no lock, so a slow resolver cannot queue other writers behind this one.
+    Unknown, archived and unchanged cards fall through to the locked path, which keeps its error
+    precedence.
+    """
+    peek = (
+        await session.execute(
+            select(SubscriberCard.webhook_url, SubscriberCard.archived_at).where(
+                SubscriberCard.id == card_id
+            )
+        )
+    ).one_or_none()
+    if peek is None or peek.archived_at is not None or peek.webhook_url == new_url:
+        return False
+    await _checked_webhook_url(new_url, settings, host_policy)
+    return True
+
+
+def _apply_webhook_enabled(card: SubscriberCard, changes: dict[str, Any]) -> bool:
+    """Apply a ``webhook_enabled`` change; True when the card changed. Enabling needs a URL."""
+    if "webhook_enabled" in changes and changes["webhook_enabled"] != card.webhook_enabled:
+        if changes["webhook_enabled"] and card.webhook_url is None:
+            raise _invalid_webhook_url()
+        card.webhook_enabled = changes["webhook_enabled"]
+        return True
+    if changes.get("webhook_enabled") is True and card.webhook_url is None:
+        raise _invalid_webhook_url()
+    return False
+
+
+def _ensure_secret(
+    session: AsyncSession,
+    card_id: uuid.UUID,
+    secret_row: CardWebhookSecret | None,
+    settings: ContractsSettings,
+) -> tuple[CardWebhookSecret, str | None]:
+    """The card's secret row, created with a new secret when it has none; the plaintext is
+    returned only then. The secret box is required either way."""
+    box = secret_box(settings)
+    if secret_row is not None:
+        return secret_row, None
+    new_secret = generate_secret()
+    secret_row = CardWebhookSecret(card_id=card_id, secret_enc=box.seal(new_secret), generation=1)
+    session.add(secret_row)
+    return secret_row, new_secret
+
+
 async def update_card(
     uow: UnitOfWork,
     card_id: uuid.UUID,
@@ -422,21 +498,9 @@ async def update_card(
     """
     session = uow.session
     new_url = changes.get("webhook_url")
-    url_checked = False
-    if new_url is not None:
-        # The DNS check needs no lock: do it before the card row is locked so a slow resolver
-        # cannot queue other writers behind this one. Unknown, archived and unchanged cards fall
-        # through to the locked path below, which keeps its error precedence.
-        peek = (
-            await session.execute(
-                select(SubscriberCard.webhook_url, SubscriberCard.archived_at).where(
-                    SubscriberCard.id == card_id
-                )
-            )
-        ).one_or_none()
-        if peek is not None and peek.archived_at is None and peek.webhook_url != new_url:
-            await _checked_webhook_url(new_url, settings, host_policy)
-            url_checked = True
+    url_checked = new_url is not None and await _check_url_before_lock(
+        session, card_id, new_url, settings, host_policy
+    )
     card = await _locked_card(session, card_id)
     if card.archived_at is not None:
         raise archived_problem()
@@ -454,23 +518,11 @@ async def update_card(
         card.webhook_url = new_url
         changed = True
     enable = changes.get("webhook_enabled") is True and not card.webhook_enabled
-    if "webhook_enabled" in changes and changes["webhook_enabled"] != card.webhook_enabled:
-        if changes["webhook_enabled"] and card.webhook_url is None:
-            raise _invalid_webhook_url()
-        card.webhook_enabled = changes["webhook_enabled"]
-        changed = True
-    elif changes.get("webhook_enabled") is True and card.webhook_url is None:
-        raise _invalid_webhook_url()
+    changed = _apply_webhook_enabled(card, changes) or changed
 
     new_secret: str | None = None
     if enable:
-        box = secret_box(settings)
-        if secret_row is None:
-            new_secret = generate_secret()
-            secret_row = CardWebhookSecret(
-                card_id=card.id, secret_enc=box.seal(new_secret), generation=1
-            )
-            session.add(secret_row)
+        secret_row, new_secret = _ensure_secret(session, card.id, secret_row, settings)
 
     if not changed:
         return card, False, None

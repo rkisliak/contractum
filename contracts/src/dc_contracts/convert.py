@@ -30,6 +30,22 @@ def _media_type(value: str) -> str:
     return value.split(";", 1)[0].strip().lower()
 
 
+def _range_quality(params: list[str]) -> float | None:
+    """The quality the parameters of a media range give it, or None when one is malformed."""
+    quality = 1.0
+    for param in params:
+        key, _, value = param.partition("=")
+        if key.strip().lower() != "q":
+            continue
+        try:
+            quality = float(value.strip())
+        except ValueError:
+            return None
+        if not 0.0 <= quality <= 1.0:
+            return None
+    return quality
+
+
 def _parse_accept(accept: str) -> list[tuple[str, float]]:
     """Media ranges with their quality; a malformed range or quality is skipped, never guessed."""
     ranges: list[tuple[str, float]] = []
@@ -38,18 +54,8 @@ def _parse_accept(accept: str) -> list[tuple[str, float]]:
         media = head.lower()
         if media.count("/") != 1 or not all(media.split("/")):
             continue
-        quality = 1.0
-        valid = True
-        for param in params:
-            key, _, value = param.partition("=")
-            if key.strip().lower() == "q":
-                try:
-                    quality = float(value.strip())
-                except ValueError:
-                    valid = False
-                if not 0.0 <= quality <= 1.0:
-                    valid = False
-        if valid:
+        quality = _range_quality(params)
+        if quality is not None:
             ranges.append((media, quality))
     return ranges
 

@@ -14,6 +14,7 @@ from dc_contracts.api.cards import CardContactIn, SubscriberCardPatchIn, _public
 from dc_contracts.card_index import CardIndexFilters, CardIndexScopes, list_visible_cards
 from dc_contracts.cards import card_capability, card_has_member, map_card_integrity_error
 from dc_contracts.models import UNIQUE_CARD_NAME_INDEX
+from dc_core.problems import ProblemError
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
@@ -179,3 +180,11 @@ async def test_grantees_unreadable_at_first_are_asked_again_after_the_folder_che
     assert (capability.read, capability.subscribe, capability.manage) == (True, True, False)
     assert capability.facts is None
     assert authorizer.asked == 2
+
+
+def test_keeping_an_enabled_webhook_that_has_no_url_is_refused() -> None:
+    card = SimpleNamespace(webhook_enabled=True, webhook_url=None)
+    changes = {"webhook_enabled": True}
+    with pytest.raises(ProblemError) as caught:
+        cards._apply_webhook_enabled(card, changes)  # type: ignore[arg-type]
+    assert caught.value.status == 422

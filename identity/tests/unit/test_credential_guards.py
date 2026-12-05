@@ -9,18 +9,22 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from dc_auth.principal import Principal
 from dc_core.problems import ProblemError
 from dc_identity.credentials import (
+    PAT_KIND,
+    SERVICE_ACCOUNT_KEY_KIND,
     LocalOpaqueResolver,
     check_expiry,
     count_live_pats,
     create_pat,
     list_all_pats,
     list_own_pats,
+    new_credential,
     revoke_own_pat,
 )
 from dc_identity.settings import IdentitySettings
@@ -128,3 +132,39 @@ async def test_a_malformed_opaque_token_is_rejected_without_a_lookup(token: str)
     resolver = LocalOpaqueResolver(_Untouchable())  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="malformed opaque token"):
         await resolver.resolve(token)
+
+
+class _FoundSession:
+    """A session whose only query answers with one stored credential row."""
+
+    def __init__(self, row: tuple[Any, ...]) -> None:
+        self._row = row
+
+    async def __aenter__(self) -> _FoundSession:
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+    async def execute(self, _statement: Any) -> _FoundSession:
+        return self
+
+    def one_or_none(self) -> tuple[Any, ...]:
+        return self._row
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        SERVICE_ACCOUNT_KEY_KIND,  # a key whose service account is gone
+        "unknown_kind",  # neither a key nor a PAT
+        PAT_KIND,  # a PAT with neither a local nor an Entra owner
+    ],
+)
+async def test_a_live_credential_without_a_usable_owner_is_rejected(kind: str) -> None:
+    minted = new_credential()
+    credential = SimpleNamespace(secret_hash=minted.secret_hash, kind=kind)
+    row = (credential, None, None, None, True)
+    resolver = LocalOpaqueResolver(lambda: _FoundSession(row))  # type: ignore[arg-type, return-value]
+    with pytest.raises(ValueError, match="opaque token rejected"):
+        await resolver.resolve(minted.token)

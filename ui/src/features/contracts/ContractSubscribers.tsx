@@ -10,7 +10,7 @@ import { useState } from "react";
 import type { ContractSubscriberVersion } from "@/api/types";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
-import { DataTable } from "@/components/DataTable";
+import { DataTable, type Column } from "@/components/DataTable";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { TextField } from "@/components/form";
 import { ProblemAlert } from "@/components/ProblemAlert";
@@ -30,6 +30,141 @@ type Target = {
   versionId: string;
   semver: string;
 };
+
+function contactLabel(contact: { name?: string | null; value: string }) {
+  const name = contact.name ? `${contact.name} ` : "";
+  return `${name}<${contact.value}>`;
+}
+
+type Card = ContractSubscriberVersion["cards"][number];
+
+function subscriberColumns(
+  version: ContractSubscriberVersion,
+  canRemove: boolean,
+  onRemove: (target: Target) => void,
+): Column<Card>[] {
+  return [
+    {
+      id: "card",
+      header: "Card",
+      rowHeader: true,
+      cell: (card) => (
+        <>
+          <Link
+            to="/cards/$cardId"
+            params={{ cardId: card.card_id }}
+            className={styles.rowLink}
+          >
+            {card.name}
+          </Link>
+          {card.description ? (
+            <div className={styles.muted}>{card.description}</div>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: "contacts",
+      header: "Contacts",
+      cell: (card) => card.contacts.map(contactLabel).join(", ") || "None",
+    },
+    {
+      id: "pinned",
+      header: "Pinned",
+      cell: (card) => (
+        <WhenBy
+          when={formatDateTime(card.pinned_at)}
+          by={<PrincipalName id={card.pinned_by} />}
+        />
+      ),
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      align: "end",
+      cell: (card) =>
+        canRemove ? (
+          <Button
+            variant="ghost"
+            size="small"
+            onClick={() => {
+              onRemove({
+                subscriptionId: card.subscription_id,
+                cardId: card.card_id,
+                cardName: card.name,
+                versionId: version.version_id,
+                semver: version.semver,
+              });
+            }}
+          >
+            Remove subscription
+          </Button>
+        ) : null,
+    },
+  ];
+}
+
+function SubscriberList({
+  list,
+  canRemove,
+  onRemove,
+}: Readonly<{
+  list: ReturnType<typeof useCursorList<ContractSubscriberVersion>>;
+  canRemove: boolean;
+  onRemove: (target: Target) => void;
+}>) {
+  if (list.error)
+    return (
+      <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
+    );
+  if (list.isPending) return <Skeleton label="subscribers" rows={3} />;
+  if (list.rows.length === 0)
+    return (
+      <EmptyState
+        icon={Users}
+        heading="No subscribers"
+        body="No subscriber card pins a version of this contract yet."
+      />
+    );
+  return (
+    <>
+      {list.rows.map((version) => (
+        <div key={version.version_id} className={styles.stackTight}>
+          <h2 className={styles.sectionHeading}>
+            Version <span className={styles.ident}>{version.semver}</span>{" "}
+            {version.deprecated ? (
+              <Badge intent="warning">
+                Deprecated
+                {version.sunset_date ? ` · sunset ${version.sunset_date}` : ""}
+              </Badge>
+            ) : null}
+          </h2>
+          <DataTable
+            caption={`Cards pinned to ${version.semver}`}
+            captionHidden
+            compact
+            rows={version.cards}
+            getRowId={(card) => card.card_id}
+            columns={subscriberColumns(version, canRemove, onRemove)}
+          />
+        </div>
+      ))}
+      {list.hasMore ? (
+        <div>
+          <Button
+            variant="secondary"
+            size="small"
+            busy={list.isLoadingMore}
+            busyLabel="Loading…"
+            onClick={list.loadMore}
+          >
+            Load more results
+          </Button>
+        </div>
+      ) : null}
+    </>
+  );
+}
 
 export function ContractSubscribers({
   contractId,
@@ -69,125 +204,16 @@ export function ContractSubscribers({
         Subscriber cards pin versions they depend on and are notified about
         deprecations and new versions.
       </p>
-      <p className={styles.status} role="status">
-        {notice}
-      </p>
-      {list.error ? (
-        <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
-      ) : list.isPending ? (
-        <Skeleton label="subscribers" rows={3} />
-      ) : list.rows.length === 0 ? (
-        <EmptyState
-          icon={Users}
-          heading="No subscribers"
-          body="No subscriber card pins a version of this contract yet."
-        />
-      ) : (
-        <>
-          {list.rows.map((version) => (
-            <div key={version.version_id} className={styles.stackTight}>
-              <h2 className={styles.sectionHeading}>
-                Version <span className={styles.ident}>{version.semver}</span>{" "}
-                {version.deprecated ? (
-                  <Badge intent="warning">
-                    Deprecated
-                    {version.sunset_date
-                      ? ` · sunset ${version.sunset_date}`
-                      : ""}
-                  </Badge>
-                ) : null}
-              </h2>
-              <DataTable
-                caption={`Cards pinned to ${version.semver}`}
-                captionHidden
-                compact
-                rows={version.cards}
-                getRowId={(card) => card.card_id}
-                columns={[
-                  {
-                    id: "card",
-                    header: "Card",
-                    rowHeader: true,
-                    cell: (card) => (
-                      <>
-                        <Link
-                          to="/cards/$cardId"
-                          params={{ cardId: card.card_id }}
-                          className={styles.rowLink}
-                        >
-                          {card.name}
-                        </Link>
-                        {card.description ? (
-                          <div className={styles.muted}>{card.description}</div>
-                        ) : null}
-                      </>
-                    ),
-                  },
-                  {
-                    id: "contacts",
-                    header: "Contacts",
-                    cell: (card) =>
-                      card.contacts
-                        .map(
-                          (contact) =>
-                            `${contact.name ? `${contact.name} ` : ""}<${contact.value}>`,
-                        )
-                        .join(", ") || "None",
-                  },
-                  {
-                    id: "pinned",
-                    header: "Pinned",
-                    cell: (card) => (
-                      <WhenBy
-                        when={formatDateTime(card.pinned_at)}
-                        by={<PrincipalName id={card.pinned_by} />}
-                      />
-                    ),
-                  },
-                  {
-                    id: "actions",
-                    header: "Actions",
-                    align: "end",
-                    cell: (card) =>
-                      canRemove ? (
-                        <Button
-                          variant="ghost"
-                          size="small"
-                          onClick={() => {
-                            setReason("");
-                            setReasonError(undefined);
-                            setTarget({
-                              subscriptionId: card.subscription_id,
-                              cardId: card.card_id,
-                              cardName: card.name,
-                              versionId: version.version_id,
-                              semver: version.semver,
-                            });
-                          }}
-                        >
-                          Remove subscription
-                        </Button>
-                      ) : null,
-                  },
-                ]}
-              />
-            </div>
-          ))}
-          {list.hasMore ? (
-            <div>
-              <Button
-                variant="secondary"
-                size="small"
-                busy={list.isLoadingMore}
-                busyLabel="Loading…"
-                onClick={list.loadMore}
-              >
-                Load more results
-              </Button>
-            </div>
-          ) : null}
-        </>
-      )}
+      <output className={styles.status}>{notice}</output>
+      <SubscriberList
+        list={list}
+        canRemove={canRemove}
+        onRemove={(next) => {
+          setReason("");
+          setReasonError(undefined);
+          setTarget(next);
+        }}
+      />
       <ConfirmDialog
         open={target !== null}
         onOpenChange={(open) => {

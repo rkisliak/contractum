@@ -66,6 +66,11 @@ function severityLabel(severity: string | null, outcome: string | null) {
   return severity ?? "Finding";
 }
 
+function groupOf(blocking: boolean, severity: string | null): FindingGroup {
+  if (blocking) return "blocking";
+  return severity === "info" ? "info" : "warning";
+}
+
 export function flattenReport(report: unknown): UnifiedFinding[] {
   if (!isRecord(report)) return [];
   const out: UnifiedFinding[] = [];
@@ -101,7 +106,7 @@ export function flattenReport(report: unknown): UnifiedFinding[] {
     const location = isRecord(entry.location) ? entry.location : {};
     out.push({
       id: `f-${String(index)}`,
-      group: blocking ? "blocking" : severity === "info" ? "info" : "warning",
+      group: groupOf(blocking, severity),
       severity: severityLabel(severity, outcome),
       source:
         str(entry.source) === "native"

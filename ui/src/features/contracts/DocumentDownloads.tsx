@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { Problem } from "@/api/problem";
 import { Button } from "@/components/Button";
 import { ProblemAlert } from "@/components/ProblemAlert";
+import { cx } from "@/lib/cx";
 import { problemOf } from "@/lib/unexpected";
 import {
   ACCEPT,
@@ -77,10 +78,9 @@ export function FormatToggle({
   id: string;
 }>) {
   return (
-    <div
-      role="group"
+    <fieldset
       aria-label="Document format"
-      className={styles.toolbar}
+      className={cx(styles.toolbar, styles.toggleGroup)}
       id={id}
     >
       {(["stored", "yaml", "json"] as const).map((option) => (
@@ -96,6 +96,6 @@ export function FormatToggle({
           {option === "stored" ? "As stored" : option.toUpperCase()}
         </Button>
       ))}
-    </div>
+    </fieldset>
   );
 }

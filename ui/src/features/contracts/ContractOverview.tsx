@@ -101,6 +101,70 @@ export function BlockedDelete({ problem }: Readonly<{ problem: Problem }>) {
   return <ProblemAlert problem={problem} context="action" />;
 }
 
+function TagsFact({ contract }: Readonly<{ contract: ContractSummary }>) {
+  if (!contract.tags || contract.tags.length === 0) return orNotSet(null);
+  return (
+    <span className={styles.badges}>
+      {contract.tags.map((tag) => (
+        <Badge key={tag} intent="neutral">
+          {tag}
+        </Badge>
+      ))}
+    </span>
+  );
+}
+
+function LatestVersionFact({
+  contract,
+  canSeeVersions,
+}: Readonly<{
+  contract: ContractSummary;
+  canSeeVersions: boolean;
+}>) {
+  const latest = contract.latest_version;
+  if (!latest) return "Not published";
+  if (!canSeeVersions) return latest.semver;
+  return (
+    <Link
+      to="/contracts/$contractId/versions/$ref"
+      params={{ contractId: contract.id, ref: latest.semver }}
+      className={styles.rowLink}
+    >
+      {latest.semver}
+    </Link>
+  );
+}
+
+function OriginFact({ contract }: Readonly<{ contract: ContractSummary }>) {
+  if (contract.template)
+    return (
+      <>
+        Template{" "}
+        <Link
+          to="/templates/$templateId"
+          params={{ templateId: contract.template.template_id }}
+          className={styles.rowLink}
+        >
+          {contract.template.template_id.slice(0, 8)}
+        </Link>{" "}
+        version {contract.template.version_no}
+      </>
+    );
+  if (!contract.origin) return "Created from scratch";
+  return (
+    <>
+      Copied from{" "}
+      <Link
+        to="/contracts/$contractId"
+        params={{ contractId: contract.origin.contract_id }}
+        className={styles.rowLink}
+      >
+        another contract
+      </Link>
+    </>
+  );
+}
+
 function Facts({
   contract,
   canSeeVersions,
@@ -156,72 +220,19 @@ function Facts({
         )}
       </dd>
       <dt>Tags</dt>
-      <dd>
-        {contract.content_redacted ? (
-          hidden(null)
-        ) : contract.tags && contract.tags.length > 0 ? (
-          <span className={styles.badges}>
-            {contract.tags.map((tag) => (
-              <Badge key={tag} intent="neutral">
-                {tag}
-              </Badge>
-            ))}
-          </span>
-        ) : (
-          orNotSet(null)
-        )}
-      </dd>
+      <dd>{hidden(<TagsFact contract={contract} />)}</dd>
       <dt>ODCS apiVersion</dt>
       <dd>{hidden(orNotSet(contract.api_version))}</dd>
       <dt>Latest version</dt>
       <dd>
-        {contract.latest_version ? (
-          canSeeVersions ? (
-            <Link
-              to="/contracts/$contractId/versions/$ref"
-              params={{
-                contractId: contract.id,
-                ref: contract.latest_version.semver,
-              }}
-              className={styles.rowLink}
-            >
-              {contract.latest_version.semver}
-            </Link>
-          ) : (
-            contract.latest_version.semver
-          )
-        ) : (
-          "Not published"
-        )}
+        <LatestVersionFact
+          contract={contract}
+          canSeeVersions={canSeeVersions}
+        />
       </dd>
       <dt>Origin</dt>
       <dd>
-        {contract.template ? (
-          <>
-            Template{" "}
-            <Link
-              to="/templates/$templateId"
-              params={{ templateId: contract.template.template_id }}
-              className={styles.rowLink}
-            >
-              {contract.template.template_id.slice(0, 8)}
-            </Link>{" "}
-            version {contract.template.version_no}
-          </>
-        ) : contract.origin ? (
-          <>
-            Copied from{" "}
-            <Link
-              to="/contracts/$contractId"
-              params={{ contractId: contract.origin.contract_id }}
-              className={styles.rowLink}
-            >
-              another contract
-            </Link>
-          </>
-        ) : (
-          "Created from scratch"
-        )}
+        <OriginFact contract={contract} />
       </dd>
       <dt>Created</dt>
       <dd>
@@ -234,6 +245,68 @@ function Facts({
         <PrincipalName id={contract.updated_by} />
       </dd>
     </dl>
+  );
+}
+
+function ActionsCard({
+  contractId,
+  canRead,
+  canSeeVersions,
+  canDelete,
+  onDelete,
+}: Readonly<{
+  contractId: string;
+  canRead: boolean;
+  canSeeVersions: boolean;
+  canDelete: boolean;
+  onDelete: () => void;
+}>) {
+  return (
+    <Card title="Actions">
+      <div className={styles.stackTight}>
+        {canSeeVersions ? (
+          <p className={styles.muted}>
+            {canRead
+              ? "Drafts are edited on the Drafts tab; published versions and their lifecycle are on the Versions tab."
+              : "Published versions are on the Versions tab."}
+          </p>
+        ) : null}
+        {canRead || canSeeVersions ? (
+          <div className={styles.toolbar}>
+            {canRead ? (
+              <Link
+                to="/contracts/$contractId/drafts"
+                params={{ contractId }}
+                className={styles.rowLink}
+              >
+                Open drafts
+              </Link>
+            ) : null}
+            {canSeeVersions ? (
+              <Link
+                to="/contracts/$contractId/versions"
+                params={{ contractId }}
+                className={styles.rowLink}
+              >
+                View versions
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+        {canDelete ? (
+          <div>
+            <Button
+              variant="outline-danger"
+              size="small"
+              icon={Trash2}
+              onClick={onDelete}
+            >
+              Delete contract
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    </Card>
   );
 }
 
@@ -264,54 +337,16 @@ export function ContractOverview({
           <Facts contract={data} canSeeVersions={canSeeVersions} />
         </Card>
         {showActions ? (
-          <Card title="Actions">
-            <div className={styles.stackTight}>
-              {canSeeVersions ? (
-                <p className={styles.muted}>
-                  {caps.can("contract:read")
-                    ? "Drafts are edited on the Drafts tab; published versions and their lifecycle are on the Versions tab."
-                    : "Published versions are on the Versions tab."}
-                </p>
-              ) : null}
-              {caps.can("contract:read") || canSeeVersions ? (
-                <div className={styles.toolbar}>
-                  {caps.can("contract:read") ? (
-                    <Link
-                      to="/contracts/$contractId/drafts"
-                      params={{ contractId: data.id }}
-                      className={styles.rowLink}
-                    >
-                      Open drafts
-                    </Link>
-                  ) : null}
-                  {canSeeVersions ? (
-                    <Link
-                      to="/contracts/$contractId/versions"
-                      params={{ contractId: data.id }}
-                      className={styles.rowLink}
-                    >
-                      View versions
-                    </Link>
-                  ) : null}
-                </div>
-              ) : null}
-              {caps.can("contract:delete") ? (
-                <div>
-                  <Button
-                    variant="outline-danger"
-                    size="small"
-                    icon={Trash2}
-                    onClick={() => {
-                      setBlocked(null);
-                      setConfirm(true);
-                    }}
-                  >
-                    Delete contract
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          </Card>
+          <ActionsCard
+            contractId={data.id}
+            canRead={caps.can("contract:read")}
+            canSeeVersions={canSeeVersions}
+            canDelete={caps.can("contract:delete")}
+            onDelete={() => {
+              setBlocked(null);
+              setConfirm(true);
+            }}
+          />
         ) : null}
       </div>
       <ConfirmDialog

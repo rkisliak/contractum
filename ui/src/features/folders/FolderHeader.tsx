@@ -42,6 +42,94 @@ import { FOLDER_TABS, tabVisible } from "./tabs";
 import { ancestorIds, folderName } from "./tree";
 import styles from "./FolderPages.module.css";
 
+type Dialog = "create" | "rename" | "archive" | "unarchive" | "delete";
+
+// Every ancestor is a link (Home > Folders > Acme > Payments > Ledger); Root is the Folders page.
+function folderCrumbs(
+  folders: Folder[],
+  byId: Map<string, Folder>,
+  folderId: string,
+  name: string,
+): Crumb[] {
+  const crumbs: Crumb[] = [{ label: "Folders", to: "/folders" }];
+  for (const id of ancestorIds(folders, folderId)) {
+    const ancestor = byId.get(id);
+    if (ancestor && ancestor.kind !== "root")
+      crumbs.push({
+        label: ancestor.display_name,
+        to: `/folders/${ancestor.id}`,
+      });
+  }
+  crumbs.push({ label: name });
+  return crumbs;
+}
+
+/** Rename, unarchive and archive: what the caller may do to this folder. ROOT offers none. */
+function lifecycleMenuItems(
+  folder: Folder,
+  caps: ReturnType<typeof useCapabilities>,
+  open: (dialog: Dialog) => void,
+): MenuItem[] {
+  if (folder.kind === "root") return [];
+  const items: MenuItem[] = [];
+  if (caps.can("folder:update") && !folder.archived)
+    items.push({
+      label: "Rename folder",
+      icon: Pencil,
+      onSelect: () => {
+        open("rename");
+      },
+    });
+  if (folder.archived && caps.can("folder:unarchive"))
+    items.push({
+      label: "Unarchive folder",
+      icon: ArchiveRestore,
+      onSelect: () => {
+        open("unarchive");
+      },
+    });
+  if (!folder.archived && caps.can("folder:archive"))
+    items.push({
+      label: "Archive folder",
+      icon: Archive,
+      danger: true,
+      onSelect: () => {
+        open("archive");
+      },
+    });
+  return items;
+}
+
+/** The delete item: selectable only when the deletion check allows it, else with the reason. */
+function deleteMenuItem(
+  deletion: ReturnType<typeof useFolderDeletionCheck>,
+  open: (dialog: Dialog) => void,
+): MenuItem {
+  const reason = deleteUnavailableReason(deletion);
+  return {
+    label: folderCopy.deleteLabel,
+    icon: Trash2,
+    danger: true,
+    ...(reason === undefined
+      ? {
+          onSelect: () => {
+            open("delete");
+          },
+        }
+      : { unavailableReason: reason }),
+  };
+}
+
+function deleteUnavailableReason(
+  deletion: ReturnType<typeof useFolderDeletionCheck>,
+): string | undefined {
+  if (deletion.isError) return folderCopy.deleteCheckFailed;
+  const check = deletion.data;
+  if (check === undefined) return folderCopy.deleteChecking;
+  if (check.deletable) return undefined;
+  return folderCopy.deleteUnavailable(check.blockers);
+}
+
 export function FolderHeader({ folder }: Readonly<{ folder: Folder }>) {
   const caps = useCapabilities(folder.id);
   const list = useFolderList(true);
@@ -49,9 +137,7 @@ export function FolderHeader({ folder }: Readonly<{ folder: Folder }>) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [dialog, setDialog] = useState<
-    "create" | "rename" | "archive" | "unarchive" | "delete" | null
-  >(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
 
   const name = folderName(folder);
   const childKind = childKindOf(folder.kind);
@@ -63,65 +149,10 @@ export function FolderHeader({ folder }: Readonly<{ folder: Folder }>) {
 
   const folders = list.data?.folders ?? [];
   const byId = new Map(folders.map((candidate) => [candidate.id, candidate]));
-  // Every ancestor is a link (Home > Folders > Acme > Payments > Ledger); Root is the Folders page.
-  const crumbs: Crumb[] = [{ label: "Folders", to: "/folders" }];
-  for (const id of ancestorIds(folders, folder.id)) {
-    const ancestor = byId.get(id);
-    if (ancestor && ancestor.kind !== "root")
-      crumbs.push({
-        label: ancestor.display_name,
-        to: `/folders/${ancestor.id}`,
-      });
-  }
-  crumbs.push({ label: name });
+  const crumbs = folderCrumbs(folders, byId, folder.id, name);
 
-  const menuItems: MenuItem[] = [];
-  if (!isRoot && caps.can("folder:update") && !folder.archived)
-    menuItems.push({
-      label: "Rename folder",
-      icon: Pencil,
-      onSelect: () => {
-        setDialog("rename");
-      },
-    });
-  if (!isRoot && folder.archived && caps.can("folder:unarchive"))
-    menuItems.push({
-      label: "Unarchive folder",
-      icon: ArchiveRestore,
-      onSelect: () => {
-        setDialog("unarchive");
-      },
-    });
-  if (!isRoot && !folder.archived && caps.can("folder:archive"))
-    menuItems.push({
-      label: "Archive folder",
-      icon: Archive,
-      danger: true,
-      onSelect: () => {
-        setDialog("archive");
-      },
-    });
-
-  if (canDelete) {
-    const check = deletion.data;
-    let unavailableReason: string | undefined;
-    if (deletion.isError) unavailableReason = folderCopy.deleteCheckFailed;
-    else if (check === undefined) unavailableReason = folderCopy.deleteChecking;
-    else if (!check.deletable)
-      unavailableReason = folderCopy.deleteUnavailable(check.blockers);
-    menuItems.push({
-      label: folderCopy.deleteLabel,
-      icon: Trash2,
-      danger: true,
-      ...(unavailableReason === undefined
-        ? {
-            onSelect: () => {
-              setDialog("delete");
-            },
-          }
-        : { unavailableReason }),
-    });
-  }
+  const menuItems = lifecycleMenuItems(folder, caps, setDialog);
+  if (canDelete) menuItems.push(deleteMenuItem(deletion, setDialog));
 
   const canCreate =
     childKind !== null && !folder.archived && caps.can("folder:create");

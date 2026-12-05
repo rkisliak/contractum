@@ -5,6 +5,22 @@
  * row actions line up in every row. Compact rows (40px, 12px indent per level, 16px chevron
  * slot); the whole row is the hover, current and focus surface; counts give way when narrow.
  */
+/* The native table elements carry the rows; the layout is the grid below, so their table display
+   and default cell styles are reset. */
+.table,
+.table > thead,
+.table > tbody {
+  display: block;
+  border-spacing: 0;
+}
+
+:where(.table) :where(th, td) {
+  display: block;
+  padding: 0;
+  font-weight: inherit;
+  text-align: start;
+}
+
 .treeTable {
   container-type: inline-size;
   min-width: 0;
@@ -30,7 +46,7 @@
   line-height: var(--line-height-component);
 }
 
-.treeTable > .gridRow:last-child {
+.table > tbody > .gridRow:last-child {
   border-block-end: 0;
 }
 

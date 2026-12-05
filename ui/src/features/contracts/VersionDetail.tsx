@@ -1,7 +1,7 @@
 // One version (D-UI-10-02, D-UI-10-03): Document (read-only, as stored or converted with
 // Accept, downloads), Validation report (the stored gate run with its rule-set pins) and
 // Metadata. A deprecated version shows the deprecation and sunset banner.
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import type { ContractVersion } from "@/api/types";
@@ -31,6 +31,7 @@ import {
   useApi,
   useContract,
   type DocFormat,
+  type TextDocument,
 } from "./api";
 import { DocumentDownloads, FormatToggle } from "./DocumentDownloads";
 import { FindingsPanel } from "./FindingsPanel";
@@ -39,6 +40,32 @@ import { VersionActions } from "./VersionActions";
 import { VersionBadges } from "./versionStatus";
 import styles from "./Contracts.module.css";
 import { PrincipalName } from "@/components/PrincipalName";
+
+function VersionDocumentView({
+  doc,
+  semver,
+}: Readonly<{
+  doc: UseQueryResult<TextDocument>;
+  semver: string;
+}>) {
+  if (doc.error)
+    return (
+      <ProblemAlert
+        problem={problemOf(doc.error)}
+        onRetry={() => void doc.refetch()}
+      />
+    );
+  if (doc.data === undefined) return <Skeleton label="document" rows={8} />;
+  return (
+    <CodeEditor
+      value={doc.data.text}
+      language={formatOf(doc.data.mediaType)}
+      readOnly
+      label={`Version ${semver} document`}
+      fit="fill"
+    />
+  );
+}
 
 function DocumentPanel({
   contractId,
@@ -79,22 +106,7 @@ function DocumentPanel({
           }
         />
       </div>
-      {doc.error ? (
-        <ProblemAlert
-          problem={problemOf(doc.error)}
-          onRetry={() => void doc.refetch()}
-        />
-      ) : doc.data === undefined ? (
-        <Skeleton label="document" rows={8} />
-      ) : (
-        <CodeEditor
-          value={doc.data.text}
-          language={formatOf(doc.data.mediaType)}
-          readOnly
-          label={`Version ${version.semver} document`}
-          fit="fill"
-        />
-      )}
+      <VersionDocumentView doc={doc} semver={version.semver} />
     </div>
   );
 }
@@ -372,9 +384,7 @@ export function VersionDetail({
           onNotice={setNotice}
         />
       </div>
-      <p className={styles.status} role="status">
-        {notice}
-      </p>
+      <output className={styles.status}>{notice}</output>
       {version.deprecated ? (
         <Alert intent="warning" title="Deprecated">
           Deprecated on {formatDateTime(version.deprecated_at)}, sunset on{" "}

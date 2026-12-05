@@ -58,6 +58,15 @@
   gap: var(--spacing-3) var(--spacing-6);
 }
 
+/* The two groups of the view bar are fieldsets: no frame or spacing of their own. */
+.viewOptions,
+.viewActions {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .viewActions {
   display: flex;
   flex-wrap: wrap;

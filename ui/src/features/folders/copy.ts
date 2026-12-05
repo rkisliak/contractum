@@ -47,7 +47,7 @@ export function purgePhrase(purges: FolderPurge[]): string {
     phrase(PURGE_NOUNS[purge.kind], purge.count),
   );
   if (parts.length <= 1) return parts.join("");
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1] ?? ""}`;
+  return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
 }
 
 export const folderCopy = {
@@ -61,8 +61,14 @@ export const folderCopy = {
     "It and everything below become writable again for everyone with the right roles.",
   deleteLabel: "Delete folder…",
   deleteTitle: (name: string) => `Delete ${name}?`,
-  deleteBody: (path: string, purges: FolderPurge[]) =>
-    `${path === "" ? "This folder" : `The folder ${path}`} is empty and will be deleted for good. This cannot be undone; its audit history is kept.${purges.length > 0 ? ` Also permanently removes ${purgePhrase(purges)}.` : ""}`,
+  deleteBody: (path: string, purges: FolderPurge[]) => {
+    const subject = path === "" ? "This folder" : `The folder ${path}`;
+    const removed =
+      purges.length > 0
+        ? ` Also permanently removes ${purgePhrase(purges)}.`
+        : "";
+    return `${subject} is empty and will be deleted for good. This cannot be undone; its audit history is kept.${removed}`;
+  },
   deleteToast: (name: string) => `Deleted ${name}.`,
   deleteChecking: "Checking what this folder contains…",
   deleteCheckFailed:

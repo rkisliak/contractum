@@ -73,6 +73,138 @@ export type TreeColumn = {
 
 const NO_FOLDERS: readonly string[] = [];
 
+/** The folder row that owns a row: itself for a folder row. */
+function ownerKeyOf(row: TreeRow): string {
+  return row.kind === "folder" ? row.key : `f:${row.folderId}`;
+}
+
+/**
+ * One tab stop for the whole tree: the focused row when it is still on screen, else the folder
+ * row that owned it, else the current folder's row, else the first row.
+ */
+function tabStop(
+  rows: TreeRow[],
+  focused: { key: string; ownerKey: string } | null,
+  currentId: string | undefined,
+): string | undefined {
+  const rowKeys = new Set(rows.map((row) => row.key));
+  const candidates = [
+    focused?.key,
+    focused?.ownerKey,
+    currentId ? `f:${currentId}` : undefined,
+  ];
+  return (
+    candidates.find((key) => key !== undefined && rowKeys.has(key)) ??
+    rows[0]?.key
+  );
+}
+
+// What Expand all and Collapse all would change, judged on the rows on screen: a hidden folder
+// only matters through a visible ancestor, which then differs itself. A folder without an arrow
+// (no subfolders, and with contracts shown an empty loaded list) changes nothing either way.
+function expansionState(
+  visible: FolderNode[],
+  expanded: Set<string>,
+  contractsShown: Parameters<typeof isExpandableFolder>[1],
+  rootIds: Set<string>,
+): FolderTreeExpansion {
+  const arrows = visible.filter((node) =>
+    isExpandableFolder(node, contractsShown),
+  );
+  return {
+    canExpandAll: arrows.some((node) => !expanded.has(node.folder.id)),
+    canCollapseAll: arrows.some(
+      (node) => expanded.has(node.folder.id) !== rootIds.has(node.folder.id),
+    ),
+  };
+}
+
+/** What the tree's keys act on. */
+type KeyContext = {
+  rows: TreeRow[];
+  expanded: Set<string>;
+  contractsShown: Parameters<typeof isExpandableFolder>[1];
+  showContracts: boolean;
+  focusItem: (key: string) => void;
+  toggle: (folderId: string, open: boolean) => void;
+  activate: (row: TreeRow) => void;
+};
+
+function focusIfFound(key: string | null | undefined, context: KeyContext) {
+  if (key !== null && key !== undefined) context.focusItem(key);
+}
+
+// Only a folder row opens or is entered; contract, overflow and error rows have no children.
+function expandOrEnter(row: TreeRow, context: KeyContext) {
+  if (row.kind !== "folder") return;
+  const expandable = isExpandableFolder(row.node, context.contractsShown);
+  if (expandable && !context.expanded.has(row.node.folder.id))
+    context.toggle(row.node.folder.id, true);
+  else focusIfFound(firstChildKey(row.key, context.rows), context);
+}
+
+function collapseOrLeave(row: TreeRow, context: KeyContext) {
+  if (
+    row.kind === "folder" &&
+    (context.showContracts || row.node.children.length > 0) &&
+    context.expanded.has(row.node.folder.id)
+  )
+    context.toggle(row.node.folder.id, false);
+  else focusIfFound(parentFolderKey(row, context.rows), context);
+}
+
+/** Runs the tree's action for a key; false when the key is not one of the tree's. */
+function handleTreeKey(
+  key: string,
+  row: TreeRow,
+  context: KeyContext,
+): boolean {
+  const focusableRows = context.rows.filter(isFocusableRow);
+  const position = focusableRows.findIndex(
+    (candidate) => candidate.key === row.key,
+  );
+  switch (key) {
+    case "ArrowDown":
+      focusIfFound(focusableRows[position + 1]?.key, context);
+      return true;
+    case "ArrowUp":
+      focusIfFound(focusableRows[position - 1]?.key, context);
+      return true;
+    case "ArrowRight":
+      expandOrEnter(row, context);
+      return true;
+    case "ArrowLeft":
+      collapseOrLeave(row, context);
+      return true;
+    case "Home":
+      focusIfFound(focusableRows[0]?.key, context);
+      return true;
+    case "End":
+      focusIfFound(focusableRows.at(-1)?.key, context);
+      return true;
+    case "Enter":
+    case " ":
+      context.activate(row);
+      return true;
+    default: {
+      if (key.length !== 1 || !/\S/.test(key)) return false;
+      const index = context.rows.findIndex(
+        (candidate) => candidate.key === row.key,
+      );
+      focusIfFound(typeAheadKey(context.rows, index, key), context);
+      return true;
+    }
+  }
+}
+
+// A click on a contract or overflow row opens it, unless it landed on the row's own link (the
+// link navigates itself, and keeps middle-click and the context menu working).
+function onOpenClick(event: MouseEvent<HTMLElement>, open: () => void) {
+  event.stopPropagation();
+  if ((event.target as HTMLElement).closest("a, button")) return;
+  open();
+}
+
 /** Commands a page can send to its tree (the Folders page's Expand all and Collapse all). */
 export type FolderTreeHandle = {
   /** Opens every folder that can open (with contracts shown, every folder). */
@@ -209,17 +341,7 @@ export function FolderTree({
     walk(roots);
     return info;
   }, [roots]);
-  const rowKeys = useMemo(() => new Set(rows.map((row) => row.key)), [rows]);
-  const focusableRows = useMemo(() => rows.filter(isFocusableRow), [rows]);
-  // One tab stop for the whole tree: the focused row when it is still on screen, else the folder
-  // row that owned it, else the current folder's row, else the first row.
-  const tabStopKey =
-    (focused && rowKeys.has(focused.key) ? focused.key : undefined) ??
-    (focused && rowKeys.has(focused.ownerKey) ? focused.ownerKey : undefined) ??
-    (currentId && rowKeys.has(`f:${currentId}`)
-      ? `f:${currentId}`
-      : undefined) ??
-    rows[0]?.key;
+  const tabStopKey = tabStop(rows, focused, currentId);
 
   // Ids are built from the row key with every character outside [A-Za-z0-9_-] replaced, so the
   // f: and c: prefixes of a folder and a contract can never collide.
@@ -227,7 +349,7 @@ export function FolderTree({
     `${treeId}-${key.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 
   function rowFocusProps(row: TreeRow) {
-    const ownerKey = row.kind === "folder" ? row.key : `f:${row.folderId}`;
+    const ownerKey = ownerKeyOf(row);
     return {
       id: domId(row.key),
       onFocus: (event: FocusEvent<HTMLElement>) => {
@@ -240,28 +362,20 @@ export function FolderTree({
   function focusItem(key: string) {
     const row = rows.find((candidate) => candidate.key === key);
     if (row === undefined) return;
-    setFocused({
-      key,
-      ownerKey: row.kind === "folder" ? row.key : `f:${row.folderId}`,
-    });
+    setFocused({ key, ownerKey: ownerKeyOf(row) });
     document.getElementById(domId(key))?.focus();
   }
 
-  // What Expand all and Collapse all would change, judged on the rows on screen: a hidden folder
-  // only matters through a visible ancestor, which then differs itself. A folder without an arrow
-  // (no subfolders, and with contracts shown an empty loaded list) changes nothing either way.
   const rootIds = useMemo(
     () => new Set(folders.filter((f) => f.kind === "root").map((f) => f.id)),
     [folders],
   );
-  let canExpandAll = false;
-  let canCollapseAll = false;
-  for (const node of visible) {
-    if (!isExpandableFolder(node, contractsShown)) continue;
-    const isOpen = expanded.has(node.folder.id);
-    if (!isOpen) canExpandAll = true;
-    if (isOpen !== rootIds.has(node.folder.id)) canCollapseAll = true;
-  }
+  const { canExpandAll, canCollapseAll } = expansionState(
+    visible,
+    expanded,
+    contractsShown,
+    rootIds,
+  );
   useLayoutEffect(() => {
     onExpansionChange?.({ canExpandAll, canCollapseAll });
   }, [onExpansionChange, canExpandAll, canCollapseAll]);
@@ -329,80 +443,28 @@ export function FolderTree({
     onOpen?.();
   }
 
+  function activate(row: TreeRow) {
+    if (row.kind === "folder") openFolder(row.node.folder.id);
+    else if (row.kind === "contract") openContract(row.contract.id);
+    else if (row.kind === "overflow") openOverflow(row.folderId);
+    else if (row.kind === "error") retryFolder(row.folderId);
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLElement>, row: TreeRow) {
     // Keys pressed on a row action or the Retry button belong to that control.
     if (event.target !== event.currentTarget) return;
     // Ctrl, Meta and Alt chords (Alt+Arrow is the browser's back and forward) belong to the browser
     // and assistive technology; the tree's keys are plain or Shift-modified.
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const position = focusableRows.findIndex(
-      (candidate) => candidate.key === row.key,
-    );
-    let handled = true;
-    switch (event.key) {
-      case "ArrowDown": {
-        const next = focusableRows[position + 1];
-        if (next) focusItem(next.key);
-        break;
-      }
-      case "ArrowUp": {
-        const previous = focusableRows[position - 1];
-        if (previous) focusItem(previous.key);
-        break;
-      }
-      case "ArrowRight":
-        // Only a folder row opens or is entered; contract, overflow and error rows have no children.
-        if (row.kind === "folder") {
-          const expandable = isExpandableFolder(row.node, contractsShown);
-          if (expandable && !expanded.has(row.node.folder.id))
-            toggle(row.node.folder.id, true);
-          else {
-            const child = firstChildKey(row.key, rows);
-            if (child !== null) focusItem(child);
-          }
-        }
-        break;
-      case "ArrowLeft": {
-        if (
-          row.kind === "folder" &&
-          (showContracts || row.node.children.length > 0) &&
-          expanded.has(row.node.folder.id)
-        ) {
-          toggle(row.node.folder.id, false);
-        } else {
-          const parent = parentFolderKey(row, rows);
-          if (parent !== null) focusItem(parent);
-        }
-        break;
-      }
-      case "Home": {
-        const first = focusableRows[0];
-        if (first) focusItem(first.key);
-        break;
-      }
-      case "End": {
-        const last = focusableRows.at(-1);
-        if (last) focusItem(last.key);
-        break;
-      }
-      case "Enter":
-      case " ":
-        if (row.kind === "folder") openFolder(row.node.folder.id);
-        else if (row.kind === "contract") openContract(row.contract.id);
-        else if (row.kind === "overflow") openOverflow(row.folderId);
-        else if (row.kind === "error") retryFolder(row.folderId);
-        break;
-      default:
-        if (event.key.length === 1 && /\S/.test(event.key)) {
-          const index = rows.findIndex(
-            (candidate) => candidate.key === row.key,
-          );
-          const match = typeAheadKey(rows, index, event.key);
-          if (match !== null) focusItem(match);
-        } else {
-          handled = false;
-        }
-    }
+    const handled = handleTreeKey(event.key, row, {
+      rows,
+      expanded,
+      contractsShown,
+      showContracts,
+      focusItem,
+      toggle,
+      activate,
+    });
     if (handled) {
       event.preventDefault();
       event.stopPropagation();
@@ -420,14 +482,6 @@ export function FolderTree({
       ownerKey: `f:${node.folder.id}`,
     });
     if (showContracts || node.children.length > 0) toggle(node.folder.id);
-  }
-
-  // A click on a contract or overflow row opens it, unless it landed on the row's own link (the
-  // link navigates itself, and keeps middle-click and the context menu working).
-  function onOpenClick(event: MouseEvent<HTMLElement>, open: () => void) {
-    event.stopPropagation();
-    if ((event.target as HTMLElement).closest("a, button")) return;
-    open();
   }
 
   // The APG treegrid: a flat list of rows carrying aria-level/setsize/posinset, each with a name
@@ -448,7 +502,7 @@ export function FolderTree({
     const current = folder.id === currentId;
     const sibling = siblings.get(folder.id);
     return (
-      <div
+      <tr
         key={row.key}
         {...rowFocusProps(row)}
         tabIndex={row.key === tabStopKey ? 0 : -1}
@@ -468,7 +522,7 @@ export function FolderTree({
           onClick(event, node);
         }}
       >
-        <span role="gridcell" className={styles.row} style={indent(node.depth)}>
+        <td role="gridcell" className={styles.row} style={indent(node.depth)}>
           <span
             className={cx(styles.toggle, !expandable && styles.leaf)}
             data-tree-toggle={expandable ? "" : undefined}
@@ -510,27 +564,27 @@ export function FolderTree({
               <Badge intent="neutral">Archived</Badge>
             </span>
           ) : null}
-        </span>
+        </td>
         {cols.map((column) => (
-          <span
+          <td
             key={column.id}
             role="gridcell"
             className={cx(styles.cell, column.align === "end" && styles.end)}
             data-collapsible={column.collapsible ? "" : undefined}
           >
             {column.render(node)}
-          </span>
+          </td>
         ))}
         {hasActions ? (
-          <span
+          <td
             role="gridcell"
             className={cx(styles.cell, styles.end, styles.actions)}
             data-tree-action=""
           >
             {renderActions(node, row.key === tabStopKey)}
-          </span>
+          </td>
         ) : null}
-      </div>
+      </tr>
     );
   }
 
@@ -543,7 +597,7 @@ export function FolderTree({
     const named = contract.name !== null && contract.name !== "";
     const tabbable = row.key === tabStopKey;
     return (
-      <div
+      <tr
         key={row.key}
         {...rowFocusProps(row)}
         tabIndex={tabbable ? 0 : -1}
@@ -564,7 +618,7 @@ export function FolderTree({
       >
         {/* The folder columns (kind, counts) say nothing about a contract: the name cell spans
             them up to the actions column, so a long name has room and the meta follows it. */}
-        <span
+        <td
           role="gridcell"
           aria-colspan={cols.length > 0 ? cols.length + 1 : undefined}
           className={cx(
@@ -600,17 +654,17 @@ export function FolderTree({
               {renderContractMeta(contract)}
             </span>
           ) : null}
-        </span>
+        </td>
         {hasActions ? (
-          <span
+          <td
             role="gridcell"
             className={cx(styles.cell, styles.end, styles.actions)}
             data-tree-action=""
           >
             {renderContractActions?.(contract, tabbable)}
-          </span>
+          </td>
         ) : null}
-      </div>
+      </tr>
     );
   }
 
@@ -623,14 +677,14 @@ export function FolderTree({
   ) {
     const geometry = cx(styles.gridRow, styles.stateRow);
     const nameCell = (content: ReactNode) => (
-      <span role="gridcell" className={styles.row} style={indent(row.depth)}>
+      <td role="gridcell" className={styles.row} style={indent(row.depth)}>
         <span className={cx(styles.toggle, styles.leaf)} aria-hidden="true" />
         {content}
-      </span>
+      </td>
     );
     if (row.kind === "loading") {
       return (
-        <div
+        <tr
           key={row.key}
           role="row"
           aria-level={row.depth + 1}
@@ -638,12 +692,12 @@ export function FolderTree({
           className={geometry}
         >
           {nameCell(<Skeleton label="contracts" />)}
-        </div>
+        </tr>
       );
     }
     if (row.kind === "error") {
       return (
-        <div
+        <tr
           key={row.key}
           {...rowFocusProps(row)}
           tabIndex={row.key === tabStopKey ? 0 : -1}
@@ -675,11 +729,11 @@ export function FolderTree({
               </Button>
             </>,
           )}
-        </div>
+        </tr>
       );
     }
     return (
-      <div
+      <tr
         key={row.key}
         {...rowFocusProps(row)}
         tabIndex={row.key === tabStopKey ? 0 : -1}
@@ -716,7 +770,7 @@ export function FolderTree({
             />
           </>,
         )}
-      </div>
+      </tr>
     );
   }
 
@@ -755,27 +809,36 @@ export function FolderTree({
         } as CSSProperties
       }
     >
-      <div role="row" className={cx(styles.gridRow, styles.header)}>
-        <span role="columnheader" className={styles.headerName}>
-          Name
-        </span>
-        {cols.map((column) => (
-          <span
-            key={column.id}
-            role="columnheader"
-            className={cx(styles.cell, column.align === "end" && styles.end)}
-            data-collapsible={column.collapsible ? "" : undefined}
-          >
-            {column.header}
-          </span>
-        ))}
-        {hasActions ? (
-          <span role="columnheader" className={cx(styles.cell, styles.end)}>
-            {actionsColumn?.header ?? "Actions"}
-          </span>
-        ) : null}
-      </div>
-      {rows.map(renderRow)}
+      {/* The treegrid's rows and cells are native table elements carrying their own roles; the
+          table itself and its row groups add no semantics inside the treegrid. */}
+      <table role="presentation" className={styles.table}>
+        <thead>
+          <tr role="row" className={cx(styles.gridRow, styles.header)}>
+            <th role="columnheader" className={styles.headerName}>
+              Name
+            </th>
+            {cols.map((column) => (
+              <th
+                key={column.id}
+                role="columnheader"
+                className={cx(
+                  styles.cell,
+                  column.align === "end" && styles.end,
+                )}
+                data-collapsible={column.collapsible ? "" : undefined}
+              >
+                {column.header}
+              </th>
+            ))}
+            {hasActions ? (
+              <th role="columnheader" className={cx(styles.cell, styles.end)}>
+                {actionsColumn?.header ?? "Actions"}
+              </th>
+            ) : null}
+          </tr>
+        </thead>
+        <tbody>{rows.map(renderRow)}</tbody>
+      </table>
     </div>
   );
 }

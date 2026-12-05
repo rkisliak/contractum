@@ -67,14 +67,9 @@ export function FindingsPanel({
   /** An extra control under a report row's message (the glossary opt-out); null for none. */
   rowAction?: (finding: UnifiedFinding) => ReactNode;
 }>) {
-  const groups: FindingGroup[] = ["blocking", "warning", "info"];
   const [showPrevious, setShowPrevious] = useState(false);
   const collapsed = stale !== undefined && !showPrevious;
-  const row = (
-    finding: UnifiedFinding,
-    find: ((pointer: string) => TextRange | null) | undefined,
-    report = false,
-  ) => (
+  const row: RenderRow = (finding, find, report = false) => (
     <FindingRow
       key={finding.id}
       finding={finding}
@@ -83,99 +78,164 @@ export function FindingsPanel({
       action={report ? rowAction?.(finding) : null}
     />
   );
-  // Live rows on their own, under the normal group labels: before any report, or beside stale
-  // results (which keep their own "Earlier" groups).
-  const liveGroups = (
-    <>
-      {groups.map((group) => {
-        const rows = live.filter((finding) => finding.group === group);
-        if (rows.length === 0) return null;
-        return (
-          <FindingGroupTable
-            key={`live-${group}`}
-            group={group}
-            label={GROUP_LABEL[group]}
-            count={rows.length}
-          >
-            {rows.map((finding) => row(finding, liveLocate))}
-          </FindingGroupTable>
-        );
-      })}
-    </>
-  );
   const separateLive = stale !== undefined || findings.length === 0;
   return (
     <section className={styles.findings} aria-label={heading}>
       <h2 className={styles.sectionHeading}>{heading}</h2>
       {stale ? (
-        <>
-          <Alert
-            intent="warning"
-            action={
-              stale.onRevalidate ? (
-                <Button
-                  variant="secondary"
-                  size="small"
-                  busy={stale.busy}
-                  busyLabel="Validating…"
-                  onClick={stale.onRevalidate}
-                >
-                  {stale.revalidateLabel ?? "Save and validate"}
-                </Button>
-              ) : undefined
-            }
-          >
-            These findings are for revision {String(stale.revision)}. Save and
-            validate to check the current text.
-          </Alert>
-          <div>
-            <Button
-              variant="ghost"
-              size="small"
-              aria-expanded={showPrevious}
-              onClick={() => {
-                setShowPrevious((value) => !value);
-              }}
-            >
-              {showPrevious
-                ? "Hide previous findings"
-                : "Show previous findings"}
-            </Button>
-          </div>
-        </>
+        <StaleNotice
+          stale={stale}
+          showPrevious={showPrevious}
+          onToggle={() => {
+            setShowPrevious((value) => !value);
+          }}
+        />
       ) : null}
-      {separateLive ? liveGroups : null}
-      {collapsed ? null : findings.length === 0 ? (
-        live.length > 0 && !stale ? null : (
-          <p className={styles.muted}>
-            {stale
-              ? "The earlier results had no findings."
-              : "No findings. Every check passed."}
-          </p>
-        )
-      ) : (
-        groups.map((group) => {
-          const rows = findings.filter((finding) => finding.group === group);
-          const extra = separateLive
-            ? []
-            : live.filter((finding) => finding.group === group);
-          if (rows.length + extra.length === 0) return null;
-          return (
-            <FindingGroupTable
-              key={group}
-              group={group}
-              label={stale ? STALE_GROUP_LABEL[group] : GROUP_LABEL[group]}
-              count={rows.length + extra.length}
-              stale={stale !== undefined}
-            >
-              {rows.map((finding) => row(finding, locate, true))}
-              {extra.map((finding) => row(finding, liveLocate))}
-            </FindingGroupTable>
-          );
-        })
+      {separateLive ? (
+        <LiveGroups live={live} liveLocate={liveLocate} row={row} />
+      ) : null}
+      {collapsed ? null : (
+        <ReportGroups
+          findings={findings}
+          locate={locate}
+          stale={stale !== undefined}
+          live={live}
+          liveLocate={liveLocate}
+          row={row}
+        />
       )}
     </section>
   );
+}
+
+const GROUPS: FindingGroup[] = ["blocking", "warning", "info"];
+
+type Locate = (pointer: string) => TextRange | null;
+
+type RenderRow = (
+  finding: UnifiedFinding,
+  find: Locate | undefined,
+  report?: boolean,
+) => ReactNode;
+
+function StaleNotice({
+  stale,
+  showPrevious,
+  onToggle,
+}: Readonly<{
+  stale: StaleFindings;
+  showPrevious: boolean;
+  onToggle: () => void;
+}>) {
+  return (
+    <>
+      <Alert
+        intent="warning"
+        action={
+          stale.onRevalidate ? (
+            <Button
+              variant="secondary"
+              size="small"
+              busy={stale.busy}
+              busyLabel="Validating…"
+              onClick={stale.onRevalidate}
+            >
+              {stale.revalidateLabel ?? "Save and validate"}
+            </Button>
+          ) : undefined
+        }
+      >
+        These findings are for revision {String(stale.revision)}. Save and
+        validate to check the current text.
+      </Alert>
+      <div>
+        <Button
+          variant="ghost"
+          size="small"
+          aria-expanded={showPrevious}
+          onClick={onToggle}
+        >
+          {showPrevious ? "Hide previous findings" : "Show previous findings"}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+// Live rows on their own, under the normal group labels: before any report, or beside stale
+// results (which keep their own "Earlier" groups).
+function LiveGroups({
+  live,
+  liveLocate,
+  row,
+}: Readonly<{
+  live: UnifiedFinding[];
+  liveLocate: Locate | undefined;
+  row: RenderRow;
+}>) {
+  return GROUPS.map((group) => {
+    const rows = live.filter((finding) => finding.group === group);
+    if (rows.length === 0) return null;
+    return (
+      <FindingGroupTable
+        key={`live-${group}`}
+        group={group}
+        label={GROUP_LABEL[group]}
+        count={rows.length}
+      >
+        {rows.map((finding) => row(finding, liveLocate))}
+      </FindingGroupTable>
+    );
+  });
+}
+
+/** The report's rows by group; the live rows join them unless they are listed on their own. */
+function ReportGroups({
+  findings,
+  locate,
+  stale,
+  live,
+  liveLocate,
+  row,
+}: Readonly<{
+  findings: UnifiedFinding[];
+  locate: Locate | undefined;
+  stale: boolean;
+  live: UnifiedFinding[];
+  liveLocate: Locate | undefined;
+  row: RenderRow;
+}>) {
+  if (findings.length === 0) {
+    if (live.length > 0 && !stale) return null;
+    return (
+      <p className={styles.muted}>
+        {stale
+          ? "The earlier results had no findings."
+          : "No findings. Every check passed."}
+      </p>
+    );
+  }
+  const labels = stale ? STALE_GROUP_LABEL : GROUP_LABEL;
+  return GROUPS.map((group) => {
+    const rows = findings.filter((finding) => finding.group === group);
+    // With findings, the live rows are listed on their own only beside stale results.
+    const extra = stale
+      ? []
+      : live.filter((finding) => finding.group === group);
+    if (rows.length + extra.length === 0) return null;
+    return (
+      <FindingGroupTable
+        key={group}
+        group={group}
+        label={labels[group]}
+        count={rows.length + extra.length}
+        stale={stale}
+      >
+        {rows.map((finding) => row(finding, locate, true))}
+        {extra.map((finding) => row(finding, liveLocate))}
+      </FindingGroupTable>
+    );
+  });
 }
 
 function FindingGroupTable({
@@ -212,6 +272,17 @@ function FindingGroupTable({
     </div>
   );
 }
+
+function pointerLabel(pointer: string | null): string {
+  if (pointer === null) return "location unavailable";
+  return pointer === "" ? "/ (document)" : pointer;
+}
+
+const MARKER_SEVERITY = {
+  blocking: "error",
+  warning: "warning",
+  info: "info",
+} as const;
 
 function FindingRow({
   finding,
@@ -261,13 +332,7 @@ function FindingRow({
         {action ? <div>{action}</div> : null}
       </td>
       <td>
-        <code className={styles.mono}>
-          {finding.pointer === null
-            ? "location unavailable"
-            : finding.pointer === ""
-              ? "/ (document)"
-              : finding.pointer}
-        </code>
+        <code className={styles.mono}>{pointerLabel(finding.pointer)}</code>
         {range && onReveal ? (
           <div>
             <Button
@@ -280,12 +345,18 @@ function FindingRow({
               Go to line {range.line}
             </Button>
           </div>
-        ) : finding.pointer !== null && locate && !range ? (
+        ) : null}
+        {!range && finding.pointer !== null && locate ? (
           <div className={styles.muted}>location unavailable</div>
         ) : null}
       </td>
     </tr>
   );
+}
+
+function markerMessage(finding: UnifiedFinding): string {
+  const rule = finding.ruleKey ? ` · ${finding.ruleKey}` : "";
+  return `${finding.source}${rule}: ${finding.message}`;
 }
 
 export function markersFor(
@@ -302,13 +373,8 @@ export function markersFor(
         column: range.column,
         endLine: range.endLine,
         endColumn: range.endColumn,
-        severity:
-          finding.group === "blocking"
-            ? ("error" as const)
-            : finding.group === "warning"
-              ? ("warning" as const)
-              : ("info" as const),
-        message: `${finding.source}${finding.ruleKey ? ` · ${finding.ruleKey}` : ""}: ${finding.message}`,
+        severity: MARKER_SEVERITY[finding.group],
+        message: markerMessage(finding),
       },
     ];
   });

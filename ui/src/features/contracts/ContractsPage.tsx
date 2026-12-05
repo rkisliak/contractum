@@ -8,7 +8,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { FileText, Plus, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Problem } from "@/api/problem";
-import type { ContractSummary } from "@/api/types";
+import type { ContractSummary, Folder } from "@/api/types";
 import { Alert } from "@/components/Alert";
 import { Breakable } from "@/components/Breakable";
 import { Button } from "@/components/Button";
@@ -126,6 +126,94 @@ function DeletedNotice({
   );
 }
 
+function listColumns(
+  folderById: Map<string, Folder>,
+): Column<ContractSummary>[] {
+  return [
+    contractNameColumn,
+    contractOdcsIdColumn,
+    {
+      id: "folder",
+      header: "Folder",
+      sortValue: (row) => folderById.get(row.folder_id)?.path ?? row.folder_id,
+      cell: (row) => {
+        const folder = folderById.get(row.folder_id);
+        return (
+          <Link
+            to="/folders/$folderId/contracts"
+            params={{ folderId: row.folder_id }}
+            className={styles.rowLink}
+          >
+            {folder ? <Breakable text={folder.path} /> : "Folder"}
+          </Link>
+        );
+      },
+    },
+    contractLatestColumn,
+    contractStatusColumn,
+    contractUpdatedColumn,
+  ];
+}
+
+function ContractList({
+  list,
+  columns,
+  filtered,
+  canCreate,
+  onClearFilters,
+}: Readonly<{
+  list: ReturnType<typeof useCursorList<ContractSummary>>;
+  columns: Column<ContractSummary>[];
+  filtered: boolean;
+  canCreate: boolean;
+  onClearFilters: () => void;
+}>) {
+  if (list.error)
+    return (
+      <ProblemAlert problem={problemOf(list.error)} onRetry={list.refetch} />
+    );
+  if (list.isPending) return <Skeleton label="contracts" rows={4} />;
+  if (list.rows.length > 0)
+    return (
+      <DataTable
+        caption="Contracts"
+        captionHidden
+        columns={columns}
+        rows={list.rows}
+        getRowId={(row) => row.id}
+        loadMore={{
+          hasMore: list.hasMore,
+          isLoadingMore: list.isLoadingMore,
+          onLoadMore: list.loadMore,
+          error: list.pageError,
+        }}
+      />
+    );
+  if (filtered)
+    return (
+      <EmptyState
+        heading="No contracts match these filters."
+        body="Try another search, or clear the filters to see every contract."
+        action={
+          <Button variant="secondary" size="small" onClick={onClearFilters}>
+            Clear filters
+          </Button>
+        }
+      />
+    );
+  return (
+    <EmptyState
+      icon={FileText}
+      heading="No contracts yet"
+      body={
+        canCreate
+          ? "Create the first one with New contract above."
+          : "Contracts published in the folders you can see appear here."
+      }
+    />
+  );
+}
+
 export function ContractsPage({
   search,
   onSearchChange,
@@ -192,30 +280,7 @@ export function ContractsPage({
     });
   }
 
-  const columns: Column<ContractSummary>[] = [
-    contractNameColumn,
-    contractOdcsIdColumn,
-    {
-      id: "folder",
-      header: "Folder",
-      sortValue: (row) => folderById.get(row.folder_id)?.path ?? row.folder_id,
-      cell: (row) => {
-        const folder = folderById.get(row.folder_id);
-        return (
-          <Link
-            to="/folders/$folderId/contracts"
-            params={{ folderId: row.folder_id }}
-            className={styles.rowLink}
-          >
-            {folder ? <Breakable text={folder.path} /> : "Folder"}
-          </Link>
-        );
-      },
-    },
-    contractLatestColumn,
-    contractStatusColumn,
-    contractUpdatedColumn,
-  ];
+  const columns = listColumns(folderById);
 
   const filtered = Boolean(q || search.status || search.domain);
   // "New contract" only when contract:create is held somewhere (the page picks the folder).
@@ -311,58 +376,17 @@ export function ContractsPage({
             />
           </div>
         </form>
-        {list.error ? (
-          <ProblemAlert
-            problem={problemOf(list.error)}
-            onRetry={list.refetch}
-          />
-        ) : list.isPending ? (
-          <Skeleton label="contracts" rows={4} />
-        ) : list.rows.length === 0 ? (
-          filtered ? (
-            <EmptyState
-              heading="No contracts match these filters."
-              body="Try another search, or clear the filters to see every contract."
-              action={
-                <Button
-                  variant="secondary"
-                  size="small"
-                  onClick={() => {
-                    setDraft("");
-                    setDomainDraft("");
-                    onSearchChange({});
-                  }}
-                >
-                  Clear filters
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState
-              icon={FileText}
-              heading="No contracts yet"
-              body={
-                canCreate
-                  ? "Create the first one with New contract above."
-                  : "Contracts published in the folders you can see appear here."
-              }
-            />
-          )
-        ) : (
-          <DataTable
-            caption="Contracts"
-            captionHidden
-            columns={columns}
-            rows={list.rows}
-            getRowId={(row) => row.id}
-            loadMore={{
-              hasMore: list.hasMore,
-              isLoadingMore: list.isLoadingMore,
-              onLoadMore: list.loadMore,
-              error: list.pageError,
-            }}
-          />
-        )}
+        <ContractList
+          list={list}
+          columns={columns}
+          filtered={filtered}
+          canCreate={canCreate}
+          onClearFilters={() => {
+            setDraft("");
+            setDomainDraft("");
+            onSearchChange({});
+          }}
+        />
       </div>
     </>
   );

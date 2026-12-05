@@ -23,6 +23,14 @@
   max-width: 24rem;
 }
 
+/* A toolbar that is a fieldset: no frame or spacing of its own. */
+.toggleGroup {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .spacer {
   flex: 1 1 auto;
 }
@@ -244,7 +252,10 @@
   clip-path: inset(50%);
 }
 
+/* An output element: a block like the text around it, isolated for user-supplied names. */
 .status {
+  display: block;
+  unicode-bidi: isolate;
   min-height: 1.25rem;
   margin: 0;
   color: var(--color-body);

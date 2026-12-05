@@ -47,6 +47,173 @@ export function curlExample(url: string): string {
   return `curl -H "Authorization: Bearer $DC_TOKEN" -H "Accept: application/yaml" ${url}`;
 }
 
+function problemWithSlug(error: unknown, slug: string) {
+  if (!isApiError(error) || error.problem.kind !== "problem") return null;
+  return error.problem.slug === slug ? error.problem : null;
+}
+
+function pinnedNotice(semver: string, reasons: string[]): string {
+  const detail = reasons.length ? `: ${reasons.join(", ")}` : "";
+  return `${semver} is pinned by subscriber cards${detail}. It was not unpublished.`;
+}
+
+function doneNotice(kind: Action, semver: string, sunset: string): string {
+  const notices: Record<Action, string> = {
+    promote: `${semver} is now the Latest.`,
+    deprecate: `${semver} is deprecated; sunset ${sunset}.`,
+    unpublish: `${semver} is unpublished.`,
+    republish: `${semver} is published again.`,
+  };
+  return notices[kind];
+}
+
+/** The lifecycle writes that take no more than an optional reason. */
+async function postLifecycle(
+  api: ReturnType<typeof useApi>,
+  kind: Exclude<Action, "deprecate">,
+  path: { contract_id: string; ref: string },
+  reason: string,
+) {
+  if (kind === "promote")
+    await api.POST(
+      "/api/v1/contracts/contracts/{contract_id}/versions/{ref}/promote",
+      { params: { path } },
+    );
+  if (kind === "unpublish")
+    await api.POST(
+      "/api/v1/contracts/contracts/{contract_id}/versions/{ref}/unpublish",
+      {
+        params: { path },
+        ...(reason === "" ? {} : { body: { reason } }),
+      },
+    );
+  if (kind === "republish")
+    await api.POST(
+      "/api/v1/contracts/contracts/{contract_id}/versions/{ref}/republish",
+      { params: { path } },
+    );
+}
+
+/** The menu entries every reader gets: view, compare, copy and download. */
+function viewItems({
+  contractId,
+  semver,
+  latest,
+  fetchUrl,
+  latestUrl,
+  navigate,
+  copy,
+  download,
+}: {
+  contractId: string;
+  semver: string;
+  latest: string | null;
+  fetchUrl: string;
+  latestUrl: string;
+  navigate: ReturnType<typeof useNavigate>;
+  copy: (value: string, message: string) => void;
+  download: (format: DocFormat) => Promise<void>;
+}): MenuItem[] {
+  const compare: MenuItem = {
+    label: "Compare with Latest",
+    icon: GitCompare,
+    onSelect: () => {
+      void navigate({
+        to: "/contracts/$contractId/diff",
+        params: { contractId },
+        search: { from: "latest", to: semver },
+      });
+    },
+  };
+  return [
+    {
+      label: "View version",
+      icon: Eye,
+      onSelect: () => {
+        void navigate({
+          to: "/contracts/$contractId/versions/$ref",
+          params: { contractId, ref: semver },
+        });
+      },
+    },
+    ...(latest && latest !== semver ? [compare] : []),
+    {
+      label: "Copy fetch URL",
+      icon: Copy,
+      onSelect: () => {
+        copy(fetchUrl, `Fetch URL for ${semver} copied.`);
+      },
+    },
+    {
+      label: "Copy Latest alias URL",
+      icon: Copy,
+      onSelect: () => {
+        copy(latestUrl, "Latest alias URL copied.");
+      },
+    },
+    {
+      label: "Copy curl example",
+      icon: Terminal,
+      onSelect: () => {
+        copy(curlExample(fetchUrl), "curl example copied.");
+      },
+    },
+    {
+      label: "Download YAML",
+      icon: Download,
+      onSelect: () => void download("yaml"),
+    },
+    {
+      label: "Download JSON",
+      icon: Download,
+      onSelect: () => void download("json"),
+    },
+  ];
+}
+
+/** The lifecycle entries a publisher gets for this version. */
+function lifecycleItems(
+  version: ContractVersion,
+  {
+    open,
+    deprecate,
+  }: { open: (action: Action) => void; deprecate: () => void },
+): MenuItem[] {
+  if (version.lifecycle === "unpublished")
+    return [
+      {
+        label: "Republish version",
+        icon: RotateCcw,
+        onSelect: () => {
+          open("republish");
+        },
+      },
+    ];
+  const promote: MenuItem = {
+    label: "Promote to Latest",
+    icon: ArrowUpCircle,
+    onSelect: () => {
+      open("promote");
+    },
+  };
+  return [
+    ...(version.status === "latest" ? [] : [promote]),
+    {
+      label: version.deprecated ? "Change sunset date" : "Deprecate version",
+      icon: CalendarClock,
+      onSelect: deprecate,
+    },
+    {
+      label: "Unpublish version",
+      icon: EyeOff,
+      danger: true,
+      onSelect: () => {
+        open("unpublish");
+      },
+    },
+  ];
+}
+
 export function VersionActions({
   contract,
   version,
@@ -72,7 +239,6 @@ export function VersionActions({
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | undefined>(undefined);
   const path = { contract_id: contract.id, ref: version.semver };
-  const published = version.lifecycle === "published";
   const fetchUrl = absoluteUrl(version.fetch_url);
   const latestUrl = absoluteUrl(
     `/api/v1/contracts/contracts/${contract.id}/versions/latest`,
@@ -110,98 +276,27 @@ export function VersionActions({
   }
 
   const items: MenuItem[] = [
-    {
-      label: "View version",
-      icon: Eye,
-      onSelect: () => {
-        void navigate({
-          to: "/contracts/$contractId/versions/$ref",
-          params: { contractId: contract.id, ref: version.semver },
-        });
-      },
-    },
-    ...(latest && latest !== version.semver
-      ? [
-          {
-            label: "Compare with Latest",
-            icon: GitCompare,
-            onSelect: () => {
-              void navigate({
-                to: "/contracts/$contractId/diff",
-                params: { contractId: contract.id },
-                search: { from: "latest", to: version.semver },
-              });
-            },
+    ...viewItems({
+      contractId: contract.id,
+      semver: version.semver,
+      latest,
+      fetchUrl,
+      latestUrl,
+      navigate,
+      copy,
+      download,
+    }),
+    ...(canPublish
+      ? lifecycleItems(version, {
+          open: setAction,
+          deprecate: () => {
+            setSunset(version.sunset_date ?? "");
+            setSunsetError(undefined);
+            setAction("deprecate");
           },
-        ]
+        })
       : []),
-    {
-      label: "Copy fetch URL",
-      icon: Copy,
-      onSelect: () => {
-        copy(fetchUrl, `Fetch URL for ${version.semver} copied.`);
-      },
-    },
-    {
-      label: "Copy Latest alias URL",
-      icon: Copy,
-      onSelect: () => {
-        copy(latestUrl, "Latest alias URL copied.");
-      },
-    },
-    {
-      label: "Copy curl example",
-      icon: Terminal,
-      onSelect: () => {
-        copy(curlExample(fetchUrl), "curl example copied.");
-      },
-    },
-    {
-      label: "Download YAML",
-      icon: Download,
-      onSelect: () => void download("yaml"),
-    },
-    {
-      label: "Download JSON",
-      icon: Download,
-      onSelect: () => void download("json"),
-    },
   ];
-  if (canPublish && published && version.status !== "latest")
-    items.push({
-      label: "Promote to Latest",
-      icon: ArrowUpCircle,
-      onSelect: () => {
-        setAction("promote");
-      },
-    });
-  if (canPublish && published)
-    items.push({
-      label: version.deprecated ? "Change sunset date" : "Deprecate version",
-      icon: CalendarClock,
-      onSelect: () => {
-        setSunset(version.sunset_date ?? "");
-        setSunsetError(undefined);
-        setAction("deprecate");
-      },
-    });
-  if (canPublish && published)
-    items.push({
-      label: "Unpublish version",
-      icon: EyeOff,
-      danger: true,
-      onSelect: () => {
-        setAction("unpublish");
-      },
-    });
-  if (canPublish && version.lifecycle === "unpublished")
-    items.push({
-      label: "Republish version",
-      icon: RotateCcw,
-      onSelect: () => {
-        setAction("republish");
-      },
-    });
 
   async function run(kind: Action) {
     const reasonText = reason.trim();
@@ -213,81 +308,50 @@ export function VersionActions({
       setReasonError("Enter a reason.");
       throw new Error("missing reason");
     }
-    if (kind === "promote")
-      await api.POST(
-        "/api/v1/contracts/contracts/{contract_id}/versions/{ref}/promote",
-        { params: { path } },
-      );
-    if (kind === "unpublish")
-      await api.POST(
-        "/api/v1/contracts/contracts/{contract_id}/versions/{ref}/unpublish",
-        {
-          params: { path },
-          ...(reasonText === "" ? {} : { body: { reason: reasonText } }),
-        },
-      );
-    if (kind === "republish")
-      await api.POST(
-        "/api/v1/contracts/contracts/{contract_id}/versions/{ref}/republish",
-        { params: { path } },
-      );
-    if (kind === "deprecate") {
-      if (!sunset) {
-        setSunsetError("Choose a sunset date.");
-        throw new Error("missing sunset");
-      }
-      try {
-        await api.POST(
-          "/api/v1/contracts/contracts/{contract_id}/versions/{ref}/deprecate",
-          {
-            params: { path },
-            body: {
-              sunset_date: sunset,
-              ...(reasonText === "" ? {} : { reason: reasonText }),
-            },
-          },
-        );
-      } catch (error) {
-        if (
-          isApiError(error) &&
-          error.problem.kind === "problem" &&
-          error.problem.slug === "invalid-sunset-date"
-        )
-          setSunsetError(
-            error.problem.detail ?? "Choose a date from today onwards.",
-          );
-        if (
-          isApiError(error) &&
-          error.problem.kind === "problem" &&
-          error.problem.slug === "lifecycle-reason-required"
-        )
-          setReasonError("Enter a reason.");
-        throw error;
-      }
-    }
+    if (kind === "deprecate") await deprecate(reasonText);
+    else await postLifecycle(api, kind, path, reasonText);
     await queryClient.invalidateQueries({
       queryKey: contractKeys.all(contract.id),
     });
     await queryClient.invalidateQueries({ queryKey: contractKeys.lists });
-    onNotice(
-      kind === "promote"
-        ? `${version.semver} is now the Latest.`
-        : kind === "deprecate"
-          ? `${version.semver} is deprecated; sunset ${sunset}.`
-          : kind === "unpublish"
-            ? `${version.semver} is unpublished.`
-            : `${version.semver} is published again.`,
-    );
+    onNotice(doneNotice(kind, version.semver, sunset));
+  }
+
+  async function deprecate(reasonText: string) {
+    if (!sunset) {
+      setSunsetError("Choose a sunset date.");
+      throw new Error("missing sunset");
+    }
+    try {
+      await api.POST(
+        "/api/v1/contracts/contracts/{contract_id}/versions/{ref}/deprecate",
+        {
+          params: { path },
+          body: {
+            sunset_date: sunset,
+            ...(reasonText === "" ? {} : { reason: reasonText }),
+          },
+        },
+      );
+    } catch (error) {
+      const problem = problemWithSlug(error, "invalid-sunset-date");
+      if (problem)
+        setSunsetError(problem.detail ?? "Choose a date from today onwards.");
+      if (problemWithSlug(error, "lifecycle-reason-required"))
+        setReasonError("Enter a reason.");
+      throw error;
+    }
   }
 
   const v = version.semver;
+  const replaced = latest ? ` instead of ${latest}` : "";
   const dialogs: Record<
     Action,
     { title: string; body: ReactNode; confirm: string; busy: string }
   > = {
     promote: {
       title: `Make ${v} the Latest?`,
-      body: `Consumers fetching "latest" will get ${v}${latest ? ` instead of ${latest}` : ""}. Promoting a deprecated version clears its deprecation.`,
+      body: `Consumers fetching "latest" will get ${v}${replaced}. Promoting a deprecated version clears its deprecation.`,
       confirm: `Promote ${v}`,
       busy: "Promoting…",
     },
@@ -401,16 +465,8 @@ export function VersionActions({
             try {
               await run(action);
             } catch (error) {
-              if (
-                isApiError(error) &&
-                error.problem.kind === "problem" &&
-                error.problem.slug === "version-pinned"
-              ) {
-                const reasons = reasonsOf(error.problem);
-                onNotice(
-                  `${v} is pinned by subscriber cards${reasons.length ? `: ${reasons.join(", ")}` : ""}. It was not unpublished.`,
-                );
-              }
+              const pinned = problemWithSlug(error, "version-pinned");
+              if (pinned) onNotice(pinnedNotice(v, reasonsOf(pinned)));
               throw error;
             }
           }}

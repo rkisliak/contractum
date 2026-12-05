@@ -43,7 +43,8 @@ from cryptography.fernet import Fernet
 from dc_core.netguard import embedded_ipv4, parse_address
 from pydantic import SecretStr
 
-SECRET_PREFIX = "whsec_"  # noqa: S105 - a public format prefix, not a secret
+# The public format prefix of a signing key, itself not secret.
+WHSEC_PREFIX = "whsec_"
 MAX_URL_LENGTH = 2048
 
 
@@ -62,7 +63,7 @@ class WebhookUrlSettings(Protocol):
 
 def generate_secret() -> str:
     """A new signing secret: ``whsec_`` plus the base64 of 32 random bytes (Pattern 10)."""
-    return SECRET_PREFIX + base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+    return WHSEC_PREFIX + base64.b64encode(secrets.token_bytes(32)).decode("ascii")
 
 
 class SecretBox:
@@ -119,10 +120,11 @@ def validate_webhook_url(url: str, settings: WebhookUrlSettings) -> ParsedWebhoo
     if "@" in parts.netloc:
         raise InvalidWebhookUrl("userinfo")
     path_qs = parts.path + (f"?{parts.query}" if parts.query else "")
+    default_port = 443 if scheme == "https" else 80
     return ParsedWebhookUrl(
         scheme=scheme,
         host=host.lower(),
-        port=port if port is not None else (443 if scheme == "https" else 80),
+        port=port if port is not None else default_port,
         path_qs=path_qs,
     )
 
@@ -172,7 +174,7 @@ async def check_resolved_host(host: str, port: int, settings: WebhookUrlSettings
         # Bounded: an authoritative server that never answers must not pin the caller (WR-02).
         async with asyncio.timeout(settings.webhook_timeout_s):
             addresses = await _resolve(host, port)
-    except OSError, UnicodeError, TimeoutError:
+    except OSError, UnicodeError:
         raise InvalidWebhookUrl("dns-error") from None
     if not addresses:
         raise InvalidWebhookUrl("dns-error")
@@ -220,7 +222,7 @@ def sign(secret: str, msg_id: str, timestamp: int, body: bytes) -> str:
 
     ``secret`` is the ``whsec_`` string; the key is the base64-decoded part after the prefix.
     """
-    key = base64.b64decode(secret.removeprefix(SECRET_PREFIX), validate=True)
+    key = base64.b64decode(secret.removeprefix(WHSEC_PREFIX), validate=True)
     mac = hmac.new(key, f"{msg_id}.{timestamp}.".encode() + body, hashlib.sha256).digest()
     return "v1," + base64.b64encode(mac).decode("ascii")
 
@@ -337,8 +339,9 @@ async def send_webhook(
         headers.update(pinned_headers)
     try:
         # One wall-clock bound for the whole exchange, besides httpx's per-operation timeouts.
-        async with asyncio.timeout(settings.webhook_timeout_s):
-            async with client.stream(
+        async with (
+            asyncio.timeout(settings.webhook_timeout_s),
+            client.stream(
                 "POST",
                 url,
                 content=body,
@@ -346,11 +349,12 @@ async def send_webhook(
                 extensions=extensions,
                 timeout=settings.webhook_timeout_s,
                 follow_redirects=False,
-            ) as response:
-                status = response.status_code
-                # The body is never read: close the response right here, so the timeout scope
-                # holds an explicit await point and the connection is released at once.
-                await response.aclose()
+            ) as response,
+        ):
+            status = response.status_code
+            # The body is never read: close the response right here, so the timeout scope
+            # holds an explicit await point and the connection is released at once.
+            await response.aclose()
     except TimeoutError, httpx.TimeoutException:
         return DeliveryOutcome(False, None, "timeout")
     except httpx.InvalidURL:

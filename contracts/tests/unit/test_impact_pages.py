@@ -178,8 +178,9 @@ def test_an_empty_scope_has_no_candidate_filter() -> None:
 async def test_an_unreadable_dry_run_answer_is_503(serve_page: Any, answer: Any) -> None:
     serve_page(page_of(candidate(TEAM)))
 
+    validation = FakeValidation(answer)
     with pytest.raises(ProblemError) as exc:
-        await dry_run(FakeValidation(answer))
+        await dry_run(validation)
 
     assert (exc.value.status, exc.value.slug) == (503, "validation-unavailable")
     assert exc.value.detail == "Contract validation answered with an unreadable response."
@@ -188,8 +189,9 @@ async def test_an_unreadable_dry_run_answer_is_503(serve_page: Any, answer: Any)
 async def test_an_unreadable_drift_answer_is_503(serve_page: Any) -> None:
     serve_page(page_of(candidate(TEAM)))
 
+    validation = FakeValidation({"items": [{"status": "drifted"}]})
     with pytest.raises(ProblemError) as exc:
-        await drift(FakeValidation({"items": [{"status": "drifted"}]}))
+        await drift(validation)
 
     assert (exc.value.status, exc.value.slug) == (503, "validation-unavailable")
 
@@ -200,8 +202,9 @@ async def test_an_answer_for_other_contracts_than_sent_is_503(serve_page: Any) -
     stranger = candidate(TEAM)
     answer = {"items": [dry_run_item(stranger, COUNTS_FAIL, would_block=True)]}
 
+    validation = FakeValidation(answer)
     with pytest.raises(ProblemError) as exc:
-        await dry_run(FakeValidation(answer))
+        await dry_run(validation)
 
     assert exc.value.status == 503
     assert exc.value.detail == (
@@ -214,8 +217,9 @@ async def test_a_duplicated_answer_item_is_503(serve_page: Any) -> None:
     serve_page(page_of(sent))
     item = dry_run_item(sent, COUNTS_FAIL, would_block=True)
 
+    validation = FakeValidation({"items": [item, item]})
     with pytest.raises(ProblemError) as exc:
-        await dry_run(FakeValidation({"items": [item, item]}))
+        await dry_run(validation)
 
     assert exc.value.status == 503
 

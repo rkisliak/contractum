@@ -349,6 +349,17 @@ async def update_contract_draft(
     )
 
 
+def _blocking_pair(item: dict[str, object]) -> dict[str, str]:
+    """The identifiers of one blocking finding, each cut to the cap."""
+    rule_key = item.get("rule_key")
+    error_code = item.get("error_code")
+    code = error_code if isinstance(error_code, str) else item.get("outcome")
+    return {
+        "rule_key": rule_key[:_REFUSED_KEY_CHARS] if isinstance(rule_key, str) else "",
+        "code": code[:_REFUSED_KEY_CHARS] if isinstance(code, str) else "",
+    }
+
+
 def _refused_blocking(report: object) -> list[dict[str, str]]:
     """The blocking ``{rule_key, code}`` pairs of a refusal report, in report order, capped.
 
@@ -368,16 +379,7 @@ def _refused_blocking(report: object) -> list[dict[str, str]]:
             break
         if not isinstance(item, dict) or item.get("blocking") is not True:
             continue
-        rule_key = item.get("rule_key")
-        error_code = item.get("error_code")
-        outcome = item.get("outcome")
-        code = error_code if isinstance(error_code, str) else outcome
-        pairs.append(
-            {
-                "rule_key": rule_key[:_REFUSED_KEY_CHARS] if isinstance(rule_key, str) else "",
-                "code": code[:_REFUSED_KEY_CHARS] if isinstance(code, str) else "",
-            }
-        )
+        pairs.append(_blocking_pair(item))
     return pairs
 
 

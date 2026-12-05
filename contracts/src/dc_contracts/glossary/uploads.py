@@ -250,6 +250,30 @@ def _clean(value: object) -> tuple[str | None, str | None]:
     return (text or None), None
 
 
+def _checked_text(field: str, value: object, limit: int) -> tuple[str | None, str | None]:
+    """The cleaned text of one column of a row and its problem, if any."""
+    text, problem = _clean(value)
+    if problem is None and text is None and field in REQUIRED_COLUMNS:
+        problem = REQUIRED
+    if problem is None and text is not None and len(text) > limit:
+        problem = TOO_LONG[field]
+    return text, problem
+
+
+def _extra_errors(raw: _Raw) -> list[RowError]:
+    """The problems of the optional ``nullable`` and ``comment`` values."""
+    errors: list[RowError] = []
+    if raw.nullable is not None and not isinstance(raw.nullable, bool):
+        errors.append(RowError(raw.row, "nullable", NULLABLE_INVALID))
+    if raw.comment is None:
+        return errors
+    if not isinstance(raw.comment, str):
+        errors.append(RowError(raw.row, "comment", NOT_TEXT))
+    elif len(raw.comment) > MAX_COMMENT_CHARS:
+        errors.append(RowError(raw.row, "comment", TOO_LONG["comment"]))
+    return errors
+
+
 def _check_raw(raw: _Raw) -> tuple[SourceColumn | None, list[RowError]]:
     errors: list[RowError] = []
     texts: dict[str, str | None] = {}
@@ -258,21 +282,10 @@ def _check_raw(raw: _Raw) -> tuple[SourceColumn | None, list[RowError]]:
         ("column", raw.column, MAX_COLUMN_CHARS),
         ("type", raw.type, MAX_TYPE_CHARS),
     ):
-        text, problem = _clean(value)
-        if problem is None and text is None and field in REQUIRED_COLUMNS:
-            problem = REQUIRED
-        if problem is None and text is not None and len(text) > limit:
-            problem = TOO_LONG[field]
+        texts[field], problem = _checked_text(field, value, limit)
         if problem is not None:
             errors.append(RowError(raw.row, field, problem))
-        texts[field] = text
-    if raw.nullable is not None and not isinstance(raw.nullable, bool):
-        errors.append(RowError(raw.row, "nullable", NULLABLE_INVALID))
-    if raw.comment is not None and (
-        not isinstance(raw.comment, str) or len(raw.comment) > MAX_COMMENT_CHARS
-    ):
-        problem = NOT_TEXT if not isinstance(raw.comment, str) else TOO_LONG["comment"]
-        errors.append(RowError(raw.row, "comment", problem))
+    errors.extend(_extra_errors(raw))
     column, physical = texts["column"], texts["type"]
     key = ""
     if column is not None and not any(e.field == "column" for e in errors):
@@ -398,36 +411,47 @@ def _catalog_document(document: dict[str, Any]) -> CatalogDocumentIn:
         raise ImportUnreadable(CATALOG_INVALID) from exc
 
 
+def _catalog_table(schema_name: object, table_name: object) -> tuple[str | None, str | None]:
+    """The qualified name of one catalog table and its problem, if any."""
+    schema, schema_problem = _clean(schema_name)
+    name, name_problem = _clean(table_name)
+    problem = schema_problem or name_problem or (REQUIRED if name is None else None)
+    qualified = f"{schema}.{name}" if schema and name else name
+    if problem is None and qualified is not None and len(qualified) > MAX_TABLE_CHARS:
+        problem = TOO_LONG["table"]
+    return qualified, problem
+
+
+def _catalog_item(
+    row: int, item: object, qualified: str | None, table_problem: str | None
+) -> tuple[_Raw | None, list[RowError]]:
+    """One column entry of a catalog table, as a raw row with its problems."""
+    if not isinstance(item, dict):
+        return None, [RowError(row, None, ROW_NOT_OBJECT)]
+    record = {key: value for key, value in item.items() if value is not None}
+    try:
+        column = CatalogColumnIn.model_validate(record)
+    except ValidationError as exc:
+        return None, _validation_errors(row, exc, _CATALOG_NAMES)
+    table_errors = [RowError(row, "table", table_problem)] if table_problem else []
+    raw = _Raw(
+        row=row,
+        table=qualified if not table_problem else None,
+        column=column.name,
+        type=column.type,
+        nullable=column.nullable,
+        comment=column.comment,
+    )
+    return raw, table_errors
+
+
 def _catalog_items(catalog: CatalogDocumentIn) -> Iterator[tuple[_Raw | None, list[RowError]]]:
     row = 0
     for table in catalog.tables:
-        schema, schema_problem = _clean(table.schema_name)
-        name, name_problem = _clean(table.name)
-        table_problem = schema_problem or name_problem or (REQUIRED if name is None else None)
-        qualified = f"{schema}.{name}" if schema and name else name
-        if table_problem is None and qualified is not None and len(qualified) > MAX_TABLE_CHARS:
-            table_problem = TOO_LONG["table"]
+        qualified, table_problem = _catalog_table(table.schema_name, table.name)
         for item in table.columns:
             row += 1
-            if not isinstance(item, dict):
-                yield None, [RowError(row, None, ROW_NOT_OBJECT)]
-                continue
-            record = {key: value for key, value in item.items() if value is not None}
-            try:
-                column = CatalogColumnIn.model_validate(record)
-            except ValidationError as exc:
-                yield None, _validation_errors(row, exc, _CATALOG_NAMES)
-                continue
-            table_errors = [RowError(row, "table", table_problem)] if table_problem else []
-            raw = _Raw(
-                row=row,
-                table=qualified if not table_problem else None,
-                column=column.name,
-                type=column.type,
-                nullable=column.nullable,
-                comment=column.comment,
-            )
-            yield raw, table_errors
+            yield _catalog_item(row, item, qualified, table_problem)
 
 
 def _items(text: str, media_type: str) -> Iterator[tuple[_Raw | None, list[RowError]]]:
@@ -439,6 +463,19 @@ def _items(text: str, media_type: str) -> Iterator[tuple[_Raw | None, list[RowEr
     if isinstance(document, dict):
         return _catalog_items(_catalog_document(document))
     raise ImportUnreadable(NOT_A_SOURCE)
+
+
+def _note_position(
+    raw: _Raw, seen: defaultdict[tuple[str, str], list[int]], tables: set[str | None]
+) -> None:
+    """Record where a row sits, for the duplicate check and the table cap."""
+    table, _ = _clean(raw.table)
+    column, column_problem = _clean(raw.column)
+    if column is not None and column_problem is None:
+        seen[(table or "", column)].append(raw.row)
+    tables.add(table)
+    if len(tables) > MAX_TABLES:
+        raise _too_many_tables()
 
 
 def parse_candidate_source(body: bytes, media_type: str, caps: UploadCaps) -> ParsedSource:
@@ -463,13 +500,7 @@ def parse_candidate_source(body: bytes, media_type: str, caps: UploadCaps) -> Pa
         errors.extend(problems)
         errors.extend(row_errors)
         if raw is not None:
-            table, _ = _clean(raw.table)
-            column, column_problem = _clean(raw.column)
-            if column is not None and column_problem is None:
-                seen[(table or "", column)].append(raw.row)
-            tables.add(table)
-            if len(tables) > MAX_TABLES:
-                raise _too_many_tables()
+            _note_position(raw, seen, tables)
         if checked is not None and not problems:
             columns.append(checked)
     if row_count == 0:

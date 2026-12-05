@@ -52,6 +52,8 @@ from dc_contracts.ingest import parse_upload
 from dc_contracts.link_facts import LinkFactsResolver, draft_link_resolver
 from dc_contracts.settings import ContractsSettings
 
+_VALIDATION_UNAVAILABLE = "Contract validation is temporarily unavailable."
+
 _log = structlog.get_logger("dc_contracts.validation_client")
 
 RUNS_PATH = "/internal/v1/validation/folders/{folder_id}/runs"
@@ -192,6 +194,18 @@ def _retry_after(response: httpx.Response) -> str | None:
     return value if value and value.strip().isdecimal() else None
 
 
+def _answered_rule_set(response: httpx.Response) -> dict[str, Any] | None:
+    """The ``rule_set`` object of an answer that names its folder, else None."""
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    rule_set = body.get("rule_set") if isinstance(body, dict) else None
+    if isinstance(rule_set, dict) and "folder_id" in rule_set:
+        return rule_set
+    return None
+
+
 class ValidationClient:
     """One call to validation's internal run route, with its answer mapped to problems."""
 
@@ -251,7 +265,7 @@ class ValidationClient:
                 )
         except (httpx.HTTPError, TimeoutError) as exc:
             _log.warning("validation_unreachable", error=type(exc).__name__)
-            raise unavailable("Contract validation is temporarily unavailable.") from exc
+            raise unavailable(_VALIDATION_UNAVAILABLE) from exc
         return self._answer(response)
 
     async def available_rule_set(
@@ -275,7 +289,7 @@ class ValidationClient:
                 )
         except (httpx.HTTPError, TimeoutError) as exc:
             _log.warning("validation_unreachable", error=type(exc).__name__)
-            raise unavailable("Contract validation is temporarily unavailable.") from exc
+            raise unavailable(_VALIDATION_UNAVAILABLE) from exc
         if response.status_code == 404:
             return None
         if response.status_code == 200:
@@ -287,7 +301,7 @@ class ValidationClient:
                 return body
         _log.warning("validation_bad_status", status=response.status_code)
         raise unavailable(
-            "Contract validation is temporarily unavailable.",
+            _VALIDATION_UNAVAILABLE,
             retry_after=_retry_after(response),
         )
 
@@ -312,7 +326,7 @@ class ValidationClient:
                 )
         except (httpx.HTTPError, TimeoutError) as exc:
             _log.warning("validation_unreachable", error=type(exc).__name__)
-            raise unavailable("Contract validation is temporarily unavailable.") from exc
+            raise unavailable(_VALIDATION_UNAVAILABLE) from exc
         if response.status_code == 404:
             return None
         if response.status_code == 401:
@@ -326,7 +340,7 @@ class ValidationClient:
                 return body
         _log.warning("validation_bad_status", status=response.status_code)
         raise unavailable(
-            "Contract validation is temporarily unavailable.",
+            _VALIDATION_UNAVAILABLE,
             retry_after=_retry_after(response),
         )
 
@@ -349,18 +363,14 @@ class ValidationClient:
                 )
         except (httpx.HTTPError, TimeoutError) as exc:
             _log.warning("validation_unreachable", error=type(exc).__name__)
-            raise unavailable("Contract validation is temporarily unavailable.") from exc
+            raise unavailable(_VALIDATION_UNAVAILABLE) from exc
         if response.status_code in (403, 404):
             return None
         if response.status_code == 401:
             raise unauthenticated()
         if response.status_code == 200:
-            try:
-                body = response.json()
-            except ValueError:
-                body = None
-            rule_set = body.get("rule_set") if isinstance(body, dict) else None
-            if isinstance(rule_set, dict) and "folder_id" in rule_set:
+            rule_set = _answered_rule_set(response)
+            if rule_set is not None:
                 folder = rule_set["folder_id"]
                 if folder is None:
                     return None
@@ -370,7 +380,7 @@ class ValidationClient:
                     pass
         _log.warning("validation_bad_status", status=response.status_code)
         raise unavailable(
-            "Contract validation is temporarily unavailable.",
+            _VALIDATION_UNAVAILABLE,
             retry_after=_retry_after(response),
         )
 
@@ -418,7 +428,7 @@ class ValidationClient:
                 )
         except (httpx.HTTPError, TimeoutError) as exc:
             _log.warning("validation_unreachable", error=type(exc).__name__)
-            raise unavailable("Contract validation is temporarily unavailable.") from exc
+            raise unavailable(_VALIDATION_UNAVAILABLE) from exc
         status = response.status_code
         if status == 200:
             try:
@@ -439,7 +449,7 @@ class ValidationClient:
         if status >= 500 or status in (408, 429):
             _log.warning("validation_bad_status", status=status)
             raise unavailable(
-                "Contract validation is temporarily unavailable.",
+                _VALIDATION_UNAVAILABLE,
                 retry_after=_retry_after(response),
             )
         _log.warning(
@@ -467,7 +477,7 @@ class ValidationClient:
         if status >= 500 or status in (408, 429):
             _log.warning("validation_bad_status", status=status)
             raise unavailable(
-                "Contract validation is temporarily unavailable.",
+                _VALIDATION_UNAVAILABLE,
                 retry_after=_retry_after(response),
             )
         if status == 403:

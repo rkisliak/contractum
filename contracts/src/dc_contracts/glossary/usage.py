@@ -22,12 +22,12 @@ from __future__ import annotations
 
 import sys
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from dc_auth.authorizer import FolderScope
-from dc_odcs import extract_term_bindings, string_at, term_fact_key
+from dc_odcs import TermBinding, extract_term_bindings, string_at, term_fact_key
 from sqlalchemy import ColumnElement, and_, any_, func, insert, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -284,7 +284,7 @@ def _usage_contract(rows: Sequence[Any]) -> UsageContract:
 
 
 @dataclass(frozen=True)
-class Meaning:
+class BoundMeaning:
     """One binding of a version; the four text fields only for a term the caller may read."""
 
     pointer: str
@@ -311,12 +311,110 @@ def _minor_of(version: str | None, major: int) -> int | None:
     return int(minor)
 
 
+async def _recorded_versions(session: AsyncSession, version_id: uuid.UUID) -> dict[str, str | None]:
+    """The version each binding pointer resolved to at publish, from the index."""
+    rows = await session.execute(
+        select(ContractTermBinding.pointer, ContractTermBinding.resolved_version).where(
+            ContractTermBinding.version_id == version_id
+        )
+    )
+    return {row.pointer: row.resolved_version for row in rows.all()}
+
+
+async def _readable_terms(
+    session: AsyncSession,
+    term_ids: Sequence[uuid.UUID],
+    chain: Sequence[uuid.UUID],
+    load_scopes: Callable[[], Awaitable[TermScopes]],
+) -> set[uuid.UUID]:
+    """The bound terms of the chain the caller may read; the scopes are loaded only if any."""
+    found = await session.execute(
+        select(GlossaryTerm).where(GlossaryTerm.id.in_(term_ids), GlossaryTerm.folder_id.in_(chain))
+    )
+    terms = {term.id: term for term in found.scalars()}
+    if not terms:
+        return set()
+    scopes = await load_scopes()
+    return {term_id for term_id, term in terms.items() if is_term_visible(term, scopes)}
+
+
+async def _version_texts(
+    session: AsyncSession, wanted: set[tuple[uuid.UUID, int, int]]
+) -> dict[tuple[uuid.UUID, int, int], Any]:
+    """The text fields of each ``(term_id, major, minor)`` in ``wanted``."""
+    if not wanted:
+        return {}
+    rows = await session.execute(
+        select(
+            GlossaryTermVersion.term_id,
+            GlossaryTermVersion.major,
+            GlossaryTermVersion.minor,
+            GlossaryTermVersion.name,
+            GlossaryTermVersion.meaning,
+            GlossaryTermVersion.logical_type,
+            GlossaryTermVersion.classification,
+        ).where(
+            tuple_(
+                GlossaryTermVersion.term_id,
+                GlossaryTermVersion.major,
+                GlossaryTermVersion.minor,
+            ).in_(sorted(wanted, key=str))
+        )
+    )
+    return {(row.term_id, row.major, row.minor): row for row in rows}
+
+
+type _Resolved = tuple[TermBinding, str | None, bool, Mapping[str, Any]]
+
+
+def _resolve_versions(
+    bindings: Sequence[TermBinding],
+    facts: Mapping[str, Mapping[str, Any]],
+    recorded: Mapping[str, str | None],
+) -> list[_Resolved]:
+    """Per binding: the version it resolved to, whether the index recorded it, and its facts."""
+    resolved: list[_Resolved] = []
+    for binding in bindings:
+        fact = facts.get(term_fact_key(binding.term_id, binding.major), {})
+        if recorded and binding.pointer in recorded:
+            resolved.append((binding, recorded[binding.pointer], True, fact))
+        else:
+            current = fact.get("version")
+            resolved.append((binding, current if isinstance(current, str) else None, False, fact))
+    return resolved
+
+
+def _bound_meaning(
+    document: Any, item: _Resolved, texts: Mapping[tuple[uuid.UUID, int, int], Any]
+) -> BoundMeaning:
+    """The answer for one binding; the text fields only for a version that was loaded."""
+    binding, text, was_recorded, fact = item
+    minor = _minor_of(text, binding.major)
+    found = None if minor is None else texts.get((uuid.UUID(binding.term_id), binding.major, minor))
+    column = string_at(document, f"{binding.property_pointer}/name")
+    return BoundMeaning(
+        pointer=binding.property_pointer,
+        binding_pointer=binding.pointer,
+        column=None if column is None else column[:MAX_COLUMN_NAME_CHARS],
+        term_id=binding.term_id,
+        major=binding.major,
+        version=text,
+        recorded=was_recorded,
+        state=str(fact.get("state", "not_found")),
+        available=found is not None,
+        name=None if found is None else found.name,
+        meaning=None if found is None else found.meaning,
+        logical_type=None if found is None else found.logical_type,
+        classification=None if found is None else found.classification,
+    )
+
+
 async def version_meanings(
     session: AsyncSession,
     contract: Contract,
     version: ContractVersion,
     load_scopes: Callable[[], Awaitable[TermScopes]],
-) -> list[Meaning]:
+) -> list[BoundMeaning]:
     """Every binding of ``version`` in document order with its meaning where the caller may read.
 
     The version a binding resolved to comes from the index (``recorded``); a version without
@@ -328,91 +426,19 @@ async def version_meanings(
     bindings = extract_term_bindings(document, max_bindings=sys.maxsize)
     if not bindings:
         return []
-    recorded = {
-        row.pointer: row.resolved_version
-        for row in (
-            await session.execute(
-                select(ContractTermBinding.pointer, ContractTermBinding.resolved_version).where(
-                    ContractTermBinding.version_id == version.id
-                )
-            )
-        ).all()
-    }
+    recorded = await _recorded_versions(session, version.id)
     chain = chain_of(contract.ancestor_ids, contract.folder_id)
     facts = await facts_for_bindings(session, bindings, chain)
-    terms = {
-        term.id: term
-        for term in (
-            await session.execute(
-                select(GlossaryTerm).where(
-                    GlossaryTerm.id.in_(facts.term_ids), GlossaryTerm.folder_id.in_(chain)
-                )
-            )
-        ).scalars()
-    }
-    readable: set[uuid.UUID] = set()
-    if terms:
-        scopes = await load_scopes()
-        readable = {term_id for term_id, term in terms.items() if is_term_visible(term, scopes)}
-    resolved: list[tuple[Any, str | None, bool, dict[str, Any]]] = []
-    for binding in bindings:
-        fact = facts.facts.get(term_fact_key(binding.term_id, binding.major), {})
-        if recorded and binding.pointer in recorded:
-            resolved.append((binding, recorded[binding.pointer], True, fact))
-        else:
-            current = fact.get("version")
-            resolved.append((binding, current if isinstance(current, str) else None, False, fact))
+    readable = await _readable_terms(session, facts.term_ids, chain, load_scopes)
+    resolved = _resolve_versions(bindings, facts.facts, recorded)
     wanted = {
         (uuid.UUID(binding.term_id), binding.major, minor)
         for binding, text, _, _ in resolved
         if uuid.UUID(binding.term_id) in readable
         and (minor := _minor_of(text, binding.major)) is not None
     }
-    texts: dict[tuple[uuid.UUID, int, int], Any] = {}
-    if wanted:
-        rows = await session.execute(
-            select(
-                GlossaryTermVersion.term_id,
-                GlossaryTermVersion.major,
-                GlossaryTermVersion.minor,
-                GlossaryTermVersion.name,
-                GlossaryTermVersion.meaning,
-                GlossaryTermVersion.logical_type,
-                GlossaryTermVersion.classification,
-            ).where(
-                tuple_(
-                    GlossaryTermVersion.term_id,
-                    GlossaryTermVersion.major,
-                    GlossaryTermVersion.minor,
-                ).in_(sorted(wanted, key=str))
-            )
-        )
-        texts = {(row.term_id, row.major, row.minor): row for row in rows}
-    out: list[Meaning] = []
-    for binding, text, was_recorded, fact in resolved:
-        minor = _minor_of(text, binding.major)
-        found = (
-            None if minor is None else texts.get((uuid.UUID(binding.term_id), binding.major, minor))
-        )
-        column = string_at(document, f"{binding.property_pointer}/name")
-        out.append(
-            Meaning(
-                pointer=binding.property_pointer,
-                binding_pointer=binding.pointer,
-                column=None if column is None else column[:MAX_COLUMN_NAME_CHARS],
-                term_id=binding.term_id,
-                major=binding.major,
-                version=text,
-                recorded=was_recorded,
-                state=str(fact.get("state", "not_found")),
-                available=found is not None,
-                name=None if found is None else found.name,
-                meaning=None if found is None else found.meaning,
-                logical_type=None if found is None else found.logical_type,
-                classification=None if found is None else found.classification,
-            )
-        )
-    return out
+    texts = await _version_texts(session, wanted)
+    return [_bound_meaning(document, item, texts) for item in resolved]
 
 
 # -- glossary updates for contract owners ----------------------------------------------------------
@@ -617,7 +643,7 @@ __all__ = [
     "BoundColumn",
     "ContractUpdates",
     "GlossaryUpdate",
-    "Meaning",
+    "BoundMeaning",
     "OlderVersion",
     "UpdatesPage",
     "UsageContract",

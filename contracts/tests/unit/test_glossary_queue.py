@@ -128,7 +128,8 @@ def test_the_hints_follow_the_approve_and_reject_rules(
     permissions: frozenset[str], own: bool, lowered: bool, expected: tuple[bool, bool, str | None]
 ) -> None:
     allowed = capabilities(_version(own=own, lowered=lowered), ME, permissions)
-    assert (allowed.can_approve, allowed.can_reject, allowed.approve_blocked_reason) == expected
+    hints = (allowed.can_approve, allowed.can_reject, allowed.approve_blocked_reason)
+    assert hints == expected
 
 
 @pytest.mark.parametrize("state", ["approved", "superseded", "rejected", "withdrawn"])

@@ -295,9 +295,11 @@ def test_an_approved_version_and_its_term_are_never_deleted(
         with glossary_db.transaction():
             if purge:
                 glossary_db.execute("SELECT set_config('dc.folder_purge', 'on', true)")
-            with pytest.raises(psycopg.errors.RaiseException, match="cannot be deleted"):
-                with glossary_db.transaction():
-                    glossary_db.execute(statement, params)
+            with (
+                pytest.raises(psycopg.errors.RaiseException, match="cannot be deleted"),
+                glossary_db.transaction(),
+            ):
+                glossary_db.execute(statement, params)
 
 
 def test_a_rejected_proposal_of_a_released_term_is_never_purged(
@@ -310,9 +312,11 @@ def test_a_rejected_proposal_of_a_released_term_is_never_purged(
     rejected = _version(glossary_db, term_id, state="rejected", minor=1)
     with glossary_db.transaction():
         glossary_db.execute("SELECT set_config('dc.folder_purge', 'on', true)")
-        with pytest.raises(psycopg.errors.RaiseException, match="cannot be deleted"):
-            with glossary_db.transaction():
-                glossary_db.execute("DELETE FROM glossary_term_version WHERE id = %s", (rejected,))
+        with (
+            pytest.raises(psycopg.errors.RaiseException, match="cannot be deleted"),
+            glossary_db.transaction(),
+        ):
+            glossary_db.execute("DELETE FROM glossary_term_version WHERE id = %s", (rejected,))
 
 
 def test_a_never_approved_term_is_purged_only_under_the_transaction_local_setting(

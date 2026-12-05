@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -66,9 +66,9 @@ async def create_audit_stream(url: str) -> None:
 
 
 @pytest.fixture
-async def audit_stream(nats_url: str) -> AsyncIterator[str]:
+async def audit_stream(nats_url: str) -> str:
     await create_audit_stream(nats_url)
-    yield nats_url
+    return nats_url
 
 
 async def pinned_card(stack: Any) -> dict[str, Any]:

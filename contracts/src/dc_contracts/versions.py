@@ -460,6 +460,91 @@ async def _resolve_terms(ctx: GateContext, session: AsyncSession) -> TermFacts |
     return facts
 
 
+@dataclass(frozen=True)
+class _Gated:
+    """What the unlocked block of a publish judged."""
+
+    verdict: GateResult
+    link_facts: LinkFacts | None
+    term_facts: TermFacts | None
+
+
+async def _gate_unlocked(
+    session: AsyncSession,
+    contract_id: uuid.UUID,
+    row: Any,
+    if_match: str | None,
+    settings: ContractsSettings,
+    gate: PublishGate,
+    ctx: GateContext,
+) -> _Gated:
+    """Run the gate on the draft row's bytes, before any lock; ends the read-only transaction."""
+    # (b) cheap early If-Match, (c) the gate on exactly these bytes, before any lock.
+    require_if_match(if_match, etag_for_draft(row.revision))
+    # D-124: the explicit attachments and their revision, read unlocked just before the gate.
+    attachments, attachments_revision = await attachments_for_gate(session, contract_id)
+    # D-146, D-147: the baseline (id, version, bytes) and the stable major floor, read in the
+    # same unlocked block, so no row lock is held across the validation call.
+    baseline = await baseline_and_floor(session, contract_id)
+    # D-153: the caller's view of the document's contract links, read in the same block.
+    link_facts = await ctx.link_resolver(session) if ctx.link_resolver is not None else None
+    ref_facts = link_facts.facts if link_facts is not None else None
+    # BIND-02, BIND-03: the bound glossary terms, resolved strictly in the same block. A
+    # failing lookup is a 503 and facts over the wire budget a 422, both before any lock: a
+    # publish never runs on unverifiable bindings.
+    term_facts = await _resolve_terms(ctx, session)
+    ctx = dataclasses.replace(
+        ctx,
+        attachments=attachments,
+        attachments_revision=attachments_revision,
+        baseline=baseline,
+        stable_major_floor=baseline.floor if baseline is not None else None,
+        ref_facts=ref_facts,
+        term_facts=term_facts.facts if term_facts is not None else None,
+        term_keys=term_facts.keys if term_facts is not None else None,
+    )
+    # WR-04: end the read-only transaction so no pooled connection sits idle in transaction
+    # across the remote call (up to the publish timeout). The locked section begins again.
+    await session.rollback()
+    verdict = await gate.check(bytes(row.raw_document), row.media_type, settings, ctx)
+    return _Gated(verdict, link_facts, term_facts)
+
+
+async def _require_same_facts(
+    session: AsyncSession,
+    link_facts: LinkFacts | None,
+    term_facts: TermFacts | None,
+    parsed: ParsedContract,
+) -> None:
+    """Under the publish locks: the linked contracts and bound terms must be what was judged."""
+    # (g3) IN-03, D-153: the link facts validation judged must still hold. The targets are locked
+    # by (g2); recheck_link_facts locks their version rows too and recomputes the facts from the
+    # database with the scopes read before the gate (no identity call under a lock). A fact that got
+    # worse since the gate (a linked version unpublished, a target deleted) forces a retry.
+    if link_facts is not None and not await recheck_link_facts(session, link_facts):
+        raise ProblemError(
+            409,
+            "baseline-changed",
+            "Conflict",
+            "A contract this document links to changed while the contract was being validated; "
+            "retry.",
+        )
+    # (g4) BIND-03: the bound glossary terms must still resolve to what validation judged. The
+    # term rows are locked FOR SHARE in id order, which waits for an approve or deprecate holding
+    # them FOR UPDATE; the facts are then recomputed and any (state, version) difference retries,
+    # as does a term approved meanwhile for one of the document's column names.
+    if term_facts is not None and not await recheck_term_facts(
+        session, term_facts, document=parsed.document
+    ):
+        raise ProblemError(
+            409,
+            "glossary-changed",
+            "Conflict",
+            "A glossary term this document binds changed while the contract was being validated; "
+            "retry.",
+        )
+
+
 async def publish_draft(
     uow: UnitOfWork,
     contract_id: uuid.UUID,
@@ -496,34 +581,8 @@ async def publish_draft(
     link_facts: LinkFacts | None = None
     term_facts: TermFacts | None = None
     if row.state == "draft":
-        # (b) cheap early If-Match, (c) the gate on exactly these bytes, before any lock.
-        require_if_match(if_match, etag_for_draft(row.revision))
-        # D-124: the explicit attachments and their revision, read unlocked just before the gate.
-        attachments, attachments_revision = await attachments_for_gate(session, contract_id)
-        # D-146, D-147: the baseline (id, version, bytes) and the stable major floor, read in the
-        # same unlocked block, so no row lock is held across the validation call.
-        baseline = await baseline_and_floor(session, contract_id)
-        # D-153: the caller's view of the document's contract links, read in the same block.
-        link_facts = await ctx.link_resolver(session) if ctx.link_resolver is not None else None
-        ref_facts = link_facts.facts if link_facts is not None else None
-        # BIND-02, BIND-03: the bound glossary terms, resolved strictly in the same block. A
-        # failing lookup is a 503 and facts over the wire budget a 422, both before any lock: a
-        # publish never runs on unverifiable bindings.
-        term_facts = await _resolve_terms(ctx, session)
-        ctx = dataclasses.replace(
-            ctx,
-            attachments=attachments,
-            attachments_revision=attachments_revision,
-            baseline=baseline,
-            stable_major_floor=baseline.floor if baseline is not None else None,
-            ref_facts=ref_facts,
-            term_facts=term_facts.facts if term_facts is not None else None,
-            term_keys=term_facts.keys if term_facts is not None else None,
-        )
-        # WR-04: end the read-only transaction so no pooled connection sits idle in transaction
-        # across the remote call (up to the publish timeout). The locked section begins again.
-        await session.rollback()
-        verdict = await gate.check(bytes(row.raw_document), row.media_type, settings, ctx)
+        gated = await _gate_unlocked(session, contract_id, row, if_match, settings, gate, ctx)
+        verdict, link_facts, term_facts = gated.verdict, gated.link_facts, gated.term_facts
         parsed = verdict.parsed
 
     # The links of the gated document, read before any lock (CPU only, bounded by the cap).
@@ -577,32 +636,7 @@ async def publish_draft(
     # (g2) D-54: lock every contract the document may link to (FOR KEY SHARE, by id) and record
     # the links; the version is still the draft here and becomes published only at (h).
     await index_references(session, contract, draft, refs)
-    # (g3) IN-03, D-153: the link facts validation judged must still hold. The targets are locked
-    # by (g2); recheck_link_facts locks their version rows too and recomputes the facts from the
-    # database with the scopes read before the gate (no identity call under a lock). A fact that got
-    # worse since the gate (a linked version unpublished, a target deleted) forces a retry.
-    if link_facts is not None and not await recheck_link_facts(session, link_facts):
-        raise ProblemError(
-            409,
-            "baseline-changed",
-            "Conflict",
-            "A contract this document links to changed while the contract was being validated; "
-            "retry.",
-        )
-    # (g4) BIND-03: the bound glossary terms must still resolve to what validation judged. The
-    # term rows are locked FOR SHARE in id order, which waits for an approve or deprecate holding
-    # them FOR UPDATE; the facts are then recomputed and any (state, version) difference retries,
-    # as does a term approved meanwhile for one of the document's column names.
-    if term_facts is not None and not await recheck_term_facts(
-        session, term_facts, document=parsed.document
-    ):
-        raise ProblemError(
-            409,
-            "glossary-changed",
-            "Conflict",
-            "A glossary term this document binds changed while the contract was being validated; "
-            "retry.",
-        )
+    await _require_same_facts(session, link_facts, term_facts, parsed)
     # (g5) BIND-05, IMPC-01: the where-used index, with the versions locked at (g4).
     if term_facts is not None:
         await index_term_bindings(session, contract, draft, term_facts, actor=uow.actor.id)

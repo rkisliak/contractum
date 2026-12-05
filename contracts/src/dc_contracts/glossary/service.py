@@ -41,12 +41,13 @@ come only from identity's folder facts.
 from __future__ import annotations
 
 import calendar
+import copy
 import hashlib
 import json
 import re
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any, Protocol, runtime_checkable
 
@@ -108,7 +109,7 @@ DEFAULT_REVIEW_MONTHS = 12
 RELEASED_VERSION_STATES = ("approved", "superseded")
 # "<major>" or "<major>.<minor>", canonical (no sign, no leading zero), each at most 9 digits so
 # the value always fits the 32-bit columns.
-_VERSION_REF = re.compile(r"^([1-9][0-9]{0,8})(?:\.(0|[1-9][0-9]{0,8}))?$")
+_VERSION_REF = re.compile(r"^([1-9]\d{0,8})(?:\.(0|[1-9]\d{0,8}))?$", re.ASCII)
 
 
 def not_found() -> ProblemError:
@@ -636,7 +637,7 @@ async def keep_hidden_related(
     )
     if not hidden:
         return content
-    return replace(content, related_term_ids=(*content.related_term_ids, *hidden))
+    return copy.replace(content, related_term_ids=(*content.related_term_ids, *hidden))
 
 
 async def propose_change(

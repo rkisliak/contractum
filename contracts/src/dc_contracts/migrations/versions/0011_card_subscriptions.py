@@ -22,6 +22,8 @@ from alembic import op
 from dc_core.migrations import audit_columns
 from sqlalchemy.dialects import postgresql
 
+_NOT_ENDED = "ended_at IS NULL"
+
 revision: str = "0011_card_subscriptions"
 down_revision: str | None = "0010_card_members"
 branch_labels: str | Sequence[str] | None = None
@@ -100,19 +102,19 @@ def upgrade() -> None:
         "card_subscription",
         ["card_id", "version_id"],
         unique=True,
-        postgresql_where=sa.text("ended_at IS NULL"),
+        postgresql_where=sa.text(_NOT_ENDED),
     )
     op.create_index(
         "ix_card_subscription_active_contract",
         "card_subscription",
         ["contract_id"],
-        postgresql_where=sa.text("ended_at IS NULL"),
+        postgresql_where=sa.text(_NOT_ENDED),
     )
     op.create_index(
         "ix_card_subscription_active_version",
         "card_subscription",
         ["version_id"],
-        postgresql_where=sa.text("ended_at IS NULL"),
+        postgresql_where=sa.text(_NOT_ENDED),
     )
     op.create_index("ix_card_subscription_card", "card_subscription", ["card_id", "id"])
 

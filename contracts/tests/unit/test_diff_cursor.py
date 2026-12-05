@@ -51,12 +51,13 @@ def test_anything_but_a_canonical_cursor_is_422_at_the_cursor(raw: str) -> None:
 async def test_without_an_injected_refusal_a_published_only_caller_gets_the_plain_404() -> None:
     contract = SimpleNamespace(id=uuid.uuid4(), latest_version_id=None)
 
+    permissions = frozenset({"contract:read-published"})
     with pytest.raises(ProblemError) as exc:
         await resolve_ref(
             None,  # type: ignore[arg-type]
             contract,  # type: ignore[arg-type]
             "latest",
-            frozenset({"contract:read-published"}),
+            permissions,
         )
 
     assert (exc.value.status, exc.value.slug) == (404, "not-found")

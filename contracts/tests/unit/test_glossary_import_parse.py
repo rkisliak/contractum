@@ -178,8 +178,10 @@ def test_the_row_cap_and_the_cell_size_limit() -> None:
         csv_parse(text, ImportCaps(max_rows=2))
     assert (caught.value.status, caught.value.slug) == (413, "payload-too-large")
     assert caught.value.detail == "The file holds more than 2 terms. Split it into smaller files."
+    rows = [json_row(name=f"T{i}") for i in range(3)]
+    caps = ImportCaps(max_rows=2)
     with pytest.raises(ImportTooManyRows):
-        json_parse([json_row(name=f"T{i}") for i in range(3)], ImportCaps(max_rows=2))
+        json_parse(rows, caps)
 
     huge = "x" * (FIELD_SIZE_LIMIT + 1)
     with pytest.raises(ImportUnreadable) as unreadable:

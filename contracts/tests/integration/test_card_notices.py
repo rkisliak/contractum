@@ -430,10 +430,8 @@ async def test_publishing_a_version_notifies_every_card_pinned_to_the_contract_o
 
         before = (count(sql, stack, "card_notice"), count(sql, stack, "card_notice_delivery"))
         assert await stack.replay_event(events[-1]["event_id"]) == 0
-        assert (
-            count(sql, stack, "card_notice"),
-            count(sql, stack, "card_notice_delivery"),
-        ) == before
+        after = (count(sql, stack, "card_notice"), count(sql, stack, "card_notice_delivery"))
+        assert after == before
 
 
 async def test_promoting_a_version_notifies_pinned_cards_and_a_no_op_notifies_nobody(
@@ -537,8 +535,9 @@ async def test_a_failed_commit_leaves_no_event_and_no_notice_and_a_retry_records
 
         with monkeypatch.context() as patch:
             patch.setattr(UnitOfWork, "commit", failing_commit)
+            sunset = today()
             with pytest.raises(RuntimeError, match="injected commit failure"):
-                await deprecate(stack, w["contract"], "2.3.0", today())
+                await deprecate(stack, w["contract"], "2.3.0", sunset)
         assert count(sql, stack, "outbox") == events_before
         assert outbox(sql, stack, "contract.version_deprecated") == []
         flagged = sql(

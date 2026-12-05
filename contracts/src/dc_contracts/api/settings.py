@@ -93,10 +93,10 @@ class TestEmailLimiter:
         if len(self._principals) > 1000:  # forget principals with nothing in the window
             # Only the caller's own window is trimmed above, so trim each one before judging it:
             # an idle principal keeps stale entries until then and would never be forgotten.
-            for key, hits in list(self._principals.items()):
+            for hits in self._principals.values():
                 self._trim(hits, now, PER_PRINCIPAL_WINDOW_S)
-                if not hits:
-                    del self._principals[key]
+            for key in [key for key, hits in self._principals.items() if not hits]:
+                del self._principals[key]
         return None
 
 
@@ -138,7 +138,7 @@ async def _parse(request: Request) -> ContractsTestEmailIn:
         message = (
             "Enter a plain email address such as name@example.com."
             if pointer == "/to"
-            else ("The request body is not valid.")
+            else "The request body is not valid."
         )
         raise _invalid(pointer, message) from None
 

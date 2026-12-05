@@ -134,10 +134,10 @@ async def test_an_approval_with_another_aggregate_or_term_id_is_invalid() -> Non
         await _handle(payload, subject)
     envelope = json.loads(_event({"version": {"change_type": "breaking", "major": 3}})[0])
     envelope["aggregate_id"] = "not-a-uuid"
+    payload = json.dumps(envelope).encode()
+    subject = subject_for("contracts", "glossary_term", APPROVED)
     with pytest.raises(InvalidNoticeEvent, match="term id"):
-        await _handle(
-            json.dumps(envelope).encode(), subject_for("contracts", "glossary_term", APPROVED)
-        )
+        await _handle(payload, subject)
 
 
 async def test_an_approval_from_another_service_is_invalid() -> None:
@@ -257,11 +257,13 @@ async def test_materialise_rows_keeps_one_row_per_card_and_writes_nothing_for_no
 
 
 async def test_materialise_rows_refuses_document_content() -> None:
+    session = cast(Any, _RecordingSession())
+    rows = [("card", _contract(1), {"description": "x"})]
     with pytest.raises(ValueError, match="must not carry"):
         await materialise_rows(
-            cast(Any, _RecordingSession()),
+            session,
             event_type=TERM_BREAKING_EVENT_TYPE,
-            rows=[("card", _contract(1), {"description": "x"})],
+            rows=rows,
             dedupe_key="k",
             occurred_at=WHEN,
         )

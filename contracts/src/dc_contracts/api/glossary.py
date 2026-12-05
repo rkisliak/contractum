@@ -995,7 +995,8 @@ async def _term_answer(
 ) -> GlossaryTermOut:
     """The term answer with its related terms; ``head`` defaults to the approved version, else
     the proposal."""
-    shown = head if head is not None else (current if current is not None else proposal)
+    latest = current if current is not None else proposal
+    shown = head if head is not None else latest
     visible = await _visible_terms(session, _related_ids(current, proposal, shown), scopes)
     return _term_out(term, current, proposal, shown, visible)
 
@@ -1053,7 +1054,7 @@ def _content(body: GlossaryTermProposalIn, owner: PrincipalRef) -> TermContent:
     )
 
 
-async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
+def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
     return folder_id
 
 
@@ -2295,7 +2296,7 @@ async def list_glossary_abbreviations(
     )
 
 
-async def _path_organization_id(organization_id: uuid.UUID) -> uuid.UUID:
+def _path_organization_id(organization_id: uuid.UUID) -> uuid.UUID:
     return organization_id
 
 

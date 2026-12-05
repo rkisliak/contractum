@@ -17,7 +17,6 @@ unknown and a hidden candidate are the same ``None`` (the route's one 404).
 from __future__ import annotations
 
 import base64
-import binascii
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -337,7 +336,7 @@ def decode_cursor(raw: str) -> uuid.UUID:
         position = uuid.UUID(decoded.removeprefix(_CURSOR))
         if encode_cursor(position) != raw:
             raise ValueError("not the canonical cursor")
-    except ValueError, UnicodeError, binascii.Error:
+    except ValueError:
         raise _invalid_cursor() from None
     return position
 

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -101,12 +102,19 @@ from dc_contracts.versions import (
     visible_states,
 )
 
+_NO_NUL = "NUL (U+0000) characters are not allowed"
+_UNAVAILABLE_TITLE = "Service Unavailable"
+_AUTHZ_UNAVAILABLE = "Authorization is temporarily unavailable."
+_READ_PUBLISHED = "contract:read-published"
+_READ = "contract:read"
+_READ_METADATA = "contract:read-metadata"
+
 router = PolicyRouter(prefix="/api/v1/contracts")
 
 AUDIT_NAME_MAX_CHARS = 200
 
 _BINARY = {"schema": {"type": "string", "format": "binary"}}
-_DOCUMENT_MEDIA_TYPES = {media_type: _BINARY for media_type in sorted(ALLOWED_MEDIA_TYPES)}
+_DOCUMENT_MEDIA_TYPES = {media: dict(_BINARY) for media in sorted(ALLOWED_MEDIA_TYPES)}
 
 
 class ContractVersionSummaryOut(BaseModel):
@@ -227,7 +235,7 @@ class ContractFromTemplateIn(BaseModel):
     @classmethod
     def _no_nul(cls, value: str) -> str:
         if "\x00" in value:
-            raise ValueError("NUL (U+0000) characters are not allowed")
+            raise ValueError(_NO_NUL)
         return value
 
 
@@ -244,7 +252,7 @@ class ContractStarterIn(BaseModel):
     @classmethod
     def _no_nul(cls, value: str) -> str:
         if "\x00" in value:
-            raise ValueError("NUL (U+0000) characters are not allowed")
+            raise ValueError(_NO_NUL)
         return value
 
 
@@ -266,7 +274,7 @@ class ContractFromVersionIn(BaseModel):
     @classmethod
     def _no_nul(cls, value: str | None) -> str | None:
         if value is not None and "\x00" in value:
-            raise ValueError("NUL (U+0000) characters are not allowed")
+            raise ValueError(_NO_NUL)
         return value
 
     @model_validator(mode="after")
@@ -357,7 +365,7 @@ def _report_out(report: StructuralReport) -> ContractStructuralReportOut:
     )
 
 
-async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
+def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
     return folder_id
 
 
@@ -676,8 +684,8 @@ async def _check_source(
         raise ProblemError(
             503,
             "service-unavailable",
-            "Service Unavailable",
-            "Authorization is temporarily unavailable.",
+            _UNAVAILABLE_TITLE,
+            _AUTHZ_UNAVAILABLE,
         ) from exc
     if decision.outcome is not Outcome.ALLOW:
         raise _not_found()
@@ -745,9 +753,7 @@ async def create_contract_from_version(
 
     source_version: ContractVersion | None
     if body.source_version is not None:
-        source_decision = await _check_source(
-            request, principal, "contract:read-published", source.folder_id
-        )
+        source_decision = await _check_source(request, principal, _READ_PUBLISHED, source.folder_id)
         source_version = await get_version_by_semver(
             session, source.id, body.source_version, states=frozenset({"published", "unpublished"})
         )
@@ -758,7 +764,7 @@ async def create_contract_from_version(
                 request, "contract:publish", source.folder_id, principal=principal
             )
     elif body.source_draft_id is not None:
-        source_decision = await _check_source(request, principal, "contract:read", source.folder_id)
+        source_decision = await _check_source(request, principal, _READ, source.folder_id)
         source_version = await get_draft(session, source.id, body.source_draft_id)
     else:  # pragma: no cover - the model validator guarantees exactly one source
         raise _not_found()
@@ -838,6 +844,15 @@ async def _load(session: AsyncSession, contract_id: uuid.UUID) -> tuple[Contract
     return found
 
 
+@dataclass(frozen=True)
+class _ListPageQuery:
+    """The paging query parameters of the contract list."""
+
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT
+    cursor: Annotated[str | None, Query()] = None
+    sort: Annotated[Literal["id", "name"], Query()] = "id"
+
+
 @router.get(
     "/contracts",
     summary="List and search contracts",
@@ -851,6 +866,7 @@ async def list_contracts(
     request: Request,
     principal: Annotated[Principal, Depends(authenticate)],
     session: Annotated[AsyncSession, Depends(read_session)],
+    page_query: Annotated[_ListPageQuery, Depends()],
     folder_id: Annotated[uuid.UUID | None, Query()] = None,
     include_subtree: Annotated[bool, Query()] = False,
     odcs_id: Annotated[str | None, Query(max_length=MAX_ODCS_ID_LENGTH)] = None,
@@ -859,9 +875,6 @@ async def list_contracts(
     status: Annotated[str | None, Query()] = None,
     tags: Annotated[list[str] | None, Query()] = None,
     q: Annotated[str | None, Query(max_length=MAX_Q_LENGTH)] = None,
-    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
-    cursor: Annotated[str | None, Query()] = None,
-    sort: Annotated[Literal["id", "name"], Query()] = "id",
 ) -> ContractListOut:
     """List and search contracts: filters, ``q`` text match, keyset pagination.
 
@@ -876,6 +889,7 @@ async def list_contracts(
     ``contract:read`` or ``contract:read-published``, and content filters match only those
     rows, so a published-only caller can never match a draft's values.
     """
+    limit, cursor, sort = page_query.limit, page_query.cursor, page_query.sort
     reject_nul(odcs_id=odcs_id, name=name, domain=domain, status=status, tags=tags, q=q)
     after: uuid.UUID | None = None
     after_key: str | None = None
@@ -888,15 +902,15 @@ async def list_contracts(
     # WR-01: the scope calls run after require(), so an identity outage here must be the same 503
     # every other route answers, never an unhandled 500 (and never an unfiltered page).
     try:
-        metadata_scope = await authorizer.accessible_folders(principal, "contract:read-metadata")
-        content_scope = await authorizer.accessible_folders(principal, "contract:read")
-        published_scope = await authorizer.accessible_folders(principal, "contract:read-published")
+        metadata_scope = await authorizer.accessible_folders(principal, _READ_METADATA)
+        content_scope = await authorizer.accessible_folders(principal, _READ)
+        published_scope = await authorizer.accessible_folders(principal, _READ_PUBLISHED)
     except AuthorizerUnavailable as exc:
         raise ProblemError(
             503,
             "service-unavailable",
-            "Service Unavailable",
-            "Authorization is temporarily unavailable.",
+            _UNAVAILABLE_TITLE,
+            _AUTHZ_UNAVAILABLE,
         ) from exc
     filters = ContractSearchFilters(
         folder_id=folder_id,
@@ -980,18 +994,16 @@ async def delete_contract_route(
     # Which referrers the caller may be told about (named by the reference guard, D-54).
     authorizer = request.app.state.authorizer_factory(request)
     try:
-        metadata_scope: FolderScope = await authorizer.accessible_folders(
-            principal, "contract:read-metadata"
-        )
+        metadata_scope: FolderScope = await authorizer.accessible_folders(principal, _READ_METADATA)
         published_scope: FolderScope = await authorizer.accessible_folders(
-            principal, "contract:read-published"
+            principal, _READ_PUBLISHED
         )
     except AuthorizerUnavailable as exc:
         raise ProblemError(
             503,
             "service-unavailable",
-            "Service Unavailable",
-            "Authorization is temporarily unavailable.",
+            _UNAVAILABLE_TITLE,
+            _AUTHZ_UNAVAILABLE,
         ) from exc
 
     def visible(referrer: Referrer) -> bool:
@@ -1080,19 +1092,19 @@ async def get_contract(
     """
     contract, version = await _load(session, contract_id)
     permissions = current_decision(request).permissions
-    if "contract:read-metadata" in permissions:
-        return _metadata(contract, version, content_visible="contract:read" in permissions)
-    if "contract:read-published" in permissions and contract.latest_version_id == version.id:
+    if _READ_METADATA in permissions:
+        return _metadata(contract, version, content_visible=_READ in permissions)
+    if _READ_PUBLISHED in permissions and contract.latest_version_id == version.id:
         return _metadata(contract, version, content_visible=True)
     # A published-only reader and a contract without a Latest: record the refusal (WR-01).
-    raise await recorded_refusal(request, "contract:read-metadata")
+    raise await recorded_refusal(request, _READ_METADATA)
 
 
 @router.get(
     "/contracts/{contract_id}/document",
     summary="Get the current document of a contract (Latest, else newest draft)",
     response_class=Response,
-    dependencies=[require("contract:read", target=contract_folder)],
+    dependencies=[require(_READ, target=contract_folder)],
     responses={
         200: {
             "description": (

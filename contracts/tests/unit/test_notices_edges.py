@@ -124,16 +124,18 @@ async def test_an_event_without_an_audience_records_nothing(
 async def test_a_malformed_event_is_invalid_and_never_retried(
     action: str, after: dict[str, Any], kwargs: dict[str, str], message: str
 ) -> None:
+    event = _event(action, after, **kwargs)
     with pytest.raises(InvalidNoticeEvent, match=message):
-        await _handle(*_event(action, after, **kwargs))
+        await _handle(*event)
 
 
 async def test_an_envelope_whose_action_is_not_a_subject_token_is_invalid() -> None:
     payload, subject = _event("contract.version_published", {})
     broken = json.loads(payload)
     broken["action"] = "contract.version published"
+    payload = json.dumps(broken).encode()
     with pytest.raises(InvalidNoticeEvent, match="does not name a valid subject"):
-        await _handle(json.dumps(broken).encode(), subject)
+        await _handle(payload, subject)
 
 
 async def test_materialising_for_no_card_writes_nothing() -> None:

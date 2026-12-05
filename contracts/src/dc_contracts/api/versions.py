@@ -80,6 +80,8 @@ from dc_contracts.versions import (
     visible_states,
 )
 
+_PRIVATE_NO_CACHE = "private, no-cache"
+
 router = PolicyRouter(prefix="/api/v1/contracts")
 _log = structlog.get_logger("dc_contracts.api.versions")
 
@@ -241,7 +243,7 @@ def report_etag(run_id: uuid.UUID) -> str:
 
 # The answer depends on the caller's permission: shared caches stay away and every reuse
 # revalidates (cheaply, by run id) so a revoked grant is honoured at once (T-6-28).
-_REPORT_HEADERS = {"Cache-Control": "private, no-cache"}
+_REPORT_HEADERS = {"Cache-Control": _PRIVATE_NO_CACHE}
 
 
 def _report_not_recorded() -> ProblemError:
@@ -337,7 +339,7 @@ def _fetch_headers(version: ContractVersion, media_type: str | None, target: str
     headers = {
         "Vary": "Accept",
         "ETag": version_etag(version.content_sha256, target),
-        "Cache-Control": "private, no-cache",
+        "Cache-Control": _PRIVATE_NO_CACHE,
     }
     if version.deprecated_at is not None and version.sunset_date is not None:
         # Deprecation changes metadata, not bytes, so a 304 must refresh it (research Pitfall 8).
@@ -710,7 +712,7 @@ async def get_contract_diff(
     await session.rollback()
     offset = diffs.decode_diff_cursor(cursor) if cursor is not None else 0
     etag = diffs.diff_etag(before.content_sha256, after.content_sha256)
-    headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
+    headers = {"ETag": etag, "Cache-Control": _PRIVATE_NO_CACHE}
     # Revalidation after authorization and visibility; a 304 does no diff work.
     if if_none_match_hit(request.headers.get("if-none-match"), etag):
         return Response(status_code=304, headers=headers)

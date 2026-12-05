@@ -278,9 +278,13 @@ def test_a_block_that_fails_after_the_time_is_up_still_cancels(
     calls: list[int] = []
     deadline = Deadline(0.01)
 
-    with pytest.raises(ValueError), deadline.watchdog(lambda: calls.append(1)):
-        time.sleep(0.02)
-        raise ValueError("driver error")
+    def fail_late() -> None:
+        with deadline.watchdog(lambda: calls.append(1)):
+            time.sleep(0.02)
+            raise ValueError("driver error")
+
+    with pytest.raises(ValueError):
+        fail_late()
 
     assert calls == [1]
     assert deadline.fired

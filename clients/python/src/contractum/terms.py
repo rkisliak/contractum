@@ -72,44 +72,61 @@ def _properties(document: Any) -> Iterator[tuple[str, Mapping[str, Any]]]:
     schema = document.get("schema")
     if not isinstance(schema, list):
         return
-    stack: list[tuple[str, Mapping[str, Any]]] = []
-    for index in range(len(schema) - 1, -1, -1):
-        element = schema[index]
-        properties = element.get("properties") if isinstance(element, Mapping) else None
-        if not isinstance(properties, list):
-            continue
-        for position in range(len(properties) - 1, -1, -1):
-            if isinstance(properties[position], Mapping):
-                stack.append((f"/schema/{index}/properties/{position}", properties[position]))
+    stack = _object_properties(schema)[::-1]
     while stack:
         pointer, prop = stack.pop()
         yield pointer, prop
-        children: list[tuple[str, Mapping[str, Any]]] = []
-        for key, value in prop.items():
-            if key == "properties" and isinstance(value, list):
-                children.extend(
-                    (f"{pointer}/properties/{i}", child)
-                    for i, child in enumerate(value)
-                    if isinstance(child, Mapping)
-                )
-            elif key == "items" and isinstance(value, Mapping):
-                children.append((f"{pointer}/items", value))
-        stack.extend(reversed(children))
+        stack.extend(reversed(_child_properties(pointer, prop)))
+
+
+def _object_properties(schema: list[Any]) -> list[tuple[str, Mapping[str, Any]]]:
+    """``(pointer, property)`` for the direct properties of every schema object, in order."""
+    found: list[tuple[str, Mapping[str, Any]]] = []
+    for index, element in enumerate(schema):
+        properties = element.get("properties") if isinstance(element, Mapping) else None
+        if not isinstance(properties, list):
+            continue
+        found.extend(
+            (f"/schema/{index}/properties/{position}", prop)
+            for position, prop in enumerate(properties)
+            if isinstance(prop, Mapping)
+        )
+    return found
+
+
+def _child_properties(pointer: str, prop: Mapping[str, Any]) -> list[tuple[str, Mapping[str, Any]]]:
+    """``(pointer, property)`` for the nested ``properties`` and ``items`` of ``prop``."""
+    children: list[tuple[str, Mapping[str, Any]]] = []
+    for key, value in prop.items():
+        if key == "properties" and isinstance(value, list):
+            children.extend(
+                (f"{pointer}/properties/{i}", child)
+                for i, child in enumerate(value)
+                if isinstance(child, Mapping)
+            )
+        elif key == "items" and isinstance(value, Mapping):
+            children.append((f"{pointer}/items", value))
+    return children
+
+
+def _binding_targets(prop: Mapping[str, Any]) -> Iterator[tuple[Any, Any]]:
+    """The parsed binding URLs among the authoritative definitions of ``prop``."""
+    definitions = prop.get("authoritativeDefinitions")
+    if not isinstance(definitions, list):
+        return
+    for entry in definitions:
+        url = entry.get("url") if isinstance(entry, Mapping) else None
+        parsed = parse_binding_url(url) if isinstance(url, str) else None
+        if parsed is not None:
+            yield parsed[0], parsed[1]
 
 
 def extract_bindings(document: Any) -> list[Binding]:
     """Every glossary binding of ``document`` in document order (at most ``MAX_BINDINGS``)."""
     found: list[Binding] = []
     for pointer, prop in _properties(document):
-        definitions = prop.get("authoritativeDefinitions")
-        if not isinstance(definitions, list):
-            continue
-        for entry in definitions:
-            url = entry.get("url") if isinstance(entry, Mapping) else None
-            parsed = parse_binding_url(url) if isinstance(url, str) else None
-            if parsed is None:
-                continue
-            found.append(Binding(pointer, _name(prop), parsed[0], parsed[1]))
+        for term_id, major in _binding_targets(prop):
+            found.append(Binding(pointer, _name(prop), term_id, major))
             if len(found) >= MAX_BINDINGS:
                 return found
     return found

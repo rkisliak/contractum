@@ -333,6 +333,41 @@ def _tsql_float(text: str, shown: str) -> TypeMapping | None:
     return TypeMapping(pa.float32() if bits <= 24 else pa.float64(), shown)
 
 
+def _array_tree(dialect: str, exp: Any, node: Any, shown: str, depth: int) -> TypeMapping:
+    items = node.expressions
+    if len(items) != 1:
+        return _unmapped(shown)
+    return _list(_tree(dialect, exp, items[0], shown, depth + 1), shown)
+
+
+def _map_tree(dialect: str, exp: Any, node: Any, shown: str, depth: int) -> TypeMapping:
+    items = node.expressions
+    if len(items) != 2:
+        return _unmapped(shown)
+    key = _tree(dialect, exp, items[0], shown, depth + 1)
+    value = _tree(dialect, exp, items[1], shown, depth + 1)
+    return _map(key, value, True, shown)
+
+
+def _struct_tree(dialect: str, exp: Any, node: Any, shown: str, depth: int) -> TypeMapping:
+    children: list[tuple[str, TypeMapping, bool]] = []
+    for column in node.expressions:
+        if not isinstance(column, exp.ColumnDef) or column.args.get("kind") is None:
+            return _unmapped(shown)
+        child = _tree(dialect, exp, column.args["kind"], shown, depth + 1)
+        children.append((column.name, child, True))
+    return _struct(children, shown)
+
+
+def _decimal_tree(dialect: str, exp: Any, node: Any, shown: str) -> TypeMapping:
+    arguments = _arguments(exp, node)
+    if arguments is None or len(arguments) > 2:
+        return _unmapped(shown)
+    precision = arguments[0] if arguments else None
+    scale = arguments[1] if len(arguments) == 2 else None
+    return _decimal(dialect, precision, scale, shown)
+
+
 def _tree(dialect: str, exp: Any, node: Any, shown: str, depth: int) -> TypeMapping:
     """The mapping of one parsed sqlglot ``DataType`` (recursive for nested types)."""
     if depth > MAX_DEPTH or not isinstance(node, exp.DataType):
@@ -340,32 +375,13 @@ def _tree(dialect: str, exp: Any, node: Any, shown: str, depth: int) -> TypeMapp
     kinds = exp.DataType.Type
     kind = node.this
     if kind == kinds.ARRAY:
-        items = node.expressions
-        if len(items) != 1:
-            return _unmapped(shown)
-        return _list(_tree(dialect, exp, items[0], shown, depth + 1), shown)
+        return _array_tree(dialect, exp, node, shown, depth)
     if kind == kinds.MAP:
-        items = node.expressions
-        if len(items) != 2:
-            return _unmapped(shown)
-        key = _tree(dialect, exp, items[0], shown, depth + 1)
-        value = _tree(dialect, exp, items[1], shown, depth + 1)
-        return _map(key, value, True, shown)
+        return _map_tree(dialect, exp, node, shown, depth)
     if kind == kinds.STRUCT:
-        children: list[tuple[str, TypeMapping, bool]] = []
-        for column in node.expressions:
-            if not isinstance(column, exp.ColumnDef) or column.args.get("kind") is None:
-                return _unmapped(shown)
-            child = _tree(dialect, exp, column.args["kind"], shown, depth + 1)
-            children.append((column.name, child, True))
-        return _struct(children, shown)
+        return _struct_tree(dialect, exp, node, shown, depth)
     if kind == kinds.DECIMAL:
-        arguments = _arguments(exp, node)
-        if arguments is None or len(arguments) > 2:
-            return _unmapped(shown)
-        precision = arguments[0] if arguments else None
-        scale = arguments[1] if len(arguments) == 2 else None
-        return _decimal(dialect, precision, scale, shown)
+        return _decimal_tree(dialect, exp, node, shown)
     kind_name = str(getattr(kind, "name", kind))
     leaf = _LEAVES.get((dialect, kind_name)) or _LEAVES.get(("", kind_name))
     if leaf is not None:
@@ -580,6 +596,34 @@ def _snowflake(document: object, text: str) -> TypeMapping:
     return TypeMapping(leaf(), kind, nullable=own)
 
 
+def _databricks_decimal(document: dict[str, Any]) -> TypeMapping:
+    precision, scale = _integer(document, "precision"), _integer(document, "scale")
+    if precision is None or scale is None:
+        return _unmapped("decimal")
+    return _decimal("databricks", precision, scale, f"decimal({precision},{scale})")
+
+
+def _databricks_array(document: dict[str, Any], depth: int) -> TypeMapping:
+    element = _databricks(document.get("element_type"), depth + 1)
+    nullable = _flag(document, "element_nullable")
+    shown = _shown(f"array<{element.native}>")
+    if not element.comparable or nullable is None:
+        return _unmapped(shown)
+    # A Databricks element is never read as text or unbounded, so the list is comparable.
+    listed = _list(element, shown)
+    return replace(listed, arrow=pa.list_(pa.field("element", element.arrow, nullable)))
+
+
+def _databricks_map(document: dict[str, Any], depth: int) -> TypeMapping:
+    key = _databricks(document.get("key_type"), depth + 1)
+    value = _databricks(document.get("value_type"), depth + 1)
+    nullable = _flag(document, "value_nullable")
+    shown = _shown(f"map<{key.native},{value.native}>")
+    if nullable is None:
+        return _unmapped(shown)
+    return _map(key, value, nullable, shown)
+
+
 def _databricks(document: object, depth: int) -> TypeMapping:
     """A ``DESCRIBE TABLE ... AS JSON`` type object: ``{"name": "decimal", "precision": 10}``."""
     if depth > MAX_DEPTH or not isinstance(document, dict):
@@ -591,27 +635,11 @@ def _databricks(document: object, depth: int) -> TypeMapping:
     if not set(document) <= allowed:
         return _unmapped(name)
     if name == "decimal":
-        precision, scale = _integer(document, "precision"), _integer(document, "scale")
-        if precision is None or scale is None:
-            return _unmapped(name)
-        return _decimal("databricks", precision, scale, f"decimal({precision},{scale})")
+        return _databricks_decimal(document)
     if name == "array":
-        element = _databricks(document.get("element_type"), depth + 1)
-        nullable = _flag(document, "element_nullable")
-        shown = _shown(f"array<{element.native}>")
-        if not element.comparable or nullable is None:
-            return _unmapped(shown)
-        # A Databricks element is never read as text or unbounded, so the list is comparable.
-        listed = _list(element, shown)
-        return replace(listed, arrow=pa.list_(pa.field("element", element.arrow, nullable)))
+        return _databricks_array(document, depth)
     if name == "map":
-        key = _databricks(document.get("key_type"), depth + 1)
-        value = _databricks(document.get("value_type"), depth + 1)
-        nullable = _flag(document, "value_nullable")
-        shown = _shown(f"map<{key.native},{value.native}>")
-        if nullable is None:
-            return _unmapped(shown)
-        return _map(key, value, nullable, shown)
+        return _databricks_map(document, depth)
     if name == "struct":
         return _databricks_struct(document.get("fields"), depth)
     if (

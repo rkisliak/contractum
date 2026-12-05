@@ -63,8 +63,9 @@ def test_a_stored_token_of_every_kind_is_a_static_token(store: SecretStore, kind
 def test_a_stored_entry_of_an_unknown_kind_cannot_be_used(store: SecretStore) -> None:
     legacy = {"kind": "entra_user", "server": BASE, "access_token": "at", "msal_cache": "{}"}
     store.credentials_path.write_text(json.dumps({"default": legacy}))
+    settings = _settings()
     with pytest.raises(AuthError, match="cannot be used") as raised:
-        resolve_token_provider(_settings(), store=store)
+        resolve_token_provider(settings, store=store)
     assert raised.value.hint == "run `contractum login --token -`"
 
 
@@ -91,11 +92,13 @@ def test_without_any_source_the_error_says_how_to_sign_in(tmp_path: Path) -> Non
     empty = SecretStore(
         path=tmp_path / "none" / "credentials.json", env={"CONTRACTUM_KEYRING": "0"}
     )
+    settings = _settings()
     with pytest.raises(AuthError, match="no token is configured") as raised:
-        resolve_token_provider(_settings(), store=empty)
+        resolve_token_provider(settings, store=empty)
     assert raised.value.hint == LOGIN_HINT
 
 
 def test_the_default_store_is_the_isolated_one() -> None:
+    settings = _settings()
     with pytest.raises(AuthError, match="no token is configured"):
-        resolve_token_provider(_settings())
+        resolve_token_provider(settings)

@@ -540,13 +540,13 @@ def jdk_to_strptime(pattern: str) -> str | None:
     index = 0
     while index < len(pattern):
         char = pattern[index]
-        step = (
-            _jdk_quoted(pattern, index)
-            if char == "'"
-            else _jdk_token(pattern, index)
-            if char.isalpha()
-            else (char.replace("%", "%%"), index + 1)
-        )
+        step: tuple[str, int] | None
+        if char == "'":
+            step = _jdk_quoted(pattern, index)
+        elif char.isalpha():
+            step = _jdk_token(pattern, index)
+        else:
+            step = (char.replace("%", "%%"), index + 1)
         if step is None:
             return None
         text, index = step

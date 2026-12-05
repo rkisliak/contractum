@@ -75,5 +75,7 @@ def test_a_scale_zero_numeric_arrives_as_int64() -> None:
 
 
 def test_a_value_that_does_not_fit_names_the_column() -> None:
+    field = _field("numeric(12,2)")
+    values = [Decimal("NaN")]
     with pytest.raises(DataLoadError, match="'c'"):
-        postgres._column(_field("numeric(12,2)"), [Decimal("NaN")])
+        postgres._column(field, values)

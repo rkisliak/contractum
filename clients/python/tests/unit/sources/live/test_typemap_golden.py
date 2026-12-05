@@ -443,8 +443,9 @@ def test_unbounded_values_beyond_38_digits_are_not_comparable_never_rounded() ->
 
 @pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity", "not a number"])
 def test_nan_or_infinity_in_an_unbounded_column_names_the_column(value: str) -> None:
+    table = _unbounded(["1", value])
     with pytest.raises(DataLoadError, match="'amount'"):
-        typemap.settle_decimals(_unbounded(["1", value]))
+        typemap.settle_decimals(table)
 
 
 def test_settle_decimals_leaves_other_columns_alone() -> None:

@@ -41,8 +41,9 @@ DRIVER_LOGGERS: tuple[str, ...] = (
 )
 """The loggers of the database drivers and the libraries they use."""
 
-# The password of user:password@ in a URL or connection string.
-_USERINFO = re.compile(r"(?P<user>[^\s:/@'\"]+):(?P<secret>[^\s@/'\"]+)@")
+# The text before an "@" that may hold user:password in a URL or connection string. Matching only
+# from the start of such a run, without backtracking, keeps the search linear.
+_USERINFO = re.compile(r"(?<![^\s@/'\"])(?P<part>[^\s@/'\"]++)@")
 # The value of a secret-looking key: password=..., "token": "...", PWD={...}. A braced ODBC value
 # writes each } inside it as }}, so a doubled brace does not end the value.
 _SECRET_KEY = re.compile(
@@ -120,8 +121,18 @@ def clean_all(text: str) -> str:
     return _clean_patterns(text)
 
 
+def _mask_userinfo(match: re.Match[str]) -> str:
+    """Mask the password: everything after the first ":" that follows a user name."""
+    part = match["part"]
+    named = part.lstrip(":")
+    user, _, secret = named.partition(":")
+    if not user or not secret:
+        return match[0]
+    return f"{part[: len(part) - len(named)]}{user}:{MASK}@"
+
+
 def _clean_patterns(text: str) -> str:
-    text = _USERINFO.sub(lambda match: f"{match['user']}:{MASK}@", text)
+    text = _USERINFO.sub(_mask_userinfo, text)
     return _SECRET_KEY.sub(lambda match: f"{match['key']}{match['sep']}{MASK}", text)
 
 

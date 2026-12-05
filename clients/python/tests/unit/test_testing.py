@@ -218,20 +218,24 @@ def test_contract_info_overrides_what_the_contract_says() -> None:
 
 
 def test_a_contract_of_an_unknown_type_is_a_usage_error() -> None:
+    items = _items()
     with pytest.raises(UsageError):
-        run_test(42, _items())
+        run_test(42, items)
 
 
 def test_an_unreadable_contract_file_is_a_usage_error(tmp_path: Path) -> None:
+    missing = tmp_path / "gone.yaml"
+    items = _items()
     with pytest.raises(UsageError) as raised:
-        run_test(tmp_path / "gone.yaml", _items())
+        run_test(missing, items)
 
     assert "gone.yaml" in str(raised.value)
 
 
 def test_a_string_that_is_neither_a_file_nor_a_contract_is_a_usage_error() -> None:
+    items = _items()
     with pytest.raises(UsageError):
-        run_test("no-such-file.yaml", _items())
+        run_test("no-such-file.yaml", items)
 
 
 def test_the_object_option_picks_one_schema_object() -> None:
@@ -240,8 +244,9 @@ def test_the_object_option_picks_one_schema_object() -> None:
         {"name": "lines", "properties": [{"name": "n", "logicalType": "integer"}]}
     )
 
+    items = _items()
     with pytest.raises(UsageError) as several:
-        run_test(document, _items())
+        run_test(document, items)
     report = run_test(document, pa.table({"n": [1, 2]}), options=TestOptions(object_name="lines"))
 
     assert "--object" in (several.value.hint or "")

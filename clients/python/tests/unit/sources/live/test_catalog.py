@@ -168,23 +168,26 @@ def test_a_catalog_past_the_column_limit_stops_with_a_clear_error() -> None:
 
 def test_a_column_limit_below_one_is_refused_before_connecting() -> None:
     adapter = FakeCatalogAdapter()
+    source = SqlSource(adapter)
     with pytest.raises(UsageError):
-        SqlSource(adapter).catalog(None, max_columns=0)
+        source.catalog(None, max_columns=0)
     assert adapter.calls == []
 
 
 def test_an_adapter_without_a_catalog_read_is_refused() -> None:
     no_catalog = cast(Any, SimpleNamespace(label="FakeSQL"))
+    source = SqlSource(no_catalog)
     with pytest.raises(UsageError):
-        SqlSource(no_catalog).catalog(None)
+        source.catalog(None)
 
 
 def test_a_driver_error_is_cleaned_of_the_secret(canary_token: str, assert_no_secret: Any) -> None:
     adapter = FakeCatalogAdapter(
         error=RuntimeError(f"denied for {canary_token}"), secret=canary_token
     )
+    source = SqlSource(adapter)
     with pytest.raises(SourceError) as caught:
-        SqlSource(adapter).catalog(None)
+        source.catalog(None)
     assert caught.value.code == "refused-statement"
     assert caught.value.__cause__ is None
     assert_no_secret(str(caught.value), canary_token)

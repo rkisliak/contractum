@@ -151,8 +151,10 @@ def test_an_ipv6_host_is_bracketed() -> None:
 
 
 def test_a_nul_character_is_refused() -> None:
+    spec = _spec()
+    secrets = SecretValues(password="a\x00b")
     with pytest.raises(UsageError, match="NUL"):
-        ms.connection_string(_spec(), SecretValues(password="a\x00b"))
+        ms.connection_string(spec, secrets)
 
 
 def test_trust_server_certificate_flips_only_that_keyword() -> None:
@@ -709,8 +711,10 @@ def test_a_cancel_before_the_first_row_is_a_timeout(
         stall_after=0,
     )
 
+    ref = source.resolve(["stuck"])
+    limits = SampleLimits(100, 1)
     with pytest.raises(SourceError, match="sent no row within 1 seconds") as caught:
-        source.read(source.resolve(["stuck"]), ["id"], SampleLimits(100, 1))
+        source.read(ref, ["id"], limits)
 
     assert caught.value.code == "timeout"
 
@@ -818,10 +822,10 @@ def test_a_value_that_does_not_fit_its_catalog_type_is_a_data_load_error() -> No
 
 
 def test_a_batch_with_other_columns_is_refused() -> None:
+    batch = pa.record_batch({"a": [1], "b": [2]})
+    schema = pa.schema([pa.field("a", pa.int64())])
     with pytest.raises(DataLoadError, match="do not match"):
-        cast_to_schema(
-            pa.record_batch({"a": [1], "b": [2]}), pa.schema([pa.field("a", pa.int64())])
-        )
+        cast_to_schema(batch, schema)
 
 
 def test_the_sample_text_quotes_every_identifier() -> None:

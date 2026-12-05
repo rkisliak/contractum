@@ -246,8 +246,9 @@ def test_an_unknown_named_profile_is_an_error_listing_the_known_ones(file: Path)
     with pytest.raises(ConfigError) as raised:
         resolve_settings(profile="nope", env={}, path=file)
     assert "home" in (raised.value.hint or "")
+    missing = file.with_name("missing.toml")
     with pytest.raises(ConfigError):
-        resolve_settings(profile="nope", env={}, path=file.with_name("missing.toml"))
+        resolve_settings(profile="nope", env={}, path=missing)
 
 
 def test_a_profile_name_must_be_simple(file: Path) -> None:

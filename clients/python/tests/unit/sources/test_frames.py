@@ -94,8 +94,9 @@ def test_polars_dataframe_converts() -> None:
 
 
 def test_a_polars_lazy_frame_must_be_collected_first() -> None:
+    frame = pl.DataFrame({"a": [1]}).lazy()
     with pytest.raises(UnsupportedDatasetError) as raised:
-        frame_to_arrow(pl.DataFrame({"a": [1]}).lazy())
+        frame_to_arrow(frame)
 
     assert "collect the LazyFrame first: lf.collect()" in (raised.value.hint or "")
 
@@ -163,8 +164,9 @@ def test_an_arrow_c_stream_object_converts() -> None:
 
 
 def test_a_broken_arrow_c_stream_names_only_the_exception_type() -> None:
+    stream = _BrokenStream()
     with pytest.raises(DataLoadError) as raised:
-        frame_to_arrow(_BrokenStream())
+        frame_to_arrow(stream)
 
     assert "TypeError" in str(raised.value)
     assert "SECRET" not in str(raised.value)

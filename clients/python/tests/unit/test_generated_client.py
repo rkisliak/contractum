@@ -316,16 +316,16 @@ def test_blank_title_and_oversized_slug_fall_back_to_generic_text() -> None:
     [("3", 3.0), ("0", 0.0), ("2.5", 2.5), ("soon", None), ("-1", None), ("999999", None)],
 )
 def test_retry_after_is_parsed_defensively(retry_after: str, expected: float | None) -> None:
+    response = problem_response(429, "too-many-attempts", **{"retry-after": retry_after})
     with pytest.raises(RateLimitedError) as caught:
-        _api.raise_for_problem(
-            problem_response(429, "too-many-attempts", **{"retry-after": retry_after})
-        )
+        _api.raise_for_problem(response)
     assert caught.value.retry_after == expected
 
 
 def test_rate_limit_without_retry_after_header() -> None:
+    response = problem_response(429, "too-many-attempts")
     with pytest.raises(RateLimitedError) as caught:
-        _api.raise_for_problem(problem_response(429, "too-many-attempts"))
+        _api.raise_for_problem(response)
     assert caught.value.retry_after is None
 
 

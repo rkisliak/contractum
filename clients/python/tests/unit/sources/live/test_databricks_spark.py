@@ -229,8 +229,9 @@ def test_temporary_views_are_not_tables_of_the_schema(
     session = runtime(_ORDERS)
     session.temporary.append(FakeSparkTable("orders_tmp", "", [], isTemporary=True))
 
+    source = _open()
     with pytest.raises(SourceError) as raised:
-        _open().resolve(["orders_tmp"])
+        source.resolve(["orders_tmp"])
 
     assert raised.value.code == "not-found"
 
@@ -263,8 +264,9 @@ def test_a_listing_error_is_a_cleaned_source_error(
 ) -> None:
     runtime(_ORDERS)
 
+    source = _open()
     with pytest.raises(SourceError) as raised:
-        _open().resolve(["missing.orders"])
+        source.resolve(["missing.orders"])
 
     assert raised.value.code == "not-found"
 
@@ -275,8 +277,9 @@ def test_a_table_with_no_readable_fields_is_read_access(
     runtime(FakeTable("main", "sales", "orders", columns=(), rows={}))
     source = _open()
 
+    ref = source.resolve(["orders"])
     with pytest.raises(SourceError) as raised:
-        source.schema(source.resolve(["orders"]))
+        source.schema(ref)
 
     assert raised.value.code == "read-access"
 
@@ -357,8 +360,10 @@ def test_a_cancelled_collect_error_is_a_timeout(runtime: Callable[..., FakeSpark
     session.collect_error = RuntimeError("[OPERATION_CANCELED] Operation has been cancelled.")
     source = _open()
 
+    ref = source.resolve(["orders"])
+    limits = SampleLimits(10, 10)
     with pytest.raises(SourceError) as raised:
-        source.read(source.resolve(["orders"]), ["id"], SampleLimits(10, 10))
+        source.read(ref, ["id"], limits)
 
     assert raised.value.code == "timeout"
 
@@ -368,8 +373,10 @@ def test_another_collect_error_is_a_refused_read(runtime: Callable[..., FakeSpar
     session.collect_error = RuntimeError("[INSUFFICIENT_PERMISSIONS] no SELECT on orders")
     source = _open()
 
+    ref = source.resolve(["orders"])
+    limits = SampleLimits(10, 10)
     with pytest.raises(SourceError) as raised:
-        source.read(source.resolve(["orders"]), ["id"], SampleLimits(10, 10))
+        source.read(ref, ["id"], limits)
 
     assert raised.value.code == "refused-statement"
     assert "INSUFFICIENT_PERMISSIONS" in str(raised.value)
@@ -378,8 +385,9 @@ def test_another_collect_error_is_a_refused_read(runtime: Callable[..., FakeSpar
 def test_a_sample_before_the_session_opens_is_refused() -> None:
     adapter = dbs.SparkAdapter(parse_source(URL))
 
+    ref = TableRef(("sales", "orders"), "sales.orders")
     with pytest.raises(UsageError, match="not open"):
-        next(adapter.sample(TableRef(("sales", "orders"), "sales.orders"), [], 1))
+        next(adapter.sample(ref, [], 1))
 
 
 # --- the connection check and closing ----------------------------------------------------------

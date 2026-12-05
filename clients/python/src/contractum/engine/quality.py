@@ -146,13 +146,7 @@ def _metric_reason(
 ) -> str | None:
     """Why this metric cannot be evaluated where the rule sits, or None."""
     if metric == "rowCount":
-        if sampled:
-            return _SAMPLE_ROW_COUNT
-        if partial:
-            return WHOLE_TABLE_REASON
-        if rule.unit == "percent":
-            return "rowCount is a count of rows: unit percent does not apply"
-        return None
+        return _row_count_reason(rule, sampled=sampled, partial=partial)
     if metric in _PROPERTY_METRICS and not has_column:
         return f"{metric} needs a property: declare it on the property"
     if metric == "missingValues" and not isinstance(rule.arguments.get("missingValues", []), list):
@@ -160,9 +154,23 @@ def _metric_reason(
     if metric == "invalidValues":
         return _invalid_values_reason(rule.arguments)
     if metric == "duplicateValues" and not has_column:
-        keys = rule.arguments.get("properties")
-        if not isinstance(keys, list) or not keys or not all(isinstance(k, str) for k in keys):
-            return "duplicateValues at object level needs arguments.properties"
+        return _duplicate_keys_reason(rule.arguments.get("properties"))
+    return None
+
+
+def _row_count_reason(rule: QualityRule, *, sampled: bool, partial: bool) -> str | None:
+    if sampled:
+        return _SAMPLE_ROW_COUNT
+    if partial:
+        return WHOLE_TABLE_REASON
+    if rule.unit == "percent":
+        return "rowCount is a count of rows: unit percent does not apply"
+    return None
+
+
+def _duplicate_keys_reason(keys: object) -> str | None:
+    if not isinstance(keys, list) or not keys or not all(isinstance(k, str) for k in keys):
+        return "duplicateValues at object level needs arguments.properties"
     return None
 
 

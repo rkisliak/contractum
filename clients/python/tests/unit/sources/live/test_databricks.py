@@ -368,8 +368,9 @@ def test_a_table_whose_columns_the_principal_cannot_see_is_read_access(
     empty = FakeTable("main", "sales", "orders", columns=(), rows={})
     source, _, _ = open_source(empty)
 
+    ref = source.resolve(["orders"])
     with pytest.raises(SourceError) as raised:
-        source.schema(source.resolve(["orders"]))
+        source.schema(ref)
 
     assert raised.value.code == "read-access"
     assert "SELECT" in str(raised.value.hint)
@@ -548,8 +549,9 @@ def test_a_sample_before_the_connection_opens_is_refused(
     source, _, _ = open_source(_ORDERS)
     source._adapter.close()
 
+    ref = TableRef(("sales", "orders"), "x")
     with pytest.raises(UsageError, match="not open"):
-        next(source._adapter.sample(TableRef(("sales", "orders"), "x"), [], 1))
+        next(source._adapter.sample(ref, [], 1))
 
 
 def test_values_that_do_not_fit_the_catalog_type_name_the_column(
@@ -569,8 +571,10 @@ def test_values_that_do_not_fit_the_catalog_type_name_the_column(
     )
     source, _, _ = open_source(table)
 
+    ref = source.resolve(["orders"])
+    limits = SampleLimits(10, 10)
     with pytest.raises(Exception, match="'amount'"):
-        source.read(source.resolve(["orders"]), ["amount"], SampleLimits(10, 10))
+        source.read(ref, ["amount"], limits)
 
 
 # --- errors -------------------------------------------------------------------------------------

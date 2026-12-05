@@ -165,8 +165,9 @@ def test_a_failing_write_leaves_the_previous_lock_byte_equal(
         raise OSError("disk full")
 
     monkeypatch.setattr(os, "replace", boom)
+    lock = _lock(_entry(semver="9.9.9"))
     with pytest.raises(OSError, match="disk full"):
-        save_lock(path, _lock(_entry(semver="9.9.9")))
+        save_lock(path, lock)
     monkeypatch.undo()
     assert path.read_bytes() == before
     assert sorted(p.name for p in tmp_path.iterdir() if p.name != "cache") == ["contractum.lock"]

@@ -229,6 +229,16 @@ def split_name(text: str) -> tuple[str, ...]:
     return tuple(parts)
 
 
+def _plain_part(text: str, start: int) -> tuple[str, int]:
+    """The unquoted part from ``start`` to the next "." or the end, and the index after it."""
+    end = text.find(".", start)
+    end = len(text) if end < 0 else end
+    part = text[start:end]
+    if any(char in part for char in '"`[]'):
+        raise UsageError(f"the table name {text!r} has a quote inside a part")
+    return part, end
+
+
 def _split_parts(text: str) -> list[str]:
     parts: list[str] = []
     index, length = 0, len(text)
@@ -237,12 +247,7 @@ def _split_parts(text: str) -> list[str]:
         if opener in _QUOTES:
             part, index = _quoted_part(text, index + 1, _QUOTES[opener])
         else:
-            end = text.find(".", index)
-            end = length if end < 0 else end
-            part = text[index:end]
-            if any(char in part for char in '"`[]'):
-                raise UsageError(f"the table name {text!r} has a quote inside a part")
-            index = end
+            part, index = _plain_part(text, index)
         parts.append(part)
         if index >= length:
             return parts

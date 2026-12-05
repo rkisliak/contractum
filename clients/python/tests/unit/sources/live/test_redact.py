@@ -412,11 +412,14 @@ def test_nested_calls_restore_the_previous_factory_only_at_the_end() -> None:
 
 
 def test_a_factory_installed_during_the_call_is_kept_and_ours_passes_through(
-    root_handler: _Collect,
+    root_handler: _Collect, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     original = logging.getLogRecordFactory()
     redactor = Redactor()
     redactor.register(CANARY)
+    # Our factory stays in the chain this test builds; restore the module state afterwards.
+    monkeypatch.setattr(redact, "_previous_factory", None)
+    monkeypatch.setattr(redact, "_factory_in_chain", False)
     try:
         with quiet_driver_loggers(redactor):
             ours = logging.getLogRecordFactory()
@@ -435,5 +438,3 @@ def test_a_factory_installed_during_the_call_is_kept_and_ours_passes_through(
         assert root_handler.lines[-1] == "psycopg.x CRITICAL again ***"
     finally:
         logging.setLogRecordFactory(original)
-        redact._previous_factory = None
-        redact._factory_in_chain = False

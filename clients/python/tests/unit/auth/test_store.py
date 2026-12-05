@@ -159,8 +159,9 @@ def test_keyring_required_fails_without_a_usable_keyring(
 ) -> None:
     monkeypatch.setattr(keyring.core, "_keyring_backend", keyring.backends.fail.Keyring())
     store = SecretStore(path=tmp_path / "credentials.json", env={"CONTRACTUM_KEYRING": "1"})
+    credential = _credential("tok")
     with pytest.raises(ConfigError, match="no OS keyring"):
-        store.put("work", _credential("tok"))
+        store.put("work", credential)
 
 
 def test_keyring_required_fails_when_the_keyring_refuses(tmp_path: Path) -> None:
@@ -169,8 +170,9 @@ def test_keyring_required_fails_when_the_keyring_refuses(tmp_path: Path) -> None
         path=tmp_path / "credentials.json",
         env={"CONTRACTUM_KEYRING": "1"},
     )
+    credential = _credential("tok")
     with pytest.raises(ConfigError, match="refused"):
-        store.put("work", _credential("tok"))
+        store.put("work", credential)
     assert not (tmp_path / "credentials.json").exists()
 
 
@@ -286,8 +288,9 @@ def test_an_interrupted_write_keeps_the_previous_credential(
         raise OSError("disk full")
 
     monkeypatch.setattr(os, "replace", boom)
+    credential = _credential("new-token")
     with pytest.raises(OSError, match="disk full"):
-        file_store.put("work", _credential("new-token"))
+        file_store.put("work", credential)
     monkeypatch.undo()
     found = file_store.get("work")
     assert found is not None
@@ -331,8 +334,9 @@ def test_a_locked_file_reports_the_lock(
     monkeypatch.setattr(store_module, "LOCK_TIMEOUT_SECONDS", 0.05)
     file_store.credentials_path.parent.mkdir(parents=True, exist_ok=True)
     with filelock.FileLock(f"{file_store.credentials_path}.lock"):
+        credential = _credential("tok")
         with pytest.raises(ConfigError, match="locked by another process"):
-            file_store.put("work", _credential("tok"))
+            file_store.put("work", credential)
 
 
 def test_data_dir_follows_the_environment_then_the_platform(tmp_path: Path) -> None:

@@ -34,10 +34,11 @@ class TokenProvider(Protocol):
         ...
 
 
-class StaticToken:
+class StaticToken(TokenProvider):
     """A fixed token (a PAT, a service-account key or a pre-fetched JWT) that is never refreshed."""
 
     __slots__ = ("_token", "kind")
+    kind: str
 
     def __init__(self, token: str, kind: str = "token") -> None:
         cleaned = token.strip()

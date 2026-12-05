@@ -42,7 +42,13 @@ from contractum.sources.live.catalog import CatalogColumn
 from contractum.sources.live.limits import MAX_TIMEOUT
 from contractum.sources.live.redact import Redactor
 from contractum.sources.live.spec import SourceSpec
-from contractum.sources.live.sqlbase import CatalogRow, ConnectFailure, SqlSource, cast_to_schema
+from contractum.sources.live.sqlbase import (
+    CatalogRow,
+    ConnectFailure,
+    SqlAdapter,
+    SqlSource,
+    cast_to_schema,
+)
 
 RUNTIME_VARIABLE = "DATABRICKS_RUNTIME_VERSION"
 DIALECT = "databricks"
@@ -103,7 +109,7 @@ class SparkCursor:
         self.dataframe = self._spark.sql(query)
 
 
-class SparkAdapter:
+class SparkAdapter(SqlAdapter):
     """The Spark side of a ``SqlSource``: the active session, its catalog and the sample."""
 
     label = "Spark"
@@ -348,17 +354,7 @@ def _type_object(value: object, depth: int) -> dict[str, Any]:
     if depth > _MAX_DEPTH:
         return {"name": "unknown"}
     if isinstance(value, str):
-        text = _plain_text(value)
-        decimal = _DECIMAL.fullmatch(text)
-        if decimal is not None:
-            return {"name": "decimal", "precision": int(decimal[1]), "scale": int(decimal[2])}
-        length = _LENGTH.fullmatch(text)
-        if length is not None:
-            return {"name": length[1], "length": int(length[2])}
-        collated = _COLLATED.fullmatch(text)
-        if collated is not None:
-            return {"name": "string", "collation": collated[1]}
-        return {"name": text}
+        return _text_type_object(_plain_text(value))
     if not isinstance(value, dict):
         return {"name": "unknown"}
     kind = value.get("type")
@@ -378,18 +374,34 @@ def _type_object(value: object, depth: int) -> dict[str, Any]:
     if kind == "struct" and isinstance(value.get("fields"), list):
         return {
             "name": "struct",
-            "fields": [
-                {
-                    "name": item.get("name") if isinstance(item, dict) else None,
-                    "type": _type_object(
-                        item.get("type") if isinstance(item, dict) else None, depth + 1
-                    ),
-                    "nullable": item.get("nullable", True) if isinstance(item, dict) else None,
-                }
-                for item in value["fields"]
-            ],
+            "fields": [_field_object(item, depth) for item in value["fields"]],
         }
     return {"name": "unknown"}
+
+
+def _text_type_object(text: str) -> dict[str, Any]:
+    """The type object of a type Spark writes as one string."""
+    decimal = _DECIMAL.fullmatch(text)
+    if decimal is not None:
+        return {"name": "decimal", "precision": int(decimal[1]), "scale": int(decimal[2])}
+    length = _LENGTH.fullmatch(text)
+    if length is not None:
+        return {"name": length[1], "length": int(length[2])}
+    collated = _COLLATED.fullmatch(text)
+    if collated is not None:
+        return {"name": "string", "collation": collated[1]}
+    return {"name": text}
+
+
+def _field_object(item: object, depth: int) -> dict[str, Any]:
+    """One struct field; something that is not an object has no name, type or nullability."""
+    if not isinstance(item, dict):
+        return {"name": None, "type": _type_object(None, depth + 1), "nullable": None}
+    return {
+        "name": item.get("name"),
+        "type": _type_object(item.get("type"), depth + 1),
+        "nullable": item.get("nullable", True),
+    }
 
 
 def _schema_of(table: Any, wanted: str) -> str:

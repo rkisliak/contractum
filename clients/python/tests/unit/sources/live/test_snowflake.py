@@ -262,8 +262,9 @@ def test_without_the_extra_the_message_names_it(
 
     monkeypatch.setattr(builtins, "__import__", no_snowflake)
 
+    spec = parse_source(_url(key_file))
     with pytest.raises(ExtraNotInstalledError, match=r"contractum\[snowflake\]"):
-        sf.SnowflakeAdapter(parse_source(_url(key_file)))
+        sf.SnowflakeAdapter(spec)
 
 
 # --- catalog reads ------------------------------------------------------------------------------
@@ -449,8 +450,9 @@ def test_another_show_columns_error_does_not_fall_back(
     failure = errors.DatabaseError("Connection reset", errno=250003)
     source, conn, _ = open_source(_ORDERS, fail={"sf.columns": failure})
 
+    ref = source.resolve(["ORDERS"])
     with pytest.raises(SourceError, match="Connection reset"):
-        source.schema(source.resolve(["ORDERS"]))
+        source.schema(ref)
 
     assert not any(text.startswith("DESCRIBE") for text in conn.statements)
 
@@ -497,8 +499,9 @@ def test_a_table_whose_columns_the_role_cannot_see_is_read_access(
 ) -> None:
     source, _, _ = open_source(FakeTable("SHOP", "PUBLIC", "HIDDEN", columns=(), rows={}))
 
+    ref = source.resolve(["HIDDEN"])
     with pytest.raises(SourceError) as caught:
-        source.schema(source.resolve(["HIDDEN"]))
+        source.schema(ref)
 
     assert caught.value.code == "read-access"
 
@@ -706,8 +709,9 @@ def test_a_sample_of_a_table_whose_columns_were_not_read_is_refused(
     source, _, _ = open_source(_ORDERS)
     ref = TableRef(("PUBLIC", "ORDERS"), "PUBLIC.ORDERS")
 
+    fields = [pa.field("ID", pa.int64())]
     with pytest.raises(UsageError, match="were not read"):
-        next(source._adapter.sample(ref, [pa.field("ID", pa.int64())], 3))
+        next(source._adapter.sample(ref, fields, 3))
 
 
 def test_a_closed_connection_is_reported_not_crashed(open_source: Callable[..., Opened]) -> None:

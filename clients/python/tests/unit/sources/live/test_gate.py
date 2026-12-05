@@ -700,8 +700,9 @@ def test_execute_readonly_refuses_a_composed_query_that_renders_other_text() -> 
     cursor = _Cursor()
     statement = gate.Statement("pg.sample", "postgres", _SAMPLE)
 
+    composed = _Composed('DROP TABLE "orders"')
     with pytest.raises(SourceError, match="text changed"):
-        gate.execute_readonly(cursor, statement, _Composed('DROP TABLE "orders"'))
+        gate.execute_readonly(cursor, statement, composed)
 
     assert cursor.sent == []
 

@@ -62,7 +62,7 @@ if TYPE_CHECKING:
     from contractum.pull import PullResult
 
 MAX_PAGE_SIZE = 100
-_REF = re.compile(r"latest|[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?")
+_EXACT_VERSION = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?", re.ASCII)
 ContractId = UUID | str
 
 
@@ -78,7 +78,7 @@ def _contract_id(value: ContractId) -> UUID:
 
 
 def _ref(value: str) -> str:
-    if not _REF.fullmatch(value):
+    if value != "latest" and not _EXACT_VERSION.fullmatch(value):
         raise UsageError(f"a version reference is 'latest' or an exact SemVer, not {value!r}")
     return value
 
@@ -445,19 +445,24 @@ class Client:
             return None
         return found if found is not None and found.content_sha256 == info.content_sha256 else None
 
-    def _document(self, resolved: ResolvedContract, info: VersionInfo) -> ContractVersion:
+    def _read_document(
+        self, resolved: ResolvedContract, info: VersionInfo
+    ) -> tuple[FetchResult, bytes, Literal["server", "cache"]]:
+        """The server's answer, the document bytes and where they came from."""
         cached = self._cached(resolved, info)
         validator = None
         if cached is not None:
             validator = cached.etag or f'"{cached.content_sha256}"'
         fetched = self.fetch_document(resolved.contract_id, info.semver, if_none_match=validator)
+        if fetched.content is not None:
+            return fetched, fetched.content, "server"
+        if cached is not None:
+            return fetched, cached.content, "cache"
+        raise ServerError(fetched.status, title="the server sent no document")
+
+    def _document(self, resolved: ResolvedContract, info: VersionInfo) -> ContractVersion:
+        fetched, content, source = self._read_document(resolved, info)
         name = resolved.odcs_id or str(resolved.contract_id)
-        content = fetched.content
-        source: Literal["server", "cache"] = "server"
-        if content is None and cached is not None:
-            content, source = cached.content, "cache"
-        if content is None:
-            raise ServerError(fetched.status, title="the server sent no document")
         digest = hashlib.sha256(content).hexdigest()
         tag = (fetched.etag or "").strip().removeprefix("W/").strip('"')
         if digest != info.content_sha256 or (fetched.etag is not None and tag != digest):

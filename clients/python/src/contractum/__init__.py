@@ -65,13 +65,15 @@ _ERRORS = (
     "WriteNotAllowed",
 )
 
+_MODELS = "contractum.models"
+
 _EXPORTS: dict[str, tuple[str, str]] = {
     "Client": ("contractum.client", "Client"),
     "ContractVersion": ("contractum.contracts", "ContractVersion"),
-    "ColumnMeaning": ("contractum.models", "ColumnMeaning"),
-    "ContractSummary": ("contractum.models", "ContractSummary"),
-    "VersionInfo": ("contractum.models", "VersionInfo"),
-    "Identity": ("contractum.models", "Identity"),
+    "ColumnMeaning": (_MODELS, "ColumnMeaning"),
+    "ContractSummary": (_MODELS, "ContractSummary"),
+    "VersionInfo": (_MODELS, "VersionInfo"),
+    "Identity": (_MODELS, "Identity"),
     "Report": ("contractum.report.model", "Report"),
     "TestOptions": ("contractum.testing", "TestOptions"),
     "run_test": ("contractum.testing", "run_test"),

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 import traceback
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from typing import Any
 
 import keyring
@@ -73,11 +73,11 @@ def keyring_on(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def os_keyring(monkeypatch: pytest.MonkeyPatch) -> Iterator[MemoryKeyring]:
+def os_keyring(monkeypatch: pytest.MonkeyPatch) -> MemoryKeyring:
     """An in-memory backend in place of the OS keyring, for this test only."""
     backend = MemoryKeyring({("contractum-source", "prod-pg"): CANARY})
     monkeypatch.setattr(keyring.core, "_keyring_backend", backend)
-    yield backend
+    return backend
 
 
 def test_a_profile_takes_its_own_variable_and_registers_it(
@@ -248,8 +248,9 @@ def test_a_refused_sign_in_is_a_source_error_naming_the_variable(
     )
     calls = _connect_with(monkeypatch, psycopg, error)
 
+    source = PostgresSource(URL)
     with pytest.raises(SourceError) as raised:
-        PostgresSource(URL).open()
+        source.open()
 
     assert raised.value.code == "sign-in"
     assert "cannot sign in to PostgreSQL" in str(raised.value)
@@ -273,8 +274,9 @@ def test_a_driver_error_echoing_the_password_is_redacted(
         monkeypatch, psycopg, psycopg.OperationalError(f"bad conninfo password={CANARY} near")
     )
 
+    source = PostgresSource(URL)
     with pytest.raises(SourceError) as raised:
-        PostgresSource(URL).open()
+        source.open()
 
     assert calls[0]["password"] == CANARY
     text = "".join(traceback.format_exception(raised.value)) + repr(raised.value)
@@ -289,8 +291,9 @@ def test_a_refused_connection_is_a_connect_error(
 
     _connect_with(monkeypatch, psycopg, psycopg.OperationalError("Connection refused"))
 
+    source = PostgresSource(URL)
     with pytest.raises(SourceError, match="cannot connect to PostgreSQL: OperationalError"):
-        PostgresSource(URL).open()
+        source.open()
 
 
 def test_pgservice_is_refused_before_connecting(

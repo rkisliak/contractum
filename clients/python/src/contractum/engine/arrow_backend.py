@@ -547,16 +547,16 @@ def _root_column(spec: CheckSpec) -> str | None:
     return spec.source_column
 
 
-def _read_columns(spec: CheckSpec) -> tuple[str | None, ...]:
+def _read_columns(spec: CheckSpec) -> list[str | None]:
     """The top-level dataset columns a check reads."""
     if isinstance(spec, PrimaryKey):
-        return spec.columns
+        return list(spec.columns)
     if isinstance(spec, RowCount):
-        return ()
+        return []
     if isinstance(spec, QualityMetric) and spec.column is None:
         wanted = spec.arguments.get("properties") or ()
-        return tuple(name for name in wanted if isinstance(name, str))
-    return (_root_column(spec),)
+        return [name for name in wanted if isinstance(name, str)]
+    return [_root_column(spec)]
 
 
 def _not_comparable_reason(metadata: Mapping[bytes, bytes]) -> str | None:

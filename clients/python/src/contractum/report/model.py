@@ -270,7 +270,7 @@ def _not_evaluated(check_id: str) -> CheckResult:
 
 def summarize(checks: Sequence[CheckResult]) -> Summary:
     """Count checks by status; ``ok`` is false when any failed or errored."""
-    counts = {status: 0 for status in ("passed", "failed", "warning", "skipped", "error")}
+    counts = dict.fromkeys(("passed", "failed", "warning", "skipped", "error"), 0)
     for check in checks:
         counts[check.status] += 1
     return Summary(

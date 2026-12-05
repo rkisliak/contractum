@@ -89,7 +89,7 @@ def _verify(ca_bundle: Path | None) -> ssl.SSLContext | bool:
         return True
     try:
         context = ssl.create_default_context(cafile=str(ca_bundle))
-    except (OSError, ssl.SSLError):
+    except OSError:
         raise ConfigError(
             "the CA bundle could not be read", hint="check CONTRACTUM_CA_BUNDLE or --ca-bundle"
         ) from None
@@ -127,7 +127,7 @@ def parse_deprecation(value: str | None) -> datetime | None:
     """Parse a ``Deprecation`` header (RFC 9745 ``@<unix seconds>``) into an aware UTC datetime."""
     if value is None:
         return None
-    match = re.fullmatch(r"@(-?[0-9]{1,15})", value.strip())
+    match = re.fullmatch(r"@(-?\d{1,15})", value.strip(), re.ASCII)
     if match is None:
         return None
     try:
@@ -151,7 +151,7 @@ def _retry_delay(attempt: int, retry_after: str | None) -> float:
     """Seconds to wait before retry ``attempt`` (0-based): Retry-After, capped, else backoff."""
     if retry_after is not None:
         text = retry_after.strip()
-        if re.fullmatch(r"[0-9]{1,9}", text):
+        if re.fullmatch(r"\d{1,9}", text, re.ASCII):
             return min(float(text), MAX_RETRY_AFTER)
         when = parse_sunset(text)
         if when is not None:
@@ -219,7 +219,7 @@ def _inner_transport(base_url: str, verify: ssl.SSLContext | bool) -> httpx.HTTP
 
 _REDACTED = "[REDACTED]"
 _REDACTIONS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+"), f"Bearer {_REDACTED}"),
+    (re.compile(r"(?i)\bBearer\s+[a-z0-9._~+/=-]+"), f"Bearer {_REDACTED}"),
     (re.compile(r"dcp_[A-Za-z0-9_-]+"), f"dcp_{_REDACTED}"),
     (re.compile(r"eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*"), _REDACTED),
     (

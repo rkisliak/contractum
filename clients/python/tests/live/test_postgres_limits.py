@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import secrets
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +34,7 @@ _SETUP = [
 
 
 @pytest.fixture(scope="module")
-def tables(postgres: dict[str, Any]) -> Iterator[dict[str, Any]]:
+def tables(postgres: dict[str, Any]) -> dict[str, Any]:
     """The container with the tables of this module."""
     with psycopg.connect(
         host=postgres["host"],
@@ -52,7 +52,7 @@ def tables(postgres: dict[str, Any]) -> Iterator[dict[str, Any]]:
                 (number, f"{MARKER}-{number}@example.com"),
             )
         conn.execute("INSERT INTO public.people VALUES (6, %s)", (f"{MARKER}-not-an-address",))
-    yield postgres
+    return postgres
 
 
 def _contract(tmp_path: Path, table: str, properties: list[dict[str, Any]]) -> Path:

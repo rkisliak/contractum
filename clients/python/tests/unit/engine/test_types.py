@@ -191,10 +191,12 @@ def test_to_arrow_type_is_the_inverse_of_the_type_map(
 
 
 def test_to_arrow_type_of_a_property_without_a_type_is_a_usage_error() -> None:
+    prop = _prop(None)
     with pytest.raises(UsageError, match="no logicalType"):
-        to_arrow_type(_prop(None))
+        to_arrow_type(prop)
+    prop = _prop("quaternion")
     with pytest.raises(UsageError):
-        to_arrow_type(_prop("quaternion"))
+        to_arrow_type(prop)
 
 
 @pytest.mark.parametrize(

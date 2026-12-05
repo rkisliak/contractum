@@ -43,7 +43,7 @@ def _admin(postgres: dict[str, Any]) -> Any:
 
 
 @pytest.fixture(scope="module")
-def weird(postgres: dict[str, Any]) -> Iterator[dict[str, Any]]:
+def weird(postgres: dict[str, Any]) -> dict[str, Any]:
     """The container, plus a table whose schema, table and column names all need quoting."""
     ident = psycopg.sql.Identifier
     with _admin(postgres) as conn:
@@ -60,7 +60,7 @@ def weird(postgres: dict[str, Any]) -> Iterator[dict[str, Any]]:
                 ),
                 row,
             )
-    yield postgres
+    return postgres
 
 
 @pytest.fixture

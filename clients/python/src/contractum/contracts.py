@@ -28,10 +28,11 @@ if TYPE_CHECKING:
 Source = Literal["server", "lock", "file", "cache"]
 RenderFormat = Literal["original", "yaml", "json"]
 
+_YAML_MEDIA = "application/yaml"
 _SUFFIX_MEDIA = {
     ".json": "application/json",
-    ".yaml": "application/yaml",
-    ".yml": "application/yaml",
+    ".yaml": _YAML_MEDIA,
+    ".yml": _YAML_MEDIA,
 }
 
 
@@ -157,7 +158,7 @@ class ContractVersion:
             content = file.read_bytes()
         except OSError as exc:
             raise UsageError(f"cannot read {file.name}: {type(exc).__name__}") from exc
-        media_type = _SUFFIX_MEDIA.get(file.suffix.lower(), "application/yaml")
+        media_type = _SUFFIX_MEDIA.get(file.suffix.lower(), _YAML_MEDIA)
         document = load_document(content, media_type=media_type)
         return cls(
             contract_id=None,

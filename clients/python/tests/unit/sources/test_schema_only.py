@@ -190,8 +190,9 @@ def test_a_polars_frame_is_typed_from_at_most_a_thousand_rows(
 
 
 def test_a_polars_lazy_frame_is_refused_with_a_hint() -> None:
+    frame = pl.DataFrame({"a": [1]}).lazy()
     with pytest.raises(UnsupportedDatasetError) as raised:
-        schema_of(pl.DataFrame({"a": [1]}).lazy())
+        schema_of(frame)
 
     assert "collect" in (raised.value.hint or "")
 
@@ -216,8 +217,9 @@ def test_an_unreadable_arrow_stream_is_a_load_error() -> None:
         def __arrow_c_stream__(self, requested_schema: Any = None) -> Any:
             raise ValueError("boom with secret-value")
 
+    broken = Broken()
     with pytest.raises(DataLoadError) as raised:
-        schema_of(Broken())
+        schema_of(broken)
 
     assert "secret-value" not in str(raised.value)
 

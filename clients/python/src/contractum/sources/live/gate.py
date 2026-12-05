@@ -234,6 +234,31 @@ def allowed_nodes(template_id: str) -> frozenset[str]:
     return TEMPLATES[template_id].nodes
 
 
+def _check_nodes(tree: Any, template: Template, template_id: str) -> None:
+    """Refuse a function, node, nested statement, INTO or lock the template does not allow."""
+    root = type(tree).__name__
+    nodes = list(tree.walk())
+    for node in nodes:
+        name = type(node).__name__
+        if _is_function(node) and name not in template.functions:
+            raise SourceError(
+                "refused-statement", f"refused statement {template_id}: function {name}"
+            )
+    for node in nodes:
+        name = type(node).__name__
+        if node is not tree and name == root:
+            # A second statement nested inside the first, such as T-SQL ``TOP (SELECT ...)``.
+            raise SourceError(
+                "refused-statement", f"refused statement {template_id}: a nested {root}"
+            )
+        if node.args.get("into") is not None or node.args.get("locks"):
+            raise SourceError(
+                "refused-statement", f"refused statement {template_id}: INTO or a row lock"
+            )
+        if name not in template.nodes and name not in template.functions:
+            raise SourceError("refused-statement", f"refused statement {template_id}: {name}")
+
+
 def check(statement: Statement) -> None:
     """Refuse ``statement`` unless its template allows every part of it.
 
@@ -263,26 +288,7 @@ def check(statement: Statement) -> None:
         return
     if root != template.root:
         raise SourceError("refused-statement", f"refused statement {template_id}: root {root}")
-    nodes = list(tree.walk())
-    for node in nodes:
-        name = type(node).__name__
-        if _is_function(node) and name not in template.functions:
-            raise SourceError(
-                "refused-statement", f"refused statement {template_id}: function {name}"
-            )
-    for node in nodes:
-        name = type(node).__name__
-        if node is not tree and name == root:
-            # A second statement nested inside the first, such as T-SQL ``TOP (SELECT ...)``.
-            raise SourceError(
-                "refused-statement", f"refused statement {template_id}: a nested {root}"
-            )
-        if node.args.get("into") is not None or node.args.get("locks"):
-            raise SourceError(
-                "refused-statement", f"refused statement {template_id}: INTO or a row lock"
-            )
-        if name not in template.nodes and name not in template.functions:
-            raise SourceError("refused-statement", f"refused statement {template_id}: {name}")
+    _check_nodes(tree, template, template_id)
     if root in ("Show", "Describe"):
         _check_shape(tree, template, template_id)
 

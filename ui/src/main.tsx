@@ -83,4 +83,4 @@ async function start(): Promise<void> {
   }
 }
 
-void start();
+await start();

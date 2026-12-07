@@ -150,7 +150,7 @@ class DirectoryClient(Protocol):
         ...
 
 
-class UnconfiguredDirectory:
+class UnconfiguredDirectory(DirectoryClient):
     """Placeholder that fails closed: every call raises ``DirectoryUnavailable``."""
 
     async def lookup(self, tenant_id: str, kind: DirectoryKind, object_id: str) -> DirectoryEntry:

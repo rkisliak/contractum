@@ -25,7 +25,7 @@ import {
   type ControlSize,
 } from "@/components/form";
 import { Spinner } from "@/components/states";
-import { VisuallyHidden } from "@/components/VisuallyHidden";
+import { VisuallyHiddenStatus } from "@/components/VisuallyHidden";
 import { cx } from "@/lib/cx";
 import styles from "./Combobox.module.css";
 
@@ -413,9 +413,9 @@ function ComboboxControl({
           </span>
         ) : null}
       </FieldShell>
-      <VisuallyHidden role="status" aria-live="polite">
+      <VisuallyHiddenStatus aria-live="polite">
         {listOpen ? resultsText(options.length) : ""}
-      </VisuallyHidden>
+      </VisuallyHiddenStatus>
       {popup ? createPortal(popup, container ?? document.body) : null}
     </div>
   );

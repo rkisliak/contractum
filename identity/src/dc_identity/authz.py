@@ -47,7 +47,7 @@ import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, cast
 
-from dc_auth.authorizer import Decision, FolderFacts, FolderScope, Outcome
+from dc_auth.authorizer import Authorizer, Decision, FolderFacts, FolderScope, Outcome
 from dc_auth.authz_wire import CheckContext
 from dc_auth.principal import Principal
 from dc_auth.roles import (
@@ -272,7 +272,7 @@ async def _decide_in_folder(
     return _Decided(Decision(outcome=Outcome.NOT_FOUND), scope)
 
 
-class LocalAuthorizer:
+class LocalAuthorizer(Authorizer):
     """The PDP. ``gate`` runs before every decision; the default builds a fail-closed gate."""
 
     def __init__(

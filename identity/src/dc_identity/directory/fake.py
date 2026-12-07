@@ -12,6 +12,7 @@ from dc_identity.directory import (
     MEMBERS_LIMIT,
     SEARCH_LIMIT,
     ConnectionResult,
+    DirectoryClient,
     DirectoryEntry,
     DirectoryGroup,
     DirectoryKind,
@@ -47,7 +48,7 @@ class _Group:
 
 
 @dataclass
-class FakeDirectoryClient:
+class FakeDirectoryClient(DirectoryClient):
     """Keyed by ``(tenant_id, object_id)``; every id is stored lowercase.
 
     ``fail`` makes every call raise ``DirectoryUnavailable``; ``calls`` records

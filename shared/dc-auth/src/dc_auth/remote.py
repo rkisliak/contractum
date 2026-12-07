@@ -17,11 +17,13 @@ from fastapi import Request
 from pydantic import SecretStr, ValidationError
 
 from dc_auth.authorizer import (
+    AncestorAuthorizer,
     Authorizer,
     AuthorizerFactory,
     AuthorizerUnavailable,
     Decision,
     FolderScope,
+    GranteeAuthorizer,
 )
 from dc_auth.authz_wire import (
     MAX_LOOKUP_NAME_LENGTH,
@@ -65,7 +67,7 @@ _LOOKUP_PATH = "/internal/v1/authz/principals/lookup"
 _KNOWN_PATH = "/internal/v1/authz/principals/known"
 
 
-class RemoteAuthorizer:
+class RemoteAuthorizer(GranteeAuthorizer, AncestorAuthorizer):
     def __init__(
         self,
         http: httpx.AsyncClient,

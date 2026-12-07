@@ -10,3 +10,11 @@ export function VisuallyHidden({
 }: ComponentPropsWithRef<"span">) {
   return <span {...rest} className={cx(styles.root, className)} />;
 }
+
+/** A screen-reader-only live region: `<output>` is the native element with the status role. */
+export function VisuallyHiddenStatus({
+  className,
+  ...rest
+}: ComponentPropsWithRef<"output">) {
+  return <output {...rest} className={cx(styles.root, className)} />;
+}

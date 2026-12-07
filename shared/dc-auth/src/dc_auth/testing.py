@@ -20,7 +20,14 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from dc_auth.authorizer import AuthorizerUnavailable, Decision, FolderFacts, FolderScope, Outcome
+from dc_auth.authorizer import (
+    AncestorAuthorizer,
+    AuthorizerUnavailable,
+    Decision,
+    FolderFacts,
+    FolderScope,
+    Outcome,
+)
 from dc_auth.authz_wire import PrincipalRef, PrincipalResolveOut, RefState
 from dc_auth.issuers import IssuerConfig
 from dc_auth.oracle import Grant, Grantee, Tree, decide, folders_with, scope_ancestors
@@ -291,7 +298,7 @@ class FakePrincipalDirectory:
 FolderKind = Literal["root", "organization", "project", "team"]
 
 
-class OracleAuthorizer:
+class OracleAuthorizer(AncestorAuthorizer):
     """An ``AncestorAuthorizer`` answered by ``dc_auth.oracle`` over an in-memory folder tree.
 
     ``grantees_of`` turns a principal into its grantee set (itself and its groups). Scopes are

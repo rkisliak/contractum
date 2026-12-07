@@ -104,12 +104,14 @@ describe("main.tsx boot", () => {
       }),
     );
     mountRoot();
-    await importMain();
+    // The module finishes loading once the app is mounted, so it is awaited after the config.
+    const loaded = importMain();
 
     expect(await screen.findByRole("status")).toHaveTextContent("Loading");
     expect(screen.queryByText("App mounted")).not.toBeInTheDocument();
 
     resolveConfig(testConfig);
+    await loaded;
     expect(await screen.findByText("App mounted")).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     // Entra is off: MSAL is never initialized and the session gets no Entra adapter.
@@ -178,23 +180,9 @@ describe("main.tsx boot", () => {
   it("does not turn an unexpected boot error into the retry screen", async () => {
     const unexpected = new TypeError("router exploded");
     boot.loadRuntimeConfig.mockRejectedValue(unexpected);
-    // start() rethrows it, so it surfaces as the page's unhandled rejection (as in a browser).
-    // Vitest's own listeners would fail the run on it, so they step aside for this one test.
-    const vitestListeners = process.listeners("unhandledRejection");
-    process.removeAllListeners("unhandledRejection");
-    const rejected = new Promise<unknown>((resolve) => {
-      process.once("unhandledRejection", resolve);
-    });
-    try {
-      mountRoot();
-      await importMain();
-      await expect(rejected).resolves.toBe(unexpected);
-    } finally {
-      process.removeAllListeners("unhandledRejection");
-      for (const listener of vitestListeners) {
-        process.on("unhandledRejection", listener);
-      }
-    }
+    mountRoot();
+    // start() rethrows it, so loading the module rejects with it (as the page's script would).
+    await expect(importMain()).rejects.toBe(unexpected);
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent("Loading");
     });

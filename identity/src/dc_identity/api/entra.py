@@ -126,7 +126,7 @@ def _group_out(row: EntraRegistration) -> IdentityEntraGroupOut:
     )
 
 
-async def _create_group_owner(body: IdentityEntraGroupCreateIn) -> uuid.UUID:
+def _create_group_owner(body: IdentityEntraGroupCreateIn) -> uuid.UUID:
     return body.owner_folder_id
 
 
@@ -287,7 +287,7 @@ def _sp_out(row: EntraRegistration) -> IdentityEntraServicePrincipalOut:
     )
 
 
-async def _create_sp_owner(body: IdentityEntraServicePrincipalCreateIn) -> uuid.UUID:
+def _create_sp_owner(body: IdentityEntraServicePrincipalCreateIn) -> uuid.UUID:
     return body.owner_folder_id
 
 
@@ -635,7 +635,7 @@ class _SearchParams(BaseModel):
     owner_folder_id: uuid.UUID | None
 
 
-async def _search_params(
+def _search_params(
     kind: Annotated[DirectorySearchKind, Query(description="What to search for")],
     q: Annotated[
         str,

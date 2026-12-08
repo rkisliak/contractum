@@ -163,7 +163,7 @@ def _version_router(service: str) -> APIRouter:
     router = PolicyRouter(prefix=f"/api/v1/{service}")
     info = service_version(service)
 
-    async def get_service_version(response: Response) -> ServiceVersionOut:
+    def get_service_version(response: Response) -> ServiceVersionOut:
         response.headers["Cache-Control"] = "public, max-age=60"
         return info
 

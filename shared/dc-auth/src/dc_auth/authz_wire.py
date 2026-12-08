@@ -2,8 +2,9 @@
 
 import json
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Protocol, runtime_checkable
 from uuid import UUID
 
 from dc_core.problems import ProblemError
@@ -11,7 +12,7 @@ from fastapi import Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from dc_auth.authorizer import FolderFacts, Outcome
-from dc_auth.principal import PrincipalType, PrincipalVia
+from dc_auth.principal import Principal, PrincipalType, PrincipalVia
 
 # Identity's explicit authentication answers that are not outages (AUTH-03). Anything else it
 # answers with a non-200 status stays a fail-closed 503. Details are ours, never identity's.
@@ -256,3 +257,25 @@ class PrincipalKnownOut(BaseModel):
     """The submitted refs that name a live principal; never a reason for the rest."""
 
     known: list[PrincipalRef] = Field(default_factory=list)
+
+
+@runtime_checkable
+class PrincipalDirectory(Protocol):
+    """Whether user and group names or typed ids exist, as identity answers it.
+
+    ``RemoteAuthorizer`` implements it over HTTP and ``dc_auth.testing.FakePrincipalDirectory``
+    in unit tests; the rule worker, the glossary owner check and the card editors each need one
+    of the three methods.
+    """
+
+    async def resolve_principals(
+        self, principal: Principal, users: Sequence[str], groups: Sequence[str]
+    ) -> PrincipalResolveOut: ...
+
+    async def lookup_principals(
+        self, principal: Principal, names: Sequence[str]
+    ) -> Mapping[str, PrincipalRef]: ...
+
+    async def known_principals(
+        self, principal: Principal, refs: Sequence[PrincipalRef]
+    ) -> frozenset[PrincipalRef]: ...

@@ -28,7 +28,7 @@ from dc_auth.authorizer import (
     FolderScope,
     Outcome,
 )
-from dc_auth.authz_wire import PrincipalRef, PrincipalResolveOut, RefState
+from dc_auth.authz_wire import PrincipalDirectory, PrincipalRef, PrincipalResolveOut, RefState
 from dc_auth.issuers import IssuerConfig
 from dc_auth.oracle import Grant, Grantee, Tree, decide, folders_with, scope_ancestors
 from dc_auth.principal import Principal
@@ -222,7 +222,7 @@ class FakeIssuer:
         return self.mint(sub, alg="HS256")
 
 
-class FakePrincipalDirectory:
+class FakePrincipalDirectory(PrincipalDirectory):
     """In-process stand-in for ``RemoteAuthorizer.resolve_principals``, ``lookup_principals`` and
     ``known_principals``.
 

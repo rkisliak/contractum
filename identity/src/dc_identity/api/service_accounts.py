@@ -137,7 +137,7 @@ def _out(account: ServiceAccount) -> IdentityServiceAccountOut:
     )
 
 
-async def _create_owner_id(body: IdentityServiceAccountCreateIn) -> uuid.UUID:
+def _create_owner_id(body: IdentityServiceAccountCreateIn) -> uuid.UUID:
     return body.owner_folder_id
 
 

@@ -181,7 +181,7 @@ async def _member_names(
     return None, None
 
 
-async def _create_owner_id(body: IdentityGroupCreateIn) -> uuid.UUID:
+def _create_owner_id(body: IdentityGroupCreateIn) -> uuid.UUID:
     return body.owner_folder_id
 
 

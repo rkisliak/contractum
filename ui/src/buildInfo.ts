@@ -6,14 +6,17 @@
 // "dev", and so does a config without a version.
 import { useRouteContext } from "@tanstack/react-router";
 
-declare const __DC_BUILD__: { commit: string; builtAt: string } | undefined;
+declare global {
+  var __DC_BUILD__: { commit: string; builtAt: string } | undefined;
+}
 
 export type BuildInfo = { version: string; commit: string; builtAt: string };
 
 export const uiImageBuild: Pick<BuildInfo, "commit" | "builtAt"> =
-  typeof __DC_BUILD__ === "undefined"
-    ? { commit: "dev", builtAt: "dev" }
-    : __DC_BUILD__;
+  globalThis.__DC_BUILD__ ?? {
+    commit: "dev",
+    builtAt: "dev",
+  };
 
 /** The running UI: the platform version from the runtime config plus the image's own build. */
 export function useUiBuild(): BuildInfo {

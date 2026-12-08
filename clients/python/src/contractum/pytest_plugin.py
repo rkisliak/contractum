@@ -25,6 +25,8 @@ from contractum.pytest_support import (
 )
 
 if TYPE_CHECKING:
+    from types import TracebackType
+
     from contractum.client import Client
     from contractum.contracts import ContractVersion
     from contractum.sources.live import LiveSource
@@ -66,6 +68,31 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+class _FailsTheTest:
+    """Turn a ``ContractumError`` raised inside the block into a short test failure.
+
+    The failure carries the redacted message and the hint and no traceback, which is what a data
+    engineer needs; any other exception passes through unchanged.
+    """
+
+    def __init__(self, what: str) -> None:
+        self._what = what
+
+    def __enter__(self) -> None:
+        return None
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        from contractum.errors import ContractumError
+
+        if isinstance(exc, ContractumError):
+            pytest.fail(f"{self._what}: {error_text(exc)}", pytrace=False)
+
+
 @pytest.fixture(scope="session")
 def _contractum_resolver(pytestconfig: pytest.Config) -> Iterator[ContractResolver]:
     resolver = ContractResolver(pytestconfig)
@@ -89,14 +116,8 @@ def contractum_contract(
     """
 
     def get(ref: str) -> ContractVersion:
-        from contractum.errors import ContractumError
-
-        try:
+        with _FailsTheTest(f"contractum: cannot get contract {ref!r}"):
             return _contractum_resolver.get(ref)
-        except ContractumError as exc:
-            pytest.fail(
-                f"contractum: cannot get contract {ref!r}: {error_text(exc)}", pytrace=False
-            )
 
     return get
 
@@ -114,12 +135,8 @@ def contractum_source() -> Iterator[Callable[[str], LiveSource]]:
     connections = SourceConnections()
 
     def get(source: str) -> LiveSource:
-        from contractum.errors import ContractumError
-
-        try:
+        with _FailsTheTest("contractum: cannot connect to source"):
             return connections.get(source)
-        except ContractumError as exc:
-            pytest.fail(f"contractum: cannot connect to source: {error_text(exc)}", pytrace=False)
 
     yield get
     errors = connections.close()

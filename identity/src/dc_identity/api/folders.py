@@ -185,11 +185,11 @@ def _out(folder: Folder, *, archived: bool) -> IdentityFolderOut:
     )
 
 
-async def _create_parent_id(body: IdentityFolderCreateIn) -> uuid.UUID:
+def _create_parent_id(body: IdentityFolderCreateIn) -> uuid.UUID:
     return body.parent_id
 
 
-async def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
+def _path_folder_id(folder_id: uuid.UUID) -> uuid.UUID:
     return folder_id
 
 

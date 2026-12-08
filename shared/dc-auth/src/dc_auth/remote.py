@@ -39,6 +39,7 @@ from dc_auth.authz_wire import (
     GranteeRef,
     MemberCheckIn,
     MemberCheckOut,
+    PrincipalDirectory,
     PrincipalKnownIn,
     PrincipalKnownOut,
     PrincipalLookupIn,
@@ -67,7 +68,7 @@ _LOOKUP_PATH = "/internal/v1/authz/principals/lookup"
 _KNOWN_PATH = "/internal/v1/authz/principals/known"
 
 
-class RemoteAuthorizer(GranteeAuthorizer, AncestorAuthorizer):
+class RemoteAuthorizer(GranteeAuthorizer, AncestorAuthorizer, PrincipalDirectory):
     def __init__(
         self,
         http: httpx.AsyncClient,

@@ -67,7 +67,7 @@ function patchedMonacoSanitizer(): Plugin {
 // tested and then released unchanged.
 export default defineConfig({
   define: {
-    __DC_BUILD__: JSON.stringify({
+    "globalThis.__DC_BUILD__": JSON.stringify({
       commit: process.env.GIT_SHA || "dev",
       builtAt: process.env.BUILD_TIME || "dev",
     }),

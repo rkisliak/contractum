@@ -46,7 +46,7 @@ async def authenticate(request: Request) -> Principal:
     return principal
 
 
-async def _no_target() -> UUID | None:
+def _no_target() -> UUID | None:
     return None
 
 

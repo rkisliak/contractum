@@ -39,7 +39,7 @@ from cel_expr_python import cel
 from cel_expr_python.ext import ext_bindings, ext_lists, ext_math, ext_optional, ext_strings
 
 from dc_rules.functions import FUNCTIONS, DcFunction
-from dc_rules.ports import BoundCondition, ErrorCode, RuleCompileError
+from dc_rules.ports import BoundCondition, ErrorCode, ExpressionEngine, RuleCompileError
 
 _DETAIL_CHARS = 300
 
@@ -204,7 +204,7 @@ class _SharedActivation:
         return self._fallback.evaluate(this)
 
 
-class CelEngine:
+class CelEngine(ExpressionEngine):
     name = "cel-expr-python"
 
     def __init__(self, functions: Sequence[DcFunction] = FUNCTIONS) -> None:

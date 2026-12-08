@@ -174,7 +174,7 @@ ui:
 # Disable it to use your own ingress; docs/admin/deploy-kubernetes.md lists what it must keep.
 gateway:
   enabled: true
-  image: traefik:v3.8.0
+  image: traefik:v3.8.1
   replicas: 1
   service:
     type: LoadBalancer            # ClusterIP behind your own load balancer or ingress

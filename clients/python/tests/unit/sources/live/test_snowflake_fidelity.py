@@ -119,10 +119,23 @@ def test_the_keywords_load_no_saved_connection(key_file: Path) -> None:
         assert (config.connection_name, config.connections_file_path) == (None, None)
 
 
+_ADDED_IN_5_3 = frozenset({"timeout", "statement_parameters"})
+
+
 @pytest.mark.parametrize("method", ["execute", "fetch_arrow_batches", "abort_query", "close"])
 def test_the_fake_cursor_keeps_the_real_signatures(method: str) -> None:
     real = inspect.signature(getattr(SnowflakeCursor, method))
     fake = inspect.signature(getattr(FakeSnowflakeCursor, method))
+    # Connector 5.3 added these two keywords and 5.3 has no Windows wheel, so the extra
+    # accepts 5.2 as well: the fake carries them, and the comparison ignores them only
+    # when the installed connector predates them. Everything else must match exactly.
+    fake = fake.replace(
+        parameters=[
+            parameter
+            for name, parameter in fake.parameters.items()
+            if name in real.parameters or name not in _ADDED_IN_5_3
+        ]
+    )
 
     assert fake == real
 

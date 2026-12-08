@@ -48,7 +48,7 @@ databricks = [
   "databricks-sdk>=0.171,<1",
   "sqlglot>=30.35,<31",
 ]
-snowflake = ["snowflake-connector-python[pyarrow]>=5.3,<6", "sqlglot>=30.35,<31"]
+snowflake = ["snowflake-connector-python[pyarrow]>=5.2,<6", "sqlglot>=30.35,<31"]
 sqlserver = ["mssql-python[pyarrow]>=1.18,<2", "sqlglot>=30.35,<31"]
 live = ["contractum[postgres,databricks,snowflake,sqlserver]"]
 

@@ -12,10 +12,11 @@ declare global {
 
 export type BuildInfo = { version: string; commit: string; builtAt: string };
 
-export const uiImageBuild: Pick<BuildInfo, "commit" | "builtAt"> = globalThis.__DC_BUILD__ ?? {
-  commit: "dev",
-  builtAt: "dev",
-};
+export const uiImageBuild: Pick<BuildInfo, "commit" | "builtAt"> =
+  globalThis.__DC_BUILD__ ?? {
+    commit: "dev",
+    builtAt: "dev",
+  };
 
 /** The running UI: the platform version from the runtime config plus the image's own build. */
 export function useUiBuild(): BuildInfo {

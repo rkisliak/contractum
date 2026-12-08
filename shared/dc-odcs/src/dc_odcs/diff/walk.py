@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Final
+from typing import Any, Final, cast
 
 from dc_odcs.diff import table
 from dc_odcs.diff.bounds import BOUND_KEYWORDS, GroupResult, compare_groups
@@ -305,11 +305,7 @@ def _walk_collection(
     for pair in pair_items(spec, before_items, after_items):
         path = join_path(base, pair.key)
         old, new = pair.before, pair.after
-        if new is None and old is not None:
-            sink.element(spec.child_kind, path, "removed", old.value, f"{ptr_b}/{old.index}", None)
-        elif old is None and new is not None:
-            sink.element(spec.child_kind, path, "added", new.value, None, f"{ptr_a}/{new.index}")
-        elif old is not None and new is not None:
+        if old is not None and new is not None:
             if not (isinstance(old.value, dict) and isinstance(new.value, dict)):
                 continue
             child = _Frame(
@@ -320,6 +316,14 @@ def _walk_collection(
             )
             _identity_changes(sink, child, spec, pair.tier, old, new)
             children.append(child)
+        elif old is not None:
+            sink.element(spec.child_kind, path, "removed", old.value, f"{ptr_b}/{old.index}", None)
+        else:
+            # ``pair_items`` yields a pair with at least one side: this one is an addition.
+            added = cast("Item", new)
+            sink.element(
+                spec.child_kind, path, "added", added.value, None, f"{ptr_a}/{added.index}"
+            )
 
 
 def _walk_single_child(

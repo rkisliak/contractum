@@ -334,15 +334,16 @@ async def recheck_link_facts(session: AsyncSession, snapshot: LinkFacts) -> bool
         or snapshot.published_scope is None
     ):  # pragma: no cover - a snapshot with links always carries its inputs
         return False
+    # Every link carries a ``RefKind`` (``contract_uuid`` or ``odcs_id``), so a snapshot with links
+    # always names at least one target.
     named = _named_targets(snapshot.links, snapshot.organization_id)
-    if named:
-        targets = select(Contract.id).where(Contract.deleted_at.is_(None), or_(*named))
-        await session.execute(
-            select(ContractVersion.id)
-            .where(ContractVersion.contract_id.in_(targets), ContractVersion.state != "draft")
-            .order_by(ContractVersion.id)
-            .with_for_update(read=True, key_share=True)
-        )
+    targets = select(Contract.id).where(Contract.deleted_at.is_(None), or_(*named))
+    await session.execute(
+        select(ContractVersion.id)
+        .where(ContractVersion.contract_id.in_(targets), ContractVersion.state != "draft")
+        .order_by(ContractVersion.id)
+        .with_for_update(read=True, key_share=True)
+    )
     again = await _facts_for(
         session,
         snapshot.links,

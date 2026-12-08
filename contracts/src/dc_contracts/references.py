@@ -120,15 +120,16 @@ async def _lock_link_targets(
     """Lock every non-deleted contract the links may resolve to (``FOR KEY SHARE``, by id).
 
     Returns the resolution conditions so a caller can run a second query over the same targets.
+    Both callers pass at least one UUID or ODCS id, and each one adds a condition, so the list is
+    never empty.
     """
     conditions = await _link_target_conditions(session, contract, uuids, odcs_ids)
-    if conditions:
-        await session.execute(
-            select(Contract.id)
-            .where(Contract.deleted_at.is_(None), Contract.id != contract.id, or_(*conditions))
-            .order_by(Contract.id)
-            .with_for_update(read=True, key_share=True)
-        )
+    await session.execute(
+        select(Contract.id)
+        .where(Contract.deleted_at.is_(None), Contract.id != contract.id, or_(*conditions))
+        .order_by(Contract.id)
+        .with_for_update(read=True, key_share=True)
+    )
     return conditions
 
 
@@ -162,13 +163,11 @@ async def deleted_link_targets(
                 uuids.add(uuid.UUID(row.ref_value))
             except ValueError:  # pragma: no cover - only parsed UUIDs are ever stored
                 continue
-        elif row.ref_kind == "odcs_id":
+        else:  # the table's ``ref_kind_known`` check allows only ``odcs_id`` besides the UUID kind
             odcs_ids.add(row.ref_value)
     if not uuids and not odcs_ids:
         return 0
     conditions = await _lock_link_targets(session, contract, uuids, odcs_ids)
-    if not conditions:
-        return 0
     return int(
         (
             await session.execute(

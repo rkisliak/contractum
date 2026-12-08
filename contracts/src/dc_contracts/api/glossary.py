@@ -1410,11 +1410,10 @@ async def check_glossary_change(
     facts = current_decision(request).folder
     if facts is not None and facts.archived:
         raise _archived()
+    # The route's resolver already answered 404 for an unknown term, and no route deletes one.
     term = (
         await session.execute(select(GlossaryTerm).where(GlossaryTerm.id == term_id))
-    ).scalar_one_or_none()
-    if term is None:
-        raise not_found()
+    ).scalar_one()
     owner = PrincipalRef(type=body.owner.type, id=body.owner.id)
     viewer = await load_term_scopes(request)
     content = await keep_hidden_related(

@@ -134,7 +134,7 @@ async def attach_contract_rule_set(
 ) -> ContractRuleSetAttachResultOut:
     """Attach a published rule set (latest by default) or re-pin it to another version."""
     facts = current_decision(request).folder
-    if facts is None:  # pragma: no cover - ALLOW with a target always carries the facts
+    if facts is None:
         raise _not_found()
     require_writable_folder(facts)
     client: ValidationClient = request.app.state.validation_client
@@ -191,7 +191,7 @@ async def detach_contract_rule_set(
 ) -> Response:
     """Detach a rule set; 404 when it is not attached. Mandatory sets are never attachments."""
     facts = current_decision(request).folder
-    if facts is None:  # pragma: no cover - ALLOW with a target always carries the facts
+    if facts is None:
         raise _not_found()
     require_writable_folder(facts)
     await detach(uow, contract_id, rule_set_id)

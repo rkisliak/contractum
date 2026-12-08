@@ -1413,7 +1413,7 @@ async def check_glossary_change(
     term = (
         await session.execute(select(GlossaryTerm).where(GlossaryTerm.id == term_id))
     ).scalar_one_or_none()
-    if term is None:
+    if term is None:  # a folder purge committed after the resolver read the term
         raise not_found()
     owner = PrincipalRef(type=body.owner.type, id=body.owner.id)
     viewer = await load_term_scopes(request)

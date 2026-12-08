@@ -535,7 +535,8 @@ async def apply_candidate_source(
 ) -> UploadResult:
     """Store one upload and its evidence in the caller's unit of work; one metadata-only event.
 
-    The caller refused a source with any row error. A newer upload replaces the older upload
+    The caller refused a source with any row error, so it holds at least one column (every row
+    is either a column or an error). A newer upload replaces the older upload
     evidence of the same (folder, table); the partition is marked dirty so the next detector pass
     clusters it. The event carries ids, counts and the content hash, never a name or a type.
     """
@@ -555,38 +556,35 @@ async def apply_candidate_source(
     same_table = [GlossaryCandidateEvidence.table_name.in_(named)] if named else []
     if None in tables:
         same_table.append(GlossaryCandidateEvidence.table_name.is_(None))
-    replaced = 0
-    if same_table:
-        result = await session.execute(
-            delete(GlossaryCandidateEvidence)
-            .where(
-                GlossaryCandidateEvidence.source == "upload",
-                GlossaryCandidateEvidence.folder_id == facts.id,
-                GlossaryCandidateEvidence.upload_id != upload.id,
-                or_(*same_table),
-            )
-            .returning(GlossaryCandidateEvidence.id)
+    result = await session.execute(
+        delete(GlossaryCandidateEvidence)
+        .where(
+            GlossaryCandidateEvidence.source == "upload",
+            GlossaryCandidateEvidence.folder_id == facts.id,
+            GlossaryCandidateEvidence.upload_id != upload.id,
+            or_(*same_table),
         )
-        replaced = len(result.all())
-    if parsed.columns:
-        await session.execute(
-            insert(GlossaryCandidateEvidence),
-            [
-                {
-                    "partition_folder_id": partition,
-                    "key": column.key,
-                    "type_family": column.type_family,
-                    "source": "upload",
-                    "folder_id": facts.id,
-                    "folder_ancestor_ids": list(facts.ancestor_ids),
-                    "upload_id": upload.id,
-                    "table_name": column.table,
-                    "column_name": column.column,
-                    "physical_type": column.physical_type,
-                }
-                for column in parsed.columns
-            ],
-        )
+        .returning(GlossaryCandidateEvidence.id)
+    )
+    replaced = len(result.all())
+    await session.execute(
+        insert(GlossaryCandidateEvidence),
+        [
+            {
+                "partition_folder_id": partition,
+                "key": column.key,
+                "type_family": column.type_family,
+                "source": "upload",
+                "folder_id": facts.id,
+                "folder_ancestor_ids": list(facts.ancestor_ids),
+                "upload_id": upload.id,
+                "table_name": column.table,
+                "column_name": column.column,
+                "physical_type": column.physical_type,
+            }
+            for column in parsed.columns
+        ],
+    )
     await mark_dirty(session, [partition])
     uow.audit(
         CANDIDATE_SOURCE_UPLOADED,

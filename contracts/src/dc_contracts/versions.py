@@ -565,16 +565,15 @@ async def publish_draft(
                 ContractVersion.revision,
                 ContractVersion.raw_document,
                 ContractVersion.media_type,
-            ).where(ContractVersion.id == draft_id, ContractVersion.contract_id == contract_id)
+                Contract.notation,
+            )
+            .join(Contract, Contract.id == ContractVersion.contract_id)
+            .where(ContractVersion.id == draft_id, ContractVersion.contract_id == contract_id)
         )
     ).first()
     if row is None:
         raise _not_found()
-    contract_notation = (
-        await session.execute(select(Contract.notation).where(Contract.id == contract_id))
-    ).scalar_one_or_none()
-    if contract_notation is None:
-        raise _not_found()
+    contract_notation = row.notation
 
     parsed: ParsedContract | None = None
     verdict: GateResult | None = None
@@ -890,26 +889,22 @@ async def promote_version(
     if contract.latest_version_id == target.id:
         return target, False
 
-    old: ContractVersion | None = None
-    if contract.latest_version_id is not None:
-        old = (
-            await session.execute(
-                select(ContractVersion)
-                .where(
-                    ContractVersion.id == contract.latest_version_id,
-                    ContractVersion.contract_id == contract_id,
-                )
-                .with_for_update()
-                .execution_options(populate_existing=True)
+    # A published version exists, so the contract has a Latest: the first publish sets the pointer
+    # and nothing but a folder purge of a deleted contract ever clears it.
+    old = (
+        await session.execute(
+            select(ContractVersion)
+            .where(
+                ContractVersion.id == contract.latest_version_id,
+                ContractVersion.contract_id == contract_id,
             )
-        ).scalar_one()
-    before = {
-        "latest_version_id": None if old is None else str(old.id),
-        "latest_semver": None if old is None else old.semver,
-    }
-    if old is not None:
-        old.is_latest = False
-        await session.flush()  # statement 1: clears the old flag
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    before = {"latest_version_id": str(old.id), "latest_semver": old.semver}
+    old.is_latest = False
+    await session.flush()  # statement 1: clears the old flag
     target.is_latest = True
     target.deprecated_at = None
     target.deprecated_by = None

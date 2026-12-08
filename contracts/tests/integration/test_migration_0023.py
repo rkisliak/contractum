@@ -8,9 +8,11 @@ models agree with the migrations (``alembic check``).
 
 from __future__ import annotations
 
+import importlib
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -139,3 +141,63 @@ async def test_upgrade_backfills_published_bindings_and_downgrade_drops_the_tabl
         # Later migrations build on 0023: back at head, the models agree with the migrations.
         _run(stack.contracts_db_url, "upgrade", "head")
         _run(stack.contracts_db_url, "check", "head")
+
+
+async def test_the_backfill_indexes_a_repeated_binding_once_and_skips_text_that_binds_nothing(
+    make_stack: MakeStack, sql: Sql
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        term = await approved_term(stack, chain.org, "Order Total")
+        twice, twice_version, twice_etag = await stack.create_contract(
+            chain.team, bound_yaml(term, term)
+        )
+        assert (await stack.publish(twice, twice_version, twice_etag)).status_code == 201
+        mention = (
+            bound_yaml()
+            + b"      - name: col0\n        logicalType: string\n"
+            + b"description:\n  purpose: see https://dc.example/api/v1/glossary/terms/x\n"
+        )
+        plain, plain_version, plain_etag = await stack.create_contract(chain.team, mention)
+        assert (await stack.publish(plain, plain_version, plain_etag)).status_code == 201
+
+        _run(stack.contracts_db_url, "downgrade", BEFORE)
+        # A contract row whose ancestor list lacks its own folder is indexed with the folder added.
+        sql(
+            stack.contracts_db_url,
+            "UPDATE contract SET ancestor_ids = array_remove(ancestor_ids, folder_id)"
+            " WHERE id = %s",
+            twice,
+        )
+        _run(stack.contracts_db_url, "upgrade", AFTER)
+
+        rows = sql(
+            stack.contracts_db_url,
+            "SELECT version_id::text AS version_id, resolved_version, column_name"
+            " FROM contract_term_binding ORDER BY pointer",
+        )
+        assert rows == [
+            {"version_id": twice_version, "resolved_version": "1.0", "column_name": "col0"},
+            {"version_id": twice_version, "resolved_version": "1.0", "column_name": "col1"},
+        ]
+
+
+@pytest.mark.parametrize(
+    ("state", "current_major", "major", "expected"),
+    [
+        ("approved", 1, 1, "1.3"),
+        ("approved", 1, 2, None),  # a major above the term's current one is not released
+        ("approved", None, 1, None),
+        ("deprecated", 1, 1, "1.3"),
+        ("deprecated", None, 2, "2.3"),  # a retired term keeps resolving every released major
+        ("proposed", 1, 1, None),
+    ],
+)
+def test_a_binding_resolves_only_to_a_released_version_of_a_live_or_retired_term(
+    state: str, current_major: int | None, major: int, expected: str | None
+) -> None:
+    migration = importlib.import_module("dc_contracts.migrations.versions.0023_term_bindings")
+    row = SimpleNamespace(term_state=state, current_major=current_major, minor=3)
+    assert migration._resolved_version(row, major) == expected
+    assert migration._resolved_version(None, major) is None
+    assert migration._resolved_version(SimpleNamespace(minor=None), major) is None

@@ -104,7 +104,7 @@ services:
     networks: [backend]
 
   mock-oidc:
-    image: ghcr.io/navikt/mock-oauth2-server:7.0.2
+    image: ghcr.io/navikt/mock-oauth2-server:8.0.1
     environment:
       SERVER_PORT: "8080"
       JSON_CONFIG_PATH: /config/config.json
@@ -702,7 +702,7 @@ services:
     networks: [edge]
 
   traefik:
-    image: traefik:v3.8.0
+    image: traefik:v3.8.1
     restart: unless-stopped
     volumes:
       - type: bind

@@ -13,7 +13,9 @@ from contextlib import AbstractAsyncContextManager, contextmanager
 from typing import Any
 
 import httpx
+import psycopg
 import pytest
+from dc_contracts.api import glossary as glossary_api
 from dc_contracts.glossary import candidates
 
 pytestmark = pytest.mark.integration
@@ -229,3 +231,39 @@ async def test_a_candidate_that_vanishes_after_the_decision_answers_404(
             stack.contracts_db_url, "SELECT state FROM glossary_candidate WHERE id = %s", candidate
         )
         assert state == [{"state": "dismissed"}]
+
+
+async def test_a_term_purged_after_the_resolver_read_it_is_a_404_not_a_500(
+    make_stack: MakeStack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with make_stack() as stack:
+        chain = await stack.chain()
+        editor, editor_id = stack.token("editor")
+        steward, steward_id = stack.token("steward")
+        stack.grant_sql(editor_id, "team_editor", chain.team)
+        stack.grant_sql(steward_id, "data_steward", chain.org)
+        proposed = await post(
+            stack, f"/folders/{chain.team}/terms", editor, term_body("A", editor_id)
+        )
+        approved = await post(
+            stack, f"/proposals/{proposed.json()['proposal']['id']}/approve", steward
+        )
+        assert approved.status_code == 200, approved.text
+        term_id = approved.json()["id"]
+
+        real = glossary_api.current_decision
+
+        def purged_meanwhile(request: Any) -> Any:
+            # The route's resolver has already found the term; a concurrent folder purge now
+            # commits its delete, before the handler reads the term.
+            url = stack.contracts_db_url.replace("postgresql+psycopg://", "postgresql://")
+            with psycopg.connect(url, autocommit=True) as conn:
+                conn.execute("SET session_replication_role = replica")
+                conn.execute("DELETE FROM glossary_term WHERE id = %s", (term_id,))
+            return real(request)
+
+        monkeypatch.setattr(glossary_api, "current_decision", purged_meanwhile)
+        response = await post(
+            stack, f"/terms/{term_id}/change-check", editor, term_body("A", editor_id)
+        )
+        assert_problem(response, 404, "not-found")

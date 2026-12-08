@@ -221,12 +221,15 @@ class FakeSnowflakeCursor:
         *,
         params: Sequence[Any] | dict[str, Any] | None = None,
         _force_qmark_paramstyle: bool = False,
+        statement_parameters: dict[str, Any] | None = None,
         _statement_params: dict[str, Any] | None = None,
         file_stream: BinaryIO | None = None,
+        timeout: float | None = None,
         **kwargs: Any,
     ) -> Self:
         assert parameters is None and params is None, "SHOW and the sample take no parameters"
         assert not kwargs and _statement_params is None and file_stream is None
+        assert statement_parameters is None and timeout is None
         conn = self._conn
         if conn.closed.is_set():
             raise errors.DatabaseError("Connection is closed", errno=251005)

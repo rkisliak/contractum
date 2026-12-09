@@ -12,7 +12,7 @@ from typing import Any
 import click
 import filelock
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from contractum import _atomic, config
@@ -411,6 +411,7 @@ def test_an_empty_configuration_dumps_to_a_valid_document() -> None:
 _TEXT = st.text(min_size=1)
 
 
+@settings(deadline=None)  # a pure round trip: a cold first call on a busy runner is not a bug
 @given(
     url=_TEXT,
     bundle=st.none() | _TEXT,

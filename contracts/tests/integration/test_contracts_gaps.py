@@ -95,6 +95,8 @@ async def test_an_insert_that_breaks_another_constraint_than_the_odcs_id_is_rais
         )
         parsed = parse_contract(doc(), "application/yaml")
         fields = extract_search_fields(parsed.document)
+        raw = doc()
+        no_template = uuid.uuid4()  # names no template version: the origin FK refuses
         async with unit(stack) as uow:
             with pytest.raises(IntegrityError) as caught:
                 await insert_contract(
@@ -102,8 +104,8 @@ async def test_an_insert_that_breaks_another_constraint_than_the_odcs_id_is_rais
                     facts,
                     parsed,
                     fields,
-                    raw=doc(),
-                    template_id=uuid.uuid4(),  # names no template version: the origin FK refuses
+                    raw=raw,
+                    template_id=no_template,
                     template_version=1,
                 )
         assert "fk_contract_template_origin" in str(caught.value.orig.diag.constraint_name)  # type: ignore[union-attr]

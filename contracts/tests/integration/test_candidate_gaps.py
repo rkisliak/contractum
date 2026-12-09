@@ -167,10 +167,9 @@ async def test_a_candidate_cannot_be_promoted_outside_its_partition(
         partition, elsewhere, folder = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
         row = await add(uow, partition)
         content: Any = None  # refused before the term is built
+        facts = _facts(elsewhere, folder)
         with pytest.raises(ProblemError) as caught:
-            await candidate_actions.promote_candidate(
-                uow, row.id, _facts(elsewhere, folder), content, scope_path=SCOPE
-            )
+            await candidate_actions.promote_candidate(uow, row.id, facts, content, scope_path=SCOPE)
         refused(caught, 422, "candidate-target-refused")
         assert row.state == "open"
         assert row.term_id is None

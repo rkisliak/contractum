@@ -85,6 +85,7 @@ class _NotAScope:
 
 @pytest.mark.parametrize("authorizer", [_Unavailable(), _NotAScope()], ids=["down", "no-scope"])
 async def test_a_scope_that_cannot_be_read_is_a_503(authorizer: object) -> None:
+    request = _request(authorizer)
     with pytest.raises(ProblemError) as caught:
-        await candidates.load_candidate_scopes(_request(authorizer))
+        await candidates.load_candidate_scopes(request)
     assert (caught.value.status, caught.value.slug) == (503, "service-unavailable")

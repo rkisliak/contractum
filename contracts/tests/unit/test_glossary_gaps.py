@@ -248,19 +248,22 @@ class _Directory:
 
 async def test_an_owner_other_than_the_caller_needs_a_directory_that_answers() -> None:
     owner = PrincipalRef(type="user", id="fake:someone")
+    no_directory = object()
     with pytest.raises(ProblemError) as missing:
-        await service.check_owner(object(), PRINCIPAL, owner)
+        await service.check_owner(no_directory, PRINCIPAL, owner)
     assert _problem(missing) == (503, "service-unavailable")
+    unavailable = _Directory(AuthorizerUnavailable())
     with pytest.raises(ProblemError) as down:
-        await service.check_owner(_Directory(AuthorizerUnavailable()), PRINCIPAL, owner)
+        await service.check_owner(unavailable, PRINCIPAL, owner)
     assert _problem(down) == (503, "service-unavailable")
 
 
 async def test_the_import_owner_lookup_needs_names_and_a_directory_that_answers() -> None:
     parsed = SimpleNamespace(data=SimpleNamespace(owner="stewards"))
     assert await _resolve_owners(object(), PRINCIPAL, []) == {}
+    unavailable = _Directory(AuthorizerUnavailable())
     with pytest.raises(ProblemError) as down:
-        await _resolve_owners(_Directory(AuthorizerUnavailable()), PRINCIPAL, [parsed])  # type: ignore[list-item]
+        await _resolve_owners(unavailable, PRINCIPAL, [parsed])  # type: ignore[list-item]
     assert _problem(down) == (503, "service-unavailable")
 
 
@@ -291,11 +294,13 @@ class _FlushSession:
 
 
 async def test_a_flushed_proposal_maps_the_pending_index_and_reraises_other_errors() -> None:
+    pending_session = _FlushSession(UNIQUE_PENDING_PROPOSAL_INDEX)
     with pytest.raises(ProblemError) as pending:
-        await service._flush_proposal(_FlushSession(UNIQUE_PENDING_PROPOSAL_INDEX))  # type: ignore[arg-type]
+        await service._flush_proposal(pending_session)  # type: ignore[arg-type]
     assert _problem(pending) == (409, "term-has-pending-proposal")
+    other_session = _FlushSession("some_other_constraint")
     with pytest.raises(IntegrityError):
-        await service._flush_proposal(_FlushSession("some_other_constraint"))  # type: ignore[arg-type]
+        await service._flush_proposal(other_session)  # type: ignore[arg-type]
 
 
 async def test_an_unknown_term_or_proposal_is_the_one_404() -> None:
@@ -323,10 +328,12 @@ async def test_an_unknown_term_or_proposal_is_the_one_404() -> None:
 
 async def test_confirming_a_term_that_is_not_approved_is_a_409() -> None:
     term = SimpleNamespace(state="proposed", current_version_id=None)
+    uow = SimpleNamespace(session=_Session([term]))
+    term_id = uuid.uuid4()
     with pytest.raises(ProblemError) as refused:
         await service.confirm_review(
-            SimpleNamespace(session=_Session([term])),  # type: ignore[arg-type]
-            uuid.uuid4(),
+            uow,  # type: ignore[arg-type]
+            term_id,
             actor_id="fake:steward",
             review_by=None,
             today=date(2026, 1, 1),

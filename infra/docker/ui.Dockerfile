@@ -14,7 +14,7 @@
 # and the security header files from DC_UI_* environment variables (public identifiers only) and
 # refuses to start on an invalid value.
 
-FROM node:26.14.0-trixie-slim AS deps
+FROM node:26.15.0-trixie-slim AS deps
 WORKDIR /app
 RUN npm install --global pnpm@12.26.0 \
  && test "$(pnpm --version)" = "12.26.0"

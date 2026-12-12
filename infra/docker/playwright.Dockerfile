@@ -13,7 +13,7 @@
 # host user instead, so it can write the bind-mounted ./.dev and ui/test-results on a Linux host,
 # with the group 10001 that may read the e2e secrets (scripts/e2e-runner-env.sh). It needs no
 # Docker socket and never runs as root.
-FROM mcr.microsoft.com/playwright:v1.65.2-noble
+FROM mcr.microsoft.com/playwright:v1.66.0-noble
 WORKDIR /app
 RUN npm install --global pnpm@12.26.0 \
  && test "$(pnpm --version)" = "12.26.0"

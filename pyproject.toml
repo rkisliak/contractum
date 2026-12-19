@@ -30,9 +30,9 @@ dev = [
   "pytest-asyncio==1.5.0",
   "testcontainers==4.15.0",
   "respx==0.23.1",
-  "hypothesis==6.170.28",
-  "ruff==0.17.6",
-  "mypy==2.4.1",
+  "hypothesis==6.177.0",
+  "ruff==0.17.7",
+  "mypy==2.5.0",
   "import-linter==2.17",
   "httpx==0.29.0",
   "schemathesis==4.35.0",
@@ -42,7 +42,7 @@ dev = [
 # Docs site build and spell check (zensical for the site, typos for the docs CI job).
 # Not part of any default sync: run it with `uv run --group docs ...`.
 docs = [
-  "zensical==0.1.5",
+  "zensical==0.1.6",
   "typos==1.53.0",
 ]
 e2e = [

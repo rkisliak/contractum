@@ -6,7 +6,7 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
   "dc-core",
   "dc-auth",
-  "jsonpatch==1.48",
+  "jsonpatch==1.49",
 ]
 
 [tool.uv.sources]
